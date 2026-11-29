@@ -1,5 +1,11 @@
 # @vibase/sdk
 
+## 0.3.1
+
+### Patch Changes
+
+- 87b0dc0: The npm package pages link to the docs site (https://docs.vibase.ai), the source repository and the issue tracker.
+
 ## 0.3.0
 
 ### Minor Changes
