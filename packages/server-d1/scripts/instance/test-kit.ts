@@ -70,14 +70,10 @@ export function stagedPackage(): PackageFixture {
   return { dir, migrations: s.migrations.map((m) => m.name) }
 }
 
-/** The first line every instance command prints (OPS240 P1, D13): the program, its version and commit, and how many files verified. */
+/** The first line every instance command prints (OPS240 P1, D13): the program, its version and commit. */
 export function packageLine(dir: string): string {
-  const r = JSON.parse(readFileSync(join(dir, 'release.json'), 'utf8')) as {
-    version: string
-    commit: string
-    files: Record<string, string>
-  }
-  return `package: vibase-server/${r.version} (${r.commit}), ${Object.keys(r.files).length} files verified`
+  const r = JSON.parse(readFileSync(join(dir, 'release.json'), 'utf8')) as { version: string; commit: string }
+  return `package: vibase-server/${r.version} (${r.commit})`
 }
 
 /** Valid settings WITHOUT `control_d1`: what `setup` still loads, and what every other command refuses ([[CORE326]] P5). */

@@ -3,7 +3,7 @@
 import { dnsRefusal, isDnsFailure } from './reach.js'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { verifyRelease, type ReleaseManifest } from '../../../release/src/manifest.js'
+import { readRelease, type ReleaseManifest } from '../../../release/src/manifest.js'
 import { formatMigrationDiff, parseTrackerOutput } from '../remote.js'
 import { readSweepCounts, sweepCountLines, type SweepCounts } from '../sweep-counts.js'
 import { withGeneratedConfig } from './config.js'
@@ -151,14 +151,13 @@ const readTrackers = (
     return { control, crm, ...(sweep === undefined ? {} : { sweep }) }
   })
 
+export const noReleaseJson = (dir: string): string =>
+  `no release.json in ${dir}: run vibase-server from an installed @vibase/server-d1`
+
 export async function runGate(o: GateOptions, deps: InstanceDeps): Promise<GateOutcome> {
-  // (a) the installed package is the release, before any network call or child process.
-  const problems = verifyRelease(deps.packageDir)
-  if (problems.length > 0)
-    throw new InstanceRefusal(
-      `the installed package does not match its release.json: ${problems.map((p) => `${p.path} (${p.kind})`).join(', ')}: reinstall it`,
-    )
-  const manifest = JSON.parse(readFileSync(join(deps.packageDir, 'release.json'), 'utf8')) as ReleaseManifest
+  // (a) this is a built server package, before any network call or child process.
+  const manifest = readRelease(deps.packageDir)
+  if (manifest === null) throw new InstanceRefusal(noReleaseJson(deps.packageDir))
 
   // (b) settings and secrets.
   const settingsPath = o.settingsPath ?? defaultSettingsPath(deps.env, deps.homedir, o.envName)

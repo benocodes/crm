@@ -31,7 +31,7 @@ import {
 } from '../src/layout.js'
 import { checkConfig } from '../src/check-config.js'
 import { serverHelpProblems } from '../src/help-assertions.js'
-import { assertRelease, type ReleaseManifest } from '../src/manifest.js'
+import type { ReleaseManifest } from '../src/manifest.js'
 import { readMigrationState, type D1Like } from '@vibase/storage-d1'
 import { CHECK_USAGE, CheckUsageError, cleanEnv, resolveCheckArgs, sh, verifyBesideSums } from '../src/check-lib.js'
 import { checkSdkTarball } from '../src/sdk-check.js'
@@ -95,17 +95,16 @@ export async function checkRelease(
       `client tarball ok: @vibase/cli ${version}, ${readdirSync(clientPkg).length} top-level entries, no dependencies, no instance code`,
     )
 
-    // 2. the server tarball: the same, then release.json against the files and the version and commit agreements.
+    // 2. the server tarball: the same, then release.json's version and commit agreements.
     const serverExtract = empty(root, 'extract-server')
     sh('tar', ['-xzf', serverTarball, '-C', serverExtract], root)
     const serverPkg = join(serverExtract, 'package')
     assertNoForbidden(serverPkg, { databaseIds })
     assertServerLayout(serverPkg, version)
-    assertRelease(serverPkg)
     const manifest = JSON.parse(readFileSync(join(serverPkg, 'release.json'), 'utf8')) as ReleaseManifest
     assertCommit(manifest.commit)
     log(
-      `server tarball ok: ${manifest.name} ${manifest.version} @ ${manifest.commit}, ${Object.keys(manifest.files).length} files verified; all three packages at ${version}`,
+      `server tarball ok: ${manifest.name} ${manifest.version} @ ${manifest.commit}; all three packages at ${version}`,
     )
 
     // 2b. the SDK tarball and its install, runtime and types ([[OPS709]] D7).
@@ -146,7 +145,6 @@ export async function checkRelease(
     npmInstall(install, serverTarball)
     const installed = join(install, 'node_modules', '@vibase', 'server-d1')
     assertNoForbidden(installed, { databaseIds })
-    assertRelease(installed)
     assertServerLayout(installed, version)
     const serverBin = join(install, 'node_modules', '.bin', 'vibase-server')
     const serverVersion = sh(serverBin, ['--version'], install).trim()

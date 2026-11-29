@@ -4,7 +4,7 @@
 // 3: a step failed (named; no later step ran). Nothing here reads a repo path or the process environment.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { verifyRelease, type ReleaseManifest } from '../../../release/src/manifest.js'
+import { readRelease, type ReleaseManifest } from '../../../release/src/manifest.js'
 import { resolveTarget } from '../remote.js'
 import { applyRecordedNames } from '../setup/names.js'
 import { loadBetterAuth, providerFromVars } from '../setup/better-auth.js'
@@ -15,7 +15,7 @@ import { claimBlock } from '../setup/verify-better-auth.js'
 import { CLERK_ONLY_STEPS, STEP_NAMES, type Credentials, type EnvFileProbe, type StepResult } from '../setup/types.js'
 import { ABORT_LINE, confirmProceed } from './prompt.js'
 import { readWorkerSettings } from './cf-api.js'
-import { compareSemver, parseSemver } from './gate.js'
+import { compareSemver, parseSemver, noReleaseJson } from './gate.js'
 import { defaultSecretsPath, loadSecrets } from './secrets.js'
 import { defaultSettingsPath, loadAnySettings } from './settings.js'
 import { parseInstanceSetupArgs } from './setup-args.js'
@@ -70,13 +70,10 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
     const { opts: derived } = parsed
     yes = parsed.yes
 
-    // (a) the installed package is the release, before any network call or child process.
-    const problems = verifyRelease(deps.packageDir)
-    if (problems.length > 0)
-      throw new InstanceRefusal(
-        `the installed package does not match its release.json: ${problems.map((p) => `${p.path} (${p.kind})`).join(', ')}: reinstall it`,
-      )
-    manifest = JSON.parse(readFileSync(join(deps.packageDir, 'release.json'), 'utf8')) as ReleaseManifest
+    // (a) this is a built server package, before any network call or child process.
+    const release = readRelease(deps.packageDir)
+    if (release === null) throw new InstanceRefusal(noReleaseJson(deps.packageDir))
+    manifest = release
 
     // (b) the secrets file (D10: mode refusal) and the settings file, if there is one.
     const secretsPath = parsed.secretsPath ?? defaultSecretsPath(deps.env, deps.homedir, derived.env)
@@ -169,9 +166,7 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
   const { opts } = ctx
   const say = out
   const say2 = err
-  say(
-    `package: vibase-server/${manifest.version} (${manifest.commit}), ${Object.keys(manifest.files).length} files verified`,
-  )
+  say(`package: vibase-server/${manifest.version} (${manifest.commit})`)
   say(
     `setup: env ${opts.env}, auth ${opts.auth}, api host ${opts.apiHost}${opts.workersDev ? ' (workers.dev)' : ''}, settings ${ctx.settingsPath}${ctx.initWritten ? ' (written by init)' : ''}${opts.dryRun ? ' (dry run: reads only)' : ''}`,
   )

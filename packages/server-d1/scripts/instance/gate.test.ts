@@ -1,4 +1,4 @@
-import { appendFileSync, readdirSync } from 'node:fs'
+import { appendFileSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { compareSemver, parseSemver, runGate } from './gate.js'
@@ -76,16 +76,10 @@ describe('D14 gate matrix', () => {
     expect(calls(w).tmp).toEqual([])
   })
 
-  it('(a) a tampered installed file is refused before any network call or child process, even with no settings file', async () => {
+  it('(a) a package folder with no release.json is refused before any network call or child process', async () => {
     const w = world({ settings: null })
-    appendFileSync(join(w.pkg.dir, 'worker', 'worker.js'), 'x')
-    await refusal(gate(w), /worker\/worker\.js \(mismatch\)/)
-    expect(calls(w)).toEqual({ fetch: 0, wrangler: 0, tmp: [] })
-  })
-  it('(a) a tampered cli/server.js is refused too (D12: verify covers it)', async () => {
-    const w = world()
-    appendFileSync(join(w.pkg.dir, 'cli', 'server.js'), 'x')
-    await refusal(gate(w), /cli\/server\.js \(mismatch\)/)
+    rmSync(join(w.pkg.dir, 'release.json'))
+    await refusal(gate(w), /no release\.json in /)
     expect(calls(w)).toEqual({ fetch: 0, wrangler: 0, tmp: [] })
   })
 

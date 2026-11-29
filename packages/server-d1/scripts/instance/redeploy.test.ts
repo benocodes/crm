@@ -241,14 +241,6 @@ describe('OPS487 D1/D2 redeploy sequence', () => {
     expect(b.w.asked).toHaveLength(1)
     expect(writes(b.w)).toEqual([])
   })
-  it('a tampered package refuses before any call; exit 2', async () => {
-    const w = worldFor(sim())
-    writeFileSync(join(w.pkg.dir, 'worker', 'worker.js'), '// tampered')
-    expect(await runRedeploy(['--env', 'demo'], w.deps)).toBe(2)
-    expect(w.err.join('\n')).toMatch(/worker\/worker\.js/)
-    expect(w.fetchUrls).toEqual([])
-    expect(w.wrangler).toEqual([])
-  })
   it('missing settings refuse before any call; exit 2', async () => {
     const w = worldFor(sim(), { settings: null })
     expect(await runRedeploy(['--env', 'demo'], w.deps)).toBe(2)

@@ -174,7 +174,7 @@ describe('D15 upgrade sequence and guards', () => {
     noTemp(w)
   })
 
-  it('OPS240 P1: prints the package line as vibase-server/<version> (<commit>), <n> files verified, before the plan', async () => {
+  it('OPS240 P1: prints the package line as vibase-server/<version> (<commit>), before the plan', async () => {
     const { w } = await run(sim(), ['--env', 'demo', '--dry-run'], { processEnv: {} })
     expect(w.out[0]).toBe(packageLine(w.pkg.dir))
     expect(w.out.join('\n')).not.toMatch(/package: vibase /)

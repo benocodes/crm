@@ -314,13 +314,6 @@ describe('refusals and failures (the matrix)', () => {
     expect(readdirSync(s.w.tmpRoot)).toEqual([])
   }
 
-  it('a tampered installed file', async () => {
-    const s = world({})
-    appendFileSync(join(s.w.pkg.dir, 'worker', 'worker.js'), '// tampered')
-    refused(s, await run(s), /does not match its release\.json/)
-    expect(s.w.wrangler).toHaveLength(0)
-    expect(s.w.fetchUrls).toEqual([])
-  })
   it('a group-readable secrets file', async () => {
     const s = world({ secretsMode: 0o640 })
     refused(s, await run(s), /group or others/)
@@ -475,7 +468,7 @@ describe('refusals and failures (the matrix)', () => {
     expect(s.rows().find((r) => r.step === 'verify')!.detail).toMatch(/Worker check failed: VERSION is 0\.0\.9/)
     expect(s.w.clock.t).toBe(0)
   })
-  it('OPS240 P1: prints the package line as vibase-server/<version> (<commit>), <n> files verified, before the first step', async () => {
+  it('OPS240 P1: prints the package line as vibase-server/<version> (<commit>), before the first step', async () => {
     const s = world({ processEnv: {} })
     expect(await run(s, [...NONE_ARGS, '--dry-run'])).toBe(0)
     expect(s.w.out[0]).toBe(packageLine(s.w.pkg.dir))

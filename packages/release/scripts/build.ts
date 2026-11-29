@@ -16,7 +16,7 @@ import { buildInstance } from '../../server-d1/scripts/instance/build.js'
 import { envDatabaseIds, assertNoForbidden } from '../src/forbidden.js'
 import { releaseCommit } from '../src/git.js'
 import { assertClientLayout, assertCommit, assertSdkLayout, assertServerLayout } from '../src/layout.js'
-import { assertRelease, listFiles } from '../src/manifest.js'
+import { listFiles } from '../src/manifest.js'
 import { readReleaseVersion } from '../src/version.js'
 import { packRelease } from '../src/pack.js'
 import { buildSdk } from '../src/sdk-build.js'
@@ -117,7 +117,6 @@ export async function buildRelease(
     assertSdkLayout(sdkDir, version)
     console.log(`sdk: ${listFiles(sdkDir).length} files staged, scanned for forbidden content, layout asserted`)
     assertCommit(manifest.commit)
-    assertRelease(serverDir)
     return { ...packRelease({ clientDir, serverDir, sdkDir, dist: DIST, version }), version, commit }
   } finally {
     rmSync(work, { recursive: true, force: true })

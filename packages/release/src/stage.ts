@@ -166,7 +166,6 @@ export function stageServer(i: StageInput): ReleaseManifest {
   )
   const manifest = buildReleaseManifest({
     name: '@vibase/server-d1',
-    dir: out,
     version: i.version,
     commit: i.commit,
     builtAt: i.builtAt,
