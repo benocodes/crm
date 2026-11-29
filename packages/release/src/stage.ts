@@ -49,6 +49,16 @@ export function readWranglerVersion(serverD1PackageJson: string): string {
 
 const ENGINES = { node: '>=22' }
 const PUBLISH_CONFIG = { access: 'public' }
+const REPO_URL = 'https://github.com/benocodes/crm'
+
+/** The links npm shows on a package page; `dir` is the package's folder under `packages/`. */
+function packageLinks(dir: string) {
+  return {
+    homepage: 'https://docs.vibase.ai',
+    repository: { type: 'git', url: `git+${REPO_URL}.git`, directory: `packages/${dir}` },
+    bugs: { url: `${REPO_URL}/issues` },
+  }
+}
 
 /** The published `package.json` of `@vibase/cli` ([[OPS210]] D3, D22): the client, with no dependencies of any kind. */
 export function clientPackageJson(version: string): Record<string, unknown> {
@@ -57,6 +67,7 @@ export function clientPackageJson(version: string): Record<string, unknown> {
     version,
     description: 'The vibase command line: every operation of a vibase instance as a command.',
     license: 'MIT',
+    ...packageLinks('cli'),
     type: 'module',
     bin: { vibase: 'cli/vibase.js' },
     engines: ENGINES,
@@ -83,6 +94,7 @@ export function serverPackageJson(version: string, wrangler: string): Record<str
     description:
       'A prebuilt vibase Worker for Cloudflare D1, its migrations, workspace app and auth pages, and vibase-server: setup, status and upgrade of an instance.',
     license: 'MIT',
+    ...packageLinks('server-d1'),
     type: 'module',
     bin: { 'vibase-server': 'cli/server.js' },
     engines: ENGINES,
@@ -182,6 +194,7 @@ export function sdkPackageJson(version: string): Record<string, unknown> {
     description:
       'The Vibase TypeScript client: typed methods for every operation of the REST API of a Vibase deployment.',
     license: 'MIT',
+    ...packageLinks('sdk'),
     type: 'module',
     sideEffects: false,
     engines: ENGINES,

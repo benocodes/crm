@@ -62,4 +62,11 @@ describe('OPS262 workspace package names', () => {
       expect(deps.filter((d) => d.startsWith('@vibase/'))).toEqual([])
     }
   })
+  it("each published package.json's repository.directory is the workspace folder of that package", () => {
+    for (const p of [clientPackageJson('1.2.3'), serverPackageJson('1.2.3', '4.5.6'), sdkPackageJson('1.2.3')]) {
+      const { directory } = p.repository as { directory: string }
+      const own = workspace.find((w) => w.pkg.name === p.name)
+      expect(directory).toBe(`packages/${own?.dir}`)
+    }
+  })
 })
