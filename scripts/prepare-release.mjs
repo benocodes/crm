@@ -36,19 +36,32 @@ if (out('git', ['status', '--porcelain'])) fail('the working tree is not clean')
 run('git', ['fetch', '--quiet', 'origin', 'main', '--tags'])
 const head = out('git', ['rev-parse', 'HEAD'])
 if (head !== out('git', ['rev-parse', 'origin/main'])) fail('main is not equal to origin/main: git pull first')
+// Tag the commit that set this version (the merged Version Packages PR), never just HEAD: a later commit would
+// ship under this version while its changeset waits for the next one.
+const releaseCommit = out('git', [
+  'log',
+  '-1',
+  '--format=%H',
+  `-G"version": "${version.replaceAll('.', '\\.')}"`,
+  '--',
+  'packages/cli/package.json',
+])
+if (!releaseCommit) fail(`no commit sets version ${version}`)
+const later = out('git', ['log', '--format=  %h %s', `${releaseCommit}..${head}`])
 if (out('git', ['tag', '--list', tag])) fail(`tag ${tag} already exists`)
 if (out('git', ['ls-remote', '--tags', 'origin', `refs/tags/${tag}`])) fail(`tag ${tag} already exists on origin`)
 
 const dest = join(outRoot, `vibase-${tag}`)
 if (existsSync(dest) && readdirSync(dest).length) fail(`${dest} already exists and is not empty`)
 
-console.log(`Release ${tag} at ${head.slice(0, 7)}; tarballs go to ${dest}`)
+console.log(`Release ${tag} at ${releaseCommit.slice(0, 7)}; tarballs go to ${dest}`)
+if (later) console.log(`Not in this release (landed after the version was set):\n${later}`)
 if (dryRun) {
   console.log('--dry-run: checks passed, nothing tagged')
   process.exit(0)
 }
 
-run('git', ['tag', tag, head])
+run('git', ['tag', tag, releaseCommit])
 run('git', ['push', 'origin', tag])
 
 // Find the release.yml run this tag started, then wait for it.
@@ -70,7 +83,7 @@ for (let i = 0; i < 30 && !runId; i++) {
       '5',
     ]),
   )
-  runId = runs.find((r) => r.headSha === head)?.databaseId
+  runId = runs.find((r) => r.headSha === releaseCommit)?.databaseId
   if (!runId) await sleep(5000)
 }
 if (!runId) fail(`no release.yml run appeared for ${tag}; check the Actions tab`)
