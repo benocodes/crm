@@ -59,7 +59,7 @@ describe('D15 status', () => {
     expect(readdirSync(w.tmpRoot)).toEqual([])
   })
 
-  it('OPS240 P1: prints the package line as vibase-server/<version> (<commit>), <n> files verified, before the plan', async () => {
+  it('OPS240 P1: prints the package line as vibase-server/<version> (<commit>), before the plan', async () => {
     const { w } = await status()
     expect(w.out[0]).toBe(packageLine(w.pkg.dir))
     expect(w.out.join('\n')).not.toMatch(/package: vibase /)

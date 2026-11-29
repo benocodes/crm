@@ -48,9 +48,7 @@ export async function runStatus(argv: string[], deps: InstanceDeps): Promise<num
     )
     const expected = g.manifest.migrations.map((m) => m.name)
     const migrations = statusOf(g.applied, expected)
-    deps.out(
-      `package: vibase-server/${g.manifest.version} (${g.manifest.commit}), ${Object.keys(g.manifest.files).length} files verified`,
-    )
+    deps.out(`package: vibase-server/${g.manifest.version} (${g.manifest.commit})`)
     deps.out(
       `instance: ${g.settings.env} at https://${g.settings.api_host} (worker ${g.settings.worker}, settings ${g.settingsPath})`,
     )

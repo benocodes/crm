@@ -143,9 +143,7 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
     const expected = manifest.migrations.map((m) => m.name)
     const url = `https://${settings.api_host}`
 
-    deps.out(
-      `package: vibase-server/${manifest.version} (${manifest.commit}), ${Object.keys(manifest.files).length} files verified`,
-    )
+    deps.out(`package: vibase-server/${manifest.version} (${manifest.commit})`)
     deps.out(`instance: ${settings.env} at ${url} (worker ${settings.worker}, settings ${g.settingsPath})`)
     deps.out(`live: version ${g.live.version}${g.live.commit ? `, commit ${g.live.commit}` : ''}`)
     for (const n of g.notes) deps.out(`note: ${n}`)
