@@ -34,7 +34,11 @@ describe('the written block under wrangler', () => {
       expect(o.exitCode).toBe(0)
       writeFileSync(COPY, w.state.configText)
       const cfg = unstable_readConfig({ config: COPY, env: 'acme' })
-      const by = (b: string) => cfg.d1_databases.find((d: { binding: string }) => d.binding === b)
+      const by = (b: string) => {
+        const found = cfg.d1_databases.find((d: { binding: string }) => d.binding === b)
+        if (found === undefined) throw new Error(`the config has no D1 binding ${b}`)
+        return found
+      }
       expect(by('DB')).toMatchObject({ database_name: 'vb-crm-acme' })
       expect(by('CONTROL_DB')).toMatchObject({ database_name: 'vb-control-acme' })
       expect(by('CONTROL_DB').database_name).not.toBe(by('DB').database_name)
@@ -42,9 +46,9 @@ describe('the written block under wrangler', () => {
       for (const d of [by('DB'), by('CONTROL_DB')]) expect(d.database_id).toMatch(/^[0-9a-f-]{36}$/)
       expect(by('CONTROL_DB').database_id).not.toBe('00000000-0000-0000-0000-000000000001')
       const dir = resolve(PACKAGE, '../storage-d1/control-migrations')
-      expect(resolve(PACKAGE, by('CONTROL_DB').migrations_dir)).toBe(dir)
+      expect(resolve(PACKAGE, by('CONTROL_DB').migrations_dir!)).toBe(dir)
       expect(existsSync(dir) && readdirSync(dir).some((f) => f.endsWith('.sql'))).toBe(true)
-      expect(resolve(PACKAGE, by('DB').migrations_dir)).toBe(resolve(PACKAGE, '../storage-d1/migrations'))
+      expect(resolve(PACKAGE, by('DB').migrations_dir!)).toBe(resolve(PACKAGE, '../storage-d1/migrations'))
       for (const env of ['smoked1', 'hq']) expect(blockText(w.state.configText, env)).toBe(blockText(REAL, env))
     } finally {
       await db.dispose()
