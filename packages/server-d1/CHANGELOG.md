@@ -1,5 +1,12 @@
 # @vibase/server-d1
 
+## 0.3.2
+
+### Patch Changes
+
+- b81e765: Dependency updates: wrangler 4.168.0, hono 4.13.20, kysely 0.29.9, jose 6.2.14 and zod 4.6.7.
+- 093fb84: `vibase-server` no longer checks the installed files against checksums in `release.json`. That check refused every global install (`npm install -g @vibase/server-d1`), because it counted npm's own `node_modules` as extra files. `release.json` no longer has a `files` list.
+
 ## 0.3.1
 
 ### Patch Changes

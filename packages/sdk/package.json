@@ -1,6 +1,6 @@
 {
   "name": "@vibase/sdk",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "description": "The Vibase TypeScript client: typed methods for every operation of the REST API, generated from its OpenAPI documents (DX603).",
   "license": "MIT",

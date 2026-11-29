@@ -1,5 +1,11 @@
 # @vibase/cli
 
+## 0.3.2
+
+### Patch Changes
+
+- b81e765: Dependency updates: wrangler 4.168.0, hono 4.13.20, kysely 0.29.9, jose 6.2.14 and zod 4.6.7.
+
 ## 0.3.1
 
 ### Patch Changes
