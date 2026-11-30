@@ -1,7 +1,7 @@
 // [[OPS487]]: `vibase-server redeploy`, and `upgrade` and `status` that tell builds apart. Everything runs against the fake wrangler runner and the fake `fetch` of the kit:
 // no network, no Cloudflare. The failure-stop and secrets groups run for both modes (P2): a hand-written second sequence would be a finding.
-import { readdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { statusOf } from '../remote.js'
 import { runStatus } from './status.js'
@@ -17,6 +17,7 @@ import {
   PKG_COMMIT,
   TOKEN,
   trackerJson,
+  validSettings,
   type World,
   type WorldOptions,
 } from './test-kit.js'
@@ -607,4 +608,125 @@ describe('OPS487 D7 status tells builds apart', () => {
     expect(code).toBe(0)
     expect(w.out.join('\n')).toMatch(/nothing to do/)
   })
+})
+
+// [[OPS736]] D10, P2 to P4: the one-time disconnect notice. The file is written pretty, so "byte-equal" is the whole file.
+const NOTICE =
+  'If a Git repository deploys this Worker (the Deploy to Cloudflare button connects one), disconnect it now: in the Cloudflare dashboard, Workers & Pages > vault-demo > Settings > Builds > Disconnect. Deploy with vibase-server from here on.'
+const linked = (over: Record<string, unknown> = { repo_notice: true }) => validSettings(over)
+const textOfSettings = (w: World) => readFileSync(w.settingsPath, 'utf8')
+const notices = (w: World) => [...w.out, ...w.err].filter((l) => /disconnect it now/i.test(l))
+const beside = (w: World) => readdirSync(dirname(w.settingsPath)).filter((n) => n.endsWith('.tmp'))
+const SUCCESS = { upgrade: /^upgraded demo to 0\.1\.0$/, redeploy: /^redeployed demo to 0\.1\.0$/ }
+const linkedRun = async (
+  mode: Mode,
+  s: Sim,
+  extra: string[] = [],
+  o: WorldOptions = {},
+  settings: Record<string, unknown> = linked(),
+) => {
+  const w = worldFor(s, { ...o, settings })
+  const before = textOfSettings(w)
+  const code = await runners[mode](['--env', 'demo', ...extra], w.deps)
+  return { w, code, before }
+}
+
+describe('OPS736 group 2: the notice matrix', () => {
+  const same = { version: PKG_VERSION, commit: PKG_COMMIT }
+  const otherBuild = { version: PKG_VERSION, commit: '1111111' }
+  type Cell = [string, Partial<Sim>, string[], WorldOptions, number]
+  const common: Cell[] = [
+    ['a dry run', {}, ['--dry-run'], {}, 0],
+    ['a declined proceed?', {}, [], { terminal: true, answers: ['n'] }, 0],
+    ['a refusal before the first step', { unreachable: true }, [], {}, 2],
+    ['a failure at migrate', { crm: ['0001_a.sql'], failCrmApply: true }, [], {}, 3],
+    ['a failure at deploy', { failDeploy: true }, [], {}, 3],
+    ['a failure at verify', { neverSwitch: true }, [], {}, 3],
+    ['a failure at smoke', { smoke: { '/openapi.json': [200, {}] } }, [], {}, 3],
+  ]
+  const only: Record<Mode, Cell[]> = {
+    upgrade: [
+      ['nothing to do', { live: same }, [], {}, 0],
+      ['the same version with a different build', { live: otherBuild }, [], {}, 2],
+    ],
+    redeploy: [],
+  }
+  for (const mode of ['upgrade', 'redeploy'] as const) {
+    describe(mode, () => {
+      it('success: the notice once, right after the success line; only repo_notice leaves the file', async () => {
+        const settings = linked({ repo_notice: true, owner_email: 'owner@example.com', crons: ['* * * * *'] })
+        const { w, code } = await linkedRun(mode, sim(), [], {}, settings)
+        expect(w.err).toEqual([])
+        expect(code).toBe(0)
+        expect(notices(w)).toEqual([NOTICE])
+        const at = w.out.findIndex((l) => SUCCESS[mode].test(l))
+        expect(at).toBeGreaterThan(-1)
+        expect(w.out.slice(at + 1)).toEqual([NOTICE])
+        const { repo_notice: _r, ...rest } = settings as Record<string, unknown>
+        const after = JSON.parse(textOfSettings(w)) as Record<string, unknown>
+        expect(after).toEqual(rest)
+        expect(Object.keys(after)).toEqual(Object.keys(rest))
+        expect(beside(w)).toEqual([])
+      })
+      it.each([...common, ...only[mode]])('%s: no notice, the file byte-equal', async (_n, over, extra, o, exit) => {
+        const { w, code, before } = await linkedRun(mode, sim(over), extra, o)
+        expect(code, w.all()).toBe(exit)
+        expect(notices(w)).toEqual([])
+        expect(textOfSettings(w)).toBe(before)
+        expect(beside(w)).toEqual([])
+      })
+      it.each([
+        ['false', { repo_notice: false }],
+        ['no key', {}],
+      ])('a file with %s prints nothing on success and is not rewritten', async (_n, over) => {
+        const { w, code, before } = await linkedRun(mode, sim(), [], {}, linked(over))
+        expect(code, w.all()).toBe(0)
+        expect(w.out.some((l) => SUCCESS[mode].test(l))).toBe(true)
+        expect(notices(w)).toEqual([])
+        expect(textOfSettings(w)).toBe(before)
+      })
+    })
+  }
+})
+
+describe('OPS736 group 3: once, and a removal that fails', () => {
+  it.each(['upgrade', 'redeploy'] as const)('%s: a second successful run on the same file prints nothing', async (mode) => {
+    const w = worldFor(sim(), { settings: linked() })
+    expect(await runRedeploy(['--env', 'demo'], w.deps), w.all()).toBe(0)
+    expect(notices(w)).toHaveLength(1)
+    // The same file, a fresh instance to deploy onto: the second world only borrows the first one's settings path.
+    const second = worldFor(sim(), { settings: linked() })
+    expect(await runners[mode](['--env', 'demo', '--settings', w.settingsPath], second.deps), second.all()).toBe(0)
+    expect(notices(second)).toEqual([])
+    expect(beside(w)).toEqual([])
+  })
+  it.each(['upgrade', 'redeploy'] as const)(
+    '%s: the key cannot be removed: one note naming the file, exit 0, and the next successful run prints it again',
+    async (mode) => {
+      const w = worldFor(sim(), { settings: linked() })
+      const before = textOfSettings(w)
+      const dir = dirname(w.settingsPath)
+      // A directory nothing can be created in: the temp file of the atomic rewrite fails.
+      chmodSync(dir, 0o500)
+      let code: number
+      try {
+        code = await runners[mode](['--env', 'demo'], w.deps)
+      } finally {
+        chmodSync(dir, 0o700)
+      }
+      expect(code, w.all()).toBe(0)
+      expect(w.err).toEqual([])
+      expect(notices(w)).toEqual([NOTICE])
+      const notes = w.out.slice(w.out.indexOf(NOTICE) + 1)
+      expect(notes).toHaveLength(1)
+      expect(notes[0]).toMatch(/^note: /)
+      expect(notes[0]).toContain(w.settingsPath)
+      expect(textOfSettings(w)).toBe(before)
+      expect(beside(w)).toEqual([])
+      const next = worldFor(sim(), { settings: linked() })
+      expect(await runners[mode](['--env', 'demo', '--settings', w.settingsPath], next.deps), next.all()).toBe(0)
+      expect(notices(next)).toEqual([NOTICE])
+      expect(JSON.parse(textOfSettings(w))).not.toHaveProperty('repo_notice')
+    },
+  )
 })

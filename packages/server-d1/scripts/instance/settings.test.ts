@@ -1,7 +1,7 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { defaultSettingsPath, loadSettings, parseSettings } from './settings.js'
+import { defaultSettingsPath, loadSettings, parseSettings, recordSchemaFile } from './settings.js'
 import { PLACEHOLDER_DATABASE_ID, CONTROL_PLACEHOLDER_DATABASE_ID } from '../remote.js'
 import { CONTROL_D1, cleanup, controlSettings, mkTmp, noControlSettings, UUID, validSettings } from './test-kit.js'
 import { InstanceRefusal } from './types.js'
@@ -106,5 +106,28 @@ describe('OPS275 control_d1 (P1, P2, D16)', () => {
     refuses(controlSettings({ control_d1: { ...CONTROL_D1, name: 'vault-demo' } }), /control_d1\.name.*d1\.name/)
     refuses(controlSettings({ control_d1: { id: CONTROL_D1.id } }), /control_d1\.name/)
     refuses(controlSettings({ control_d1: 'x' }), /control_d1 must be an object/)
+  })
+})
+
+describe('OPS736 D10: repo_notice, an optional boolean of the full record', () => {
+  it.each([true, false])('%s parses and round-trips', (v) => {
+    const s = parse(validSettings({ repo_notice: v }))
+    expect(s.repo_notice).toBe(v)
+    expect(parse(JSON.parse(JSON.stringify(s)))).toEqual(s)
+  })
+  it('absent stays absent', () => expect(parse(validSettings())).not.toHaveProperty('repo_notice'))
+  it.each([
+    ['a string', 'true'],
+    ['a number', 1],
+    ['null', null],
+  ])('refuses %s, naming the key', (_n, v) =>
+    refuses(validSettings({ repo_notice: v }), /repo_notice must be true or false/),
+  )
+  it('recordSchemaFile keeps it and every other key', () => {
+    const p = join(mkTmp(), 'demo.json')
+    const before = validSettings({ repo_notice: true })
+    writeFileSync(p, JSON.stringify(before))
+    recordSchemaFile(p, '/abs/schema.json')
+    expect(JSON.parse(readFileSync(p, 'utf8'))).toEqual({ ...before, schema: '/abs/schema.json' })
   })
 })
