@@ -273,6 +273,16 @@ describe('the database pair never turns Google sign-in on (D6)', () => {
     expect((await builtIn.fetch(new Request(`${AUTH_BASE}/inbound/gmail`, { method: 'POST' }))).status).not.toBe(503)
     const doc = (await (await builtIn.fetch(new Request(`${AUTH_BASE}/.well-known/vibase`))).json()) as any
     expect(doc.auth.sign_in_methods).toEqual(['password'])
+    // And the provider itself: Google sign-in cannot be started.
+    const start = await builtIn.fetch(
+      new Request(`${AUTH_BASE}/auth/sign-in/social`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: AUTH_BASE, 'cf-connecting-ip': '203.0.113.9' },
+        body: JSON.stringify({ provider: 'google', callbackURL: '/app/sign-in' }),
+      }),
+    )
+    expect(start.status).toBe(404)
+    expect(await start.text()).not.toContain(DB_CLIENT.id)
   })
 })
 
