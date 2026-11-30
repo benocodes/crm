@@ -143,7 +143,13 @@ evidence kind; this skill is how the coder proves it, and `execute-cycle` is the
   count: [[UI504]]'s red run had the clerk rows of `packages/server-d1/src/assets-serving.test.ts` red because the
   test's Worker env lacked `CONTROL_DB`, not because the asset path was served; the helper was fixed in the green
   commit. A test that is red for a harness reason would pass for the wrong reason once the harness is fixed, so fix
-  the harness before recording the red run, and say so in `RESULT.md`.
+  the harness before recording the red run, and say so in `RESULT.md`. The same holds for a new key in a parser that
+  refuses unknown keys: every red test whose fixture carries the key fails with `unknown key` before the behaviour runs,
+  which proves only the parser. Prove each behaviour with its own absence mutation once the parser accepts the key
+  ([[OPS736]]: `repo_notice`, M2–M6 and M8 in its `RESULT.md`).
+- **A failed local file write is injected by the directory's mode, not a mocked `fs`.** `chmodSync(dir, 0o500)` makes
+  a temp-file-plus-rename rewrite fail for real; restore `0o700` in `finally`, and assert no `*.tmp` is left beside
+  the file ([[OPS736]], `packages/server-d1/scripts/instance/redeploy.test.ts`, group 3).
 - **A refusal the real producer cannot emit is proven on crafted inputs at the unit.** Better Auth signs with a key
   encrypted by `AUTH_SECRET`, so it cannot mint a token with a wrong `iss` or `aud`; [[CORE244]] proved those refusals
   (and their absence mutations) at the adapter on hand-signed Ed25519 tokens (`packages/api/src/auth/better-auth.test.ts`)
