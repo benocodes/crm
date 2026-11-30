@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { sql, type SqlBool } from 'kysely'
 import { readMaybe } from '@vibase/storage'
 import { ApiError } from '../errors.js'
-import { normalizeIdentityValue, type IdentityKind } from '../identity/normalize.js'
+import { IDENTITY_KINDS, normalizeIdentityValue, type IdentityKind } from '../identity/normalize.js'
 import { definePreparedResource } from '../storage/definition.js'
 import { withColumnSorts } from '../storage/sorts.js'
 import { withColumnFilters } from '../storage/column-filters.js'
@@ -22,7 +22,7 @@ export type IdentityRecord = {
 const record = z.object({
   id: z.uuid(),
   organization_id: z.uuid(),
-  kind: z.enum(['email', 'phone']),
+  kind: z.enum(IDENTITY_KINDS),
   value: z.string(),
   contact_id: z.uuid().nullable(),
   own: z.boolean(),
@@ -32,7 +32,7 @@ const record = z.object({
 })
 
 const create = z.strictObject({
-  kind: z.enum(['email', 'phone']),
+  kind: z.enum(IDENTITY_KINDS),
   value: z.string().min(1).max(320),
   contact_id: z.uuid().optional(),
   own: z.literal(true).optional(),
@@ -91,7 +91,7 @@ export const identities = withColumnFilters(
       },
       references: { contact_id: { table: 'contacts', live: true } },
       filters: {
-        kind: { schema: z.enum(['email', 'phone']) },
+        kind: { schema: z.enum(IDENTITY_KINDS) },
         value: {
           schema: z.string().min(1).max(320),
           normalize: (value, filters) => {

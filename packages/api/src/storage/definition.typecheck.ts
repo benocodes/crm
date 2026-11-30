@@ -3,6 +3,7 @@
 // sibling, and nothing is cast around the call.
 import { z } from 'zod'
 import { membershipRecord } from '../account/organizations.js'
+import { IDENTITY_KINDS } from '../identity/normalize.js'
 import { agentRecord, agents } from '../resources/agents.js'
 import { API_KEY_COLUMN_KINDS, apiKeyRecord, apiKeys } from '../resources/api-keys.js'
 import { memberships } from '../resources/memberships.js'
@@ -149,7 +150,7 @@ const companiesRecord = z.object({ id: z.uuid(), name: z.string(), domain: z.str
 const contactsRecord = z.object({ id: z.uuid(), name: z.string().nullable(), company_id: z.uuid().nullable() })
 const identitiesRecord = z.object({
   id: z.uuid(),
-  kind: z.enum(['email', 'phone']),
+  kind: z.enum(IDENTITY_KINDS),
   value: z.string(),
   contact_id: z.uuid().nullable(),
   own: z.boolean(),

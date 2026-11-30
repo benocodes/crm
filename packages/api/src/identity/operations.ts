@@ -3,13 +3,14 @@ import type { AnyResource, TenantOperation } from '../registry.js'
 import { defaultBuiltIns, type BuiltIns } from '../resources/built-ins.js'
 import { identities } from '../resources/identities.js'
 import { mergeOperation } from './merge.js'
+import { IDENTITY_KINDS } from './normalize.js'
 import { resolveOperation } from './resolve.js'
 
 const resolveBody = z.strictObject({
   identities: z
     .array(
       z.strictObject({
-        kind: z.enum(['email', 'phone']),
+        kind: z.enum(IDENTITY_KINDS),
         value: z.string().min(1).max(320),
         name: z.string().trim().min(1).max(500).optional(),
       }),

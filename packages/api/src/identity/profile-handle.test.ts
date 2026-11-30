@@ -6,8 +6,8 @@ import { normalizeProfileValue, PROFILE_KINDS, type ProfileKind } from './profil
 
 /** The refusal classes of D2; each message matches exactly one pattern (checked below). */
 const CLASSES = {
-  platform: /^wrong platform: expected a (LinkedIn|X|GitHub|Instagram|Facebook|TikTok) URL/,
-  url: /^not a (LinkedIn|X|GitHub|Instagram|Facebook|TikTok) profile URL/,
+  platform: /^wrong platform: expected a profile URL on \S+ \((LinkedIn|X|GitHub|Instagram|Facebook|TikTok)\)/,
+  url: /^not a profile URL \((LinkedIn|X|GitHub|Instagram|Facebook|TikTok)\)/,
   person: /^not a person's profile/,
   short: /^short link/,
   handle: /^invalid (LinkedIn|X|GitHub|Instagram|Facebook|TikTok) handle/,
