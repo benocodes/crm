@@ -12,7 +12,7 @@ type Platform = {
   /** The host the wrong-platform refusal names. */
   readonly domain: string
   readonly hosts: RegExp
-  /** The first path segments, lowercase, that are platform pages and not a person. */
+  /** The first path segments, lowercase, that are platform pages and not a person; refused as bare handles too, except LinkedIn's. */
   readonly reserved: ReadonlySet<string>
   /** The handle's shape after lowercasing. */
   readonly shape: RegExp
@@ -77,7 +77,8 @@ const PLATFORMS: Readonly<Record<ProfileKind, Platform>> = {
     domain: 'tiktok.com',
     hosts: /^(?:(?:www|m)\.)?tiktok\.com$/,
     reserved: new Set(),
-    shape: /^[a-z0-9._]{2,24}$/,
+    // 2-24, not ending in `.` (TikTok's own rule)
+    shape: /^[a-z0-9._]{1,23}[a-z0-9_]$/,
   },
 }
 
@@ -88,6 +89,15 @@ const SHORT_HOSTS =
 /** Scheme (optional), authority, path, query; the fragment is dropped. Split by hand so Node and workerd cannot differ. */
 const URL_PARTS = /^(?:https?:\/\/)?([^/?#]*)([^?#]*)(?:\?([^#]*))?/i
 
+/** A host as matched: lowercase, without the one trailing dot of the DNS root form (`github.com.`). */
+const asHost = (host: string) => host.toLowerCase().replace(/\.$/, '')
+
+/** `segment` (lowercase) names a platform page: a reserved word, or any `*.php` on Facebook. */
+const isPlatformPage = (kind: ProfileKind, segment: string) =>
+  PLATFORMS[kind].reserved.has(segment) || (kind === 'facebook' && segment.endsWith('.php'))
+
+const platformPage = (kind: ProfileKind) => invalid(`not a person's profile: a ${PLATFORMS[kind].label} platform page`)
+
 const invalid = (message: string) => new ApiError(400, 'invalid_identity', message)
 const shortLink = () => invalid('short link: short links are not followed, give the profile URL or the handle')
 
@@ -95,7 +105,7 @@ const shortLink = () => invalid('short link: short links are not followed, give 
 function handleInUrl(kind: ProfileKind, url: string): string {
   const platform = PLATFORMS[kind]
   const [, authority = '', path = '', query = ''] = URL_PARTS.exec(url)!
-  const host = authority.toLowerCase()
+  const host = asHost(authority)
   const notProfile = () => invalid(`not a profile URL (${platform.label})`)
   if (SHORT_HOSTS.test(host) || (PLATFORMS.tiktok.hosts.test(host) && /^\/t(\/|$)/i.test(path))) throw shortLink()
   // a port, userinfo or another scheme (`ftp:`) is not a profile link
@@ -106,8 +116,8 @@ function handleInUrl(kind: ProfileKind, url: string): string {
   const segments = path.replace(/\/$/, '').split('/').slice(1)
   const [first = '', second, third] = segments
   const head = first.toLowerCase()
-  if (platform.reserved.has(head) || (kind === 'facebook' && head.endsWith('.php') && head !== 'profile.php'))
-    throw invalid(`not a person's profile: a ${platform.label} platform page`)
+  // `profile.php?id=` is the one Facebook `*.php` page that names a person
+  if (isPlatformPage(kind, head) && !(kind === 'facebook' && head === 'profile.php')) throw platformPage(kind)
   if (kind === 'linkedin') {
     if (segments.length !== 2 || head !== 'in' || !second) throw notProfile()
     return second
@@ -142,13 +152,16 @@ export function normalizeProfileValue(kind: ProfileKind, value: string): string 
   const platform = PLATFORMS[kind]
   const input = value.trim().replace(/^@/, '')
   const isUrl =
-    /^https?:\/\//i.test(input) || input.includes('/') || platform.hosts.test(input.split(/[?#]/)[0]!.toLowerCase())
+    /^https?:\/\//i.test(input) || input.includes('/') || platform.hosts.test(asHost(input.split(/[?#]/)[0]!))
   let handle = isUrl ? handleInUrl(kind, input) : input
   if (kind === 'linkedin') handle = percentDecoded(handle)
   handle = handle.toLowerCase()
   // one stored form for canonically equal spellings (a composed and a decomposed `ü`)
   if (kind === 'linkedin') handle = handle.normalize('NFC')
+  // A stored value reads back as `<host>/<value>`, so a platform page is no handle, bare or not. LinkedIn's slugs sit after `/in/`.
+  if (kind !== 'linkedin' && isPlatformPage(kind, handle)) throw platformPage(kind)
   // A stored value is normalised again (the doors, D14), so a handle that would then read as a URL is refused.
-  if (!platform.shape.test(handle) || platform.hosts.test(handle)) throw invalid(`invalid ${platform.label} handle`)
+  if (!platform.shape.test(handle) || platform.hosts.test(asHost(handle)))
+    throw invalid(`invalid ${platform.label} handle`)
   return handle
 }
