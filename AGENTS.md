@@ -158,7 +158,7 @@ another dated paragraph.
 
 | Environment | What it is | Agents may | Keys |
 |---|---|---|---|
-| `smoked1` | the agents' own single-organisation D1 instance: `--env smoked1`, `api.smoked1.vibase.ai`, Worker `vb-smoked1` on Better Auth ([[OPS251]]; the old `vault-smoked1` resources await the user's deletion) | deploy, migrate, set secrets and create its `vb-` resources, as listed below | `.env.smoked1` |
+| `smoked1` | the agents' own single-organisation D1 instance, owned and run by agents: `--env smoked1`, `api.smoked1.vibase.ai`, Worker `vb-smoked1` on Better Auth ([[OPS251]]; the old `vault-smoked1` resources await the user's deletion) | deploy, migrate, set secrets, create its `vb-` resources, hold the owner seat and add test data, as listed below | `.env.smoked1` (main checkout) |
 | Clerk dev instance | the Clerk *development* instance (`sk_test_`/`pk_test_`, `CLERK_JWT_KEY`, `CLERK_FRONTEND_API_URL`) | configure it and create and delete test users, for tests and E2E, as listed below | `.env.dev` |
 | `hq` | the Vibase team's production instance: `--env hq`, Worker `vault-hq`, `api.hq.vibase.ai` | nothing: every deploy, migration or Clerk change is a hard stop | `.env.hq`, never sourced or printed |
 | `hq-staging` | a later staging copy of `hq`: `--env hq-staging`, `api.hq-staging.vibase.ai` | nothing, as for `hq` | `.env.hq-staging`, never sourced or printed |
@@ -177,16 +177,19 @@ scripts.
   migrations to them, and move `smoked1` onto them (the rename and the Better Auth cutover, [[OPS250]]);
 - set Worker secrets on whichever Worker serves it (`wrangler secret put --env smoked1`, or the guarded setup
   scripts), for example `AUTH_GOOGLE_CLIENT_ID` and `AUTH_GOOGLE_CLIENT_SECRET`, and generate, set or
-  regenerate its own `AUTH_SECRET` (Better Auth, [[CORE243]]; regenerating signs everyone out of `smoked1`).
+  regenerate its own `AUTH_SECRET` (Better Auth, [[CORE243]]; regenerating signs everyone out of `smoked1`);
+- act as its owner: claim the owner seat (`owner-reset`) as `smoked1-owner@vibase.test`, create agents and keys,
+  and add test data through product operations (no mail to a real person, no external account).
 
-Secret values come only from the gitignored `.env.smoked1` or the macOS keychain, are piped on stdin, and are
-never printed, logged, committed or put on a command line. `.env.hq` and `.env.hq-staging` are never a source:
-the user copies a value into `.env.smoked1` first.
+Secret values come only from the gitignored `.env.smoked1` in the main checkout (copy it into a worktree) or the
+macOS keychain, are piped on stdin, and are never printed, logged, committed or put on a command line. That file
+holds the durable owner login and operator key (names in `ship-branch`). `.env.hq` and `.env.hq-staging` are never
+a source: the user copies a value into `.env.smoked1` first.
 
 Still hard stops on `smoked1`, until the user confirms each: deleting the old `vault-smoked1` resources, DNS
 and custom-domain changes, and creating any resource not listed above.
 
-(User rulings: 2026-10-28, 2026-11-13, 2026-11-14, 2026-11-16; [[OPS250]], [[CORE259]], [[OPS262]], [[CORE294]], [[OPS210]].)
+(User rulings: 2026-10-28, 2026-11-13, 2026-11-14, 2026-11-16, 2026-11-30; [[OPS250]], [[CORE259]], [[OPS262]], [[CORE294]], [[OPS210]], [[CORE721]] 721.53.)
 
 **Clerk dev instance.** It is the agents' own for tests and E2E: they may configure it (session-token claims
 such as `vibase_role`, OAuth applications, device grant, dynamic client registration) and create and delete
