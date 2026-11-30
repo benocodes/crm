@@ -71,7 +71,7 @@ const PLATFORMS: Readonly<Record<ProfileKind, Platform>> = {
       ),
     ),
     // a numeric id of 1-20 digits, or a username of 5-50 with a letter, periods kept (D4). Facebook's own rules (726.2): a username neither starts
-    // nor ends with `.` (the first lookahead), and holds no dot-separated label `com` or `net`, its rule against extensions (the second).
+    // nor ends with `.` (the first lookahead), and holds no dot-separated label `com` or `net`, so it cannot end like a web address (the second).
     shape: /^(?:[0-9]{1,20}|(?!\.|.*\.$)(?!(?:.*\.)?(?:com|net)(?:\.|$))(?=[0-9.]*[a-z])[a-z0-9.]{5,50})$/,
   },
   tiktok: {

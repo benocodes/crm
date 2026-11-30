@@ -1,6 +1,5 @@
-// Type-level tests ([[CORE726]], [[CORE721]] D10, D11), run by `pnpm -C packages/api typecheck`: the storage row type and `@vibase/db` take every
-// identity kind, while capture, the channel port, form mapping and the channel test kit keep the narrow address type and refuse a profile kind.
-import type { Database as PostgresDatabase } from '@vibase/db'
+// Type-level tests ([[CORE726]], [[CORE721]] D10, D11), run by `pnpm -C packages/api typecheck`: the storage row type takes every identity kind
+// (`@vibase/db`'s override is pinned to it in `@vibase/storage-postgres`, which may import both), while capture, the channel port, form mapping and the channel test kit keep the narrow address type and refuse a profile kind.
 import type { StorageDatabase } from '@vibase/storage'
 import type { AddressKind, ChannelFacts } from '../channels/port.js'
 import type { FormSubmitter } from '../forms/map-submission.js'
@@ -15,9 +14,7 @@ const equal = <T extends true>(_: T) => {}
 
 // the wide side: the row types follow the one `IDENTITY_KINDS` list, both ways
 equal<Equal<StorageDatabase['identities']['kind'], IdentityKind>>(true)
-equal<Equal<PostgresDatabase['identities']['kind'], IdentityKind>>(true)
 export const row: StorageDatabase['identities']['kind'] = 'linkedin'
-export const postgresRow: PostgresDatabase['identities']['kind'] = 'tiktok'
 export const resolveEntry: ResolveEntry = { kind: 'github', value: 'octocat' }
 
 // the narrow side
