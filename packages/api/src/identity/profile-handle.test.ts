@@ -55,6 +55,8 @@ const ACCEPTED: Record<ProfileKind, readonly Accepted[]> = {
     // a Devanagari vowel sign is a combining mark, part of the script's words
     ['रवि-कुमार', 'रवि-कुमार'],
     ['https://www.linkedin.com/in/company', 'company'],
+    // LinkedIn's reserved words sit where `in` sits, not where the slug does
+    ['company', 'company'],
   ],
   x: [
     ['ori', 'ori'],
@@ -84,6 +86,7 @@ const ACCEPTED: Record<ProfileKind, readonly Accepted[]> = {
     ['GitHub.com/octocat', 'octocat'],
     ['https://github.com/octocat?tab=repositories', 'octocat'],
     ['https://github.com/octocat#readme', 'octocat'],
+    ['http://github.com./octocat', 'octocat'],
   ],
   instagram: [
     ['nasa', 'nasa'],
@@ -118,6 +121,8 @@ const ACCEPTED: Record<ProfileKind, readonly Accepted[]> = {
     ['https://www.facebook.com/100004123456789', '100004123456789'],
     ['100004123456789', '100004123456789'],
     ['@100004123456789', '100004123456789'],
+    // a host with one trailing dot is that host
+    ['https://www.facebook.com./john.smith', 'john.smith'],
   ],
   tiktok: [
     ['khaby.lame', 'khaby.lame'],
@@ -215,6 +220,7 @@ const REFUSED: Record<ProfileKind, readonly Refused[]> = {
     ),
     ['https://twitter.com/intent/follow?screen_name=ori', 'person'],
     ['https://x.com/Home', 'person'],
+    ['Home', 'person'],
     ...each(
       ['https://x.com/ori/status/1234567890', 'x.com/ori/likes', 'https://x.com/', 'x.com', 'twitter.com'],
       'url',
@@ -250,6 +256,7 @@ const REFUSED: Record<ProfileKind, readonly Refused[]> = {
       'person',
     ),
     ['github.com/orgs/acme/people', 'person'],
+    ['orgs', 'person'],
     ...each(['https://github.com/octocat/hello-world', 'github.com', 'https://github.com/'], 'url'),
     ...each(
       ['https://gitlab.com/octocat', 'https://gist.github.com/octocat', 'linkedin.com/in/octocat', 'octocat/hello'],
@@ -277,6 +284,7 @@ const REFUSED: Record<ProfileKind, readonly Refused[]> = {
       'person',
     ),
     ['https://www.instagram.com/p/Cabc123/', 'person'],
+    ['explore', 'person'],
     ...each(['https://www.instagram.com/nasa/tagged/', 'instagram.com', 'https://instagram.com/'], 'url'),
     ...each(['https://www.tiktok.com/@nasa', 'https://help.instagram.com/nasa'], 'platform'),
     // a handle equal to one of the kind's hosts would read back as a URL, so it is never stored
@@ -316,6 +324,8 @@ const REFUSED: Record<ProfileKind, readonly Refused[]> = {
     ),
     ['https://www.facebook.com/pages/Acme/123456', 'person'],
     ['https://www.facebook.com/photo.php?fbid=1', 'person'],
+    ['marketplace', 'person'],
+    ['profile.php', 'person'],
     ...each(
       [
         'https://www.facebook.com/john.smith/about',
@@ -334,6 +344,10 @@ const REFUSED: Record<ProfileKind, readonly Refused[]> = {
       'url',
     ),
     ...each(['https://www.instagram.com/john.smith', 'https://business.facebook.com/john.smith'], 'platform'),
+    ['facebook.com.', 'url'],
+    ['https://fb.me./abc', 'short'],
+    ['facebook.com/facebook.com.', 'handle'],
+    ['https://www.facebook.com../john.smith', 'platform'],
     ...each(
       [
         'https://www.facebook.com/profile.php?id=john.smith',
@@ -360,6 +374,8 @@ const REFUSED: Record<ProfileKind, readonly Refused[]> = {
       'url',
     ),
     ...each(['https://www.instagram.com/khaby', 'https://ads.tiktok.com/@khaby'], 'platform'),
+    ['tiktok.com.', 'url'],
+    ['https://www.tiktok.com./t/ZTabc123/', 'short'],
     ...each(
       ['kha-by', 'https://www.tiktok.com/@@khaby', 'https://www.tiktok.com/@', 'tiktok.com/@m.tiktok.com'],
       'handle',
@@ -442,7 +458,8 @@ const BOUNDARIES: Record<ProfileKind, { accepted: readonly Accepted[]; refused: 
       [a(24), a(24)],
       ['_.a', '_.a'],
     ],
-    refused: ['a', a(25), ''],
+    // not ending in `.`
+    refused: ['a', a(25), '', '..', 'a.'],
   },
 }
 
