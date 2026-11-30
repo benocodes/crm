@@ -92,17 +92,7 @@ const signInForm = async (page: Page, email: string, password: string) => {
   await visit(page, '/app/sign-in')
 }
 
-test('1. discovery says self_service_reset: true, and /sign-in offers "Forgot password?" instead of the ask-an-owner line', async ({
-  request,
-}) => {
-  const doc = (await (await request.get('/.well-known/vibase')).json()) as any
-  expect(doc.auth.self_service_reset).toBe(true)
-  await visit(anon.page, '/app/sign-in')
-  await expect(anon.page.getByRole('button', { name: 'Forgot password?' })).toBeVisible()
-  await expect(anon.page.getByText(/ask an owner/i)).toHaveCount(0)
-})
-
-test('2. setup: the owner signs up from the bootstrap URL and invites the member; the member signs up through the link; a second browser signs in as the member', async ({
+test('1. setup: the owner signs up from the bootstrap URL and invites the member; the member signs up through the link; a second browser signs in as the member', async ({
   request,
 }) => {
   expect(INVITE_URL, 'E2E_INVITE_URL: the URL bootstrap printed').toBeTruthy()
@@ -139,6 +129,17 @@ test('2. setup: the owner signs up from the bootstrap URL and invites the member
   await expect(anon.page.getByLabel('Email')).toBeVisible()
   await signInForm(other.page, MEMBER, OLD)
   await expect(other.page.getByText(`Signed in as ${MEMBER}`)).toBeVisible()
+})
+
+// Runs after the owner has signed up: on an instance with no owner `/app/sign-in` goes to `/app/setup` ([[CORE733]] D7, CORE742).
+test('2. discovery says self_service_reset: true, and /sign-in offers "Forgot password?" instead of the ask-an-owner line', async ({
+  request,
+}) => {
+  const doc = (await (await request.get('/.well-known/vibase')).json()) as any
+  expect(doc.auth.self_service_reset).toBe(true)
+  await visit(anon.page, '/app/sign-in')
+  await expect(anon.page.getByRole('button', { name: 'Forgot password?' })).toBeVisible()
+  await expect(anon.page.getByText(/ask an owner/i)).toHaveCount(0)
 })
 
 test('3. a known address: Forgot password? reveals the form (axe clean), the confirmation replaces it, and exactly one message is captured', async ({
