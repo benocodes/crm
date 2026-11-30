@@ -1,7 +1,8 @@
 import { ApiError } from '../errors.js'
 
-export type IdentityKind = 'email' | 'phone'
-export const IDENTITY_KINDS: readonly IdentityKind[] = ['email', 'phone']
+/** The one list of identity kinds every identity schema reads ([[CORE721]] D11); its values are the rows of `identity_kinds` (D16). */
+export const IDENTITY_KINDS = ['email', 'phone'] as const
+export type IdentityKind = (typeof IDENTITY_KINDS)[number]
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 /** The stored form of a phone; `identities_phone_e164` (CORE721 D6) accepts exactly what this accepts. */

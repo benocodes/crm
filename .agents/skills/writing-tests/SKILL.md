@@ -320,6 +320,13 @@ evidence kind; this skill is how the coder proves it, and `execute-cycle` is the
   from the last allowed request, not the first ([[CORE304]]).
 - **An absence test ("never reveals X") only counts once seen failing** with the leak deliberately injected,
   on every code path that renders the value.
+- **A normaliser whose output is stored needs hostile rows in every input form**, not only the spec's table of real
+  shapes. Test each refusal rule on every form that reaches it (a reserved word as a URL path *and* as a bare handle), each
+  host in its equivalent spellings (case, one trailing dot: `facebook.com.` is `facebook.com`), and the shape's edge
+  characters at both ends. Then ask of every accepted output whether normalising it again reads it as something else (a
+  URL, a host, a page): the doors re-normalise stored values, so such an output is a bug even when it passes the shape.
+  [[CORE722]]'s 517-row table passed while a review probe stored `home`, `profile.php`, `facebook.com.` and `..` as
+  handles (`packages/api/src/identity/profile-handle.test.ts`).
 - **A redaction canary suite needs structure-injection canaries**, not only content canaries. For every parser in the
   redactor that keeps some structure (a `;` split, a `name=` prefix, a quoted string, an escape, an RFC 2047 frame, a JSON
   key path), plant a canary *shaped like that structure inside the content*: `filename="Invoice; CANARY=Q3.pdf"`,
