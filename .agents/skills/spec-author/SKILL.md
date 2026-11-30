@@ -213,6 +213,11 @@ Use these headings in order. Skip ones that don't apply — an empty section is 
    mechanism. [[AGT701]]'s first approved design invented a stateless signed claim token, its own operation, page and
    audit action beside the owner's invitation link; the user overturned it ("no new link mechanism", ruling 701.13)
    and the spec took four passes (~600k tokens). The kept design is one nullable column on the invitation.
+   **A flag means what it records, not what its first consumer does with it.** Do not refuse a true value because no
+   code reads it for that subject yet: the refusal is extra code, a test and an error path, and it blocks real data.
+   [[CORE721]] D9 refused `own: true` on profile identities because capture, `own`'s only reader, never reads profile
+   kinds; the user overturned it the same day (729.1): `own` records that an account is the organisation's, which is
+   worth knowing without capture. Removing the refusal took a cycle ([[CORE729]]).
    **Before pinning a library that Worker code will import, bundle it the way `smoke:worker` does:** a one-line
    entry importing what the spec uses, through `esbuild --bundle --platform=browser
    --conditions=workerd,worker,browser --format=esm`. Types and docs don't show a top-level Node import; the

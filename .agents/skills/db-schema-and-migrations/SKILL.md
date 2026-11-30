@@ -380,7 +380,12 @@ expectations in the same change (it turned the gate red at both [[CORE679]] and 
 and the control chain starts the same way at `control-migrations/0001_genesis.sql`. **Genesis was edited in place during milestone AA
 (decision 678.2); since the first public release it is frozen ([[OPS681]]): both genesis files are immutable like every
 committed migration, `genesis-freeze.test.ts` in `@vibase/storage-d1` pins their sha256 apart from the manifest, and
-every change appends a numbered file (`0002_<name>.sql`).** Each cycle that migrates a resource appends a file. Local tests apply the files to disposable Miniflare bindings
+every change appends a numbered file (`0002_<name>.sql`).** **A numbered migration is frozen from its first remote
+apply (`smoked1` counts), not only from a release:** wrangler tracks applied files by name, so an edited file never
+re-runs where the old one is recorded, and that database silently keeps the old schema. Rewriting an applied but
+unreleased file needs a user ruling and a revert of every database that applied it ([[CORE729]]: ruling 729.4 folded
+`0003` into `0002`, and `smoked1`'s CRM database was restored with Time Travel to before the old `0002`, then
+re-migrated). Each cycle that migrates a resource appends a file. Local tests apply the files to disposable Miniflare bindings
 (`@vibase/storage-d1/test`); never point tooling at a remote database id. **History (no longer applies to genesis): an in-place genesis rename was proven by one
 diff:** apply the rename map (old to new for every table, column, constraint and index) to `main`'s genesis and compare
 it with the branch genesis byte for byte; an empty diff shows nothing else moved. Plain substring replacement is enough
@@ -548,7 +553,14 @@ tracker inside its own database. No foreign key or trigger crosses them; they li
 - **`wrangler d1 export` refuses a database holding FTS5 tables** (`cannot export databases with Virtual Tables (fts5)`); a plain
   table exports with `--table`. Time Travel is the backup: `wrangler d1 time-travel info <database name> --env <env> --json`
   prints `{"bookmark": "..."}` (read-only, confirmed on `smoked1` by [[OPS365]]); a tool that restores two databases
-  (CRM and control) reads one bookmark per database name before its first row read.
+  (CRM and control) reads one bookmark per database name before its first row read. Restoring is
+  `wrangler d1 time-travel restore <name> --env <env> --bookmark=<b> --json`: without `--json` it prompts, and the
+  prompt defaults to no, so an unattended run does nothing; record `time-travel info`'s bookmark first as the undo
+  point ([[CORE729]]).
+- **Remote D1 refuses what local Miniflare accepts:** a compound `SELECT` of six `UNION ALL` terms (`too many terms in
+  compound SELECT`, code 7500) and `pragma_table_info(...)` in a `wrangler d1 execute --remote` query (`SQLITE_AUTH`).
+  Run every query a remote runbook names read-only on the instance before the run that depends on it ([[CORE729]]
+  E2E runs 1 and 2).
 - **A script that replays a prefix of the chain** pins the cut-off by name and applies every later file, so a new migration does
   not leave the database `behind`; none exists since [[CORE678]] (one genesis file).
 

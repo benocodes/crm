@@ -738,6 +738,12 @@ Write the scenario so a tester can run it literally ([[CORE74]] needed two devia
 - **A deployed instance's initial state is read, not inferred** from an earlier retro: run `/health` (version,
   `migrations`) before writing it, or write "as `/health` reads" with the values to stop on. [[CORE726]] chartered
   `smoked1` at `current` 2/2 because cycle 1 had applied `0002`; the Worker had never been redeployed and read `ahead` 2/1.
+  The live `version` is often a branch head, not `main`'s squash: an E2E deploys from the cycle branch, and nothing
+  redeploys after the merge. [[CORE729]]'s runbook expected `main`'s `d66995e9` and stopped on `6645b64d` (run 1).
+- **Every read-only command and query in a remote runbook is run, as written, on the instance before the tester gets
+  it**, and the writes are checked against the script's or route's source. This applies to whoever writes the
+  runbook, a planner in review mode included. [[CORE729]]'s run 2 stopped on a query remote D1 refuses (six-term
+  compound `SELECT`) and a wrong route (`/api/v1/me`; `me.get` is `/meta/v1/me`); both were found only by the run.
 - **A migration over data seeds the old schema directly** (SQL against the database at the previous
   migration, or the previous build), never through the new Worker: since [[CORE61]] the new code answers
   `503 migrations_pending` until the database is current. List that `503` as an expected step.

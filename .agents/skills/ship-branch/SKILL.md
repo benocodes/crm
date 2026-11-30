@@ -86,6 +86,10 @@ The D1 Worker (`packages/server-d1`, [[OPS4]]) deploys separately from the main 
    `503 migrations_pending` on every route but `/health` and the two OpenAPI documents (`/api/v1/openapi.json`, `/meta/v1/openapi.json`, [[API32]]).
 2. `CONFIRM_REMOTE=1 pnpm -C packages/server-d1 deploy:remote -- --env smoked1` (clean tree; runs typecheck and the suite).
 3. `curl https://api.smoked1.vibase.ai/health` shows the deployed sha in `version`: the **full** `git rev-parse HEAD`.
+   Neither `deploy:remote` nor `smoke:remote` waits for the new version (unlike `redeploy`'s verify): for seconds after
+   the upload an edge may still answer from the previous Worker, so one good read proves nothing. Before step 4, check
+   `wrangler deployments status --env smoked1` shows only the new version and poll `/health` until about ten consecutive
+   reads, 3 s apart, all show the sha ([[CORE729]] E2E run 3 failed its smoke's health line on the old Worker).
 4. `pnpm -C packages/server-d1 smoke:remote -- --base https://api.smoked1.vibase.ai --phase after --expect-version "$(git rev-parse HEAD)"`.
    `--expect-version` needs the full 40-character sha; a short one never matches ([[CORE77]] ship).
 
