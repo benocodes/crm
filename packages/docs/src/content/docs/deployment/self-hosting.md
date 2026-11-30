@@ -95,6 +95,7 @@ Now [sign in with the CLI](/getting-started/quickstart/), then [invite your agen
 - [workers.dev and custom domains](/deployment/domains/)
 - [Google sign-in and email](/deployment/sign-in-and-email/)
 - [Recover the owner](/deployment/recover-owner/)
+- [Connect the CLI to an existing instance](/deployment/link/): lost files or a new machine
 - [Custom objects and fields](/guides/schema/), deployed with `vibase-server redeploy --schema`
 - [Set up without init, or in CI](/deployment/manual-setup/)
 - [Install from a release tarball](/deployment/release-tarball/)

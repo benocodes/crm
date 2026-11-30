@@ -25,7 +25,7 @@ CONFIRM_REMOTE=1 pnpm -C packages/server-d1 db:migrate:remote -- --env mycompany
 CONFIRM_REMOTE=1 pnpm -C packages/server-d1 deploy:remote -- --env mycompany
 ```
 
-To recover an owner on an instance deployed from source, run the twin of `owner-reset` (it reads `AUTH_SECRET` from the instance's own `.env.mycompany`, never the root `.env`):
+To recover an owner on an instance deployed from source, run the twin of `owner-reset`. It needs only the Cloudflare credentials in the root `.env` described above:
 
 ```bash
 CONFIRM_REMOTE=1 pnpm -C packages/server-d1 bootstrap -- --remote --env <name> --owner-reset [--email <owner>]
