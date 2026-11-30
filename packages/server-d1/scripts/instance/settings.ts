@@ -33,6 +33,7 @@ const KEYS = [
   'auth',
   'owner_email',
   'schema',
+  'repo_notice',
 ]
 /** The full record's closed key list: the keys before OPS501 plus `owner_email`; `stage` and `auth` belong to the init shape alone. */
 const FULL_KEYS = KEYS.filter((k) => k !== 'stage' && k !== 'auth')
@@ -205,6 +206,11 @@ function parseFull(
       fail('schema must be the absolute path of a schema file')
     out.schema = json.schema as string
   }
+  // [[OPS732]] D10: `link` records it; the first `upgrade` or `redeploy` that passes prints the disconnect notice and removes it.
+  if (json.repo_notice !== undefined) {
+    if (typeof json.repo_notice !== 'boolean') fail('repo_notice must be true or false')
+    out.repo_notice = json.repo_notice as boolean
+  }
   return out
 }
 
@@ -281,4 +287,10 @@ export function recordSchemaFile(settingsPath: string, schemaPath: string): void
   }
   if (json.schema === schemaPath) return
   writeFileAtomic(settingsPath, `${JSON.stringify({ ...json, schema: schemaPath }, null, 2)}\n`)
+}
+
+/** [[OPS732]] D10: removes `repo_notice` from the settings file (an atomic replace), changing no other key. */
+export function clearRepoNotice(settingsPath: string): void {
+  const { repo_notice: _shown, ...rest } = JSON.parse(readFileSync(settingsPath, 'utf8')) as Record<string, unknown>
+  writeFileAtomic(settingsPath, `${JSON.stringify(rest, null, 2)}\n`)
 }

@@ -690,16 +690,19 @@ describe('OPS736 group 2: the notice matrix', () => {
 })
 
 describe('OPS736 group 3: once, and a removal that fails', () => {
-  it.each(['upgrade', 'redeploy'] as const)('%s: a second successful run on the same file prints nothing', async (mode) => {
-    const w = worldFor(sim(), { settings: linked() })
-    expect(await runRedeploy(['--env', 'demo'], w.deps), w.all()).toBe(0)
-    expect(notices(w)).toHaveLength(1)
-    // The same file, a fresh instance to deploy onto: the second world only borrows the first one's settings path.
-    const second = worldFor(sim(), { settings: linked() })
-    expect(await runners[mode](['--env', 'demo', '--settings', w.settingsPath], second.deps), second.all()).toBe(0)
-    expect(notices(second)).toEqual([])
-    expect(beside(w)).toEqual([])
-  })
+  it.each(['upgrade', 'redeploy'] as const)(
+    '%s: a second successful run on the same file prints nothing',
+    async (mode) => {
+      const w = worldFor(sim(), { settings: linked() })
+      expect(await runRedeploy(['--env', 'demo'], w.deps), w.all()).toBe(0)
+      expect(notices(w)).toHaveLength(1)
+      // The same file, a fresh instance to deploy onto: the second world only borrows the first one's settings path.
+      const second = worldFor(sim(), { settings: linked() })
+      expect(await runners[mode](['--env', 'demo', '--settings', w.settingsPath], second.deps), second.all()).toBe(0)
+      expect(notices(second)).toEqual([])
+      expect(beside(w)).toEqual([])
+    },
+  )
   it.each(['upgrade', 'redeploy'] as const)(
     '%s: the key cannot be removed: one note naming the file, exit 0, and the next successful run prints it again',
     async (mode) => {

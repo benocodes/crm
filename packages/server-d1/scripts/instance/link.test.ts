@@ -894,7 +894,7 @@ describe('the output (D5, D11)', () => {
       'live: version 0.1.0, commit feedface; package: vibase-server/0.1.0 (abc1234)',
       'migrations: current (2 applied, 2 expected)',
       'schema: none',
-      'disconnect notice: recorded (repo_notice)',
+      'repo_notice: recorded; the first upgrade or redeploy that passes prints a one-time note about a connected Git repository',
       `will write ${w.defaultSettings}`,
       `will write ${w.defaultSecrets}`,
       `wrote ${w.defaultSecrets} (mode 600)`,

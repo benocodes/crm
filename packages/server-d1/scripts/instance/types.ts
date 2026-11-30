@@ -23,6 +23,8 @@ export interface InstanceSettings {
   owner_email?: string
   /** [[CORE543]] P3: the absolute path of the schema file `redeploy --schema` recorded; later `redeploy` and `upgrade` runs attach it. */
   schema?: string
+  /** [[OPS732]] D10: set by `link`; the first `upgrade` or `redeploy` that passes prints the disconnect notice and removes it. `false` means no notice. */
+  repo_notice?: boolean
 }
 
 /** [[OPS501]] D1: the file `vibase-server init` writes, marked `stage: "init"`; setup's `config:write` replaces it with the full record. */

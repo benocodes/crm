@@ -421,7 +421,8 @@ async function link(argv: string[], deps: InstanceDeps): Promise<number> {
 
   const health = await readLiveHealth(found.record.api_host, deps)
   const schemaNote = checkSchema(health.schemaFile, schema)
-  const record = recordOf(env, found.record, schema?.path)
+  // [[OPS732]] D10: the instance may be one a connected Git repository deploys; the first deploy that passes says so, once.
+  const record = { ...recordOf(env, found.record, schema?.path), repo_notice: true }
   const text = `${JSON.stringify(record, null, 2)}\n`
   // What the other commands will load: a value they would refuse is refused now, before anything is written.
   parseSettings(text, env, settingsPath)
@@ -444,6 +445,9 @@ async function link(argv: string[], deps: InstanceDeps): Promise<number> {
   deps.out(liveSchemaFileLine(health.schemaFile))
   for (const note of [newerNote(health.version, manifest), schemaNote, cronNote(found.crons, deps.packageDir)])
     if (note !== null) deps.out(`note: ${note}`)
+  deps.out(
+    'repo_notice: recorded; the first upgrade or redeploy that passes prints a one-time note about a connected Git repository',
+  )
   deps.out(`will write ${settingsPath}`)
   deps.out(
     keepSecrets
@@ -471,7 +475,7 @@ async function link(argv: string[], deps: InstanceDeps): Promise<number> {
   }
   // The secrets file first: a rerun after a failed second write uses it and leaves it as it is, while a settings file left behind would refuse the rerun.
   if (!keepSecrets) {
-    writing(secretsPath, secrets, () => createSecretsFile(secretsPath, secretsText(env, secrets)))
+    writing(secretsPath, secrets, () => createSecretsFile(secretsPath, secretsText(env, secrets), undefined, 'link'))
     deps.out(`wrote ${secretsPath} (mode 600)`)
   }
   writing(settingsPath, secrets, () => createFileExclusive(settingsPath, text))
