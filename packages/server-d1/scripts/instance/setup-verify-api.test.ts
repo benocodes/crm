@@ -14,7 +14,6 @@ const BASE = `https://${API_HOST}`
 const OWNER = 'owner@example.com'
 const ARGS = ['--env', 'demo', '--api-host', API_HOST, '--owner-email', OWNER]
 const BA_VARS = { AUTH_PROVIDER: 'better-auth', PUBLIC_BASE_URL: BASE, CORS_ALLOWED_ORIGINS: '' }
-const NONE_VARS = { AUTH_PROVIDER: '', CORS_ALLOWED_ORIGINS: '' }
 const GOOGLE = 'AUTH_GOOGLE_CLIENT_ID=gid-1.apps.googleusercontent.com\nAUTH_GOOGLE_CLIENT_SECRET=gsecret-0123456789\n'
 const GMAIL = `GOOGLE_CLIENT_ID=gid.apps.googleusercontent.com\nGOOGLE_CLIENT_SECRET=gsecret-0123456789\nOAUTH_STATE_SECRET=state-0123456789\nCREDENTIALS_KEY=${Buffer.alloc(32, 7).toString('base64')}\n`
 const DNS_LINE = `It can take a few minutes for DNS to propagate before ${BASE} is reachable.`

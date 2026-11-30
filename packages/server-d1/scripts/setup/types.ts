@@ -1,6 +1,6 @@
 // Shared types of `setup:remote` ([[OPS65]] D6, D7): the step model and the seams the tests fake (command runner, fetch, files, D1).
 import type { D1Like } from '@vibase/storage-d1'
-import type { HostMode, RecordedHost } from './host.js'
+import type { HostMode, HostPointer, RecordedHost } from './host.js'
 import type { RecordedNames } from './names.js'
 
 export const STEP_NAMES = [
@@ -100,6 +100,8 @@ export interface SetupOptions {
   recordedHost?: RecordedHost
   /** Set by `resolveHost` when this run changes the host: the record's old host (absent when it was not recorded) and mode. */
   move?: { from?: string; fromMode: HostMode }
+  /** The front-end's wording for a refused host change ([[OPS723]] D9); absent: `setup:remote`'s. */
+  hostPointer?: HostPointer
   /** A subdomain `--register-workers-subdomain` still has to register: set by `resolveHost`, written by `registerPending` after the preflight, never on a dry run. */
   pendingSubdomain?: string
   /** Lines of the host resolution to print under the header (a registration done or planned). */

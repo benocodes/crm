@@ -34,7 +34,6 @@ import {
   type MarkerRow,
 } from '../setup/commands.js'
 import { GMAIL_SECRET_NAMES, NEVER_REPLACED, type Gmail } from '../setup/gmail.js'
-import { moveLines, oldDomainManual } from '../setup/host.js'
 import { preflight } from '../setup/steps.js'
 import type { Credentials, SetupOptions, StepName, StepResult } from '../setup/types.js'
 import type { ReleaseManifest } from '../../../release/src/manifest.js'
@@ -140,7 +139,6 @@ export function desiredSettings(ctx: SetupCtx): InstanceSettings {
     apiHost: opts.apiHost,
     workersDev: wd,
     noRoute: opts.workersDev,
-    move: opts.move !== undefined,
     corsOrigins: CORS(opts),
     ...(ctx.gmail ? { gmailVars: ctx.gmail.vars } : {}),
     // [[OPS249]] D2: `better-auth` writes `AUTH_PROVIDER` and `PUBLIC_BASE_URL` and nothing else.
@@ -276,24 +274,17 @@ const configWrite: Step = async (ctx) => {
       'AUTH_CLI_CLIENT_ID is not known: the Vibase CLI application comes from the clerk step (run it, or set the variable in the settings file)',
     )
   }
-  const { move } = opts
-  // [[OPS308]] P5: setup makes no DNS or custom-domain delete call, so a custom domain the move leaves behind is the operator's to detach.
-  const leftBehind =
-    move?.fromMode === 'custom' && move.from !== undefined && !opts.workersDev ? [oldDomainManual(move.from)] : []
   const write = (s: InstanceSettings, detail: string, status: 'create' | 'update'): StepResult => {
     if (opts.dryRun) {
       ctx.pending = true
       ctx.blockedBy = 'config:write'
-      return {
-        ...result('config:write', status, `would ${detail}`),
-        ...(leftBehind.length ? { manual: leftBehind } : {}),
-      }
+      return result('config:write', status, `would ${detail}`)
     }
     mkdirSync(dirname(ctx.settingsPath), { recursive: true })
     writeFileSync(ctx.settingsPath, textOf(s))
     ctx.current = s
     ctx.wrote = true
-    return { ...result('config:write', status, detail), ...(leftBehind.length ? { manual: leftBehind } : {}) }
+    return result('config:write', status, detail)
   }
   // [[OPS501]] D4: the owner email is recorded only when the record is created, so a run that stops before `bootstrap` still knows it.
   if (existing === null)
@@ -306,7 +297,7 @@ const configWrite: Step = async (ctx) => {
   const mismatches: string[] = []
   const same = (label: string, a: unknown, b: unknown) => void (a !== b && mismatches.push(label))
   same('worker', existing.worker, desired.worker)
-  if (!move) same('api_host', existing.api_host, desired.api_host)
+  same('api_host', existing.api_host, desired.api_host)
   same('workers_dev', existing.workers_dev === true, desired.workers_dev === true)
   same('d1.name', existing.d1.name, desired.d1.name)
   if (desired.d1.id !== PLACEHOLDER_DATABASE_ID) same('d1.id', existing.d1.id, desired.d1.id)
@@ -326,10 +317,7 @@ const configWrite: Step = async (ctx) => {
   const vars = { ...existing.vars }
   for (const [k, v] of Object.entries(desired.vars)) {
     const here = existing.vars[k]
-    if (k === 'PUBLIC_BASE_URL' && move && here !== undefined && here !== v) {
-      vars[k] = v
-      added.push(`vars.${k}`)
-    } else if (here === undefined || (k === 'CLERK_PUBLISHABLE_KEY' && here === '')) {
+    if (here === undefined || (k === 'CLERK_PUBLISHABLE_KEY' && here === '')) {
       vars[k] = v
       added.push(`vars.${k}`)
     } else if (k === 'CLERK_AUTHORIZED_PARTIES') {
@@ -353,13 +341,12 @@ const configWrite: Step = async (ctx) => {
       mismatches.map((k) => `differs: ${k}`),
     )
   }
-  if (move) added.unshift('api_host')
   if (added.length === 0) {
     ctx.current = existing
     return result('config:write', 'ok', `${ctx.settingsPath} is as desired`)
   }
   return write(
-    { ...existing, ...(move ? { api_host: desired.api_host } : {}), ...(control_d1 ? { control_d1 } : {}), vars },
+    { ...existing, ...(control_d1 ? { control_d1 } : {}), vars },
     `write ${added.join(', ')} into ${ctx.settingsPath}`,
     'update',
   )
@@ -814,8 +801,7 @@ const deploy: Step = async (ctx) => {
         .filter(([k, v]) => live.plain[k] !== v)
         .map(([k]) => k)
     : []
-  // [[OPS308]] D14: a host move changes the generated config (the route, the issuer) at an unchanged version, so it always deploys.
-  if (!ctx.opts.move && sameBuild && differing.length === 0)
+  if (sameBuild && differing.length === 0)
     return result('deploy', 'ok', `the Worker already shows ${version} @ ${commit} with the recorded variables`)
   const seen =
     unreadable ??
@@ -1093,7 +1079,7 @@ const verifyStep: Step = async (ctx) => {
         google: signInMethods.includes('google') || (!reached && ctx.betterAuth?.google !== undefined),
         emailConfigured: false,
         hint: [hint],
-      }).concat(ctx.opts.move ? moveLines(ctx.opts.move.from, ctx.opts.apiHost, false) : []),
+      }),
     )
   }
   const clerk = ctx.opts.auth === 'clerk'
@@ -1108,11 +1094,6 @@ const verifyStep: Step = async (ctx) => {
         ]
       : []),
     hint,
-    ...(ctx.opts.move
-      ? [
-          `host change: ${ctx.opts.move.from ?? 'workers.dev'} -> ${ctx.opts.apiHost}: point every client at the new host`,
-        ]
-      : []),
   ]
   return result('verify', 'ok', detail, next)
 }

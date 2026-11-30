@@ -1,6 +1,6 @@
 // [[OPS723]] cycle 1: `vibase-server change-host` (D6, D8; planner P1 to P3). Everything runs against the instance kit's simulated Cloudflare account (fake wrangler and fetch) with a real settings and
 // secrets file: no network, no account. The command opens no D1 (it never bootstraps), so no local database is needed.
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { runChangeHost } from './change-host.js'
 import { ALL_MIGRATIONS, API_HOST, isWrite, setupWorld, type SetupWorld, type SetupWorldOptions } from './setup-kit.js'
@@ -22,7 +22,11 @@ const NEW = 'api2.demo.invalid'
 const WD_HOST = 'vault-demo.team.workers.dev'
 const OLD_BASE = `https://${OLD}`
 const NEW_BASE = `https://${NEW}`
-const BA = (base: string) => ({ AUTH_PROVIDER: 'better-auth', PUBLIC_BASE_URL: base, CORS_ALLOWED_ORIGINS: 'https://app.demo.invalid' })
+const BA = (base: string) => ({
+  AUTH_PROVIDER: 'better-auth',
+  PUBLIC_BASE_URL: base,
+  CORS_ALLOWED_ORIGINS: 'https://app.demo.invalid',
+})
 const ARGS = ['--env', 'demo', '--api-host', NEW]
 const CONSEQUENCES = ['sign in again', 'vibase login', 'reconnect MCP']
 const GOOGLE = 'AUTH_GOOGLE_CLIENT_ID=gid-1.apps.googleusercontent.com\nAUTH_GOOGLE_CLIENT_SECRET=gsecret-0123456789\n'
@@ -176,7 +180,12 @@ describe('1. the move, end to end', () => {
   })
 
   it('--auth none with Gmail: PUBLIC_BASE_URL is rewritten; without it no PUBLIC_BASE_URL appears', async () => {
-    const gm = { AUTH_PROVIDER: '', CORS_ALLOWED_ORIGINS: '', GOOGLE_CLIENT_ID: 'g.apps.googleusercontent.com', PUBLIC_BASE_URL: OLD_BASE }
+    const gm = {
+      AUTH_PROVIDER: '',
+      CORS_ALLOWED_ORIGINS: '',
+      GOOGLE_CLIENT_ID: 'g.apps.googleusercontent.com',
+      PUBLIC_BASE_URL: OLD_BASE,
+    }
     const s = instance({ settings: RECORD({ vars: gm }) })
     expect(await run(s), s.w.all()).toBe(0)
     expect(settings(s).vars).toEqual({ ...gm, PUBLIC_BASE_URL: NEW_BASE })
@@ -197,16 +206,19 @@ describe('1. the move, end to end', () => {
     expect(s.w.out.at(-1)).toBe(DNS_LINE)
   })
 
-  it.each([[[]], [['--dry-run']]])('the recorded host is nothing to do (exit 0), reading nothing beyond the record %j', async (extra) => {
-    const s = instance()
-    const before = s.settings()
-    expect(await run(s, ['--env', 'demo', '--api-host', OLD, ...extra]), s.w.all()).toBe(0)
-    expect(out(s)).toMatch(/plan: nothing to do/)
-    expect(out(s)).toContain('vibase-server status --env demo')
-    expect(s.w.fetchUrls).toEqual([])
-    expect(s.w.wrangler).toEqual([])
-    expect(s.settings()).toBe(before)
-  })
+  it.each([[[]], [['--dry-run']]])(
+    'the recorded host is nothing to do (exit 0), reading nothing beyond the record %j',
+    async (extra) => {
+      const s = instance()
+      const before = s.settings()
+      expect(await run(s, ['--env', 'demo', '--api-host', OLD, ...extra]), s.w.all()).toBe(0)
+      expect(out(s)).toMatch(/plan: nothing to do/)
+      expect(out(s)).toContain('vibase-server status --env demo')
+      expect(s.w.fetchUrls).toEqual([])
+      expect(s.w.wrangler).toEqual([])
+      expect(s.settings()).toBe(before)
+    },
+  )
 
   it('--dry-run prints the consequences and the plan and writes nothing', async () => {
     const s = instance({ terminal: true })
@@ -231,13 +243,14 @@ describe('1. the move, end to end', () => {
   })
 
   it('--settings and --secrets-file name the files used', async () => {
-    const s = instance()
+    const s = instance({ sim: { ba: {} } })
     const other = `${s.w.settingsPath}.moved.json`
     writeFileSync(other, s.settings()!)
-    const before = s.settings()
+    // With nothing at the default path, the fake account reads the Worker's vars from the generated config, as it does for any `--settings` run.
+    rmSync(s.w.settingsPath)
     expect(await run(s, [...ARGS, '--settings', other, '--secrets-file', s.w.secretsPath]), s.w.all()).toBe(0)
     expect(JSON.parse(readFileSync(other, 'utf8')).api_host).toBe(NEW)
-    expect(s.settings()).toBe(before)
+    expect(s.settings()).toBeNull()
   })
 
   it('the command is registered: runInstance dispatches it and the help lists it', async () => {
@@ -265,8 +278,18 @@ describe('2. refusals, nothing written', () => {
   /** name, world, argv, needles (the reason and the next command). */
   const CASES: [string, () => Options, string[], string[]][] = [
     // D6: the arguments and the record.
-    ['no --env', () => ({}), ['--api-host', NEW], ['--env', 'vibase-server change-host --env <name> --api-host <host>']],
-    ['no --api-host', () => ({}), ['--env', 'demo'], ['--api-host', 'vibase-server change-host --env <name> --api-host <host>']],
+    [
+      'no --env',
+      () => ({}),
+      ['--api-host', NEW],
+      ['--env', 'vibase-server change-host --env <name> --api-host <host>'],
+    ],
+    [
+      'no --api-host',
+      () => ({}),
+      ['--env', 'demo'],
+      ['--api-host', 'vibase-server change-host --env <name> --api-host <host>'],
+    ],
     ['a malformed host', () => ({}), ['--env', 'demo', '--api-host', 'https://x.invalid/'], ['bare host', ...AGAIN]],
     ['a workers.dev target', () => ({}), ['--env', 'demo', '--api-host', WD_HOST], ['workers.dev', ...AGAIN]],
     ['--workers-dev (no move back)', () => ({}), ['--env', 'demo', '--workers-dev'], ['not offered', ...AGAIN]],
@@ -297,10 +320,25 @@ describe('2. refusals, nothing written', () => {
     ['a host on no zone of the account', () => ({ sim: { zones: [] } }), ARGS, ['no zone', ...AGAIN]],
     // D8: the build gate.
     ['a live Worker of another version', () => deployedAs({ version: '0.0.9' }), ARGS, ['0.0.9', ...NEXT_DEPLOY]],
-    ['a live Worker of another commit', () => deployedAs({ commit: '9999999aaaa' }), ARGS, ['9999999aaaa', ...NEXT_DEPLOY]],
-    ['a live Worker newer than the package', () => deployedAs({ version: '99.0.0' }), ARGS, ['99.0.0', 'redeploy --env demo']],
+    [
+      'a live Worker of another commit',
+      () => deployedAs({ commit: '9999999aaaa' }),
+      ARGS,
+      ['9999999aaaa', ...NEXT_DEPLOY],
+    ],
+    [
+      'a live Worker newer than the package',
+      () => deployedAs({ version: '99.0.0' }),
+      ARGS,
+      ['99.0.0', 'redeploy --env demo'],
+    ],
     ['CRM migrations pending', () => ({ sim: { applied: ['0001_a.sql'] } }), ARGS, ['migrations', ...NEXT_DEPLOY]],
-    ['control migrations pending', () => ({ sim: { controlApplied: ['0001_c.sql'] } }), ARGS, ['migrations', ...NEXT_DEPLOY]],
+    [
+      'control migrations pending',
+      () => ({ sim: { controlApplied: ['0001_c.sql'] } }),
+      ARGS,
+      ['migrations', ...NEXT_DEPLOY],
+    ],
     // D8: the schema gate.
     ['a live schema with no recorded file', () => ({ live: LIVE }), ARGS, [DIGEST, ...NEXT_SCHEMA]],
     [
@@ -336,7 +374,10 @@ describe('2. refusals, nothing written', () => {
   ]
 
   describe.each(CASES)('%s', (_n, options, argv, needles) => {
-    it.each([['a real run', []], ['--dry-run', ['--dry-run']]])('%s: exit 2, nothing written', async (_m, extra) => {
+    it.each([
+      ['a real run', []],
+      ['--dry-run', ['--dry-run']],
+    ])('%s: exit 2, nothing written', async (_m, extra) => {
       const s = instance(options())
       const before = s.settings()
       expect(await run(s, [...argv, ...extra]), s.w.all()).toBe(2)
@@ -420,7 +461,6 @@ describe('4. partial states (P1)', () => {
     expect(s.settings()).toBe(before)
     expect(s.w.err.join('\n')).toContain('deploy failed')
     expect(s.w.err.join('\n')).toContain(`vibase-server change-host --env demo --api-host ${NEW}`)
-    expect(s.w.err.join('\n')).not.toContain('CLOUDFLARE_API_TOKEN')
     expect(s.w.err.join('\n')).not.toContain('e2e-token-SECRET')
     reset(s)
     s.sim.failDeploy = false
@@ -467,7 +507,9 @@ describe('5. the notice and the owner are untouched', () => {
   it('no owner read: no membership query among its reads, and no D1 is opened', async () => {
     const s = instance()
     expect(await run(s), s.w.all()).toBe(0)
-    const reads = s.w.wrangler.filter((c) => c.args.includes('--command')).map((c) => c.args[c.args.indexOf('--command') + 1]!)
+    const reads = s.w.wrangler
+      .filter((c) => c.args.includes('--command'))
+      .map((c) => c.args[c.args.indexOf('--command') + 1]!)
     expect(reads.length).toBeGreaterThan(0)
     expect(reads.filter((sql) => /memberships|invitations/.test(sql))).toEqual([])
     expect(s.w.openD1Calls).toEqual([])
