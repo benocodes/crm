@@ -2,7 +2,7 @@ import { parseArgs } from 'node:util'
 import { RemoteRefusal } from '../remote.js'
 import { workflowName } from './names.js'
 import { PROVIDERS, chooseProvider, type RecordLookup } from './better-auth.js'
-import { SUBDOMAIN_SHAPE, hostChangeRefusal, isWorkersDevHost, recordedMode } from './host.js'
+import { SUBDOMAIN_SHAPE, hostChangeRefusal, isWorkersDevHost, recordedMode, type HostPointer } from './host.js'
 import { CLERK_ONLY_STEPS, STEP_NAMES, type SetupOptions, type StepName } from './types.js'
 
 const ENV_SHAPE = /^[a-z0-9][a-z0-9-]*$/
@@ -102,7 +102,7 @@ export function parseSetupArgs(argv: string[], record?: RecordLookup): SetupOpti
  * The validation and defaults of the parsed flags; shared with `vibase-server setup`. `record` finds the instance's recorded provider ([[OPS249]] D1): a recorded
  * instance runs with it and refuses a differing `--auth`; a new one defaults to `better-auth`.
  */
-export function buildSetupOptions(values: FlagValues, record?: RecordLookup): SetupOptions {
+export function buildSetupOptions(values: FlagValues, record?: RecordLookup, hostPointer?: HostPointer): SetupOptions {
   const str = (k: string) => values[k] as string | undefined
 
   const env = str('env')
@@ -182,6 +182,8 @@ export function buildSetupOptions(values: FlagValues, record?: RecordLookup): Se
         hostChangeRefusal(
           `--api-host ${apiHostFlag}`,
           `this instance is recorded on ${recordedHost.apiHost ?? 'workers.dev'} in ${recorded!.where}`,
+          apiHostFlag,
+          hostPointer,
         ),
       )
     }
@@ -253,6 +255,7 @@ export function buildSetupOptions(values: FlagValues, record?: RecordLookup): Se
     registerSubdomain,
     changeHost,
     ...(recordedHost ? { recordedHost } : {}),
+    ...(hostPointer ? { hostPointer } : {}),
     auth,
     org: str('org') ?? env,
     origins,

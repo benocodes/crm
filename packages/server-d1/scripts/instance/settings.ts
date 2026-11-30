@@ -289,6 +289,16 @@ export function recordSchemaFile(settingsPath: string, schemaPath: string): void
   writeFileAtomic(settingsPath, `${JSON.stringify({ ...json, schema: schemaPath }, null, 2)}\n`)
 }
 
+/** [[OPS723]] D6, P1: records a host move in an existing settings file (an atomic replace), changing no key but `api_host` and `vars`. */
+export function recordHostMove(settingsPath: string, apiHost: string, vars: Record<string, string>): void {
+  const json = JSON.parse(readFileSync(settingsPath, 'utf8')) as Record<string, unknown>
+  writeFileAtomic(
+    settingsPath,
+    `${JSON.stringify({ ...json, api_host: apiHost, vars }, null, 2)}
+`,
+  )
+}
+
 /** [[OPS732]] D10: removes `repo_notice` from the settings file (an atomic replace), changing no other key. */
 export function clearRepoNotice(settingsPath: string): void {
   const { repo_notice: _shown, ...rest } = JSON.parse(readFileSync(settingsPath, 'utf8')) as Record<string, unknown>

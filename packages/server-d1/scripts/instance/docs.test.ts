@@ -65,7 +65,7 @@ const stripEnv = (l: string) => l.replace(/^(?:[A-Z_][A-Z0-9_]*=\S+\s+)+/, '')
 const flagsOf = (words: string[]) =>
   words.filter((w) => w.startsWith('--') && w.length > 2).map((w) => w.split('=')[0]!)
 
-const SERVER_COMMANDS = ['init', 'status', 'upgrade', 'redeploy', 'setup', 'owner-reset', 'link']
+const SERVER_COMMANDS = ['init', 'status', 'upgrade', 'redeploy', 'setup', 'owner-reset', 'link', 'change-host']
 const probes = new Map<string, Promise<boolean>>()
 /** Does the shipped program accept this flag for this command? Asked of its own parser: the flag alone, and only "Unknown option" counts as no. */
 function accepts(command: string, flag: string): Promise<boolean> {
@@ -363,7 +363,7 @@ describe('the docs and help agree with the program on workers.dev (OPS308 D13)',
     const heads = [...md.matchAll(/^##\s+(.*)$/gm)].map((m) => m[1]!)
     expect(heads.some((h) => /move to a custom domain/i.test(h))).toBe(true)
     const body = md.split(/^##\s+Move to a custom domain.*$/im)[1] ?? ''
-    expect(body).toMatch(/--api-host \S+ --change-host/)
+    expect(body).toMatch(/vibase-server change-host --env \S+ --api-host \S+/)
     for (const w of ['sign in again', 'vibase login', 'reconnect', 'redirect URI']) expect(has(body, w), w).toBe(true)
     expect(body.length).toBeGreaterThan(0)
   })

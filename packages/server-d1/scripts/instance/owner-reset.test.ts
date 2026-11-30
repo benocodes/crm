@@ -141,12 +141,12 @@ describe('6. help and routing', () => {
     expect(
       serverHelpProblems(INSTANCE_HELP.replace('vibase-server owner-reset --env <name>', 'vibase-server owner-reset')),
     ).toEqual(['owner-reset --env <name> ... [--dry-run] [--yes]'])
-    expect(serverHelpProblems('')).toHaveLength(9)
+    expect(serverHelpProblems('')).toHaveLength(10)
     expect(serverHelpProblems(`${INSTANCE_HELP}\nNeeds CONFIRM_REMOTE=1. No prompts.`)).toEqual([
       'no CONFIRM_REMOTE',
       'no "No prompts"',
     ])
-    expect(serverHelpProblems(INSTANCE_HELP.replace(/ \[--yes\]/g, ''))).toHaveLength(5)
+    expect(serverHelpProblems(INSTANCE_HELP.replace(/ \[--yes\]/g, ''))).toHaveLength(6)
   })
   it('runInstance routes owner-reset to the command (a missing --env is its refusal, not "unknown command")', async () => {
     const out: string[] = []

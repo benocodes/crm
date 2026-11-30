@@ -27,12 +27,20 @@ Everything else is as in [Deploy Vibase](/deployment/self-hosting/): the same st
 
 ## Move to a custom domain
 
-A workers.dev instance moves to a domain of your own with a re-run that names the new host and acknowledges what the move breaks:
+A workers.dev instance moves to a domain of your own with `vibase-server change-host`, which names the new host. Look first with `--dry-run`: it prints what the move breaks and what it would do, and changes nothing.
 
 ```bash
-vibase-server setup --env mycompany --api-host crm.mycompany.com --change-host
+vibase-server change-host --env mycompany --api-host crm.mycompany.com --dry-run
 ```
 
-Without `--change-host`, a host that differs from the instance's record is refused. With it, setup checks that the new host is on a zone in your account, keeps `workers_dev` on, adds the custom-domain route, rewrites the recorded host and `PUBLIC_BASE_URL`, deploys and verifies on the new host. The same flag moves an instance between two custom domains (the old route is replaced; setup makes no DNS or custom-domain delete call, so detach the old custom domain in the dashboard if it stays attached).
+```bash
+vibase-server change-host --env mycompany --api-host crm.mycompany.com
+```
 
-The issuer is the base URL, so a move signs everyone out: every session and token is refused on the new host. After it, people sign in again, run `vibase login` again on each machine, reconnect MCP clients to the new URL, and, when Google sign-in is on, add the new Google redirect URI (`https://<new host>/auth/callback/google`) to the Google OAuth client. There is no grace period for the old issuer. Moving from a custom domain back to workers.dev, and `--change-host` on a Clerk instance, are not offered. A re-run after the move with `--api-host <new host>` alone is a plain re-run.
+It checks that the new host is on a zone in your account, keeps `workers_dev` on, adds the custom-domain route, rewrites the recorded host and `PUBLIC_BASE_URL`, deploys and verifies on the new host. The same command moves an instance between two custom domains: the old route is replaced, and because nothing deletes a DNS record or a custom domain, detach the old custom domain in the dashboard if it stays attached. The settings file changes only after the deploy succeeded, so if the deploy fails, run the same command again. A host that is already recorded is "nothing to do"; `vibase-server status --env mycompany` checks it. `vibase-server setup` does not move a host: it refuses one that differs from the record.
+
+`change-host` changes configuration only. It deploys the build that is already live, so the instance must be at this package's version and commit with its migrations applied (where `status` reports nothing to do); otherwise it refuses and names `upgrade` or `redeploy` to run first. It also keeps the live custom schema: it attaches the schema file this machine records only when it is the one the Worker serves, and otherwise refuses and names `vibase-server redeploy --schema <path>`. It applies no schema change.
+
+The issuer is the base URL, so a move signs everyone out: every session and token is refused on the new host. After it, people sign in again, run `vibase login` again on each machine, reconnect MCP clients to the new URL, and add the new Google redirect URIs it prints: `https://<new host>/auth/callback/google` on the Google sign-in OAuth client when Google sign-in is on, and `https://<new host>/oauth/callback/google` on the Gmail connection's OAuth client when Gmail is on. There is no grace period for the old issuer. Moving back to workers.dev, and moving a Clerk instance, are not offered.
+
+It exits 0 when it is done (or there is nothing to do, or on a dry run), 2 when it refuses before any change, and 3 when something fails after the deploy began; the message then says where the instance stands.

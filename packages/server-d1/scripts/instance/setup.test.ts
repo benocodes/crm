@@ -281,7 +281,7 @@ describe('adoption and the settings file', () => {
     expect(loadSettings(clerk.w.settingsPath, 'demo').vars).toEqual(fx.clerk.vars)
   })
 
-  it('a settings file whose host differs from --api-host is refused before any step (OPS308 D14: a host change needs --change-host), names the host and the flag, and stays unchanged', async () => {
+  it('a settings file whose host differs from --api-host is refused before any step (OPS723 D7: a move is `vibase-server change-host`), names the host and that command, and stays unchanged', async () => {
     const s = world({
       controlMarker: 'org-1',
       sim: ADOPTED(),
@@ -293,7 +293,8 @@ describe('adoption and the settings file', () => {
     const before = s.settings()
     expect(await run(s)).toBe(2)
     expect(s.w.err.join('\n')).toMatch(/other\.demo\.invalid/)
-    expect(s.w.err.join('\n')).toMatch(/--change-host/)
+    expect(s.w.err.join('\n')).toContain(`vibase-server change-host --env demo --api-host ${API_HOST}`)
+    expect(s.w.err.join('\n')).not.toContain('--change-host')
     expect(s.rows().map((r) => r.step)).not.toContain('migrate')
     expect(s.settings()).toBe(before)
     expect(s.writes()).toEqual([])

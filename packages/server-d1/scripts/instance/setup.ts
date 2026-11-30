@@ -8,7 +8,7 @@ import { readRelease, type ReleaseManifest } from '../../../release/src/manifest
 import { resolveTarget } from '../remote.js'
 import { applyRecordedNames } from '../setup/names.js'
 import { loadBetterAuth, providerFromVars } from '../setup/better-auth.js'
-import { moveLines, registerPending, resolveHost } from '../setup/host.js'
+import { registerPending, resolveHost } from '../setup/host.js'
 import { loadClerkKeys } from '../setup/clerk-keys.js'
 import { GMAIL_SECRET_NAMES, GMAIL_VAR_NAMES, gmailOffLine, loadGmail } from '../setup/gmail.js'
 import { claimBlock } from '../setup/verify-better-auth.js'
@@ -28,7 +28,7 @@ export const EXIT_FAILED = 3
 
 const USAGE =
   'usage: vibase-server setup --env <name> [--api-host <host> | --workers-dev] [--auth better-auth|clerk|none] [--owner-email <e>] [--settings <path>] [--secrets-file <path>] [--dry-run] [--yes] [flags]'
-const row = (r: StepResult) => `${r.status.padEnd(7)} ${r.step.padEnd(17)} ${r.detail}`
+export const row = (r: StepResult) => `${r.status.padEnd(7)} ${r.step.padEnd(17)} ${r.detail}`
 
 /** A step's failure that is a refusal (an unresolvable wrangler) before anything was written is a refusal, not a failed step. */
 const refusalOf = (e: unknown, ctx: SetupCtx): Error | null => (isRefusal(e) && !ctx.wrote ? (e as Error) : null)
@@ -171,9 +171,6 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
     `setup: env ${opts.env}, auth ${opts.auth}, api host ${opts.apiHost}${opts.workersDev ? ' (workers.dev)' : ''}, settings ${ctx.settingsPath}${ctx.initWritten ? ' (written by init)' : ''}${opts.dryRun ? ' (dry run: reads only)' : ''}`,
   )
   for (const n of opts.hostNotes ?? []) say(n)
-  if (opts.move)
-    for (const l of moveLines(opts.move.from, opts.apiHost, ctx.betterAuth?.google !== undefined, ctx.gmail !== null))
-      say(l)
   if (ctx.keys)
     say(
       `clerk instance: ${ctx.keys.kind}${ctx.keys.kind === 'development' ? " (warning: a development instance is a test instance, with Clerk's user cap and dev-browser handshake)" : ''}, issuer ${ctx.keys.issuer}, keys from ${ctx.secretsPath}`,

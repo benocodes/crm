@@ -375,7 +375,9 @@ evidence kind; this skill is how the coder proves it, and `execute-cycle` is the
   command that ends by printing the next command (`init` → `setup ... --dry-run`) is proven by splitting that printed line
   and running it: a hand-written argv supplies what the printed one omits and hides it ([[OPS494]] review: the printed
   `setup` command lacked `--auth`, so a `clerk` file would have been set up as Better Auth, while the test passed
-  `--auth clerk` itself).
+  `--auth clerk` itself). A refusal that names another command is a hand-off too: assert that the named command accepts
+  the state the refusal saw (run it on the same fixture), not only that its name is printed ([[OPS723]] review: setup's
+  refusal for a renamed workers.dev subdomain pointed at `change-host`, which refuses every workers.dev target).
 - **An `it.each` row whose body `return`s early is a green case that asserts nothing.** Filter the row out of the list
   and say in a comment where its property is proven instead ([[CORE565]] review: deals in the per-table refusal matrix,
   `packages/api/src/custom/adversarial-guards.integration.d1.test.ts`).

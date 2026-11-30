@@ -622,6 +622,13 @@ existing page and a docs page, 5 groups (1 matrix), 4 decisions + 5 planner rule
 script plus one existing script re-run), 5 riders. ~271k / ~66 calls in one run plus a short ruling follow-up (+194 code
 and docs / +628 test lines, 24 files), gate green first run, approved round 0. The budget holds; the one stop was a spec
 premise about an existing page's navigation copied into two E2E steps (Step 1, "a premise about existing behaviour").
+**OPS723** (`knowledge/specs/059-OPS723-setup-installs-only/RETRO.md`, cycle 1 of 2): a new `vibase-server` command split
+out of setup, 5 groups (1 matrix), 5 decisions + 3 planner rules, no migration, no E2E, rider: 5 existing test files.
+~345k / 54 calls plus one 4-call fix round (+404 code / +568 test lines, 20 files), both gates green, approved round 1. The
+budget holds. The finding came from a charter rule that sends every refusal of a kind to the new command ("a differing
+host is refused naming `change-host`") without excepting the case the new command itself refuses (a renamed workers.dev
+subdomain). When a charter moves a job to a new command, check each refusal that will name it against that command's own
+refusals, and make "the pointer leads somewhere" an obligation (`writing-tests`, hand-off round trip).
 
 ### Step 3: Resolve identities
 

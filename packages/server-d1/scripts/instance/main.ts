@@ -11,6 +11,7 @@ import { runStatus, EXIT_REFUSED } from './status.js'
 import { runInit } from './init.js'
 import { runLink } from './link.js'
 import { runSetup } from './setup.js'
+import { runChangeHost } from './change-host.js'
 import { runRedeploy, runUpgrade } from './upgrade.js'
 import { runOwnerReset } from './owner-reset.js'
 import { lazyQuestion, makeQuestion } from './prompt.js'
@@ -49,20 +50,25 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
   vibase-server setup --env <name> [--api-host <host> | --workers-dev] [--auth better-auth|clerk|none] [--owner-email <email>] [--operator-agent <name> --key-env <NAME>]
                         [--dry-run] [--yes] [--only <steps>] [--settings <path>] [--secrets-file <path>] [more flags: --web-origin, --extra-origin, --org,
                         --worker-name, --d1-name, --control-d1-name, --r2-name, --clerk-publishable-key, --clerk-production, --no-dcr, --rotate-secrets,
-                        --register-workers-subdomain <name> (with --workers-dev, only when the account has no subdomain), --change-host (move a recorded instance to the --api-host given)]
+                        --register-workers-subdomain <name> (with --workers-dev, only when the account has no subdomain)]
       From nothing, or from an instance deployed from source, to a migrated, bootstrapped, deployed, verified instance, with no checkout:
       preflight, config:resources (adopts existing D1 and R2 by name), clerk, config:write (writes the settings file and goes on), migrate,
-      bootstrap, deploy, secrets, verify. The host, provider and owner email default to init's settings file or the instance's record (a differing flag is refused);
+      bootstrap, deploy, secrets, verify. The host, provider and owner email default to init's settings file or the instance's record (a differing flag is refused; change-host moves a host);
       a new instance without init's file needs --api-host or --workers-dev. Clerk keys, Gmail values and the Cloudflare credentials come from the secrets file; an operator key
       is appended to it as --key-env. Refuses a live instance that is newer than
       this package. Exit 0: done, or the dry run is complete; 2: refused before the first step; 3: a step failed (it is named; no later step ran).
+
+  vibase-server change-host --env <name> --api-host <host> [--dry-run] [--yes] [--settings <path>] [--secrets-file <path>]
+      Moves a deployed instance to another custom domain (from workers.dev too): redeploys the live build and live schema on it, then verifies it.
+      Everyone signs in again and clients reconnect. Better Auth or --auth none, never back to workers.dev; if the live build is not this package's, upgrade first.
+      Exit 0: done, nothing to do, dry run or declined; 2: refused before any change; 3: failed after the deploy began.
 
   vibase-server owner-reset --env <name> [--email <owner>] [--dry-run] [--yes] [--settings <path>] [--secrets-file <path>]
       Recovery for an owner who lost their password: prints a one-time owner reset link (once, stored nowhere) for the one Better Auth owner, or for --email
       when there are several. With no owner at all it issues an owner invitation for --email instead. Needs only this instance's Cloudflare credentials.
       Better Auth instances only. --dry-run reads only and prints no link. Exit 0: done; 2: refused before any write; 3: failed after a write began (nothing was printed; run it again).
 
-  link, upgrade, redeploy, setup and owner-reset print their plan, then ask \`proceed? [Y/n]\` once before the first change; --yes (-y), or no terminal on stdin, skips it. --dry-run never asks.
+  link, upgrade, redeploy, setup, change-host and owner-reset print their plan, then ask \`proceed? [Y/n]\` once before the first change; --yes (-y), or no terminal on stdin, skips it. --dry-run never asks.
 
   vibase-server --version
       Prints vibase-server/<version> (<commit>) of this package.
@@ -203,6 +209,7 @@ export async function runInstance(
   if (command === 'upgrade') return runUpgrade(rest, { ...realDeps(io, packageDir), ...overrides })
   if (command === 'redeploy') return runRedeploy(rest, { ...realDeps(io, packageDir), ...overrides })
   if (command === 'setup') return runSetup(rest, { ...realDeps(io, packageDir), ...overrides })
+  if (command === 'change-host') return runChangeHost(rest, { ...realDeps(io, packageDir), ...overrides })
   if (command === 'owner-reset') return runOwnerReset(rest, { ...realDeps(io, packageDir), ...overrides })
   io.stderr(`vibase-server: unknown command "${command}"\n${INSTANCE_HELP}`)
   return EXIT_REFUSED

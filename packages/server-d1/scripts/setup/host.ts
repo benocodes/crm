@@ -31,8 +31,23 @@ export const HOST_CHANGE_CONSEQUENCES = [
   'run `vibase login` again on each machine',
   'reconnect MCP clients to the new URL',
 ]
-export const hostChangeRefusal = (flag: string, why: string): string =>
-  `${flag}: ${why}. Changing the host changes the issuer, which logs everyone out: ${HOST_CHANGE_CONSEQUENCES.join('; ')}. Add --change-host to do it on purpose`
+/**
+ * What the refusal tells the operator to do, which differs by front-end ([[OPS723]] D9). `host` is the custom host asked for, absent for a derived workers.dev one;
+ * `renamed` is set when the record and the run are both workers.dev, so only the account's subdomain differs.
+ */
+export type HostPointer = (host: string | undefined, renamed?: { from: string; to: string }) => string
+/** The account subdomain of `<worker>.<subdomain>.workers.dev`. */
+const subdomainOf = (host: string): string => host.slice(0, -WORKERS_DEV_SUFFIX.length).split('.').at(-1)!
+/** `setup:remote`'s, and the default. */
+const addFlagPointer: HostPointer = () => 'Add --change-host to do it on purpose'
+export const hostChangeRefusal = (
+  flag: string,
+  why: string,
+  host: string | undefined,
+  pointer?: HostPointer,
+  renamed?: { from: string; to: string },
+): string =>
+  `${flag}: ${why}. Changing the host changes the issuer, which logs everyone out: ${HOST_CHANGE_CONSEQUENCES.join('; ')}. ${(pointer ?? addFlagPointer)(host, renamed)}`
 
 /** The consequence lines of an accepted move, with the new Google redirect URI when Google sign-in is on. */
 export function moveLines(from: string | undefined, to: string, google: boolean, gmail = false): string[] {
@@ -53,8 +68,8 @@ export function moveLines(from: string | undefined, to: string, google: boolean,
 }
 
 /** The manual line of a move that leaves an old custom domain behind: setup makes no DNS or custom-domain delete call. */
-export const oldDomainManual = (host: string): string =>
-  `${host} may still be attached to the Worker as a custom domain: remove it in the dashboard (Workers & Pages > the Worker > Settings > Domains & Routes); setup makes no DNS or custom-domain delete call`
+export const oldDomainManual = (host: string, command = 'setup'): string =>
+  `${host} may still be attached to the Worker as a custom domain: remove it in the dashboard (Workers & Pages > the Worker > Settings > Domains & Routes); ${command} makes no DNS or custom-domain delete call`
 
 const CF = 'https://api.cloudflare.com/client/v4/'
 const subdomainUrl = (c: Credentials) => `${CF}accounts/${c.accountId}/workers/subdomain`
@@ -128,6 +143,11 @@ export async function resolveHost(opts: SetupOptions, creds: Credentials, f: typ
       hostChangeRefusal(
         opts.workersDev ? '--workers-dev' : `--api-host ${host}`,
         `this instance is recorded on ${rec!.apiHost ?? 'workers.dev'}, not ${host}`,
+        opts.workersDev ? undefined : host,
+        opts.hostPointer,
+        opts.workersDev && rec!.apiHost !== undefined && recordedMode(rec!) === 'workers-dev'
+          ? { from: subdomainOf(rec!.apiHost), to: subdomainOf(host) }
+          : undefined,
       ),
     )
   }
