@@ -35,6 +35,22 @@ describe('instance entry', () => {
       'vibase-server redeploy --env <name> [--dry-run] [--yes] [--schema <path>] [--settings <path>] [--secrets-file <path>]',
     )
   })
+  it('OPS732: link is in the help, with its flags and two lines about it', () => {
+    const lines = INSTANCE_HELP.split('\n')
+    const at = lines.findIndex((l) => l.startsWith('  vibase-server link '))
+    expect(lines[at]).toBe(
+      '  vibase-server link --worker <name> [--env <name>] [--schema <path>] [--dry-run] [--yes] [--settings <path>] [--secrets-file <path>]',
+    )
+    let end = at
+    while (lines[end] !== '') end++
+    expect(end - at).toBe(3)
+    expect(INSTANCE_HELP).toMatch(/\blink\b[^\n]*ask \`proceed\? \[Y\/n\]\`/)
+  })
+  it('OPS732: link is dispatched (its own refusal, not an unknown command)', async () => {
+    const r = io()
+    expect(await runInstance(['link'], r.io, stagedPackage().dir)).toBe(2)
+    expect(r.err.join('')).toMatch(/^vibase-server link: --worker <name> is required/)
+  })
   it('refuses an unknown command with exit 2', async () => {
     const r = io()
     expect(await runInstance(['bogus'], r.io, stagedPackage().dir)).toBe(2)
