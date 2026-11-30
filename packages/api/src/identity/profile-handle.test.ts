@@ -512,6 +512,49 @@ describe.each(PROFILE_KINDS)('%s: shape boundaries', (kind) => {
   })
 })
 
+// [[CORE726]] (726.2, D2 amended): a Facebook username neither starts nor ends with `.` nor holds a dot-separated label `com` or `net`.
+const FACEBOOK_FORMS: ReadonlyArray<readonly [string, (name: string) => string]> = [
+  ['bare', (n) => n],
+  ['with @', (n) => `@${n}`],
+  ['facebook.com path', (n) => `https://www.facebook.com/${n}`],
+  ['facebook.com path, no scheme', (n) => `facebook.com/${n}/`],
+  ['fb.com path', (n) => `https://fb.com/${n}`],
+  ['trailing-dot host path', (n) => `facebook.com./${n}`],
+]
+const facebookRows = (names: readonly string[]) =>
+  names.flatMap((name) => FACEBOOK_FORMS.map(([form, of]) => [name, form, of(name)] as const))
+
+describe('facebook amendment (726.2): no period at either end', () => {
+  it.each(facebookRows(['.john.', 'john.', '.john', '.john.smith', 'john.smith.']))(
+    'refuses %j (%s) as an invalid handle',
+    (_name, _form, input) => {
+      expectRefusal('facebook', input, 'handle')
+    },
+  )
+})
+
+describe('facebook amendment (726.2): no label com or net', () => {
+  it.each(facebookRows(['facebook.com.evil', 'john.com', 'a.net.b', 'com.john', 'John.NET']))(
+    'refuses %j (%s) as an invalid handle',
+    (_name, _form, input) => {
+      expectRefusal('facebook', input, 'handle')
+    },
+  )
+})
+
+describe('facebook amendment (726.2): still accepted, and idempotent', () => {
+  it.each(facebookRows(['john.smith', 'john.comstock', 'john.network', 'dotcom.john', 'telecom']))(
+    'accepts %j (%s)',
+    (name, _form, input) => {
+      expect(normalizeProfileValue('facebook', input)).toBe(name)
+      expect(normalizeProfileValue('facebook', name)).toBe(name)
+    },
+  )
+  it.each(facebookRows(['100004123456789']))('accepts the numeric id %j (%s)', (name, _form, input) => {
+    expect(normalizeProfileValue('facebook', input)).toBe(name)
+  })
+})
+
 describe('lowercase and idempotent', () => {
   it.each(accepted)('$kind $input', ({ kind, input }) => {
     const once = normalizeProfileValue(kind, input)

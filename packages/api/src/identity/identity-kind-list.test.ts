@@ -6,8 +6,9 @@ import { identities } from '../resources/identities.js'
 import { IDENTITY_KINDS } from './normalize.js'
 import { identityOperations } from './operations.js'
 
-// [[CORE721]] D11: every identity schema in `@vibase/api` reads the one `IDENTITY_KINDS` list. Its value is pinned to email and phone until [[CORE726]],
-// so appending a kind to the constant turns each schema's assertion red: each one really reads it.
+// [[CORE721]] D11: every identity schema in `@vibase/api` reads the one `IDENTITY_KINDS` list. Its value is pinned (email, phone and the six profile
+// kinds, [[CORE726]]), so appending a kind to the constant turns each schema's assertion red: each one really reads it.
+const KINDS = ['email', 'phone', 'linkedin', 'x', 'github', 'instagram', 'facebook', 'tiktok']
 const options = (schema: unknown) => (schema as { options: string[] }).options
 
 const resolveBody = () => {
@@ -22,10 +23,10 @@ describe('D11: the runtime identity schemas accept exactly IDENTITY_KINDS', () =
     ['the list kind filter', () => identities.filters!.kind!.schema],
     ['the resolve body', resolveBody],
   ])('%s', (_name, schema) => {
-    expect(options(schema())).toEqual(['email', 'phone'])
+    expect(options(schema())).toEqual(KINDS)
   })
-  it('IDENTITY_KINDS is email and phone', () => {
-    expect([...IDENTITY_KINDS]).toEqual(['email', 'phone'])
+  it('IDENTITY_KINDS is email, phone and the six profile kinds', () => {
+    expect([...IDENTITY_KINDS]).toEqual(KINDS)
   })
 })
 
