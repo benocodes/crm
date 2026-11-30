@@ -209,7 +209,7 @@ describe('every refusal writes nothing (D9)', () => {
     name: string
     status: number
     code: string
-    arrange?: () => Promise<Send | void>
+    arrange?: () => Promise<Send | undefined>
     request: (on: Send) => Promise<Response>
   }
   const post =
@@ -265,7 +265,10 @@ describe('every refusal writes nothing (D9)', () => {
       name: 'a live owner',
       status: 409,
       code: 'already_claimed',
-      arrange: async () => void (await seedOwner('better-auth')),
+      arrange: async () => {
+        await seedOwner('better-auth')
+        return undefined
+      },
       request: good,
     },
     {
@@ -276,6 +279,7 @@ describe('every refusal writes nothing (D9)', () => {
         await invite(w, { organizationId: orgId, email: 'ann@x.test', role: 'member', createdBy: systemId })
         // A live owner invitation for another address stays live too: the refusal revokes nothing.
         await invite(w, { organizationId: orgId, email: 'other@x.test', role: 'owner', createdBy: systemId })
+        return undefined
       },
       request: good,
     },
