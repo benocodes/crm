@@ -13,7 +13,14 @@ const NOT_FOUND = { error: { code: 'not_found', message: 'no such route' } }
 const EXACT_CSP =
   "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; form-action 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 const HTML = '<!doctype html><title>auth</title>'
-const PAGES = ['/app/sign-in', '/app/invite', '/app/reset-password', '/app/consent', '/app/device']
+const PAGES = [
+  '/app/sign-in',
+  '/app/invite',
+  '/app/reset-password',
+  '/app/consent',
+  '/app/device',
+  '/app/setup',
+]
 const ASSET_PATHS = ['/assets/ui/app.js', '/assets/ui/ui.css']
 // The fake serves the built files under /assets/ui/ AND, deliberately, the same files (and the pages) at the root: a Worker that routed a path to the assets binding by mistake would answer 200.
 const FILES: Record<string, { type: string; body: string }> = {
@@ -27,6 +34,7 @@ const FILES: Record<string, { type: string; body: string }> = {
   '/app/reset-password': { type: 'text/html; charset=utf-8', body: HTML },
   '/app/consent': { type: 'text/html; charset=utf-8', body: HTML },
   '/app/device': { type: 'text/html; charset=utf-8', body: HTML },
+  '/app/setup': { type: 'text/html; charset=utf-8', body: HTML },
 }
 const assetCalls: { method: string; path: string }[] = []
 const ASSETS = {
@@ -111,9 +119,9 @@ describe('the constants the Worker serves (D1, D2)', () => {
   it('the policy is the exact string of D2', () => {
     expect(UI_CSP).toBe(EXACT_CSP)
   })
-  it('the page table lists the five auth pages under /app, with the ui bundle (UI510 P1)', () => {
+  it('the page table lists the six auth pages under /app, with the ui bundle (UI510 P1, CORE733 D1)', () => {
     expect(PAGE_TABLE.filter((p) => p.bundle === 'ui').map((p) => p.path)).toEqual(PAGES)
-    expect(PAGE_TABLE.length).toBe(8)
+    expect(PAGE_TABLE.length).toBe(9)
   })
 })
 
@@ -188,6 +196,8 @@ describe('exact paths and methods (D1: a trailing slash is not a page, pinned he
     '/app/device/',
     '/app/devices',
     '/app/device/x',
+    '/app/setup/',
+    '/app/setup/x',
     '/app/consent.html',
     '/app/sign-in/x',
     '/sign-inx',
@@ -253,7 +263,14 @@ describe('with a paired, bootstrapped better-auth instance', () => {
     )
   })
 
-  it.each(['/app/sign-in/', '/app/invite/', '/app/reset-password/', '/app/consent/', '/app/device/'])(
+  it.each([
+    '/app/sign-in/',
+    '/app/invite/',
+    '/app/reset-password/',
+    '/app/consent/',
+    '/app/device/',
+    '/app/setup/',
+  ])(
     "%s (trailing slash) is the Worker's 404 not_found, not a page",
     async (path) => {
       const res = await send(betterAuthWorker(), path)

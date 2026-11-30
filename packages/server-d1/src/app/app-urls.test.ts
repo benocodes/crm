@@ -59,7 +59,7 @@ describe('server-d1 source names no old app path (D7, P1)', () => {
     const hits = sources.filter((f) => OLD.test(codeOf(readFileSync(f, 'utf8')))).map((f) => relative(SRC, f))
     expect(hits).toEqual([])
   })
-  it('every quoted /app/<page> literal in a non-test source is a table entry (all eight pages, UI510)', () => {
+  it('every quoted /app/<page> literal in a non-test source is a table entry (all nine pages, UI510, CORE733)', () => {
     const bad: string[] = []
     for (const f of sources) {
       if (relative(SRC, f) === 'app/paths.ts') continue
