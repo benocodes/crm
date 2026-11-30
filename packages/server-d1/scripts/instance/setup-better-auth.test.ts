@@ -256,22 +256,7 @@ describe('3. AUTH_SECRET (D3), four states', () => {
     expect(file(s)).toBe(text)
   })
 
-  it('(d) Worker only: nothing generated, nothing written, nothing put, and a `manual` step that names the file', async () => {
-    const r = recorded()
-    const s = world({ ...r, sim: { ...r.sim, secrets: ['AUTH_SECRET'] } })
-    const text = file(s)
-    expect(await run(s, ONLY_SECRETS)).toBe(0)
-    expect(bulks(s)).toEqual([])
-    expect(file(s)).toBe(text)
-    const m = row(s, 'secrets')
-    expect(m.status).toBe('manual')
-    expect(m.detail).toBe(
-      `AUTH_SECRET is set on the Worker but not in ${s.w.secretsPath}: owner-reset needs it; copy it in if you have it`,
-    )
-    expect(s.w.out.join('\n')).toMatch(/manual:\n\s+secrets: AUTH_SECRET is set on the Worker/)
-  })
-
-  it('--rotate-secrets never replaces AUTH_SECRET (present on both sides, and Worker only)', async () => {
+  it('--rotate-secrets never replaces AUTH_SECRET (present on both sides)', async () => {
     const r = recorded()
     const both = world({
       ...r,
@@ -280,11 +265,6 @@ describe('3. AUTH_SECRET (D3), four states', () => {
     })
     expect(await run(both, [...ONLY_SECRETS, '--rotate-secrets'])).toBe(0)
     expect(bulks(both)).toEqual([])
-    const only = world({ ...r, sim: { ...r.sim, secrets: ['AUTH_SECRET'] } })
-    const text = file(only)
-    expect(await run(only, [...ONLY_SECRETS, '--rotate-secrets'])).toBe(0)
-    expect(bulks(only)).toEqual([])
-    expect(file(only)).toBe(text)
   })
 
   it('a dry run reports state (a) and writes and puts nothing', async () => {
@@ -302,6 +282,102 @@ describe('3. AUTH_SECRET (D3), four states', () => {
     expect(await run(s)).toBe(2)
     expect(s.w.err.join('\n')).toMatch(/AUTH_SECRET/)
     expect(s.w.wrangler).toEqual([])
+  })
+})
+
+describe('OPS735 D9: the AUTH_SECRET states a-d, --rotate-secrets off and on', () => {
+  const GOOGLE =
+    'AUTH_GOOGLE_CLIENT_ID=gid-1.apps.googleusercontent.com\nAUTH_GOOGLE_CLIENT_SECRET=gsecret-0123456789\n'
+  const GOOGLE_NAMES = ['AUTH_GOOGLE_CLIENT_ID', 'AUTH_GOOGLE_CLIENT_SECRET']
+  const KEPT_C =
+    'AUTH_SECRET are present and kept as they are: a changed value in the secrets file is not applied without --rotate-secrets (AUTH_SECRET is never replaced)'
+  const keptLine = (s: SetupWorld) => `AUTH_SECRET is present on the Worker and kept (no copy in ${s.w.secretsPath})`
+  const make = (inFile: boolean, onWorker: string[], extraText = '') => {
+    const r = recorded()
+    return world({
+      ...r,
+      secretsText: `${SECRETS_TEXT}${inFile ? `AUTH_SECRET=${SECRET_43}\n` : ''}${extraText}`,
+      sim: { ...r.sim, secrets: onWorker },
+    })
+  }
+  const noManualForSecrets = (s: SetupWorld) => {
+    const at = s.w.out.indexOf('manual:')
+    expect(at < 0 ? [] : s.w.out.slice(at + 1).filter((l) => /secrets:|AUTH_SECRET/.test(l))).toEqual([])
+    expect(s.w.all()).not.toMatch(/owner-reset needs/)
+  }
+
+  describe.each([
+    ['without --rotate-secrets', [] as string[]],
+    ['with --rotate-secrets', ['--rotate-secrets']],
+  ])('%s', (_n, flag) => {
+    const argv = [...ONLY_SECRETS, ...flag]
+
+    it('(a) neither: generated, written to the file and put (as on main)', async () => {
+      const s = make(false, [])
+      expect(await run(s, argv), s.w.all()).toBe(0)
+      const value = bulks(s)[0]!.AUTH_SECRET!
+      expect(bulks(s)).toEqual([{ AUTH_SECRET: value }])
+      expect(file(s)).toContain(`AUTH_SECRET=${value}\n`)
+      expect(row(s, 'secrets')).toMatchObject({ status: 'create', detail: 'put AUTH_SECRET' })
+    })
+
+    it('(b) file only: the file value is put (as on main)', async () => {
+      const s = make(true, [])
+      expect(await run(s, argv), s.w.all()).toBe(0)
+      expect(bulks(s)).toEqual([{ AUTH_SECRET: SECRET_43 }])
+      expect(row(s, 'secrets')).toMatchObject({ status: 'create', detail: 'put AUTH_SECRET' })
+    })
+
+    it('(c) both: ok, nothing put (as on main)', async () => {
+      const s = make(true, ['AUTH_SECRET'])
+      expect(await run(s, argv), s.w.all()).toBe(0)
+      expect(bulks(s)).toEqual([])
+      expect(row(s, 'secrets')).toMatchObject({ status: 'ok', detail: KEPT_C })
+    })
+
+    it.each([
+      ['a real run', [] as string[]],
+      ['a dry run', ['--dry-run']],
+    ])(
+      '(d) Worker only, %s: ok with the kept wording, no put, nothing written, no manual step, exit 0',
+      async (_r, dryFlag) => {
+        const s = make(false, ['AUTH_SECRET'])
+        const text = file(s)
+        expect(await run(s, [...argv, ...dryFlag]), s.w.all()).toBe(0)
+        expect(bulks(s)).toEqual([])
+        expect(file(s)).toBe(text)
+        expect(row(s, 'secrets')).toMatchObject({ status: 'ok', detail: keptLine(s) })
+        noManualForSecrets(s)
+      },
+    )
+
+    it('(d) while another name is put (the Google pair, absent from the Worker): the step names AUTH_SECRET as kept and never puts it', async () => {
+      const onWorker = flag.length > 0 ? ['AUTH_SECRET', ...GOOGLE_NAMES] : ['AUTH_SECRET']
+      for (const dryFlag of [['--dry-run'], []]) {
+        const s = make(false, onWorker, GOOGLE)
+        const text = file(s)
+        expect(await run(s, [...argv, ...dryFlag]), s.w.all()).toBe(0)
+        expect(bulks(s).map((b) => Object.keys(b))).toEqual(dryFlag.length > 0 ? [] : [GOOGLE_NAMES])
+        expect(file(s)).toBe(text)
+        expect(row(s, 'secrets')).toMatchObject({
+          status: flag.length > 0 ? 'update' : 'create',
+          detail: `${dryFlag.length > 0 ? 'would ' : ''}put ${GOOGLE_NAMES.join(', ')}`,
+        })
+        expect(s.w.out.filter((l) => l.trim().endsWith(keptLine(s)))).toHaveLength(1)
+        noManualForSecrets(s)
+      }
+    })
+  })
+
+  it('(d) beside other names that are present and kept (nothing to put): ok, AUTH_SECRET named with the kept wording, the others with the flag', async () => {
+    const s = make(false, ['AUTH_SECRET', ...GOOGLE_NAMES], GOOGLE)
+    expect(await run(s, ONLY_SECRETS), s.w.all()).toBe(0)
+    expect(bulks(s)).toEqual([])
+    expect(row(s, 'secrets')).toMatchObject({
+      status: 'ok',
+      detail: `${keptLine(s)}; ${GOOGLE_NAMES.join(' and ')} are present and kept as they are: a changed value in the secrets file is not applied without --rotate-secrets`,
+    })
+    noManualForSecrets(s)
   })
 })
 
