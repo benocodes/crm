@@ -25,6 +25,7 @@ const CARRIER = 'vibase-invitation'
 let w: WorkerPair
 let orgId: string
 let systemId: string
+let ownerId: string
 let ownerToken: string
 let ownerJwt: string
 let n = 0
@@ -152,7 +153,8 @@ async function invite(
       ...(agentId ? { agentId } : {}),
       tokenHash: sha256(token),
       expiresAt: iso(o.expiresAt ?? t + 7 * DAY),
-      createdBy: systemId,
+      // [[CORE733]] D4: a second owner is invited by the owner (a system-created owner invitation only ever makes the first one).
+      createdBy: role === 'owner' ? ownerId : systemId,
       now: iso(t),
       delivery: o.delivery,
     }),
@@ -205,6 +207,7 @@ beforeEach(async () => {
   const up = await signUp('owner@x.test', ownerToken)
   expect(up.status).toBe(200)
   ownerJwt = await jwtOf(cookieOf(up))
+  ownerId = (await crm("select id from users where email = 'owner@x.test'"))[0]!.id
 })
 
 describe('the token carrier (P1)', () => {

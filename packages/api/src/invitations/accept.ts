@@ -20,6 +20,7 @@ import {
   type StorageBinding,
 } from '@vibase/storage'
 import { membershipRecord } from '../account/organizations.js'
+import { noLiveOwner } from '../directory/owners.js'
 import { SYSTEM_PRINCIPAL_READ, systemPrincipalRead, systemPrincipalSteps } from '../directory/system-principal.js'
 import { ApiError, mapStorageError } from '../errors.js'
 import { eventStatement } from '../outbox.js'
@@ -32,6 +33,12 @@ import type { InternalEnv } from '../storage/internal.js'
 export const BUILT_IN_PROVIDER = 'better-auth'
 
 export type AcceptedAccount = { principalId: string }
+/**
+ * [[CORE733]] D4: set for a first-owner invitation (role `owner`, created by the system principal) and nothing else. The unit then asserts, in the batch that creates the membership, that the organisation has
+ * no live owner; if it has one the whole unit fails as drift, writing nothing.
+ */
+type FirstOwnerGuard = { requireNoOwner?: boolean }
+
 type Account = {
   subject: string
   email: string
@@ -46,15 +53,16 @@ const EMAIL = 'accept:email'
 
 /** The human half: principal, user, membership and `membership.created`, or nothing for a known subject. A held email belongs to another account: `409 account_conflict` (as first sight). */
 export function acceptHumanOperation(
-  a: Account & {
-    role: 'owner' | 'member'
-    organizationId: string
-    principalId: string
-    membershipId: string
-    eventId: string
-    systemId: string
-    now: Date
-  },
+  a: Account &
+    FirstOwnerGuard & {
+      role: 'owner' | 'member'
+      organizationId: string
+      principalId: string
+      membershipId: string
+      eventId: string
+      systemId: string
+      now: Date
+    },
 ): PreparedOperation<AcceptedAccount> {
   const at = codecs.timestamp.write(a.now)
   return defineOperation<AcceptedAccount>({
@@ -109,6 +117,8 @@ export function acceptHumanOperation(
         ...sys.steps,
         step(qc.db.insertInto('principals').values({ id: a.principalId, kind: 'user', created_at: at })),
         step(user),
+        // Before the insert: after it, the condition would see our own row.
+        ...(a.requireNoOwner ? [assertStep(qc, noLiveOwner(a.organizationId))] : []),
         step(membership),
         {
           ...step(
@@ -152,7 +162,7 @@ export function acceptHumanOperation(
 export async function acceptInvitedAccount(
   storage: StorageBinding,
   env: InternalEnv,
-  a: Account & { role: 'owner' | 'member' },
+  a: Account & FirstOwnerGuard & { role: 'owner' | 'member' },
 ): Promise<AcceptedAccount> {
   if (storage.kind !== 'd1') throw new Error('invitation acceptance serves a D1 deployment only')
   const op = acceptHumanOperation({
@@ -411,6 +421,7 @@ const KNOWN_USER = 'readmit:user'
  * (a racing sign-in) makes the membership insert do nothing, and the assertion after the event then fails the whole unit (nothing is written, no second event).
  */
 export function readmitHumanOperation(a: {
+  requireNoOwner?: boolean
   subject: string
   role: 'owner' | 'member'
   verifyEmail: boolean
@@ -471,6 +482,7 @@ export function readmitHumanOperation(a: {
       const steps: Step[] = [
         ...sys.steps,
         ...(a.verifyEmail ? [step(verify)] : []),
+        ...(a.requireNoOwner ? [assertStep(qc, noLiveOwner(a.organizationId))] : []),
         step(membership),
         {
           ...step(
@@ -511,7 +523,7 @@ export function readmitHumanOperation(a: {
 export async function readmitMember(
   storage: StorageBinding,
   env: InternalEnv,
-  a: { subject: string; role: 'owner' | 'member'; verifyEmail: boolean },
+  a: FirstOwnerGuard & { subject: string; role: 'owner' | 'member'; verifyEmail: boolean },
 ): Promise<AcceptedAccount> {
   if (storage.kind !== 'd1') throw new Error('invitation acceptance serves a D1 deployment only')
   const op = readmitHumanOperation({

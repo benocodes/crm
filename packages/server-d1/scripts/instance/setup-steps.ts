@@ -4,6 +4,7 @@
 // Nothing here reads a repo path or the process environment: every value comes in through `InstanceDeps` and the secrets file. Nothing logs a secret.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { OWNERS_SQL } from '@vibase/api'
 import { uuidv7, execute } from '@vibase/storage'
 import { d1Binding, openControlDb, writeControlMarker } from '@vibase/storage-d1'
 import { bootstrapD1, probeBatchAtomicity } from '../../src/bootstrap-d1.js'
@@ -22,7 +23,6 @@ import { desiredBlock } from '../setup/config-editor.js'
 import {
   CONTROL_MARKER_SQL,
   MARKER_SQL,
-  OWNERS_SQL,
   OWNER_INVITATIONS_SQL,
   parseControlMarkerOutput,
   parseD1List,

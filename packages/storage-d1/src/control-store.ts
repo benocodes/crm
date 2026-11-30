@@ -325,7 +325,7 @@ export async function revokeInvitation(
 }
 
 /**
- * The owner invitation of bootstrap ([[CORE245]] P7) and of `owner-reset` when no owner exists ([[OPS307]] D11): every live OWNER invitation is revoked and a fresh one created in ONE control batch,
+ * The owner invitation of bootstrap ([[CORE245]] P7), of `owner-reset` when no owner exists ([[OPS307]] D11) and of the browser claim ([[CORE733]] D3): every live OWNER invitation is revoked and a fresh one created in ONE control batch,
  * each change with its audit row, and NOTHING is read first, so an owner invitation created at any moment before the batch runs is revoked with the rest. Every statement carries the same guard
  * (P1), "no live non-owner invitation for this email": when one exists the insert is refused (`live_exists`) and the revoke and its audit rows write nothing either. The revoke audit rows are one
  * `insert … select` over the live owner invitations; each row's id takes its first 24 characters from one fresh id (`newAuditId()`, time-ordered) and its last 12 from the invitation's own id, which

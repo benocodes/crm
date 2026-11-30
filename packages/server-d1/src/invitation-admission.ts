@@ -23,11 +23,16 @@ export interface InvitationAdmissionDeps {
   store: InvitationAdmissionStore
   /** The CRM binding, resolved per call (the Worker's deployment row), never cached across the gates. */
   crm(): Promise<D1Binding>
+  /** The id of the CRM database's `system` principal, or null before there is one: what makes an owner invitation a first-owner invitation ([[CORE733]] D4). */
+  systemPrincipalId(): Promise<string | null>
   clock(): Date
   newId(): string
 }
 
 export function invitationAdmission(d: InvitationAdmissionDeps): InvitationAdmission {
+  /** [[CORE733]] D4: an owner invitation the system issued (bootstrap, owner-reset, the browser claim) may only make the FIRST owner; one an owner created (a co-owner) is not guarded. */
+  const isFirstOwner = async (invitation: InvitationRecord) =>
+    invitation.role === 'owner' && invitation.createdBy === (await d.systemPrincipalId())
   return {
     async admits({ email, token }) {
       return d.store.hasLive({
@@ -69,7 +74,12 @@ export function invitationAdmission(d: InvitationAdmissionDeps): InvitationAdmis
         await readmitMember(
           storage,
           { now, newId: d.newId },
-          { subject, role: invitation.role, verifyEmail: invitation.delivery === 'email' },
+          {
+            subject,
+            role: invitation.role,
+            verifyEmail: invitation.delivery === 'email',
+            requireNoOwner: await isFirstOwner(invitation),
+          },
         )
         await d.store.accept({ id: invitation.id, auditId: d.newId(), actorId: standing.id, now: now.toISOString() })
         return
@@ -112,6 +122,7 @@ export function invitationAdmission(d: InvitationAdmissionDeps): InvitationAdmis
           email: address,
           name,
           emailVerified: emailVerified || invitation.delivery === 'email',
+          requireNoOwner: await isFirstOwner(invitation),
         },
       )
       // P4: marked accepted only after the commit, guarded on the invitation still being live. A revoke that landed in between leaves the membership ([[CORE288]] removes it).

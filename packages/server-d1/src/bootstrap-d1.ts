@@ -1,6 +1,7 @@
 import {
   type AnyResource,
   INVITATION_TTL_MS,
+  OWNERS_SQL,
   bootstrap,
   bootstrapWorkspace,
   invitationUrl,
@@ -179,7 +180,7 @@ export async function bootstrapD1(
   const issueOwnerInvitation = async (): Promise<{ ownerInvitation?: OwnerInvitation | null }> => {
     if (!builtIn || opts.ownerEmail === undefined) return {}
     const email = normaliseInvitationEmail(opts.ownerEmail)!
-    if (await d1.prepare("select id from memberships where role = 'owner' and deleted_at is null limit 1").first())
+    if (Number(((await d1.prepare(OWNERS_SQL).first()) as { owners: number }).owners) > 0)
       return { ownerInvitation: null }
     const system = await d1.prepare("select id from principals where kind = 'system' limit 1").first()
     if (!system) throw new Error('the CRM database has no system principal: initialise the organisation first')
