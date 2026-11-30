@@ -9,7 +9,7 @@ Versions are listed on the repository's Releases page; each release carries thre
 
 ```bash
 npm install -g ./vibase-server-d1-<version>.tgz
-vibase-server --help
+vibase-server --version
 ```
 
 Everything else works as in [Deploy Vibase](/deployment/self-hosting/): the installed package is the version that deploys. The same goes for the command line client, `vibase-cli-<version>.tgz`.

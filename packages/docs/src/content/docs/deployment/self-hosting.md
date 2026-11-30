@@ -26,7 +26,7 @@ The Cloudflare token needs these permissions:
 
 ```bash
 npm install -g @vibase/server-d1
-vibase-server --help
+vibase-server --version
 ```
 
 ## 2. Answer a few questions
