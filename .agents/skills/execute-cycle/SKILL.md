@@ -100,6 +100,11 @@ branch then carries no code, so there is no gate to run ([[DX422]] D2).
   the docs: grep the command's neighbouring flag (`--d1-name`) to find them. [[OPS279]]'s review round 1 was only
   this: `--control-d1-name` parsed and documented, missing from `INSTANCE_HELP`
   (`packages/server-d1/scripts/instance/main.ts`).
+- **A new `vibase-server` command registers in four places:** `INSTANCE_HELP` and `runInstance`'s dispatch in
+  `packages/server-d1/scripts/instance/main.ts`; a usage needle in `packages/release/src/help-assertions.ts` (whose
+  count `owner-reset.test.ts` pins: bump it); `SERVER_COMMANDS` in `packages/server-d1/scripts/instance/docs.test.ts`
+  (it probes each documented flag against the parser); and the separate usage regex in `packages/release/scripts/check.ts`,
+  seen only by a real `release:check`. [[OPS732]]'s charter named only the first; the pinned count failed its affected run (732.28).
 - **A command's help entry is about four lines**: the usage line, what it does, its risk stated plainly (not
   alarming, not hidden), and, for a power-user command, the guarded command to use instead; guards and exit codes in
   one line. Background, alternatives and other tools' commands go in the docs page. [[OPS487]]'s `redeploy` entry

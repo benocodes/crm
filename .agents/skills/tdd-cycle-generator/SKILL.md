@@ -601,6 +601,11 @@ refactor with its proofs, 5 groups (0 matrix), 2 decisions + 3 planner rules, no
 131k / 33 calls in one run (+65 code / +129 test lines, 13 files), gate green first run, approved round 0. The budget holds.
 A spec that names its split in a decision lets the plan cut without a survey, and a refactor whose proof is an existing test
 required unchanged in the diff (here `drift.test.ts`) is the cheapest cycle shape.
+**OPS732 cycle 1** (`knowledge/specs/058-OPS732-vibase-server-link/RETRO.md`, split at plan time along the spec's cut): a new
+CLI command, 6 groups (1 matrix: 50-odd refusals × real and `--dry-run`), 8 decisions, no migration, 1 remote read-only E2E
+part, 2 riders. 334k / 56 calls in one run (+571 code / +972 test lines, 11 files), gate green first run, approved round 1.
+At the limit on two lines and just under the 350k revisit line: few calls, many tokens (a 953-line test file, 22 mutation
+runs). The budget holds; a large refusal matrix is cheap when one helper asserts the cycle's invariants on every run.
 
 ### Step 3: Resolve identities
 

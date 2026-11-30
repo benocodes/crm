@@ -1,5 +1,5 @@
-// The Cloudflare API reads of `vibase-server setup` ([[OPS496]] D1, D4, P1): the Worker's settings, its custom domains, the workers.dev subdomain and the R2 bucket, over the
-// injected `fetch` and the secrets file's account id and token. Read-only, and never a request to the instance's own host. Shapes were probed read-only on `smoked1` (decision 496.8).
+// The Cloudflare API reads of `vibase-server setup` ([[OPS496]] D1, D4, P1) and `link` ([[OPS732]] D3): the Worker's settings, custom domains, workers.dev subdomain, zone routes and cron
+// schedules, a D1 database's name and the R2 bucket, over the injected `fetch` and the secrets file's account id and token. Read-only, and never a request to the instance's own host. Shapes were probed read-only on `smoked1` (decision 496.8).
 import type { Credentials } from '../setup/types.js'
 
 const CF = 'https://api.cloudflare.com/client/v4/'
@@ -14,10 +14,13 @@ export class CfApiError extends Error {
   }
 }
 
-/** The Worker as its settings show it: its plain-text bindings and the names of its secrets. */
+/** The Worker as its settings show it: its plain-text bindings, the names of its secrets, and what its D1, R2 and Workflow bindings point at, by binding name. */
 export interface WorkerSettings {
   plain: Record<string, string>
   secrets: string[]
+  d1: Record<string, string>
+  r2: Record<string, string>
+  workflows: Record<string, string>
 }
 
 async function get(creds: Credentials, path: string, f: typeof fetch): Promise<{ status: number; body: any }> {
@@ -46,15 +49,47 @@ export async function readWorkerSettings(
   const { status, body } = await get(creds, `workers/scripts/${worker}/settings`, f)
   if (hasCode(body, 10007)) return null
   if (status !== 200 || body?.success === false) throw new CfApiError('Worker settings', status)
-  const bindings: { type?: unknown; name?: unknown; text?: unknown }[] = body?.result?.bindings ?? []
-  const plain: Record<string, string> = {}
-  const secrets: string[] = []
+  const bindings: Record<string, unknown>[] = body?.result?.bindings ?? []
+  const out: WorkerSettings = { plain: {}, secrets: [], d1: {}, r2: {}, workflows: {} }
   for (const b of bindings) {
-    if (typeof b.name !== 'string') continue
-    if (b.type === 'plain_text' && typeof b.text === 'string') plain[b.name] = b.text
-    if (b.type === 'secret_text') secrets.push(b.name)
+    const name = b.name
+    if (typeof name !== 'string') continue
+    if (b.type === 'plain_text' && typeof b.text === 'string') out.plain[name] = b.text
+    if (b.type === 'secret_text') out.secrets.push(name)
+    // A D1 binding's id: `database_id`, or the older `id` it replaced.
+    const target = (map: Record<string, string>, v: unknown) => {
+      if (typeof v === 'string' && v !== '') map[name] = v
+    }
+    if (b.type === 'd1') target(out.d1, b.database_id ?? b.id)
+    if (b.type === 'r2_bucket') target(out.r2, b.bucket_name)
+    if (b.type === 'workflow') target(out.workflows, b.workflow_name)
   }
-  return { plain, secrets }
+  return out
+}
+
+/** The name of the D1 database with this id ([[OPS732]] D3): the binding carries only the id. */
+export async function readDatabaseName(creds: Credentials, id: string, f: typeof fetch): Promise<string> {
+  const { status, body } = await get(creds, `d1/database/${encodeURIComponent(id)}`, f)
+  const name = body?.result?.name
+  if (status !== 200 || typeof name !== 'string' || name === '') throw new CfApiError('D1 database', status)
+  return name
+}
+
+/** The Worker's zone routes, each by its pattern (an entry with none is shown whole, so it still counts). Custom domains are not routes. An unreadable answer is an error, never "no routes". */
+export async function readZoneRoutes(creds: Credentials, worker: string, f: typeof fetch): Promise<string[]> {
+  const { status, body } = await get(creds, `workers/scripts/${worker}/routes`, f)
+  if (status !== 200 || !Array.isArray(body?.result)) throw new CfApiError('zone routes', status)
+  return (body.result as { pattern?: unknown }[]).map((r) =>
+    typeof r?.pattern === 'string' ? r.pattern : JSON.stringify(r),
+  )
+}
+
+/** The Worker's cron expressions. */
+export async function readSchedules(creds: Credentials, worker: string, f: typeof fetch): Promise<string[]> {
+  const { status, body } = await get(creds, `workers/scripts/${worker}/schedules`, f)
+  const schedules = body?.result?.schedules
+  if (status !== 200 || !Array.isArray(schedules)) throw new CfApiError('cron schedules', status)
+  return (schedules as { cron?: unknown }[]).flatMap((s) => (typeof s?.cron === 'string' ? [s.cron] : []))
 }
 
 /** The custom-domain hostnames attached to the Worker. */

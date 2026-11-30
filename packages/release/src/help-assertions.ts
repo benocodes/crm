@@ -7,6 +7,10 @@ export const SERVER_HELP_NEEDLES: ReadonlyArray<{ name: string; pattern: RegExp 
   },
   { name: 'status --env', pattern: /vibase-server status --env/ },
   {
+    name: 'link --worker <name> ... [--schema <path>] [--dry-run] [--yes]',
+    pattern: /vibase-server link --worker <name> \[--env <name>\] \[--schema <path>\] \[--dry-run\] \[--yes\]/,
+  },
+  {
     name: 'upgrade [--dry-run] [--yes] (no --rollback)',
     pattern: /vibase-server upgrade --env <name> \[--dry-run\] \[--yes\](?! \[--rollback\])/,
   },

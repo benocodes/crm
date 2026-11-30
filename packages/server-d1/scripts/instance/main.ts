@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { D1Like } from '@vibase/storage-d1'
 import { runStatus, EXIT_REFUSED } from './status.js'
 import { runInit } from './init.js'
+import { runLink } from './link.js'
 import { runSetup } from './setup.js'
 import { runRedeploy, runUpgrade } from './upgrade.js'
 import { runOwnerReset } from './owner-reset.js'
@@ -27,6 +28,10 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
       Reads the settings and secrets files, verifies this package, asks the live instance
       and prints the upgrade plan. Read-only. Exit 0: the instance is at this release and its
       migrations are current; 1: not (the plan is printed); 2: refused.
+
+  vibase-server link --worker <name> [--env <name>] [--schema <path>] [--dry-run] [--yes] [--settings <path>] [--secrets-file <path>]
+      Connects this machine to a deployed instance: reads the live Worker, writes its settings file (never over one) and a missing secrets file, and changes nothing on Cloudflare.
+      Needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN; --schema <path> if the instance has a custom schema. Exit 0: written, dry run or declined; 2: refused; 3: a write failed.
 
   vibase-server upgrade --env <name> [--dry-run] [--yes] [--settings <path>] [--secrets-file <path>]
       Moves the instance forward to this release: migrates its databases, deploys this package's own Worker and assets, verifies /health
@@ -57,7 +62,7 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
       when there are several. With no owner at all it issues an owner invitation for --email instead. Needs this instance's Cloudflare credentials and the
       AUTH_SECRET in the secrets file (setup put it there: keep that file). Better Auth instances only. --dry-run reads only and prints no link. Exit 0: done; 2: refused before any write; 3: failed after a write began (nothing was printed; run it again).
 
-  upgrade, redeploy, setup and owner-reset print their plan, then ask \`proceed? [Y/n]\` once before the first change; --yes (-y), or no terminal on stdin, skips it. --dry-run never asks.
+  link, upgrade, redeploy, setup and owner-reset print their plan, then ask \`proceed? [Y/n]\` once before the first change; --yes (-y), or no terminal on stdin, skips it. --dry-run never asks.
 
   vibase-server --version
       Prints vibase-server/<version> (<commit>) of this package.
@@ -65,7 +70,7 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
 Run a pinned version without installing it: npx @vibase/server-d1@<version> <command> ...
 
 Settings: $XDG_CONFIG_HOME/vibase/instances/<env>.json (~/.config when unset)
-Secrets:  <env>.env beside it, mode 600, with CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN (vibase-server init writes it)
+Secrets:  <env>.env beside it, mode 600, with CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN (vibase-server init or link writes it)
 `
 
 /** The wrangler this package depends on: resolved from the installed package's own dependency tree, never a global and never `pnpm exec`. */
@@ -193,6 +198,7 @@ export async function runInstance(
   }
   if (command === '--version') return printVersion(io, packageDir)
   if (command === 'init') return runInit(rest, { ...realDeps(io, packageDir), ...overrides })
+  if (command === 'link') return runLink(rest, { ...realDeps(io, packageDir), ...overrides })
   if (command === 'status') return runStatus(rest, { ...realDeps(io, packageDir), ...overrides })
   if (command === 'upgrade') return runUpgrade(rest, { ...realDeps(io, packageDir), ...overrides })
   if (command === 'redeploy') return runRedeploy(rest, { ...realDeps(io, packageDir), ...overrides })
