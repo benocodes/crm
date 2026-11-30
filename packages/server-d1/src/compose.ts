@@ -430,7 +430,12 @@ export function composeD1Worker(
   // [[AGT8]] D52/D70: the real Gmail transport is shared by waitUntil and cron; test transports only arrive through `deps`.
   const transportsFor = (
     binding: D1Binding,
-    counted?: { fetch: typeof fetch; bodies: R2BucketLike; instances: GmailSyncInstances | undefined },
+    counted?: {
+      budget: TickBudget
+      fetch: typeof fetch
+      bodies: R2BucketLike
+      instances: GmailSyncInstances | undefined
+    },
   ): TransportRegistry => {
     if (deps.transports) return deps.transports
     if (!env.BODIES) return {}
@@ -439,7 +444,9 @@ export function composeD1Worker(
       // [[CHN737]] P2: registered whenever BODIES is bound; the configuration is loaded when an attempt is made, and without one the attempt ends as with no transport.
       gmail: {
         resolve: async () => {
-          const { config, unreadable } = await gmailLoader.load()
+          const { source, config, unreadable } = await gmailLoader.load()
+          // [[API7]] D24, [[CORE337]] P2: on the tick, the loader's control read is spent from its budget. A resolve cannot tell a cache hit from a read, so every database-sourced one is charged (747.19).
+          if (source === 'database') counted?.budget.spend(1)
           // Review 737.52: a failed read is not "no Gmail", which would end the send for good.
           if (unreadable) return TRANSPORT_UNAVAILABLE
           if (!config) return null
@@ -918,6 +925,7 @@ export function composeD1Worker(
         binding: found.binding,
         registry: railRegistry,
         transports: transportsFor(found.binding, {
+          budget,
           fetch: outbound,
           bodies: countCalls(
             env.BODIES ?? ({} as R2BucketLike),

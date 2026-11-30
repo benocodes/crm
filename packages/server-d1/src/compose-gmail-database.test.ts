@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { execute, uuidv7 } from '@vibase/storage'
-import { ScopeSet, sealSetting, sealToken } from '@vibase/api'
+import { ScopeSet, TickBudget, sealSetting, sealToken } from '@vibase/api'
 import { FakeGmail } from '@vibase/api/test/gmail'
 import { FAKE_GOOGLE_ORIGIN, FakeGoogle } from '@vibase/api/test/google'
 import { fakeR2Bucket } from '@vibase/api/test/objects'
@@ -237,6 +237,56 @@ describe('no Gmail variables: the control database configures Gmail (P7)', () =>
     await w.control.prepare("delete from connector_settings where name like '%push%' or name = 'topic_name'").run()
     worker = compose()
     expect((await push()).status).toBe(404)
+  })
+})
+
+describe('the rail tick counts the loader’s control read ([[API7]] D24, decision 747.19)', () => {
+  /** A send with no execution context: nothing runs it after the response, so it is due at the next tick. */
+  const queue = async (key: string) => {
+    const res = await worker.fetch(
+      new Request(`${BASE}/api/v1/messages/send`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          connection_id: connection,
+          mode: 'new',
+          subject: key,
+          to: ['recipient@example.test'],
+          body: `BODY_${key}`,
+          idempotency_key: key,
+        }),
+      }),
+    )
+    expect(res.status).toBe(202)
+  }
+  /** One tick over two due Gmail executions: what its budget was charged, and how often it read the table. */
+  const tick = async (name: string) => {
+    await queue(`${name}-1`)
+    await queue(`${name}-2`)
+    const sent = mail.sendRequests.length
+    queries = []
+    const spend = vi.spyOn(TickBudget.prototype, 'spend')
+    await worker.scheduled({ cron: RAIL })
+    const budgets = new Set(spend.mock.contexts as TickBudget[])
+    spend.mockRestore()
+    expect(mail.sendRequests.length - sent).toBe(2)
+    expect(budgets.size).toBe(1)
+    return { used: [...budgets][0]!.used, reads: queries.length }
+  }
+
+  it('under the database source each resolve costs one of the budget, a cache hit included; under the deployment source none does', async () => {
+    // The same client from either source, so the two ticks do the same work. A first tick warms what an isolate and a deployment do once.
+    const deployed = { GOOGLE_CLIENT_ID: DB_CLIENT.id, GOOGLE_CLIENT_SECRET: DB_CLIENT.secret }
+    worker = compose(deployed)
+    await tick('warm')
+    worker = compose(deployed)
+    const fromDeployment = await tick('deployment')
+    await dbRows()
+    worker = compose()
+    const fromDatabase = await tick('database')
+    // Two resolves, one real read: the second is a cache hit and is charged too.
+    expect([fromDeployment.reads, fromDatabase.reads]).toEqual([0, 1])
+    expect(fromDatabase.used - fromDeployment.used).toBe(2)
   })
 })
 
