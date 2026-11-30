@@ -117,13 +117,15 @@ test('A. the unowned instance says it is claimable, uncached', async ({ request 
   expect(res.headers()['cache-control']).toBe('no-store')
 })
 
-test('B. opening the instance root ends on /app/setup with the form: axe clean light and dark, whole at 375 px', async () => {
+test('B. opening the instance root and choosing Sign in ends on /app/setup with the form: axe clean light and dark, whole at 375 px', async () => {
   const { page } = first
   const seen: string[] = []
   page.on('framenavigated', (f) => {
     if (f === page.mainFrame()) seen.push(new URL(f.url()).pathname + new URL(f.url()).search)
   })
   await page.goto('/')
+  // Home does not redirect on its own: a visitor without a session gets its signed-out card (742.13).
+  await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL((u) => u.pathname === '/app/setup')
   await expect(page.getByRole('button', { name: CLAIM_BUTTON })).toBeVisible()
   console.log(`B: navigations: ${seen.join(' -> ')}`)
@@ -164,7 +166,7 @@ test("E. the first claim's link is dead: sign-up is refused and no session resul
   expect(new URL(page.url()).pathname).toBe('/app/invite')
 })
 
-test('F. the claim is closed: / ends on the sign-in form, /app/setup names the owner, and POST is 409 already_claimed', async ({
+test('F. the claim is closed: / then Sign in stays on the sign-in form, /app/setup names the owner, and POST is 409 already_claimed', async ({
   request,
 }) => {
   const state = await request.get('/auth/claim')
@@ -172,6 +174,7 @@ test('F. the claim is closed: / ends on the sign-in form, /app/setup names the o
   const { page } = later
   const read = page.waitForResponse((r) => new URL(r.url()).pathname === '/auth/claim')
   await page.goto('/')
+  await page.getByRole('button', { name: 'Sign in' }).click()
   await read
   await expect(page.getByLabel('Password')).toBeVisible()
   expect(new URL(page.url()).pathname).toBe('/app/sign-in')
