@@ -9,7 +9,7 @@ For example, Ada's contact record can have a work email and a personal email. Co
 
 ## Your addresses and their addresses
 
-An email or phone identity can belong to a contact or be marked as your organization's own address. An own identity has no contact attached. This distinction helps Vibase identify which side of an interaction belongs to your workspace.
+An identity can belong to a contact or be marked as your organization's own, whether it is an email address, a phone number or a public profile. Pass exactly one of `contact_id` or `own: true`. An own identity has no contact attached. Only a signed-in person can mark an identity as your own or give an own identity to a contact; an agent gets `403 user_required`. The mark records which addresses and accounts belong to your workspace.
 
 Email identities are normalized to lowercase, and phone numbers are stored in E.164 form (`+14155550100`). Resolution operations help clients match known identities and create missing records using the backend's normalization rules.
 
@@ -21,7 +21,7 @@ A person's public profiles are identities too, one kind per platform: `linkedin`
 - **Only profile URLs are accepted.** A post, a repository, a profile tab, a platform page, a short link (`lnkd.in`, `t.co`, `fb.me`, `vm.tiktok.com`) or a URL on another platform is refused with `400 invalid_identity`. Vibase makes no network call, so it does not check that a profile exists or whose it is.
 - **Find a contact by profile.** `GET /api/v1/identities?kind=linkedin&value=<URL or handle>` finds the identity. `identities.resolve` returns its contact, and creates a contact (named from `name`) for an unknown handle.
 - **One live identity per handle.** Adding a handle that is already recorded answers `409 identity_exists`. Merging contacts moves their profiles to the surviving contact, which can hold several handles on one platform.
-- **A profile belongs to a contact.** It cannot be marked as your organization's own (`400 validation_error`).
+- **A profile can be your own.** Mark your organization's account with `own: true`, under the same rules as an email address or phone number.
 - **Capture does not use profiles.** Captured mail and form submissions match email addresses and phone numbers only.
 
 A handle can change on its platform. A stored identity's `kind` and `value` cannot be edited, so delete it and create the new one. Adding and finding profiles needs the same contacts permissions as any identity.

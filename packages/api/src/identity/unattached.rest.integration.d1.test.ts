@@ -122,7 +122,7 @@ describe('catalog (CORE408 group 6, CORE417 group 6)', () => {
       r.body.data?.tables?.find?.((t: any) => t.name === 'identities')
     expect(table, 'identities in schema.get').toBeDefined()
     expect(table.description).toBe(
-      "An address (email, phone or a public profile) that resolves to a contact's, to the organisation itself when own (email or phone only), or to nobody yet when unattached (captured but not given a contact).",
+      "An address (email, phone or a public profile) that resolves to a contact's, to the organisation itself when own, or to nobody yet when unattached (captured but not given a contact).",
     )
     const col = table.columns.find((c: any) => c.name === 'contact_id')
     expect(col.description).toBe(

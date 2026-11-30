@@ -6,7 +6,6 @@ import { ApiError } from '../errors.js'
 /** The six public profile kinds ([[CORE721]] D1), part of `IDENTITY_KINDS`. */
 export const PROFILE_KINDS = ['linkedin', 'x', 'github', 'instagram', 'facebook', 'tiktok'] as const
 export type ProfileKind = (typeof PROFILE_KINDS)[number]
-export const isProfileKind = (kind: string): boolean => (PROFILE_KINDS as readonly string[]).includes(kind)
 
 type Platform = {
   readonly label: string

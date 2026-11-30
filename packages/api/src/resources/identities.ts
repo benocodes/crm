@@ -3,7 +3,6 @@ import { sql, type SqlBool } from 'kysely'
 import { readMaybe } from '@vibase/storage'
 import { ApiError } from '../errors.js'
 import { IDENTITY_KINDS, normalizeIdentityValue, type IdentityKind } from '../identity/normalize.js'
-import { isProfileKind } from '../identity/profile-handle.js'
 import { definePreparedResource } from '../storage/definition.js'
 import { withColumnSorts } from '../storage/sorts.js'
 import { withColumnFilters } from '../storage/column-filters.js'
@@ -52,15 +51,6 @@ function ownerColumns(input: Record<string, unknown>): { contact_id: string | nu
 
 const OWN_MESSAGE = 'saying which addresses are ours needs a signed-in person'
 
-/** [[CORE721]] D9: a public profile always belongs to a contact, so it is never one of ours. In code only, with no CHECK: lifting it is additive. */
-function refuseOwnProfile(kind: string, own: unknown): void {
-  if (own === true && isProfileKind(kind))
-    throw new ApiError(
-      400,
-      'validation_error',
-      `own: a ${kind} profile identity belongs to a contact and cannot be own`,
-    )
-}
 const HELD_MESSAGE = 'a connected mailbox uses this identity; disconnect the mailbox first'
 
 /**
@@ -94,9 +84,9 @@ export const identities = withColumnFilters(
       update,
       descriptions: {
         create:
-          'Record an address or a public profile, for a contact (contact_id) or as one of our own (own: true; a signed-in person only, 403 user_required for an agent). For the kinds linkedin, x, github, instagram, facebook and tiktok a profile may be given as a URL or a handle; the lowercase handle is stored. A profile belongs to a contact: own: true is 400 validation_error. 400 invalid_identity when the value is not valid for its kind. 409 identity_exists when the address is already live.',
+          'Record an address or a public profile, for a contact (contact_id) or as one of our own (own: true; a signed-in person only, 403 user_required for an agent). For the kinds linkedin, x, github, instagram, facebook and tiktok a profile may be given as a URL or a handle; the lowercase handle is stored. 400 invalid_identity when the value is not valid for its kind. 409 identity_exists when the address is already live.',
         update:
-          'Change which contact an address belongs to (contact_id), or mark it as one of our own (own: true; 400 validation_error for a profile kind). Marking an address own, or giving an own address a contact_id, needs a signed-in person: 403 user_required for an agent. 409 identity_in_use when a connected mailbox uses the identity and the change would alter its contact or own; disconnect the mailbox first.',
+          'Change which contact an address belongs to (contact_id), or mark it as one of our own (own: true). Marking an address own, or giving an own address a contact_id, needs a signed-in person: 403 user_required for an agent. 409 identity_in_use when a connected mailbox uses the identity and the change would alter its contact or own; disconnect the mailbox first.',
         delete:
           'Soft-delete an address. 409 identity_in_use while a connected mailbox uses the identity (any status); disconnect the mailbox first.',
       },
@@ -116,27 +106,19 @@ export const identities = withColumnFilters(
       prepare: ({ values, meta }) => {
         if (meta.op === 'update') return Object.keys(values).length === 0 ? {} : ownerColumns(values)
         const owner = ownerColumns(values)
-        refuseOwnProfile(values.kind as IdentityKind, owner.own)
         return { value: normalizeIdentityValue(values.kind as IdentityKind, values.value as string), ...owner }
       },
       hold: ({ qc, env, op, id, values }) => ({
         read: readMaybe(
           qc.db
             .selectFrom('identities')
-            .select([
-              'identities.kind',
-              'identities.own',
-              'identities.contact_id',
-              heldBy(id, env.organizationId).as('held'),
-            ])
+            .select(['identities.own', 'identities.contact_id', heldBy(id, env.organizationId).as('held')])
             .where('identities.id', '=', id)
             .where('identities.organization_id', '=', env.organizationId)
             .where('identities.deleted_at', 'is', null),
         ),
         refuse: (row) => {
           if (!row) return
-          // an update does not name the kind, so the stored one decides; before who may set `own`, as on create
-          refuseOwnProfile(String(row.kind), values.own)
           const own = row.own === true || row.own === 1
           if (
             op === 'update' &&

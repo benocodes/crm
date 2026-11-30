@@ -3,8 +3,8 @@ import { openActionKit, type ActionKit, type Actor, type Res } from '../test/act
 import type { RawRow } from '../test/engines.js'
 import { PROFILE_KINDS, type ProfileKind } from './profile-handle.js'
 
-// [[CORE726]]: the six profile kinds through REST. D8 (uniqueness, the value filter, resolve, merge: the existing machinery), D9 (`own` is refused)
-// and invariant 5 (the events carry the stored handle). D1 only: the parked Postgres CHECK still allows email and phone alone (D11).
+// [[CORE726]]: the six profile kinds through REST. D8 (uniqueness, the value filter, resolve, merge: the existing machinery), `own` on a profile under
+// the email and phone rules (user ruling 729.1, which overturned D9) and invariant 5 (the events carry the stored handle). D1 only: the parked Postgres CHECK still allows email and phone alone (D11).
 let k: ActionKit
 let owner: Actor
 beforeAll(async () => {
@@ -202,52 +202,106 @@ describe('group 3: contacts.merge and events (D8)', () => {
   })
 })
 
-describe.each(PROFILE_KINDS)('group 4: own is refused for %s (D9)', (kind) => {
-  const handle = CASES[kind].handle
-  // `own` is set by a signed-in person only ([[CORE573]] D12): the owner may set it, so a refusal here is this rule and not that one.
-  it("create with own: true is 400 validation_error with nothing written; the same principal's own email succeeds", async () => {
-    const before = await snapshot()
-    const r = await call('POST', '/identities', { kind, value: handle, own: true })
-    expect(codeOf(r)).toEqual([400, 'validation_error'])
-    expect(r.body.error.message).toContain('profile')
-    expect(await snapshot()).toEqual(before)
-    const email = await call('POST', '/identities', { kind: 'email', value: `me-${kind}@example.test`, own: true })
-    expect(email.status, JSON.stringify(email.body)).toBe(201)
+describe.each(PROFILE_KINDS)('group 4: own on %s follows the email and phone rules (729.1)', (kind) => {
+  const c = CASES[kind]
+  const makeOwn = async (value: string = c.bare) => {
+    const r = await call('POST', '/identities', { kind, value, own: true })
+    expect(r.status, JSON.stringify(r.body)).toBe(201)
+    return r.body
+  }
+  const profileAgent = () => k.actor('profile-agent', 'agent', ['contacts:read', 'contacts:write'])
+
+  it('create with own: true stores the handle with no contact, and the event carries it', async () => {
+    const made = await makeOwn(c.url)
+    expect(made).toMatchObject({ kind, value: c.handle, own: true, contact_id: null })
+    expect((await k.rows('identities')).map((r) => [r.kind, r.value, r.contact_id, Number(r.own)])).toEqual([
+      [kind, c.handle, null, 1],
+    ])
+    expect((await k.events('identity.created')).map((ev) => afterOfEvent(ev))).toMatchObject([
+      { kind, value: c.handle, own: true, contact_id: null },
+    ])
   })
 
-  it("update to own: true is 400 validation_error with nothing written; the same principal's email can be marked own", async () => {
+  it('create takes exactly one of contact_id or own: true', async () => {
     const a = await contact('Profile A')
-    const made = await add(kind, handle, a)
-    expect(made.status, JSON.stringify(made.body)).toBe(201)
-    const email = await call('POST', '/identities', { kind: 'email', value: `a-${kind}@example.test`, contact_id: a })
     const before = await snapshot()
-    const r = await call('PATCH', `/identities/${made.body.id}`, { own: true })
-    expect(codeOf(r)).toEqual([400, 'validation_error'])
-    expect(r.body.error.message).toContain('profile')
-    expect(await snapshot()).toEqual(before)
-    const marked = await call('PATCH', `/identities/${email.body.id}`, { own: true })
-    expect(marked.status, JSON.stringify(marked.body)).toBe(200)
-    expect(marked.body.own).toBe(true)
-  })
-
-  it('an agent gets the same 400 on create and update (the kind is refused before who may set own)', async () => {
-    const agent = await k.actor('profile-agent', 'agent', ['contacts:read', 'contacts:write'])
-    const a = await contact('Profile A')
-    const made = await add(kind, handle, a)
-    const before = await snapshot()
-    const created = await call('POST', '/identities', { kind, value: CASES[kind].unknown, own: true }, agent)
-    const updated = await call('PATCH', `/identities/${made.body.id}`, { own: true }, agent)
-    expect([codeOf(created), codeOf(updated)]).toEqual([
+    const both = await call('POST', '/identities', { kind, value: c.handle, contact_id: a, own: true })
+    const neither = await call('POST', '/identities', { kind, value: c.handle })
+    expect([codeOf(both), codeOf(neither)]).toEqual([
       [400, 'validation_error'],
       [400, 'validation_error'],
     ])
     expect(await snapshot()).toEqual(before)
   })
 
+  it('update to own: true takes the identity off its contact, with an event', async () => {
+    const a = await contact('Profile A')
+    const made = await add(kind, c.bare, a)
+    const r = await call('PATCH', `/identities/${made.body.id}`, { own: true })
+    expect(r.status, JSON.stringify(r.body)).toBe(200)
+    expect(r.body).toMatchObject({ kind, value: c.handle, own: true, contact_id: null })
+    expect((await k.events('identity.updated')).map((ev) => afterOfEvent(ev))).toMatchObject([
+      { value: c.handle, own: true, contact_id: null },
+    ])
+  })
+
+  it('an agent cannot mark a profile own: 403 user_required on create and update, with nothing written', async () => {
+    const agent = await profileAgent()
+    const a = await contact('Profile A')
+    const made = await add(kind, c.bare, a)
+    const before = await snapshot()
+    const created = await call('POST', '/identities', { kind, value: c.unknown, own: true }, agent)
+    const updated = await call('PATCH', `/identities/${made.body.id}`, { own: true }, agent)
+    expect([codeOf(created), codeOf(updated)]).toEqual([
+      [403, 'user_required'],
+      [403, 'user_required'],
+    ])
+    expect(await snapshot()).toEqual(before)
+  })
+
+  it('an agent cannot give an own profile a contact (decided from the stored row); a signed-in person can', async () => {
+    const agent = await profileAgent()
+    const a = await contact('Profile A')
+    const made = await makeOwn()
+    const before = await snapshot()
+    const refused = await call('PATCH', `/identities/${made.id}`, { contact_id: a }, agent)
+    expect(codeOf(refused)).toEqual([403, 'user_required'])
+    expect(await snapshot()).toEqual(before)
+    const moved = await call('PATCH', `/identities/${made.id}`, { contact_id: a })
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200)
+    expect(moved.body).toMatchObject({ contact_id: a, own: false })
+  })
+
+  it('an own handle is taken (409), resolves to no contact and is never given one', async () => {
+    const a = await contact('Profile A')
+    const made = await makeOwn()
+    const before = await snapshot()
+    const again = await add(kind, c.url, a)
+    expect(codeOf(again)).toEqual([409, 'identity_exists'])
+    expect(again.body.error.message).toContain('own identity')
+    const r = await resolve(kind, c.url, 'Never Created')
+    expect(r.status, JSON.stringify(r.body)).toBe(200)
+    expect(r.body.data[0]).toMatchObject({ created: false, contact: null, identity: { id: made.id, own: true } })
+    expect(await snapshot()).toEqual(before)
+  })
+
+  it('contacts.merge and contacts.delete leave an own profile as it is', async () => {
+    const made = await makeOwn()
+    const survivor = await contact('Survivor')
+    const source = await contact('Source')
+    const doomed = await contact('Doomed')
+    const row = async () => JSON.stringify((await k.rows('identities')).find((r) => r.id === made.id))
+    const before = await row()
+    const merged = await call('POST', `/contacts/${survivor}/merge`, { source_id: source })
+    expect(merged.status, JSON.stringify(merged.body)).toBe(200)
+    expect((await call('DELETE', `/contacts/${doomed}`)).status).toBe(204)
+    expect(await row()).toBe(before)
+  })
+
   it('moving a profile identity to another contact still works', async () => {
     const a = await contact('Profile A')
     const b = await contact('Profile B')
-    const made = await add(kind, handle, a)
+    const made = await add(kind, c.handle, a)
     const r = await call('PATCH', `/identities/${made.body.id}`, { contact_id: b })
     expect(r.status, JSON.stringify(r.body)).toBe(200)
     expect(r.body).toMatchObject({ contact_id: b, own: false })

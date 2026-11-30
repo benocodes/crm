@@ -1,5 +1,6 @@
 -- CORE721 D5-D7, D13, D15: the identity kinds become rows of `identity_kinds`, which `identities.kind` references, and
--- `identities` gains the E.164 phone CHECK beside its email CHECK. A new kind is then an INSERT in a numbered migration.
+-- `identities` gains the E.164 phone CHECK beside its email CHECK. A new kind is then rows in a new numbered migration,
+-- shipped with the code that normalises it, never a rebuild. Profile values get no CHECK (D6).
 --
 -- The guard is the first statement: an existing phone row that fails the new CHECK refuses the whole migration here, with
 -- `unit_assertion_holds`, before any change. No row is ever rewritten to make it fit; fixing it is the operator's call.
@@ -13,7 +14,8 @@ CREATE TABLE identity_kinds (
   kind TEXT PRIMARY KEY NOT NULL
 ) STRICT;
 
-INSERT INTO identity_kinds (kind) VALUES ('email'), ('phone');
+INSERT INTO identity_kinds (kind) VALUES
+  ('email'), ('phone'), ('linkedin'), ('x'), ('github'), ('instagram'), ('facebook'), ('tiktok');
 
 -- D1 cannot add a key or a CHECK in place, so `identities` is rebuilt. It is a parent (interaction_participants,
 -- connections): a rebuild by create-new, copy, drop, rename leaves the deferred foreign-key counter raised by the drop,
