@@ -347,7 +347,7 @@ Carried over from the predecessor product, where each cost real time. Add new on
    identity bookkeeping, channel machinery tables, the `bootstrap` script, the
    execution lease columns, the D1 full-text search indexes,
    `identity_kinds` (migrations only), and the
-   control-plane database `CONTROL_DB` (`auth_*`, `control_deployment`, `invitations`, `control_audit`, the four `webhook_*` tables, `api_keys`).
+   control-plane database `CONTROL_DB` (`auth_*`, `control_deployment`, `invitations`, `control_audit`, the four `webhook_*` tables, `api_keys`, `connector_settings`).
    The exact tables and columns, who may write each and the deciding spec are the table in `api-routes`
    ("Writes that emit no event"); read it before writing to any of them. No operation may touch
    `CONTROL_DB` (`control-boundary.test.ts`, [[CORE259]] D5). If such a write has a tenant-visible

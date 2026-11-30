@@ -53,6 +53,10 @@ evidence kind; this skill is how the coder proves it, and `execute-cycle` is the
   test (call the mailer), and show the `sent`-is-empty assertion red. A mutation that flips a flag another path reads
   turns other assertions red and leaves the absence check unproven ([[CORE733]] M1 changed `delivery` to `email`; the
   row assertions failed, `expect(email.sent).toEqual([])` in `packages/server-d1/src/claim.test.ts` never did).
+- **A surviving mutant may never have reached the code it targets.** Before reading a green mutation as a weak test,
+  check the mutated line runs on the tested path: a value built synchronously at composition is untouched by a change
+  to an async path that runs later. Move the mutation to where the value is built or read ([[CHN747]] M14 changed the
+  loader's answer, which Google sign-in discovery never reads; M14 on the discovery path and M16 on the provider turned red).
 - **A proof needed once is a saved script, not a permanent test.** When the thing compared goes away in the same
   cycle (an old migration chain against its squash, an old layout against the new), a permanent test would have no
   subject after merge. Write the check as a test file kept in the cycle folder (never committed under `packages/`),

@@ -272,6 +272,10 @@ REST (@hono/zod-openapi)   MCP tools (Workers)   CLI (later)
     must go through these wrappers, and the proof is a test of the **composed** worst case (rail with a real
     transport plus every later phase saturated, as `gmail-send.test.ts`'s `API220 D24` test does), never each
     phase alone (`knowledge/specs/007-API220-webhook-delivery/RETRO.md`).
+    **`CONTROL_DB` reads count too.** The tick's counting wrappers cover the CRM binding and the external calls,
+    not the control handle, so a loader the tick calls that reads the control database (the Gmail settings loader on
+    `connector_settings`) spends from the budget explicitly (`budget.spend(1)` per database-sourced `resolve()`, a cache
+    hit included, since the caller cannot tell them apart). An uncounted read cost [[CHN747]] a review round (747.19).
     The per-minute tick is ONE invocation for the rail and webhook dispatch (and the [[API220]] sender). Its D1
     budget is shared: size new cron work against the rail's 45 worst case, not alone. Dispatch costs at least one
     read per eligible subscription per tick, and up to 11 with a backlog
@@ -617,6 +621,10 @@ and `knowledge/specs/008-AGT165-execution-rail/RETRO.md`.
   `executions/transport.ts`, [[CHN737]] 737.48): the registry holds `{ resolve(): Promise<Transport | null> }`, the
   runner resolves it once per attempt, and `null` takes the no-transport branch above. Register it whenever its
   bindings exist; never decide presence once at composition from a configuration that an owner can change.
+  A configuration that **cannot be read** is not "none": `resolve()` answers `TRANSPORT_UNAVAILABLE` (or throws), and
+  the runner retries it (rail code `transport_unavailable`) after the deadline and attempts checks, before reconcile
+  and the stamp, with no transport call; the cap and deadline end it with their usual words. Mapping a transient read
+  failure to `null` fails a send for good ([[CHN737]] 737.52, [[CHN747]] 747.11, 747.12).
 - **Provider configuration is loaded per use, never captured** ([[CHN737]] P1): Gmail paths (operations, callback,
   push route, transport, cron, each Workflow step) call the one `GmailLoader.load()` (`connections/gmail-loader.ts`)
   each time; tests hand `createApp` `fixedGmailLoader` (`test/gmail-loader.ts`). A suite that asserts the startup
