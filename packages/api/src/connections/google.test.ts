@@ -198,6 +198,19 @@ describe('refreshAccessToken (D68)', () => {
     await expect(refresh(rt)).rejects.toMatchObject({ name: 'GoogleRefreshError', code: 'invalid_grant' })
   })
 
+  // [[CHN748]] P6 ([[CHN737]] D10 amended): a token issued to another client is a verdict on the grant too.
+  it('400 unauthorized_client is the invalid_grant verdict', async () => {
+    const rt = google.issueRefreshToken()
+    google.issuedToAnotherClient(rt)
+    await expect(refresh(rt)).rejects.toMatchObject({ name: 'GoogleRefreshError', code: 'invalid_grant' })
+  })
+
+  it('unauthorized_client with another status stays oauth_error', async () => {
+    const fetch = (async () =>
+      Response.json({ error: 'unauthorized_client' }, { status: 401 })) as unknown as typeof globalThis.fetch
+    await expect(refresh('rt', { fetch })).rejects.toMatchObject({ code: 'oauth_error' })
+  })
+
   it('invalid_client, a 5xx and a network error are other codes, and no error message carries a token, the secret or provider text', async () => {
     const rt = google.issueRefreshToken()
     const errors: unknown[] = []

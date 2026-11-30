@@ -53,3 +53,12 @@ export async function openSecret(
     return problem
   }
 }
+
+export const looksLikeGoogleClientId = (_v: string): boolean => false
+export const GMAIL_CHECKS: Record<string, (value: string) => string | null> = {}
+export function checkGmailSettings(
+  _values: Record<string, string | undefined>,
+  _stored: { secretStored: boolean },
+): Array<{ setting: string; message: string }> {
+  return []
+}

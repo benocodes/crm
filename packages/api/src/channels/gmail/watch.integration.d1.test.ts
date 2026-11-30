@@ -290,6 +290,15 @@ describe('renewal (D89, D90)', () => {
     await renewWatches(deps())
     expect((await e.rows('events')).length).toBe(eventsBefore + 1)
   })
+  it('unauthorized_client (the client changed, CHN748 P6) takes the same path: reauth_required with one connection.updated', async () => {
+    const changed = await seed({ expiresIn: null })
+    google.issuedToAnotherClient(changed.rt)
+    const eventsBefore = (await e.rows('events')).length
+    const out = await renewWatches(deps())
+    expect(out).toMatchObject({ attempted: 1, registered: 0, failed: { reauth_required: 1 } })
+    expect((await e.rows('connections'))[0]!.status).toBe('reauth_required')
+    expect((await e.rows('events')).slice(eventsBefore).map((x) => x.type)).toEqual(['connection.updated'])
+  })
   it('a row inserted between the read and the write (drift) is upserted, not a unique-violation', async () => {
     const a = await seed({ expiresIn: null })
     const fake = new FakeGmail()

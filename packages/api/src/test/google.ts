@@ -62,6 +62,7 @@ export class FakeGoogle {
   readonly refreshRequests: Array<Record<string, string>> = []
   private readonly validRefresh = new Set<string>()
   private readonly revoked = new Set<string>()
+  private readonly foreign = new Set<string>()
   private refreshFailure: 'invalid_client' | 'network' | number | null = null
   private rotate = false
   /** The clock ID tokens are stamped with (epoch ms); a test that injects the app's clock sets this to follow it. */
@@ -108,6 +109,10 @@ export class FakeGoogle {
   /** Google now answers `invalid_grant` for this refresh token (the person revoked access). */
   revoke(refreshToken: string): void {
     this.revoked.add(refreshToken)
+  }
+  /** This refresh token was issued to another OAuth client than the one that now asks: Google answers `400 unauthorized_client` ([[CHN748]] P6). */
+  issuedToAnotherClient(refreshToken: string): void {
+    this.foreign.add(refreshToken)
   }
   /** Refresh requests fail as `invalid_client`, with an HTTP status, or by a network error; null restores. */
   failRefresh(mode: 'invalid_client' | 'network' | number | null): void {
@@ -259,6 +264,7 @@ export class FakeGoogle {
     if (typeof this.refreshFailure === 'number')
       return this.json({ error: 'backend_error', error_description: 'secret provider text' }, this.refreshFailure)
     const bad = (error: string, status = 400) => this.json({ error, error_description: 'secret provider text' }, status)
+    if (this.foreign.has(form.get('refresh_token') ?? '')) return bad('unauthorized_client')
     if (
       this.refreshFailure === 'invalid_client' ||
       form.get('client_id') !== this.clientId ||

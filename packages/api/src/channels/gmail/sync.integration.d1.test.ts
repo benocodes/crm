@@ -532,6 +532,15 @@ describe('invalid_grant and other refresh failures', () => {
     expect(google.refreshRequests.length).toBe(requests + 1)
   })
 
+  it('unauthorized_client (the client changed, CHN748 P6): reauth_required with one connection.updated', async () => {
+    const s = await setup({ messages: [mk('x1')] })
+    addHistory(s.gmail, '1001', ['x1'])
+    google.issuedToAnotherClient(s.refreshToken)
+    expect(await captureHistoryPage(s.deps, s.id)).toEqual({ outcome: 'reauth' })
+    expect((await e.rows('connections'))[0]!.status).toBe('reauth_required')
+    expect(await eventsOf('connection.updated')).toHaveLength(1)
+  })
+
   it('invalid_grant on a scan page is the reauth outcome; a backfill start makes no Google call', async () => {
     const s = await setup({ synced: null })
     google.revoke(s.refreshToken)
