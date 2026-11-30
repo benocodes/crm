@@ -49,6 +49,7 @@ import {
   type InvitationsRuntime,
   type OAuthClientsRuntime,
   type MembersRuntime,
+  type GmailLoader,
   type GmailSyncInstances,
   type GmailSyncParams,
   type GmailSyncRuntime,
@@ -341,6 +342,8 @@ export function composeD1Worker(
     schemaFile?: AttachedSchemaFile
     transports?: TransportRegistry /** Node tests only: workerd's stream primitives are absent there. */
     streams?: StreamPrimitives
+    /** [[CHN737]] P5: Node tests only: the Gmail loader every path asks. Absent: the deployment loader over `vars`. */
+    gmailLoader?: GmailLoader
     clock?: () => Date
     newId?: () => string /** Milliseconds for the migration-state re-read window; defaults to `Date.now`. */
     nowMs?: () => number
