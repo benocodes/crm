@@ -272,6 +272,10 @@ REST (@hono/zod-openapi)   MCP tools (Workers)   CLI (later)
     must go through these wrappers, and the proof is a test of the **composed** worst case (rail with a real
     transport plus every later phase saturated, as `gmail-send.test.ts`'s `API220 D24` test does), never each
     phase alone (`knowledge/specs/007-API220-webhook-delivery/RETRO.md`).
+    **`CONTROL_DB` reads count too.** The tick's counting wrappers cover the CRM binding and the external calls,
+    not the control handle, so a loader the tick calls that reads the control database (the Gmail settings loader on
+    `connector_settings`) spends from the budget explicitly (`budget.spend(1)` per database-sourced `resolve()`, a cache
+    hit included, since the caller cannot tell them apart). An uncounted read cost [[CHN747]] a review round (747.19).
     The per-minute tick is ONE invocation for the rail and webhook dispatch (and the [[API220]] sender). Its D1
     budget is shared: size new cron work against the rail's 45 worst case, not alone. Dispatch costs at least one
     read per eligible subscription per tick, and up to 11 with a backlog
@@ -617,6 +621,10 @@ and `knowledge/specs/008-AGT165-execution-rail/RETRO.md`.
   `executions/transport.ts`, [[CHN737]] 737.48): the registry holds `{ resolve(): Promise<Transport | null> }`, the
   runner resolves it once per attempt, and `null` takes the no-transport branch above. Register it whenever its
   bindings exist; never decide presence once at composition from a configuration that an owner can change.
+  A configuration that **cannot be read** is not "none": `resolve()` answers `TRANSPORT_UNAVAILABLE` (or throws), and
+  the runner retries it (rail code `transport_unavailable`) after the deadline and attempts checks, before reconcile
+  and the stamp, with no transport call; the cap and deadline end it with their usual words. Mapping a transient read
+  failure to `null` fails a send for good ([[CHN737]] 737.52, [[CHN747]] 747.11, 747.12).
 - **Provider configuration is loaded per use, never captured** ([[CHN737]] P1): Gmail paths (operations, callback,
   push route, transport, cron, each Workflow step) call the one `GmailLoader.load()` (`connections/gmail-loader.ts`)
   each time; tests hand `createApp` `fixedGmailLoader` (`test/gmail-loader.ts`). A suite that asserts the startup
@@ -1438,6 +1446,14 @@ or an operation (`control-boundary.test.ts`, [[CORE259]] D5).
   row (`detail` holds `agent_id`, `prefix`, `expires_at`, never the key, its hash or any part of it);
   `stampApiKeyUsed` writes `last_used_at` only, at most once a minute, never `updated_at`, with no audit row
   (machinery, as the CRM stamp). `organization_id`, `agent_id` and `created_by` are CRM ids held by value, no FK.
+- **`connector_settings`** (control migration 0002, [[CHN737]] D1, D11, [[CHN747]]): a connector's settings, secrets
+  sealed under `CREDENTIALS_KEY` by the caller. Written only by the control store's connector methods
+  (`applyConnectorSettings`, `deleteConnectorSettings`), through the port the composition hands over; each change is one
+  control batch with its `connector_settings.updated` / `connector_settings.deleted` `control_audit` row (`target_type`
+  `connector`, `target_id` the connector, `detail` the names set, cleared and secrets replaced, never a value) and
+  emits **no** CRM event. The writers have no caller until the owner endpoint (#748). The store never sees the key. The
+  Gmail loader reads the table through `readConnectorSettings`, handed to it as a function. A connection's own status
+  change still emits its event.
 
 ## Response shape and errors
 

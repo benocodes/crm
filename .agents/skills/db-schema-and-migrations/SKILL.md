@@ -484,6 +484,13 @@ tracker inside its own database. No foreign key or trigger crosses them; they li
   separation on the real `wrangler.jsonc` (`getPlatformProxy`, write via `DB`, absent via `CONTROL_DB`;
   `packages/server-d1/src/wrangler-config.test.ts`), because harnesses that build their own Miniflare never see
   the config's ids.
+- **A new control table moves the control pins:** its manifest entry and `control-migrations-manifest.test.ts`,
+  the table list in `control-schema.integration.test.ts`, a per-table fixture in
+  `control-conventions-refusals.integration.test.ts`, and the "Writes that emit no event" row in `api-routes` plus
+  `AGENTS.md` invariant 5's list ([[CHN747]], `0002_connector_settings.sql`).
+- **A CHECK that evaluates to NULL passes** (SQLite and Postgres alike). `(secret = 1 AND key_version >= 1) OR …`
+  accepts `secret = 1` with a NULL `key_version`; spell out `key_version IS NOT NULL` in any clause meant to require
+  a value, and give it a refusal test with the NULL ([[CHN747]] M15, 747.18).
 - **The control gate refuses `unknown`** (no tracker = no tables), unlike the CRM gate. A test that needs a
   served control plane applies the files with their tracker: `applyControlMigrations` or
   `openLocalD1(..., { control })` (`@vibase/storage-d1/test`); locally, `wrangler d1 migrations apply CONTROL_DB --local`.

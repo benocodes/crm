@@ -160,6 +160,7 @@ export {
   type MigrationStatus,
 } from './migration-state.js'
 export { CONTROL_MIGRATIONS } from './control-migrations-manifest.js'
+export { readConnectorSettings, type ConnectorSettingRecord } from './control-store.js'
 export {
   createOAuthClient,
   deleteOAuthClient,

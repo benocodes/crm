@@ -1,6 +1,6 @@
 // `POST /inbound/gmail` ([[CHN5]] D15, D87, D88): Pub/Sub's authenticated push of a Gmail notification, and the sync it requests.
 //
-// Order, each step before the next: push is on (else 404); the bearer is present and JWT-shaped with an RS256 header (else 401, and no JWKS fetch, so an
+// Order, each step before the next: the settings could be read (else 503); push is on (else 404); the bearer is present and JWT-shaped with an RS256 header (else 401, and no JWKS fetch, so an
 // unauthenticated caller cannot make the Worker call Google); the JWKS comes from the shared key cache ([[CORE577]] D21; no usable keys is 503 so Pub/Sub retries);
 // the token's signature, `iss`, `aud`, `email`, `email_verified` and `exp` (401); only then the body, capped at 64 KiB, whose `subscription` must be ours (401).
 // A verified notification that does not decode is 204 (a 4xx would be retried for days). `historyId` is never read: the run reads history from its own cursor.
@@ -116,7 +116,9 @@ async function watched(binding: D1Binding, mailbox: string): Promise<Watched[]> 
 
 export function gmailPushHandler(d: PushDeps): (c: Context) => Promise<Response> {
   return async (c) => {
-    const { push } = await d.load()
+    const { push, unreadable } = await d.load()
+    // [[CHN737]] D5, review 737.52: first of all, before the bearer. An unreadable load says nothing about push, so it is never the "push off" 404: Pub/Sub retries a 5xx.
+    if (unreadable) return error(c, 503, 'settings_unavailable', 'the connector settings could not be read; retry')
     if (!push) return error(c, 404, 'not_found', 'no such route')
     const binding = d.storage(c)
     if (binding.kind !== 'd1') return error(c, 501, 'not_implemented', 'Gmail push is implemented for D1 only')
