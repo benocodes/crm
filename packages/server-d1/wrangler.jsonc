@@ -76,14 +76,14 @@
         {
           "binding": "DB",
           "database_name": "vb-crm-smoked1",
-          "database_id": "d9b77220-95e6-4443-ad0b-b023937379df",
+          "database_id": "3e90ad87-00bb-44f0-94ea-5e325d2a1d74",
           "migrations_dir": "../storage-d1/migrations",
           "remote": true
         },
         {
           "binding": "CONTROL_DB",
           "database_name": "vb-control-smoked1",
-          "database_id": "cab3ca50-7333-44f2-9de6-9c1e49b47556",
+          "database_id": "34c736d6-6d48-4d57-af8d-9d1c4999e53a",
           "migrations_dir": "../storage-d1/control-migrations",
           "remote": true
         }
@@ -101,7 +101,7 @@
       "workflows": [
         {
           "binding": "GMAIL_SYNC",
-          "name": "vb-mail-sync-smoked1",
+          "name": "vb-gmail-sync-smoked1",
           "class_name": "GmailSyncWorkflow"
         }
       ],

@@ -161,7 +161,7 @@ describe('Gmail sync Workflow and crons (CHN141 D34, D76; AGT8 D54)', () => {
   const CRONS = ['*/15 * * * *', '* * * * *']
   it.each([
     [undefined, 'vb-gmail-sync', CRONS],
-    ['smoked1', 'vb-mail-sync-smoked1', CRONS],
+    ['smoked1', 'vb-gmail-sync-smoked1', CRONS],
     ['hq', 'vault-hq-mail-sync', CRONS],
   ] as const)('env %s binds GMAIL_SYNC to %s with crons %j', (env, name, crons) => {
     const c = unstable_readConfig({ config: CONFIG, env })
