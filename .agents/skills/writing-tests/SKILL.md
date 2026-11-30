@@ -49,6 +49,10 @@ evidence kind; this skill is how the coder proves it, and `execute-cycle` is the
 - **A constant that both the code and the test derive from gives a vacuous mutation.** Mutating it moves both sides together
   and stays green ([[CORE549]] M6). Mutate the function that uses the constant (drop one mention), or assert against a
   literal in one place, so only one side moves.
+- **A "never does X" assertion is proven by a mutation that does X.** For "nothing sent", add the send on the path under
+  test (call the mailer), and show the `sent`-is-empty assertion red. A mutation that flips a flag another path reads
+  turns other assertions red and leaves the absence check unproven ([[CORE733]] M1 changed `delivery` to `email`; the
+  row assertions failed, `expect(email.sent).toEqual([])` in `packages/server-d1/src/claim.test.ts` never did).
 - **A proof needed once is a saved script, not a permanent test.** When the thing compared goes away in the same
   cycle (an old migration chain against its squash, an old layout against the new), a permanent test would have no
   subject after merge. Write the check as a test file kept in the cycle folder (never committed under `packages/`),
@@ -714,7 +718,11 @@ One program, two engines: the same assertions run on Postgres and D1.
   (a revoke guarded on `revoked_at IS NULL` and on the `updated_at` stamp, where every real revoke also moves
   the stamp), give each guard a drift case of its own. Use `engine.update(table, id, patch)` to move only the
   column that guard reads (`revoked_at` without `updated_at`). Otherwise dropping that guard leaves every test
-  green ([[CORE40]] absence mutation 1). On Postgres, cover races with coordinated trials instead. A tenant unit's plan
+  green ([[CORE40]] absence mutation 1). **When the race runs through the composed Worker** (two sign-ups in one
+  `Promise.all`), the hook cannot reach both units: wrap the D1 handle in a barrier that holds every commit batch of the
+  kind under test until N have arrived, and assert the barrier's own counts (`{arrived: 2, sent: 2}`, the state seen when
+  all arrived) before judging the outcome, so the test proves the overlap it claims
+  (`packages/server-d1/src/first-owner-guard.test.ts`, [[CORE733]]). On Postgres, cover races with coordinated trials instead. A tenant unit's plan
   and commit share one locked transaction. An internal unit with no organisation takes **no** lock, and its plan reads
   are separate READ COMMITTED statements: a trial is the only test of its read order ([[CORE41]]: two same-subject
   first sights misreported as `account_conflict` until the email was read first).

@@ -606,6 +606,10 @@ CLI command, 6 groups (1 matrix: 50-odd refusals × real and `--dry-run`), 8 dec
 part, 2 riders. 334k / 56 calls in one run (+571 code / +972 test lines, 11 files), gate green first run, approved round 1.
 At the limit on two lines and just under the 350k revisit line: few calls, many tokens (a 953-line test file, 22 mutation
 runs). The budget holds; a large refusal matrix is cheap when one helper asserts the cycle's invariants on every run.
+**CORE733 cycle 1** (`knowledge/specs/059-CORE733-browser-claim/RETRO.md`, split at plan time on the spec's own seam): a
+pre-auth route and an acceptance guard, 6 groups (1 matrix), 8 decisions, no migration or E2E, 3 riders. 280k / 58 calls in
+one run (+166 code / +709 test lines, 17 files), gate green first run, approved round 1. The budget holds; a race proven by a
+batch barrier on the D1 handle (two units held until both arrive) costs one helper, not a harness.
 
 ### Step 3: Resolve identities
 
@@ -875,6 +879,13 @@ Writing and pushing the charter is where this skill ends. Implementation follows
    read the normaliser the caller runs first and the column's constraints. [[CHN414]] asked for `Support+eu@` (case)
    in a pure predicate matrix and for a mailbox stored in mixed case, which `identities_email_ascii_lower` refuses.
    The first cost a review round and the second a deviation (`knowledge/specs/015-CHN414-sender-filters/RETRO.md`).
+   **A "never does X" obligation's mutation adds X.** "Nothing emailed" is proven by a mutation that calls the mailer
+   on the path, so the `sent` assertion itself turns red; flipping a field that only another path reads proves the
+   field. [[CORE733]]'s charter asked for "pass delivery `email`": the stored row's test went red, and the
+   `email.sent` assertion was never shown failing. **A "one definition" obligation's grep searches for the concept,
+   not the moved literal:** grep the predicate's parts in any spelling (here `role`, `'owner'`, `deleted_at` on
+   `memberships`, in SQL and in Kysely) and classify every hit, or a copy written another way escapes ([[CORE733]]
+   review: the evidence grep matched only the exact strings).
 9. **A charter revised mid-cycle names the stop point and what survives.** When a design decision changes while the
    coder is working, the coder stops at a commit, and the planner revises the spec (changelog and decisions log) and the
    charter in place, never in a second plan file. The revised charter opens with a **Revised** block. That block
