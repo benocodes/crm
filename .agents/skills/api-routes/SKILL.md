@@ -613,6 +613,14 @@ and `knowledge/specs/008-AGT165-execution-rail/RETRO.md`.
 - **Preserve uncertainty:** missing registry metadata or a transport after a dispatch stamp is
   `outcome_unknown`; only an execution never stamped can be `provider_rejected`. Transport throws
   are unknown too; persist Vibase's fixed error sentence, never the provider's text.
+- **A transport whose configuration can change at runtime is registered deferred** (`DeferredTransport`,
+  `executions/transport.ts`, [[CHN737]] 737.48): the registry holds `{ resolve(): Promise<Transport | null> }`, the
+  runner resolves it once per attempt, and `null` takes the no-transport branch above. Register it whenever its
+  bindings exist; never decide presence once at composition from a configuration that an owner can change.
+- **Provider configuration is loaded per use, never captured** ([[CHN737]] P1): Gmail paths (operations, callback,
+  push route, transport, cron, each Workflow step) call the one `GmailLoader.load()` (`connections/gmail-loader.ts`)
+  each time; tests hand `createApp` `fixedGmailLoader` (`test/gmail-loader.ts`). A suite that asserts the startup
+  notices builds on `deploymentGmailLoader`, since `createApp` no longer logs them.
 - **Authority is fixed at authorisation** for the current ten-minute deadline ([[AGT8]] D50/D62).
   The runner does not re-check scopes; the transport reports credential loss. Longer deadlines or
   scheduled sends require a new decision and an active-principal/write-scope check at claim.

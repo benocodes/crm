@@ -629,6 +629,14 @@ budget holds. The finding came from a charter rule that sends every refusal of a
 host is refused naming `change-host`") without excepting the case the new command itself refuses (a renamed workers.dev
 subdomain). When a charter moves a job to a new command, check each refusal that will name it against that command's own
 refusals, and make "the pointer leads somewhere" an obligation (`writing-tests`, hand-off round trip).
+**CHN737** (`knowledge/specs/059-CHN737-connector-add/RETRO.md`, cycle a of 5): a refactor adding one seam (a per-use
+loader on eight paths), 5 groups (1 matrix: path × answer, both orders), 2 decisions + 6 planner rules, no migration, no
+E2E, rider: existing fixtures. ~314k / 55 calls in one run (+165 code / +678 test lines, 22 files), gate green first run,
+approved round 1 with no fix round. The budget holds; the matrix with one absence mutation per path kind was the test
+weight (4:1 test to code). When a charter moves a side effect (a log line) out of the component the fixtures construct,
+say in the rider which suites assert that side effect: they cannot use the wrapping helper and must build on the real
+source (two suites here, found only when 5 notice assertions failed). A rider count from a grep is an estimate: the
+charter said 8 suites, the coder's grep at the base sha and the typecheck both named 7; the coder trusts the typecheck.
 
 ### Step 3: Resolve identities
 
