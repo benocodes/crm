@@ -374,7 +374,7 @@ export function resolveOperation(
 }
 
 /**
- * [[CHN5]] D10: makes an address one of the organisation's own (a channel address: a profile is never own, [[CORE721]] D9). Not an operation: a service function that
+ * [[CHN5]] D10: makes a channel address one of the organisation's own (never a profile: channels carry email and phone only, [[CORE721]] D10). Not an operation: a service function that
  * [[CORE25]]'s capture unit composes. None -> insert an own identity; already own -> nothing; on a contact -> the
  * identity moves to own (the contact stays live).
  */

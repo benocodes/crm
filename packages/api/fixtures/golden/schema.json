@@ -5246,7 +5246,7 @@
                 "origin": "built_in",
                 "archived": false,
                 "label": "Identities",
-                "description": "An address (email, phone or a public profile) that resolves to a contact's, to the organisation itself when own (email or phone only), or to nobody yet when unattached (captured but not given a contact).",
+                "description": "An address (email, phone or a public profile) that resolves to a contact's, to the organisation itself when own, or to nobody yet when unattached (captured but not given a contact).",
                 "associable": false,
                 "resource": {
                   "name": "identities",
@@ -5489,7 +5489,7 @@
                     "primary_key": false,
                     "default": "0",
                     "label": "Own",
-                    "description": "True for the organisation's own addresses (no contact); false for a contact's and for an unattached address.",
+                    "description": "True for the organisation's own addresses and profiles (no contact); false for a contact's and for an unattached address.",
                     "values": null,
                     "exposed": true,
                     "references": null

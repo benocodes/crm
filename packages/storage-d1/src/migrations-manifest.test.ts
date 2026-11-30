@@ -44,10 +44,7 @@ afterEach(() => {
 describe('migrations manifest (D5)', () => {
   it('matches the real migrations/ directory', () => {
     expect(manifestProblems(MIGRATIONS, MIGRATIONS_DIR)).toEqual([])
-    expect(MIGRATIONS.map((e) => e.name)).toEqual([
-      '0001_genesis.sql',
-      '0002_identity_kinds.sql',
-    ])
+    expect(MIGRATIONS.map((e) => e.name)).toEqual(['0001_genesis.sql', '0002_identity_kinds.sql'])
   })
   it('catches one edited byte', () => {
     const dir = copyOfTree()

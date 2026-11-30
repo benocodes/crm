@@ -45,5 +45,5 @@ export const scripted: Scripted = { kind: 'email', value: 'a@example.test', role
 export const profileScripted: Scripted = { kind: 'facebook', value: 'john.smith', role: 'from' }
 
 export const ownAddress = (env: PreparedEnv) => ensureOwnProgram(env, { kind: 'email', value: 'me@example.test' })
-// @ts-expect-error an own address is never a profile (D9)
+// @ts-expect-error the channel own-address program takes no profile kind (D10)
 export const ownProfile = (env: PreparedEnv) => ensureOwnProgram(env, { kind: 'tiktok', value: 'me' })
