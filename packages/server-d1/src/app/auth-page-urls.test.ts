@@ -13,8 +13,15 @@ const BASE = 'https://api.vibase.test'
 const pathOf = (url: string): string => new URL(url).pathname
 
 describe('the auth pages are in the table', () => {
-  it('has the five /app auth pages', () => {
-    expect(AUTH_PAGES).toEqual(['/app/sign-in', '/app/invite', '/app/reset-password', '/app/consent', '/app/device'])
+  it('has the six /app auth pages', () => {
+    expect(AUTH_PAGES).toEqual([
+      '/app/sign-in',
+      '/app/invite',
+      '/app/reset-password',
+      '/app/consent',
+      '/app/device',
+      '/app/setup',
+    ])
   })
 })
 

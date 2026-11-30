@@ -213,6 +213,10 @@ Use these headings in order. Skip ones that don't apply — an empty section is 
    mechanism. [[AGT701]]'s first approved design invented a stateless signed claim token, its own operation, page and
    audit action beside the owner's invitation link; the user overturned it ("no new link mechanism", ruling 701.13)
    and the spec took four passes (~600k tokens). The kept design is one nullable column on the invitation.
+   **A decision that rests on what existing code does today** (a redirect, a guard, a default) names the file it was
+   read from. [[CORE733]] D1 said `/app/home` sends a visitor without a session to `/app/sign-in`; it shows a "Sign in"
+   button instead (`packages/server-d1/src/app/state.ts`), the next cycle's E2E was written on the claim, and the coder
+   stopped mid-cycle for a ruling (742.13).
    **A flag means what it records, not what its first consumer does with it.** Do not refuse a true value because no
    code reads it for that subject yet: the refusal is extra code, a test and an error path, and it blocks real data.
    [[CORE721]] D9 refused `own: true` on profile identities because capture, `own`'s only reader, never reads profile

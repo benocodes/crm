@@ -48,6 +48,7 @@ export const sections = [
     label: 'Deploy',
     items: [
       { label: 'Deploy Vibase', slug: 'deployment/self-hosting' },
+      { label: 'Claim your instance', slug: 'deployment/claim' },
       { label: 'Upgrade, redeploy and roll back', slug: 'deployment/upgrade' },
     ],
   },

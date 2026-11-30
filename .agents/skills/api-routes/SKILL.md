@@ -1489,7 +1489,11 @@ message bodies or addresses at info level (customer communications are personal 
 The app and auth pages are the pattern for any page the Worker serves (one entry, `packages/server-d1/src/static-serving.ts`, [[UI510]]; `/connect` was the first, deleted at [[UI476]], and from [[UI507]] is a plain `404`):
 - **Every page is a row of one page table** (`PAGE_TABLE` in `src/app/paths.ts`: exact path plus bundle, [[UI504]] D1).
   The app's pages are `/app/home`, `/app/accounts`, `/app/agents` ([[UI507]]), the auth pages `/app/sign-in`, `/app/invite`,
-  `/app/reset-password`, `/app/consent`, `/app/device` ([[UI510]]); `APP_PAGE_PATHS` and `AUTH_PAGE_PATHS` are `readonly` views
+  `/app/reset-password`, `/app/consent`, `/app/device` ([[UI510]]) and the pre-auth `/app/setup` (the claim, [[CORE742]]:
+  adding an auth page moves the pins in `paths.ts`, `static-serving-auth.test.ts`, `app-urls.test.ts` and the `main.tsx`
+  case `auth-page-urls.test.ts` requires). A read an auth page makes on every load before it renders (discovery, the
+  claim state) gets a default answer in `src/ui/fake-fetch.ts`, kept out of `calls`, so suites that do not route it do
+  not silently take its failure path (742.11); `APP_PAGE_PATHS` and `AUTH_PAGE_PATHS` are `readonly` views
   derived from the table, and every reader (Worker, dev server, sign-in allow-list, config list, `release:check`,
   `smoke:worker`) reads it, never a copied list. A page is its path exactly: under `/app`, `GET`/`HEAD` of a page is the
   bundle's `index.html` and another method `405`; `GET`/`HEAD` of `/`, `/app` and `/app/` is a static `302 /app/home`

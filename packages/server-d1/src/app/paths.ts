@@ -5,8 +5,8 @@ export const APP_PREFIX = '/app'
 export const APP_BUNDLE = 'app'
 export const UI_BUNDLE = 'ui'
 /**
- * [[UI504]] D1, [[UI510]] P1: the page table, the one list of the vault's eight pages. Each page is an exact path under `/app` (no trailing slash, nothing below it) with the bundle that serves it. Home is first: `/`, `/app` and `/app/` redirect to it.
- * The auth bundle's five pages exist on `better-auth` only (`static-serving.ts`).
+ * [[UI504]] D1, [[UI510]] P1: the page table, the one list of the vault's nine pages. Each page is an exact path under `/app` (no trailing slash, nothing below it) with the bundle that serves it. Home is first: `/`, `/app` and `/app/` redirect to it.
+ * The auth bundle's six pages exist on `better-auth` only (`static-serving.ts`).
  */
 export const PAGE_TABLE: readonly { readonly path: string; readonly bundle: typeof APP_BUNDLE | typeof UI_BUNDLE }[] = [
   { path: '/app/home', bundle: APP_BUNDLE },
@@ -17,6 +17,7 @@ export const PAGE_TABLE: readonly { readonly path: string; readonly bundle: type
   { path: '/app/reset-password', bundle: UI_BUNDLE },
   { path: '/app/consent', bundle: UI_BUNDLE },
   { path: '/app/device', bundle: UI_BUNDLE },
+  { path: '/app/setup', bundle: UI_BUNDLE },
 ]
 /** The app bundle's page paths, read from the table (one list: the Worker, the dev server and the sign-in allow-list read this). */
 export const APP_PAGE_PATHS: readonly string[] = PAGE_TABLE.filter((p) => p.bundle === APP_BUNDLE).map((p) => p.path)

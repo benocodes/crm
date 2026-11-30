@@ -44,6 +44,13 @@ the skills the coder reads ([[retrospect]] ingests them there).
 Look at the code only as far as you need to **size and split** the work: `git log --oneline`, the
 package layout, how big the touched modules are. Don't cite signatures or plan steps.
 
+**A premise about existing behaviour** (where a page sends a visitor, what a guard refuses, a default) that the
+charter's E2E steps or obligations build on is checked once at plan time (open the file it names) or written in Watch
+out as a premise the coder proves first. The spec's word is not enough: [[CORE733]] D1 said `/app/home` redirects a
+visitor without a session to sign-in; it draws a signed-out card with a "Sign in" button
+(`packages/server-d1/src/app/state.ts`, `app.tsx`). [[CORE742]] copied it into E2E steps B and F, the coder stopped,
+and it cost a planner ruling (742.13).
+
 ### Step 2: Decide shape, scope and name
 
 Ask via `AskUserQuestion`. In an orchestrated sprint the planner decides itself and records the choice
@@ -610,6 +617,11 @@ runs). The budget holds; a large refusal matrix is cheap when one helper asserts
 pre-auth route and an acceptance guard, 6 groups (1 matrix), 8 decisions, no migration or E2E, 3 riders. 280k / 58 calls in
 one run (+166 code / +709 test lines, 17 files), gate green first run, approved round 1. The budget holds; a race proven by a
 batch barrier on the D1 handle (two units held until both arrive) costs one helper, not a harness.
+**CORE742** (`knowledge/specs/059-CORE742-claim-page/RETRO.md`, [[CORE733]] cycle 2 of 2): a pre-auth page, a redirect on an
+existing page and a docs page, 5 groups (1 matrix), 4 decisions + 5 planner rules, no migration, 1 local E2E part (a new
+script plus one existing script re-run), 5 riders. ~271k / ~66 calls in one run plus a short ruling follow-up (+194 code
+and docs / +628 test lines, 24 files), gate green first run, approved round 0. The budget holds; the one stop was a spec
+premise about an existing page's navigation copied into two E2E steps (Step 1, "a premise about existing behaviour").
 
 ### Step 3: Resolve identities
 
@@ -785,7 +797,9 @@ Write the scenario so a tester can run it literally ([[CORE74]] needed two devia
 - **A step that asserts what a page shows a principal kind checks the app shell's admission first.** A shell-level
   guard decides what a role sees before any page rule does (`packages/server-d1/src/app/state.ts` refuses every
   non-person), so "the agent sees its own row on `/agents`" is a premise to test, not a step. [[UI479]]'s leg C was
-  written from [[UI459]] D8 alone and cost a stop and a user ruling.
+  written from [[UI459]] D8 alone and cost a stop and a user ruling. The shell also decides what a visitor with no
+  session sees: a signed-out card with a "Sign in" button, not a redirect, so a step that opens `/` with no session
+  clicks "Sign in" before it reaches `/app/sign-in` ([[CORE742]], 742.13).
 - **A step meant to observe a provider's refusal creates the condition for it.** "Record Clerk's raw refusal"
   observed nothing on an instance whose scope catalog was already complete; send one unknown key on purpose
   (and clean up what it creates), or move the observation to an issue ([[OPS87]], #103).

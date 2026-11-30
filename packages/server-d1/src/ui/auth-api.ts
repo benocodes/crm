@@ -16,6 +16,8 @@ async function call(
   path: string,
   body?: unknown,
   headers: Record<string, string> = {},
+  /** The one status that is a success, for a route whose contract names it; without it any `2xx` is. */
+  only?: number,
 ): Promise<ApiResult<unknown>> {
   try {
     const res = await fetch(path, {
@@ -32,11 +34,12 @@ async function call(
     } catch {
       json = undefined
     }
-    if (res.ok) return { ok: true, data: json }
+    if (only === undefined ? res.ok : res.status === only) return { ok: true, data: json }
     // Better Auth's own endpoints answer `{ code, message }`; the OAuth and device endpoints answer `{ error, error_description }` ([[UI247]] D6): `error` is a machine code too, the description is text a page never shows.
+    // Vibase's own `/auth/claim` answers `{ error: { code, message } }`.
     const failure = json as { code?: unknown; error?: unknown } | null | undefined
-    const code =
-      typeof failure?.code === 'string' ? failure.code : typeof failure?.error === 'string' ? failure.error : undefined
+    const nested = (failure?.error as { code?: unknown } | null | undefined)?.code
+    const code = [failure?.code, failure?.error, nested].find((v): v is string => typeof v === 'string')
     return code !== undefined ? { ok: false, status: res.status, code } : { ok: false, status: res.status }
   } catch {
     return { ok: false, status: 0 }
@@ -157,6 +160,24 @@ export async function startGoogleSignIn(
   return typeof target === 'string'
     ? { ok: true, data: { redirect: target } }
     : { ok: false, status: 200, code: 'invalid_redirect' }
+}
+/** [[CORE733]] D2, D7: `GET /auth/claim`. Only a `200` with a boolean `claimable` is an answer; anything else is a failure, so no page ever guesses that an instance is claimable. */
+export async function getClaimable(): Promise<ApiResult<boolean>> {
+  const r = await call('GET', '/auth/claim', undefined, {}, 200)
+  if (!r.ok) return r
+  const claimable = (r.data as { claimable?: unknown } | null | undefined)?.claimable
+  return typeof claimable === 'boolean'
+    ? { ok: true, data: claimable }
+    : { ok: false, status: 200, code: 'invalid_claim' }
+}
+/** [[CORE733]] D3: `POST /auth/claim { email }`. A success is the `201`'s invitation URL, followed like every answered URL (`isFollowable`). This route's error code is `error.code`. */
+export async function claimInstance(email: string): Promise<ApiResult<{ url: string }>> {
+  const r = await call('POST', '/auth/claim', { email }, {}, 201)
+  if (!r.ok) return r
+  const url = (r.data as { url?: unknown } | null | undefined)?.url
+  return typeof url === 'string' && isFollowable(url)
+    ? { ok: true, data: { url } }
+    : { ok: false, status: 201, code: 'invalid_redirect' }
 }
 export const getSession = async (): Promise<ApiResult<{ user: SessionUser } | null>> => {
   const r = await call('GET', '/auth/get-session')

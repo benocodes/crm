@@ -68,7 +68,7 @@ A new instance gets these resources: the Worker `vb-<name>`, the D1 databases `v
 
 ## 4. Claim the instance
 
-The last lines of setup's output are the **owner invitation link**. It is shown once and stored nowhere, so copy it now. Open it in a browser and create the owner account. Then check the instance:
+The last lines of setup's output are the **owner invitation link**. It is shown once and stored nowhere, so copy it now. Open it in a browser and create the owner account. While the instance has no owner, you can also [claim it in the browser](/deployment/claim/). Then check the instance:
 
 ```bash
 vibase-server status --env mycompany
@@ -87,7 +87,7 @@ Now [sign in with the CLI](/getting-started/quickstart/), then [invite your agen
 | `status` says `cannot resolve <host> from this machine (DNS)`, or verify says `not reachable yet` | The host has no DNS answer on this machine yet. Wait a few minutes or flush the DNS cache, then run `status`. |
 | Verify fails with `500` on `/.well-known/vibase` | The Worker has no `AUTH_SECRET` yet or it has not reached every edge: run the same command again. |
 | The program refuses the secrets file | Make it readable by you only: `chmod 600 <file>`. |
-| You lost the owner invitation link | See [recover the owner](/deployment/recover-owner/). |
+| You lost the owner invitation link | While the instance has no owner, [claim it in the browser](/deployment/claim/). See also [recover the owner](/deployment/recover-owner/). |
 
 ## More
 

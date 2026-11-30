@@ -24,6 +24,12 @@ export const MESSAGES = {
   // Google sign-in ([[CORE294]] D8, P1): one message for any callback failure; the callback's code and description are never shown.
   googleButton: 'Continue with Google',
   googleFailed: 'Google sign-in did not complete. Try again, or sign in with your password.',
+  // The setup page ([[CORE733]] D7): the browser claim of an instance with no owner.
+  setupTitle: 'Claim this instance',
+  setupIntro: 'This instance has no owner yet. The email address you enter becomes its owner.',
+  setupClaim: 'Claim this instance',
+  setupClaimed: 'This instance already has an owner.',
+  setupSignIn: 'Sign in',
   // The reset page.
   resetInvalidLink: 'This reset link is invalid, expired or already used. Ask an owner for a new link.',
   resetNoToken: 'This page needs the reset link you were sent. Open that link again, or ask an owner for a new one.',
