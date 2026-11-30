@@ -348,13 +348,6 @@ describe('D4: no request to the host before verify', () => {
     expect(s.writes().some((a) => a[0] === 'deploy')).toBe(true)
     expect(row(s, 'deploy').detail).toContain('variables differ: CORS_ALLOWED_ORIGINS')
   })
-
-  it('a host move still deploys at an unchanged build', async () => {
-    const s = deployed({ vars: NONE_VARS })
-    const argv = ['--env', 'demo', '--auth', 'none', '--api-host', 'api2.demo.invalid', '--change-host']
-    expect(await run(s, argv), s.w.all()).toBe(0)
-    expect(s.writes().some((a) => a[0] === 'deploy')).toBe(true)
-  })
 })
 
 describe('D5: the closing block', () => {

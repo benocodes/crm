@@ -24,6 +24,10 @@ export const SERVER_HELP_NEEDLES: ReadonlyArray<{ name: string; pattern: RegExp 
       /vibase-server setup --env <name> \[--api-host <host> \| --workers-dev\][^\n]*\n[^\n]*\[--dry-run\] \[--yes\]/,
   },
   {
+    name: 'change-host --env <name> --api-host <host> [--dry-run] [--yes]',
+    pattern: /vibase-server change-host --env <name> --api-host <host> \[--dry-run\] \[--yes\]/,
+  },
+  {
     name: 'init writes the settings file and the secrets file',
     pattern: /Writes a new instance's settings file and secrets file/,
   },

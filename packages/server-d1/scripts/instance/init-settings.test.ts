@@ -107,7 +107,7 @@ describe('3. setup reads the init file (D3)', () => {
     ['--workers-dev', ['--workers-dev'], /--workers-dev.*api_host/],
     ['--auth other', ['--auth', 'none'], /--auth none.*better-auth/],
     ['--owner-email other', ['--owner-email', 'other@example.com'], /--owner-email other@example\.com.*owner_email/],
-    ['--change-host', ['--change-host'], /--change-host/],
+    ['--change-host', ['--change-host'], /--change-host.*vibase-server change-host/],
   ]
   it.each(REFUSED)('%s is refused (exit 2) before any step, naming the file', async (_n, flags, re) => {
     const s = world({ settings: INIT })

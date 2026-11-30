@@ -1,5 +1,5 @@
 // OPS308 on `vibase-server setup`: `--workers-dev` (D12), the record and its generated config, `status` and `upgrade` on a workers.dev settings file, the one base URL and one
-// verify bound (P1, P2), `--change-host` (D14, P5). The same obligations for `setup:remote` are in setup/workers-dev.test.ts. Everything runs against the instance kit's fake wrangler
+// verify bound (P1, P2), and OPS723 D7 (setup moves no host; the move is `change-host.test.ts`'s). The same obligations for `setup:remote` are in setup/workers-dev.test.ts. Everything runs against the instance kit's fake wrangler
 // and fetch (its subdomain answers are the shared builder of setup/test/subdomain-answers.ts, which cites Cloudflare's reference), a real settings and secrets file, and two real local D1s.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -28,11 +28,10 @@ const WD_HOST = 'vb-demo.team.workers.dev'
 const WD_BASE = `https://${WD_HOST}`
 const NEW = ['--env', 'demo', '--owner-email', OWNER]
 const WD = [...NEW, '--workers-dev']
-const CHANGE = [...NEW, '--api-host', API_HOST, '--change-host']
+const MOVE = `vibase-server change-host --env demo --api-host ${API_HOST}`
 const BA = (base: string) => ({ AUTH_PROVIDER: 'better-auth', PUBLIC_BASE_URL: base, CORS_ALLOWED_ORIGINS: '' })
 const RECORD_WD = controlSettings({ worker: 'vb-demo', api_host: WD_HOST, workers_dev: true, vars: BA(WD_BASE) })
 const RECORD_CUSTOM = controlSettings({ vars: BA(BASE) })
-const RECORD_CLERK = controlSettings({ vars: { AUTH_PROVIDER: 'clerk' } })
 const GOOGLE = 'AUTH_GOOGLE_CLIENT_ID=gid-1.apps.googleusercontent.com\nAUTH_GOOGLE_CLIENT_SECRET=gsecret-0123456789\n'
 const gmail = (base?: string) =>
   `${SECRETS_TEXT}GOOGLE_CLIENT_ID=gid.apps.googleusercontent.com\nGOOGLE_CLIENT_SECRET=gsecret-0123456789\nOAUTH_STATE_SECRET=state-0123456789\nCREDENTIALS_KEY=${Buffer.alloc(32, 7).toString('base64')}\n${base ? `PUBLIC_BASE_URL=${base}\n` : ''}`
@@ -108,7 +107,6 @@ describe('1. host flag rules (D12, P4, P6): the matrix', () => {
       [...NEW, '--api-host', API_HOST, '--register-workers-subdomain', 'team'],
       ['--register-workers-subdomain', '--workers-dev'],
     ],
-    ['--change-host on a new instance', [...NEW, '--api-host', API_HOST, '--change-host'], ['--change-host']],
   ] as [string, string[], string[]][])(
     'a new instance with %s is refused (exit 2) before any call',
     async (_n, argv, needles) => {
@@ -116,25 +114,22 @@ describe('1. host flag rules (D12, P4, P6): the matrix', () => {
     },
   )
 
-  it('a recorded workers.dev instance given another --api-host without --change-host: refused, naming the flag and the consequences', async () => {
-    await expectRefused(
-      recordedWorld(RECORD_WD),
-      [...NEW, '--api-host', API_HOST],
-      ['--change-host', 'sign in again', 'vibase login'],
-    )
+  it('a recorded workers.dev instance given another --api-host: refused, naming change-host and the consequences (OPS723 D7)', async () => {
+    const s = recordedWorld(RECORD_WD)
+    await expectRefused(s, [...NEW, '--api-host', API_HOST], [MOVE, 'sign in again', 'vibase login'])
+    expect(s.w.err.join('\n')).not.toContain('--change-host')
   })
-  it.each([
-    ['without --change-host', []],
-    ['with --change-host (P4: custom domain to workers.dev is not offered)', ['--change-host']],
-  ])('a recorded custom-domain instance given --workers-dev %s: refused', async (_n, extra) => {
-    await expectRefused(recordedWorld(RECORD_CUSTOM), [...NEW, '--workers-dev', ...extra], ['custom domain'])
-  })
-  it('--change-host on a Clerk record (P6): refused, naming Clerk', async () => {
+  it('a recorded custom-domain instance given another --api-host: refused, naming change-host with that host (OPS723 D7)', async () => {
+    const s = recordedWorld(RECORD_CUSTOM)
     await expectRefused(
-      recordedWorld(RECORD_CLERK),
-      [...NEW, '--api-host', 'api2.demo.invalid', '--change-host'],
-      ['--change-host', 'Clerk'],
+      s,
+      [...NEW, '--api-host', 'api2.demo.invalid'],
+      ['vibase-server change-host --env demo --api-host api2.demo.invalid'],
     )
+    expect(s.w.err.join('\n')).not.toContain('--change-host')
+  })
+  it('a recorded custom-domain instance given --workers-dev: refused (P4: custom domain to workers.dev is not offered)', async () => {
+    await expectRefused(recordedWorld(RECORD_CUSTOM), [...NEW, '--workers-dev'], ['custom domain'])
   })
   it.each([
     ['better-auth', WD],
@@ -229,7 +224,7 @@ describe('2. the subdomain read, registration and preflight (D12, P3)', () => {
     expect(s.w.err.join('\n')).toContain('Workers Scripts')
     expect(s.settings()).toBeNull()
   })
-  it('a renamed account subdomain on a recorded workers.dev instance is a host change: refused without --change-host, nothing written', async () => {
+  it('a renamed account subdomain on a recorded workers.dev instance is a host change: refused naming change-host, nothing written', async () => {
     const s = recordedWorld({
       ...RECORD_WD,
       api_host: 'vb-demo.old.workers.dev',
@@ -237,7 +232,8 @@ describe('2. the subdomain read, registration and preflight (D12, P3)', () => {
     })
     const before = s.settings()
     expect(await run(s, WD)).toBe(2)
-    expect(s.w.err.join('\n')).toContain('--change-host')
+    expect(s.w.err.join('\n')).toContain('vibase-server change-host --env demo --api-host <host>')
+    expect(s.w.err.join('\n')).not.toContain('--change-host')
     expect(s.settings()).toBe(before)
     expect(s.writes()).toEqual([])
   })
@@ -369,71 +365,30 @@ describe('OPS496: verify on a workers.dev host', () => {
   })
 })
 
-describe('5. --change-host (D14, P5)', () => {
-  const ONLY = ['--only', 'preflight,config:write,deploy,verify']
-  it('without the flag a differing --api-host is refused naming the consequences, nothing written', async () => {
+describe('5. setup does not move a host (OPS723 D7)', () => {
+  it.each([
+    ['a new instance', () => world(), [...NEW, '--api-host', API_HOST]],
+    ['a recorded workers.dev instance', () => recordedWorld(RECORD_WD), [...NEW, '--api-host', API_HOST]],
+    ['a recorded instance on that host', () => recordedWorld(RECORD_CUSTOM), [...NEW, '--api-host', API_HOST]],
+    ['a recorded instance given --workers-dev', () => recordedWorld(RECORD_CUSTOM), WD],
+  ] as [string, () => SetupWorld, string[]][])(
+    '--change-host on %s is refused (exit 2) before any call, naming change-host',
+    async (_n, make, argv) => {
+      await expectRefused(
+        make(),
+        [...argv, '--change-host'],
+        ['--change-host', 'vibase-server change-host --env demo --api-host <host>'],
+      )
+    },
+  )
+  it('without the flag a differing --api-host is refused naming the command and the consequences, nothing written', async () => {
     const s = recordedWorld(RECORD_WD)
     const before = s.settings()
     expect(await run(s, [...NEW, '--api-host', API_HOST])).toBe(2)
     for (const n of CONSEQUENCES) expect(s.w.err.join('\n'), n).toContain(n)
+    expect(s.w.err.join('\n')).toContain(MOVE)
+    expect(s.w.err.join('\n')).not.toContain('--change-host')
     expect(s.settings()).toBe(before)
     expect(s.writes()).toEqual([])
-  })
-  it('from workers.dev: zone check, workers_dev kept, the route added, host and PUBLIC_BASE_URL rewritten, a deploy even at the same version, verify on the new host, the consequences and the Google redirect URI; the re-run is plain', async () => {
-    const s = recordedWorld(RECORD_WD, { sim: { ba: { signInMethods: ['password', 'google'] } } })
-    expect(await run(s, [...CHANGE, ...ONLY]), s.w.all()).toBe(0)
-    expect(s.w.fetchUrls.some((u) => /\/zones\?name=/.test(u))).toBe(true)
-    expect(settings(s)).toMatchObject({ workers_dev: true, api_host: API_HOST, vars: BA(BASE) })
-    const deploy = s.w.wrangler.find((c) => c.args[0] === 'deploy')
-    expect(deploy, 'a deploy is forced: the instance is already at the package version').toBeDefined()
-    const cfg = JSON.parse(deploy!.configText!) as Record<string, any>
-    expect(cfg.workers_dev).toBe(true)
-    expect(cfg.routes).toEqual([{ pattern: API_HOST, custom_domain: true }])
-    expect(s.w.fetchUrls).toContain(`${BASE}/health`)
-    const out = s.w.out.join('\n')
-    for (const n of CONSEQUENCES) expect(out, n).toContain(n)
-    expect(out).toContain(`${BASE}/auth/callback/google`)
-    expect(out).not.toContain('/oauth/callback/google')
-    // the re-run with --api-host alone is a plain re-run
-    s.w.out.length = 0
-    s.w.wrangler.length = 0
-    expect(await run(s, [...NEW, '--api-host', API_HOST, '--only', 'config:write,verify']), s.w.all()).toBe(0)
-    expect(row(s, 'config:write').status).toBe('ok')
-    expect(s.w.out.join('\n')).not.toContain('sign in again')
-    expect(s.w.wrangler.some((c) => c.args[0] === 'deploy')).toBe(false)
-  })
-  it('a Gmail-only instance is told the Gmail callback, not the Better Auth Google sign-in one', async () => {
-    const s = recordedWorld(RECORD_WD, { secretsText: gmail() })
-    expect(await run(s, [...CHANGE, ...ONLY]), s.w.all()).toBe(0)
-    const out = s.w.out.join('\n')
-    expect(out).toContain(`${BASE}/oauth/callback/google`)
-    expect(out).not.toContain('/auth/callback/google')
-  })
-  it('a missing zone for the new host is refused before any write', async () => {
-    const s = recordedWorld(RECORD_WD, { sim: { zones: [] } })
-    const before = s.settings()
-    expect(await run(s, [...CHANGE, ...ONLY])).toBe(3)
-    expect(row(s, 'preflight').status).toBe('fail')
-    expect(s.settings()).toBe(before)
-    expect(s.writes()).toEqual([])
-  })
-  it('custom to custom: the old route is replaced, not kept, and a manual line names the old domain', async () => {
-    const s = recordedWorld(RECORD_CUSTOM)
-    expect(await run(s, [...NEW, '--api-host', 'api2.demo.invalid', '--change-host', ...ONLY]), s.w.all()).toBe(0)
-    expect(settings(s).api_host).toBe('api2.demo.invalid')
-    const cfg = JSON.parse(s.w.wrangler.find((c) => c.args[0] === 'deploy')!.configText!) as Record<string, any>
-    expect(cfg.routes).toEqual([{ pattern: 'api2.demo.invalid', custom_domain: true }])
-    expect(s.w.out.join('\n')).toMatch(
-      new RegExp(`manual:[\\s\\S]*${API_HOST.replaceAll('.', '\\.')}[\\s\\S]*may still be attached`),
-    )
-  })
-  it('a dry run writes nothing and reports the change', async () => {
-    const s = recordedWorld(RECORD_WD)
-    const before = s.settings()
-    expect(await run(s, [...CHANGE, '--dry-run']), s.w.all()).toBe(0)
-    expect(s.settings()).toBe(before)
-    expect(s.writes()).toEqual([])
-    expect(s.w.out.join('\n')).toContain(`host change: ${WD_HOST} -> ${API_HOST}`)
-    for (const n of CONSEQUENCES) expect(s.w.out.join('\n'), n).toContain(n)
   })
 })
