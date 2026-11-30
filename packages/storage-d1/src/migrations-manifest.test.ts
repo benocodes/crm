@@ -47,7 +47,6 @@ describe('migrations manifest (D5)', () => {
     expect(MIGRATIONS.map((e) => e.name)).toEqual([
       '0001_genesis.sql',
       '0002_identity_kinds.sql',
-      '0003_profile_identity_kinds.sql',
     ])
   })
   it('catches one edited byte', () => {

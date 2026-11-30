@@ -6,9 +6,6 @@
       },
       {
         "name": "0002_identity_kinds.sql"
-      },
-      {
-        "name": "0003_profile_identity_kinds.sql"
       }
     ],
     "success": true,

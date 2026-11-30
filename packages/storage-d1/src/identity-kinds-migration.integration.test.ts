@@ -16,12 +16,10 @@ import {
 import { readMigrationState } from './migration-state.js'
 import { seedDeployment, seedPrincipal } from './test/seed.js'
 
-// [[CORE721]] cycle 1 (D5, D6, D7, D13, D15): migration 0002 creates `identity_kinds`, rebuilds `identities` with the key and the E.164 phone CHECK behind a guard on existing phone rows.
-// Groups 1 to 4 of the charter. Raw SQL is the permitted exception: the schema test proves what the database refuses, which no operation reaches.
+// [[CORE721]] (D5, D6, D7, D13, D15): migration 0002 creates `identity_kinds` seeded with every kind (ruling 729.4), rebuilds `identities` with the key and the
+// E.164 phone CHECK behind a guard on existing phone rows. Groups 1 to 4 of cycle 1's charter. Raw SQL is the permitted exception: the schema test proves what the database refuses, which no operation reaches.
 const GENESIS = '0001_genesis.sql'
 const NEXT = '0002_identity_kinds.sql'
-// [[CORE726]] (D15's second half): 0003 only inserts the six profile kinds' rows.
-const PROFILES = '0003_profile_identity_kinds.sql'
 const PROFILE_KINDS = ['linkedin', 'x', 'github', 'instagram', 'facebook', 'tiktok']
 const EIGHT = ['email', 'phone', ...PROFILE_KINDS].sort()
 const kindRows = async (d1: D1Like) =>
@@ -71,8 +69,8 @@ const insert = (d1: D1Like, table: string, row: Record<string, unknown>) => {
 // Group 1: the chain is genesis + 0002
 describe('group 1: the manifest chain', () => {
   it('lists 0002 after genesis with the file sha256, genesis unchanged, and the state is behind for a genesis-only database, current for a migrated one', async () => {
-    expect(MIGRATIONS.map((m) => m.name)).toEqual([GENESIS, NEXT, PROFILES])
-    const chain = MIGRATIONS.slice(0, 2).map((m) => m.name)
+    const chain = MIGRATIONS.map((m) => m.name)
+    expect(chain).toEqual([GENESIS, NEXT])
     expect(MIGRATIONS[1]!.sha256).toBe(
       createHash('sha256')
         .update(readFileSync(join(MIGRATIONS_DIR, NEXT)))
@@ -218,6 +216,7 @@ describe('group 2: 0002 over data', () => {
     const after = await snapshot(d1)
     expect(after.rows.identities).toEqual(before.rows.identities)
     expect(after.rows.identities).toHaveLength(7)
+    expect(await kindRows(d1)).toEqual(EIGHT)
     for (const t of ['interaction_participants', 'connections', 'contacts', 'interactions', 'messages', 'threads'])
       expect(after.rows[t], t).toEqual(before.rows[t])
     expect(await all(d1, 'PRAGMA foreign_key_check')).toEqual([])
@@ -231,6 +230,11 @@ describe('group 2: 0002 over data', () => {
       'SELECT count(*) AS n FROM interaction_participants p JOIN identities i ON i.organization_id = p.organization_id AND i.id = p.identity_id',
     )
     expect(joined[0]!.n).toBe(2)
+    // the kind key is the only key on `kind`, and a profile row attached to a live contact now inserts over the upgraded data
+    const keys = await all<{ table: string; from: string }>(d1, 'PRAGMA foreign_key_list(identities)')
+    expect(keys.filter((k) => k.from === 'kind').map((k) => k.table)).toEqual(['identity_kinds'])
+    const profile = ident(60, { kind: 'linkedin', value: 'ann-example', contact_id: CONTACT_A })
+    expect(await insert(d1, 'identities', profile)).toBeNull()
   })
 
   it('one phone row outside E.164: refused with unit_assertion_holds at the guard (not at the copy); schema, rows and d1_migrations are exactly as before and no identity_kinds table exists', async () => {
@@ -248,56 +252,6 @@ describe('group 2: 0002 over data', () => {
     expect(after).toEqual(before)
     expect((after.master as { name: string }[]).map((m) => m.name)).not.toContain('identity_kinds')
     expect(after.tracker).toHaveLength(1)
-  })
-})
-
-// ---------------------------------------------------------------------------------------------------------------------
-// [[CORE726]] group 1: 0003 alone, over a database at 0002 holding the rows and references seeded above
-describe('CORE726: 0003 over data', () => {
-  let local: LocalD1
-  let d1: D1Like
-  beforeAll(async () => {
-    local = await openLocalD1(['P'], { migrate: false })
-    d1 = local.bindings.P!
-    await seedGenesis(d1, { badPhone: false })
-    await run(d1, sqlOf(NEXT))
-    await recordMigrations(d1, [NEXT])
-  })
-  afterAll(async () => {
-    await local.dispose()
-  })
-  // attached to a live contact, so the kind key is the only thing that can refuse it
-  const profile = () => ident(60, { kind: 'linkedin', value: 'ann-example', contact_id: CONTACT_A })
-
-  it('before 0003 a linkedin row is refused by identities_kind_fk, the only key a row with a live contact can break', async () => {
-    const keys = await all<{ table: string; from: string }>(d1, 'PRAGMA foreign_key_list(identities)')
-    expect(keys.filter((k) => k.from === 'kind').map((k) => k.table)).toEqual(['identity_kinds'])
-    expect(await insert(d1, 'identities', profile())).toMatch(/FOREIGN KEY/)
-    expect(await insert(d1, 'identities', { ...profile(), kind: 'email', value: 'ann2@example.test' })).toBeNull()
-  })
-
-  it('0003 alone: every row of every other table and the schema are unchanged, foreign_key_check is empty, identity_kinds holds exactly the eight and a linkedin row then inserts', async () => {
-    const lower = MIGRATIONS.slice(0, 3).map((m) => m.name)
-    expect(lower).toEqual([GENESIS, NEXT, PROFILES])
-    expect((await readMigrationState(d1, lower)).status).toBe('behind')
-    const before = await snapshot(d1)
-    await run(d1, sqlOf(PROFILES))
-    await recordMigrations(d1, [PROFILES])
-    const after = await snapshot(d1)
-    expect(after.master).toEqual(before.master)
-    expect(after.rows.identities!.length).toBeGreaterThanOrEqual(7)
-    for (const t of Object.keys(before.rows).filter((t) => t !== 'identity_kinds' && t !== 'd1_migrations'))
-      expect(after.rows[t], t).toEqual(before.rows[t])
-    expect(await all(d1, 'PRAGMA foreign_key_check')).toEqual([])
-    expect(await kindRows(d1)).toEqual(EIGHT)
-    expect((await readMigrationState(d1, lower)).status).toBe('current')
-    expect(await insert(d1, 'identities', { ...profile(), id: id(61) })).toBeNull()
-  })
-
-  it('0003 is insert-only: one INSERT into identity_kinds and nothing else', () => {
-    const statements = splitStatements(sqlOf(PROFILES))
-    expect(statements).toHaveLength(1)
-    expect(statements[0]).toMatch(/^\s*(--[^\n]*\n\s*)*INSERT INTO identity_kinds \(kind\) VALUES/)
   })
 })
 
