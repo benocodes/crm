@@ -720,7 +720,8 @@ step's idempotence, `/health.version`) reports a change, not `ok`: exclude that 
 Write the scenario so a tester can run it literally ([[CORE74]] needed two deviations and one false failure):
 - **Scopes in full** (`notes:read`, `notes:write`): the grammar is `resource:action` with no wildcard, so
   `notes:*` cannot be granted. List the scope of **every** step's operation (a `schema get` step needs
-  `schema:read`), and do not plan to add scopes later through `bootstrap`: a second bootstrap on the same
+  `schema:read`; a check is a step too: "the event feed shows the events" needs `events:read`, which [[CORE726]]'s
+  `smoked1` operator key lacked, so its tester fell back to SQL and the REST check went unrun), and do not plan to add scopes later through `bootstrap`: a second bootstrap on the same
   org is refused, so the only fallback is a fresh local D1 ([[API6]] E2E). Check that each scope exists and is
   **agent-grantable** (`agentGrantable` in the scope policy): a human-only operation (`forms.create`, `forms:write`)
   cannot be a bootstrap agent's setup step, so the scenario names an owner path for it (in-process as the owner on
@@ -734,6 +735,9 @@ Write the scenario so a tester can run it literally ([[CORE74]] needed two devia
 - **A budget in a charter or a review quotes its number and what it bounds** (JS or CSS, gzipped or raw). [[UI469]]'s
   review compared the app's JavaScript with [[UI443]] D6's 25 KB *CSS* budget and logged an overrun that did not exist
   (469.12, superseded by 469.13).
+- **A deployed instance's initial state is read, not inferred** from an earlier retro: run `/health` (version,
+  `migrations`) before writing it, or write "as `/health` reads" with the values to stop on. [[CORE726]] chartered
+  `smoked1` at `current` 2/2 because cycle 1 had applied `0002`; the Worker had never been redeployed and read `ahead` 2/1.
 - **A migration over data seeds the old schema directly** (SQL against the database at the previous
   migration, or the previous build), never through the new Worker: since [[CORE61]] the new code answers
   `503 migrations_pending` until the database is current. List that `503` as an expected step.

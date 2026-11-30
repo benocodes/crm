@@ -226,7 +226,10 @@ don't guess: stop and report `blocked` with the question.
 **In a sprint the coder does not run the gate.** Before you report, run the tests on the files you changed
 and added (`pnpm -C packages/<pkg> test <file>`) and a typecheck of the packages you touched: every package with
 a path in `git diff --name-only main...`, test-only and `scripts/` files included (CORE347 changed a test in
-`packages/webhook-receiver-example/scripts/`, typechecked only `api`, and lost a gate round to a TS2339), and `pnpm format`
+`packages/webhook-receiver-example/scripts/`, typechecked only `api`, and lost a gate round to a TS2339), the two
+repo-wide guards in `@vibase/storage` that scan every package's files whatever you touched
+(`pnpm -C packages/storage test src/import-boundary.test.ts src/schema-file-name.test.ts`: CORE726 lost a gate round to
+an `api/src` import of `@vibase/db` and a banned word in a comment, and the red package stopped `pnpm -r` there), and `pnpm format`
 then `pnpm lint` after your last edit, a lint fix included (UI510 committed a `release:check` leg after its lint run and
 lost a gate round to a format diff; AGT702's hand lint-fix commit left a line over Biome's width and lost one too;
 about a second; Biome's a11y rules fire only there: UI381 lost a gate round to `useSemanticElements` refusing
@@ -270,7 +273,9 @@ context uncached, and a Monitor that expires (900 s) and is re-armed is one such
 - Never start a second gate run while one is going (they contend for the machine and both slow down).
 - In a sprint, run no package's full suite at all (`pnpm -r test`, `pnpm -C packages/<pkg> test` with no file): the
   gate-tester's run is the full-suite evidence, and [[API516]]'s coder left full runs going in the worktree that
-  contended with it. Stop every background command before you report.
+  contended with it. Stop every background command before you report. The shell is zsh, which does not word-split an
+  unquoted `$files`: a file list kept in a variable does not reach vitest as separate files, and CORE726's coder ran
+  the whole api suite (270 files) that way. Keep the list in an array and pass `"${files[@]}"`, or write the paths out.
 
 Every D1 package (`@vibase/api`, `server-d1`, `storage-d1`, `cli`) runs its files in parallel at 4 workers ([[OPS223]], [[OPS338]]), alone on the machine, on the 8-core
 development machine: api about 105 s (104 s in the OPS340 run; 382 s on the binding transport; 971 s serial); server-d1 about

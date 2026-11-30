@@ -29,11 +29,11 @@ describe('D16: discoverable', () => {
     expect(t.description).toMatch(/identit/i)
     expect(t.columns.map((c: any) => [c.name, c.primary_key, Boolean(c.description)])).toEqual([['kind', true, true]])
   })
-  it('identities.kind references identity_kinds.kind and its values are still email and phone', async () => {
+  it('identities.kind references identity_kinds.kind and its values are the eight kinds ([[CORE726]])', async () => {
     const t = (await schema()).tables.find((x: any) => x.name === 'identities')
     const kind = t.columns.find((c: any) => c.name === 'kind')
     expect(kind.references).toEqual({ table: 'identity_kinds', column: 'kind' })
-    expect(kind.values).toEqual(['email', 'phone'])
+    expect(kind.values).toEqual(['email', 'phone', 'linkedin', 'x', 'github', 'instagram', 'facebook', 'tiktok'])
   })
 })
 

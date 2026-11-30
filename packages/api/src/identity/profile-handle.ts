@@ -1,11 +1,12 @@
 import { ApiError } from '../errors.js'
 
 // [[CORE721]] D2-D4: turns a public profile URL or handle into the stored lowercase handle. Pure, with no network call.
-// No operation reaches it yet; [[CORE726]] wires it into `normalizeIdentityValue`.
+// Operations reach it through `normalizeIdentityValue`.
 
-/** The six public profile kinds ([[CORE721]] D1). Kept apart from `IDENTITY_KINDS` until [[CORE726]] adds their rows. */
+/** The six public profile kinds ([[CORE721]] D1), part of `IDENTITY_KINDS`. */
 export const PROFILE_KINDS = ['linkedin', 'x', 'github', 'instagram', 'facebook', 'tiktok'] as const
 export type ProfileKind = (typeof PROFILE_KINDS)[number]
+export const isProfileKind = (kind: string): boolean => (PROFILE_KINDS as readonly string[]).includes(kind)
 
 type Platform = {
   readonly label: string
@@ -69,8 +70,9 @@ const PLATFORMS: Readonly<Record<ProfileKind, Platform>> = {
         ' ',
       ),
     ),
-    // a numeric id of 1-20 digits, or a username of 5-50 with a letter, periods kept (D4)
-    shape: /^(?:[0-9]{1,20}|(?=[0-9.]*[a-z])[a-z0-9.]{5,50})$/,
+    // a numeric id of 1-20 digits, or a username of 5-50 with a letter, periods kept (D4). Facebook's own rules (726.2): a username neither starts
+    // nor ends with `.` (the first lookahead), and holds no dot-separated label `com` or `net`, so it cannot end like a web address (the second).
+    shape: /^(?:[0-9]{1,20}|(?!\.|.*\.$)(?!(?:.*\.)?(?:com|net)(?:\.|$))(?=[0-9.]*[a-z])[a-z0-9.]{5,50})$/,
   },
   tiktok: {
     label: 'TikTok',

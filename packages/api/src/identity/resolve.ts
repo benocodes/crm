@@ -21,6 +21,7 @@ import {
   type Step,
   type Unit,
 } from '@vibase/storage'
+import type { AddressKind } from '../channels/port.js'
 import { ApiError } from '../errors.js'
 import { eventSetStatement, eventStatement } from '../outbox.js'
 import { contacts as defaultContacts, type ContactRecord } from '../resources/contacts.js'
@@ -373,13 +374,13 @@ export function resolveOperation(
 }
 
 /**
- * [[CHN5]] D10: makes an address one of the organisation's own. Not an operation: a service function that
+ * [[CHN5]] D10: makes an address one of the organisation's own (a channel address: a profile is never own, [[CORE721]] D9). Not an operation: a service function that
  * [[CORE25]]'s capture unit composes. None -> insert an own identity; already own -> nothing; on a contact -> the
  * identity moves to own (the contact stays live).
  */
 export function ensureOwnProgram(
   env: PreparedEnv,
-  address: { kind: IdentityKind; value: string },
+  address: { kind: AddressKind; value: string },
 ): Program<EnsureOwnResult> {
   const value = normalizeIdentityValue(address.kind, address.value)
   const at = codecs.timestamp.write(env.now)
@@ -469,7 +470,7 @@ export function ensureOwnProgram(
 
 export function ensureOwnIdentity(
   env: PreparedEnv,
-  address: { kind: IdentityKind; value: string },
+  address: { kind: AddressKind; value: string },
 ): PreparedOperation<EnsureOwnResult> {
   return operationOf('identities.ensure_own', ensureOwnProgram(env, address))
 }

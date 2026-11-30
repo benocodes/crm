@@ -1,7 +1,8 @@
 import { ApiError } from '../errors.js'
+import { normalizeProfileValue, PROFILE_KINDS } from './profile-handle.js'
 
 /** The one list of identity kinds every identity schema reads ([[CORE721]] D11); its values are the rows of `identity_kinds` (D16). */
-export const IDENTITY_KINDS = ['email', 'phone'] as const
+export const IDENTITY_KINDS = ['email', 'phone', ...PROFILE_KINDS] as const
 export type IdentityKind = (typeof IDENTITY_KINDS)[number]
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -19,9 +20,12 @@ export function normalizeIdentityValue(kind: IdentityKind, value: string): strin
     if (v.length > 254 || !EMAIL.test(v)) throw new ApiError(400, 'invalid_identity', 'invalid email address')
     return v
   }
-  const v = value.replace(/[\s\-.()]/g, '')
-  if (!PHONE_E164.test(v)) throw new ApiError(400, 'invalid_identity', 'invalid phone number (E.164 required)')
-  return v
+  if (kind === 'phone') {
+    const v = value.replace(/[\s\-.()]/g, '')
+    if (!PHONE_E164.test(v)) throw new ApiError(400, 'invalid_identity', 'invalid phone number (E.164 required)')
+    return v
+  }
+  return normalizeProfileValue(kind, value)
 }
 
 /** Normalises a company domain. Throws ApiError(400, 'validation_error'). */

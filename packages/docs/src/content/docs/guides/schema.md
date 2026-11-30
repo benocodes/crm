@@ -61,7 +61,7 @@ Rules the validation enforces, among others:
 
 ### What does not belong here
 
-A channel identifier is an **identity**, not an extension field. A phone number or a direct-message handle goes in `identities`, so lookups, resolve and merge work on it. A LinkedIn profile URL is the same kind of fact, but identities only know the kinds `email` and `phone` today, so there is nowhere to put it yet. Until a new kind exists, keep it in a text extension field of your own and expect to move it.
+A channel identifier is an **identity**, not an extension field. An email address, a phone number or a public profile (LinkedIn, X, GitHub, Instagram, Facebook or TikTok) goes in `identities`, so lookups, resolve and merge work on it. See [public profiles](/concepts/contacts-and-identities/#public-profiles). A direct-message id from a messaging platform has no identity kind yet.
 
 ## Deploy it
 
@@ -101,4 +101,4 @@ The settings file lives in your home folder, not in your project. A second machi
 
 - **A typed notation.** The file is JSON by design: there are no `defineObject` or `extendObject` calls, and nothing is executed. A helper that emits this same JSON is a possible addition.
 - **Finding the file in the project folder.** The CLI does not look for `vibase.schema.json` in your project folder; it takes the file only through `--schema` or the recorded path.
-- **More identity kinds** such as a social profile URL.
+- **More identity kinds**, such as direct-message ids or other platforms. The kinds are fixed; a schema file cannot declare one.

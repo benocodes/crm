@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { openD1Engine, type Engine } from '../test/engines.js'
 import { identityKit, type IdentityKit } from '../test/identity-kit.js'
-import { PHONE_E164, type IdentityKind } from './normalize.js'
+import type { AddressKind } from '../channels/port.js'
+import { PHONE_E164 } from './normalize.js'
 import { ensureOwnIdentity, resolveOperation } from './resolve.js'
 
 // [[CORE721]] D14: each door that writes `identities` rows (the resource's create, `identities.resolve`, the own-address ensure) normalises the value itself, called here below the API's own normalisation.
@@ -22,7 +23,7 @@ const NON_ASCII = 'Öri@example.com'
 const RAW_PHONE = '+1 (415) 555-0100'
 const BAD_PHONE = '0415 555 0100'
 
-const doors: ReadonlyArray<{ name: string; write: (kind: IdentityKind, value: string) => Promise<unknown> }> = [
+const doors: ReadonlyArray<{ name: string; write: (kind: AddressKind, value: string) => Promise<unknown> }> = [
   {
     name: 'the identities resource create',
     write: (kind, value) => k.identity({ kind, value, own: true }),

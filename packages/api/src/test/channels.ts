@@ -8,6 +8,7 @@ import {
   type ChannelPort,
   type ConnectionRef,
   type ParticipantRole,
+  type AddressKind,
 } from '../channels/port.js'
 
 export interface FakeAttachmentScript {
@@ -52,7 +53,7 @@ export interface FakeMessageScript {
   to?: string[]
   cc?: string[]
   /** Replaces the computed participants altogether. */
-  participants?: Array<{ kind: 'email' | 'phone'; value: string; name?: string; role: ParticipantRole }>
+  participants?: Array<{ kind: AddressKind; value: string; name?: string; role: ParticipantRole }>
   sentByConnection?: boolean
   attachments?: FakeAttachmentScript[]
   raw?: FakeRawScript

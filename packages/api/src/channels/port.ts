@@ -9,6 +9,8 @@ export type VibaseMessage = Pick<
 >
 
 export type ChannelName = 'email' | 'form'
+/** The address kinds a channel captures. Narrower than `IdentityKind`: capture and form mapping never resolve or match a public profile ([[CORE721]] D10). */
+export type AddressKind = 'email' | 'phone'
 export type ParticipantRole = 'from' | 'to' | 'cc' | 'bcc'
 
 /** The interaction facts the SDK's `Message` does not model. `attachments[i]` describes `message.attachments[i]`. */
@@ -29,7 +31,7 @@ export interface ChannelFacts {
   /** ISO instant. */
   occurred_at: string
   subject: string | null
-  participants: Array<{ kind: 'email' | 'phone'; value: string; name?: string; role: ParticipantRole }>
+  participants: Array<{ kind: AddressKind; value: string; name?: string; role: ParticipantRole }>
   sent_by_connection: boolean
   attachments: Array<{ position: number; inline: boolean; content_id: string | null }>
 }

@@ -104,10 +104,10 @@ export const CATALOG: Catalog = {
     identities: {
       label: 'Identities',
       description:
-        "An address (email or phone) that resolves to a contact's, to the organisation itself when own, or to nobody yet when unattached (captured but not given a contact).",
+        "An address (email, phone or a public profile) that resolves to a contact's, to the organisation itself when own (email or phone only), or to nobody yet when unattached (captured but not given a contact).",
       columns: {
-        kind: 'email or phone.',
-        value: 'The address; emails are stored lowercase.',
+        kind: 'email, phone, or a public profile handle: linkedin, x, github, instagram, facebook, tiktok.',
+        value: 'The address: emails lowercase, phones E.164, profiles the lowercase handle, never a URL.',
         contact_id:
           'The contact the address belongs to; null for an own address of the organisation, or for an unattached address that has no contact yet.',
         own: "True for the organisation's own addresses (no contact); false for a contact's and for an unattached address.",
@@ -118,7 +118,7 @@ export const CATALOG: Catalog = {
       description:
         'The kinds of address an identity may hold: one row per kind the deployment accepts, referenced by identities.kind. Reference data added only by migrations; no operation reads or writes it.',
       columns: {
-        kind: 'The kind name, for example email or phone.',
+        kind: 'The kind name, for example email or linkedin.',
       },
     },
     users: {
