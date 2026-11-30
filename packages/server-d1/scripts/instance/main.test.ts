@@ -44,7 +44,7 @@ describe('instance entry', () => {
     let end = at
     while (lines[end] !== '') end++
     expect(end - at).toBe(3)
-    expect(INSTANCE_HELP).toMatch(/\blink\b[^\n]*ask \`proceed\? \[Y\/n\]\`/)
+    expect(INSTANCE_HELP).toMatch(/\blink\b[^\n]*ask `proceed\? \[Y\/n\]`/)
   })
   it('OPS732: link is dispatched (its own refusal, not an unknown command)', async () => {
     const r = io()

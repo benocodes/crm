@@ -1,5 +1,5 @@
 // The instance settings file ([[OPS210]] D9, [[OPS231]]): public values only, validated with errors that name the key or the path.
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import { CONTROL_PLACEHOLDER_DATABASE_ID, PLACEHOLDER_DATABASE_ID } from '../remote.js'
 import { apiHostProblem, authProblem, emailProblem } from '../setup/args.js'
@@ -256,6 +256,18 @@ export function writeFileAtomic(path: string, text: string): void {
   } catch (e) {
     rmSync(tmp, { force: true })
     throw e
+  }
+}
+
+/** [[OPS732]] D1: creates the file atomically and only if nothing is at the path: the temp file is hard-linked into place, which fails where a rename would overwrite. */
+export function createFileExclusive(path: string, text: string): void {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+  const tmp = `${path}.${process.pid}.tmp`
+  try {
+    writeFileSync(tmp, text)
+    linkSync(tmp, path)
+  } finally {
+    rmSync(tmp, { force: true })
   }
 }
 

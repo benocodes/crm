@@ -1,14 +1,6 @@
 // `vibase-server link` ([[OPS732]] D1 to D7, D11): a fake Cloudflare API, a fake `/health` and a fake wrangler that answers the two marker reads. Every run through `link()` also asserts the two
 // properties that hold for every run: only GETs and the two marker `SELECT`s reach the world, and no secret value reaches the output.
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { CONTROL_MARKER_SQL, MARKER_SQL } from '../setup/commands.js'
@@ -60,6 +52,8 @@ interface Sim {
   crons: string[]
   /** HTTP status by API path fragment, answered instead of the read. */
   apiStatus: { match: string; status: number }[]
+  /** Every Cloudflare API read throws this. */
+  apiThrows?: string
   /** `undefined`: the captured health body at the package's version. */
   health?: () => Response
   healthOver: Record<string, unknown>
@@ -153,8 +147,10 @@ function world(over: Partial<Sim> = {}, o: WorldOptions = {}): LinkWorld {
     processEnv: { CLOUDFLARE_ACCOUNT_ID: ACCOUNT, CLOUDFLARE_API_TOKEN: TOKEN },
     ...o,
     fetch: (url) => {
-      if (url.startsWith('https://api.cloudflare.com/'))
+      if (url.startsWith('https://api.cloudflare.com/')) {
+        if (s.apiThrows) throw new TypeError(s.apiThrows)
         return apiAnswer(s, url.replace(/^.*\/accounts\/[^/]+\//, ''))
+      }
       if (new URL(url).pathname === '/health')
         return s.health ? s.health() : json(200, { ...HEALTH, version: '0.1.0', ...s.healthOver })
       return json(401, { error: { code: 'unauthorized', message: 'unauthorized' } })
@@ -197,8 +193,7 @@ function invariants(w: LinkWorld, from: { fetch: number; wrangler: number }) {
   }
   expect(w.openD1Calls).toEqual([])
   const text = w.all()
-  for (const v of [TOKEN, ACCOUNT, AUTH_SECRET, CREDENTIALS_KEY, 'env-token-OTHER-1111'])
-    expect(text).not.toContain(v)
+  for (const v of [TOKEN, ACCOUNT, AUTH_SECRET, CREDENTIALS_KEY, 'env-token-OTHER-1111']) expect(text).not.toContain(v)
   // The generated config of the marker reads is gone.
   expect(readdirSync(w.tmpRoot)).toEqual([])
 }
@@ -226,7 +221,8 @@ function snapshot(...dirs: string[]): Record<string, string> {
   return out
 }
 
-const written = (w: LinkWorld, path = w.defaultSettings) => JSON.parse(readFileSync(path, 'utf8')) as Record<string, any>
+const written = (w: LinkWorld, path = w.defaultSettings) =>
+  JSON.parse(readFileSync(path, 'utf8')) as Record<string, any>
 
 const EXPECTED_RECORD = {
   version: 1,
@@ -335,14 +331,17 @@ describe('the env (D4)', () => {
     auth_org_id,
     organizations: 1,
   })
-  it.each(['better-auth', 'none'])('%s: the env is the marker’s auth_org_id, and --env equal to it is accepted', async (p) => {
-    for (const extra of [[], ['--env', 'demo']]) {
-      const w = world({ crmMarker: marker(p, 'demo') })
-      expect(await link(w, ['--worker', 'vb-demo', ...extra]), w.all()).toBe(0)
-      expect(written(w).env).toBe('demo')
-      expect(w.out.join('\n')).toContain('env: demo (from the deployment marker)')
-    }
-  })
+  it.each(['better-auth', 'none'])(
+    '%s: the env is the marker’s auth_org_id, and --env equal to it is accepted',
+    async (p) => {
+      for (const extra of [[], ['--env', 'demo']]) {
+        const w = world({ crmMarker: marker(p, 'demo') })
+        expect(await link(w, ['--worker', 'vb-demo', ...extra]), w.all()).toBe(0)
+        expect(written(w).env).toBe('demo')
+        expect(w.out.join('\n')).toContain('env: demo (from the deployment marker)')
+      }
+    },
+  )
   it('clerk: --env names the env; the default paths follow it', async () => {
     const w = world({ crmMarker: marker('clerk', 'https://clerk.example.com') })
     expect(await link(w, ['--worker', 'vb-demo', '--env', 'acme']), w.all()).toBe(0)
@@ -357,7 +356,8 @@ interface Refusal {
   sim?: () => Partial<Sim>
   world?: () => WorldOptions
   /** Files put in place before the run. */
-  arrange?: (w: LinkWorld) => string[] | void
+  /** Returns the extra arguments, if any. */
+  arrange?: (w: LinkWorld) => string[] | undefined
   err: RegExp[]
   worker?: string
 }
@@ -373,7 +373,7 @@ const EMPTY = '{"version":1,"define":{}}\n'
 const liveDigest = (text = DECLARED) => ({ schema: { digest: sha256(text), objects: ['projects__c'] } })
 const brokenLive = { schema: { digest: sha256(DECLARED), error: 'schema_invalid' } }
 
-const put = (path: string, text: string, mode = 0o600) => {
+const put = (path: string, text: string, mode = 0o600): undefined => {
   mkdirSync(join(path, '..'), { recursive: true })
   writeFileSync(path, text)
   chmodSync(path, mode)
@@ -401,7 +401,7 @@ const REFUSALS: Refusal[] = [
   },
   {
     name: 'D1: the --settings path exists',
-    arrange: (w) => {
+    arrange: () => {
       const p = join(mkTmp(), 'mine.json')
       writeFileSync(p, 'anything')
       return ['--settings', p]
@@ -479,7 +479,7 @@ const REFUSALS: Refusal[] = [
   {
     name: 'D5: the marker reads fail (the token is masked)',
     sim: () => ({ markerFails: true }),
-    err: [/wrangler d1 execute failed \(exit 1\)/, /Account \/ D1 \/ Edit/],
+    err: [/wrangler d1 execute failed \(exit 1; the token needs Account \/ D1 \/ Edit\)/, /\*\*\*/],
   },
   {
     name: 'D3: PUBLIC_BASE_URL’s host is not attached',
@@ -489,10 +489,7 @@ const REFUSALS: Refusal[] = [
   {
     name: 'D3: PUBLIC_BASE_URL is a workers.dev host and workers.dev is disabled',
     sim: () => ({
-      bindings: bindingsWith(
-        ['PUBLIC_BASE_URL'],
-        [plain('PUBLIC_BASE_URL', 'https://vb-demo.acme.workers.dev')],
-      ),
+      bindings: bindingsWith(['PUBLIC_BASE_URL'], [plain('PUBLIC_BASE_URL', 'https://vb-demo.acme.workers.dev')]),
       domains: [],
       workersDev: false,
     }),
@@ -584,6 +581,28 @@ const REFUSALS: Refusal[] = [
       err: [/HTTP 403/, /Workers Scripts/],
     }),
   ),
+  {
+    name: 'D5: the token cannot read the account’s workers.dev subdomain',
+    sim: () => ({ workersDev: true, apiStatus: [{ match: 'workers/subdomain', status: 403 }] }),
+    err: [/Workers Scripts/, /HTTP 403/],
+  },
+  {
+    name: 'D5: a Cloudflare read fails with another status',
+    sim: () => ({ apiStatus: [{ match: 'vb-demo/schedules', status: 500 }] }),
+    err: [/the Cloudflare API: cron schedules read failed: HTTP 500/],
+  },
+  {
+    name: 'D5: the Cloudflare API gives no answer (the token is masked)',
+    sim: () => ({
+      apiThrows: `socket hang up with ${TOKEN}`,
+    }),
+    err: [/cannot reach the Cloudflare API: socket hang up with \*\*\*/],
+  },
+  {
+    name: 'D3: a zone routes answer that is not a list is never read as no routes',
+    sim: () => ({ routes: null as never }),
+    err: [/zone routes read failed: HTTP 200/],
+  },
   {
     name: 'D6: live none and a non-empty --schema file',
     arrange: () => ['--schema', schemaFile(DECLARED)],
@@ -713,7 +732,7 @@ const bearer = (w: LinkWorld) => [
   ...new Set(
     w.fetchCalls
       .filter((c) => c.url.startsWith('https://api.cloudflare.com/'))
-      .map((c) => (c.init?.headers as Record<string, string>).authorization),
+      .map((c) => (c.init!.headers as Record<string, string>).authorization),
   ),
 ]
 

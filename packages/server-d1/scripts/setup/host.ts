@@ -61,7 +61,7 @@ const subdomainUrl = (c: Credentials) => `${CF}accounts/${c.accountId}/workers/s
 const DASHBOARD = 'Workers & Pages > Overview > Account details > Subdomain (dash.cloudflare.com)'
 
 type Read = { kind: 'present'; subdomain: string } | { kind: 'none' }
-async function readSubdomain(creds: Credentials, f: typeof fetch): Promise<Read> {
+export async function readSubdomain(creds: Credentials, f: typeof fetch): Promise<Read> {
   const res = await f(subdomainUrl(creds), { headers: { authorization: `Bearer ${creds.apiToken}` } })
   // Cloudflare's reference does not document the answer for an account with no subdomain; a 404 is what it gives (UNCONFIRMED, see OPS308's RESULT.md).
   if (res.status === 404) return { kind: 'none' }
