@@ -1400,7 +1400,9 @@ or an operation (`control-boundary.test.ts`, [[CORE259]] D5).
 - **`control_deployment`**, the control marker: written only by `bootstrap`.
 - **`invitations` and `control_audit`** (control migration 0002, [[CORE245]], [[CORE259]] D12): written only
   by the control store, one control batch per change and its audit row; `control_audit` is append-only by
-  trigger.
+  trigger. One caller is pre-auth: the browser claim, `POST /auth/claim` (`packages/server-d1/src/claim.ts`,
+  [[CORE733]] D5), which issues the first-owner invitation through `reissueOwnerInvitation` over a narrow port
+  and writes nothing in the CRM database.
 - **`auth_oauth_clients`, `auth_oauth_client_resources` and `auth_oauth_resources`: first-party OAuth clients** ([[CORE623]] D5, D6, D9): also written by the control store's `createOAuthClient`, `updateOAuthClient` and `deleteOAuthClient`
   (`packages/storage-d1/src/control-store.ts`), hand-written SQL in Better Auth's own encodings (the resource rows only when absent, as the seed does), proven by a real authorize, token and refresh round
   trip in workerd. A client is first-party when its `reference_id` is the organisation id and its `user_id` is null; the methods read and change only such rows, so a registered client, `vibase-cli` and another
