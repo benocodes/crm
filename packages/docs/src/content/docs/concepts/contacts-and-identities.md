@@ -3,15 +3,28 @@ title: Contacts and identities
 description: Understand people, their addresses, and how communication connects to CRM contacts.
 ---
 
-A **contact** represents a person. An **identity** represents an address, such as an email address or phone number. Keeping them separate allows one person to have several addresses without creating a separate CRM contact for each one.
+A **contact** represents a person. An **identity** represents an address, such as an email address, a phone number or a public profile. Keeping them separate allows one person to have several addresses without creating a separate CRM contact for each one.
 
 For example, Ada's contact record can have a work email and a personal email. Communication with either identity can be associated with the same person.
 
 ## Your addresses and their addresses
 
-An identity can belong to a contact or be marked as your organization's own address. An own identity has no contact attached. This distinction helps Vibase identify which side of an interaction belongs to your workspace.
+An email or phone identity can belong to a contact or be marked as your organization's own address. An own identity has no contact attached. This distinction helps Vibase identify which side of an interaction belongs to your workspace.
 
-Email identities are normalized to lowercase. Resolution operations help clients match known identities and create missing records using the backend's normalization rules.
+Email identities are normalized to lowercase, and phone numbers are stored in E.164 form (`+14155550100`). Resolution operations help clients match known identities and create missing records using the backend's normalization rules.
+
+## Public profiles
+
+A person's public profiles are identities too, one kind per platform: `linkedin`, `x`, `github`, `instagram`, `facebook` and `tiktok`.
+
+- **Give a URL or a handle.** `https://www.linkedin.com/in/Ada-Example/` and `ada-example` are the same identity. Vibase stores the lowercase handle, never the URL; a numeric Facebook profile id is stored as its digits.
+- **Only profile URLs are accepted.** A post, a repository, a profile tab, a platform page, a short link (`lnkd.in`, `t.co`, `fb.me`, `vm.tiktok.com`) or a URL on another platform is refused with `400 invalid_identity`. Vibase makes no network call, so it does not check that a profile exists or whose it is.
+- **Find a contact by profile.** `GET /api/v1/identities?kind=linkedin&value=<URL or handle>` finds the identity. `identities.resolve` returns its contact, and creates a contact (named from `name`) for an unknown handle.
+- **One live identity per handle.** Adding a handle that is already recorded answers `409 identity_exists`. Merging contacts moves their profiles to the surviving contact, which can hold several handles on one platform.
+- **A profile belongs to a contact.** It cannot be marked as your organization's own (`400 validation_error`).
+- **Capture does not use profiles.** Captured mail and form submissions match email addresses and phone numbers only.
+
+A handle can change on its platform. A stored identity's `kind` and `value` cannot be edited, so delete it and create the new one. Adding and finding profiles needs the same contacts permissions as any identity.
 
 ## Merge duplicate contacts
 

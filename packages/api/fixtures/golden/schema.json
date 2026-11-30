@@ -5246,7 +5246,7 @@
                 "origin": "built_in",
                 "archived": false,
                 "label": "Identities",
-                "description": "An address (email or phone) that resolves to a contact's, to the organisation itself when own, or to nobody yet when unattached (captured but not given a contact).",
+                "description": "An address (email, phone or a public profile) that resolves to a contact's, to the organisation itself when own (email or phone only), or to nobody yet when unattached (captured but not given a contact).",
                 "associable": false,
                 "resource": {
                   "name": "identities",
@@ -5444,8 +5444,8 @@
                     "primary_key": false,
                     "default": null,
                     "label": "Kind",
-                    "description": "email or phone.",
-                    "values": ["email", "phone"],
+                    "description": "email, phone, or a public profile handle: linkedin, x, github, instagram, facebook, tiktok.",
+                    "values": ["email", "phone", "linkedin", "x", "github", "instagram", "facebook", "tiktok"],
                     "exposed": true,
                     "references": {
                       "table": "identity_kinds",
@@ -5460,7 +5460,7 @@
                     "primary_key": false,
                     "default": null,
                     "label": "Value",
-                    "description": "The address; emails are stored lowercase.",
+                    "description": "The address: emails lowercase, phones E.164, profiles the lowercase handle, never a URL.",
                     "values": null,
                     "exposed": true,
                     "references": null
@@ -5548,7 +5548,7 @@
                     "primary_key": true,
                     "default": null,
                     "label": "Kind",
-                    "description": "The kind name, for example email or phone.",
+                    "description": "The kind name, for example email or linkedin.",
                     "values": null,
                     "exposed": false,
                     "references": null

@@ -3,7 +3,7 @@ import { ApiError } from '../errors.js'
 import { cleanName } from '../identity/resolve.js'
 import { normalizeIdentityValue } from '../identity/normalize.js'
 import { toPlainText } from '../channels/markdown.js'
-import type { ChannelMessage, VibaseMessage } from '../channels/port.js'
+import type { AddressKind, ChannelMessage, VibaseMessage } from '../channels/port.js'
 import type { FormIngress } from './ingress-read.js'
 
 // [[CHN421]] D8 (the submitter), D13 and D15 (the mapper and its content): pure functions, no I/O. [[CHN428]].
@@ -15,7 +15,7 @@ export interface FormAnswer {
 }
 
 export interface FormSubmitter {
-  kind: 'email' | 'phone'
+  kind: AddressKind
   /** Normalised with `normalizeIdentityValue`. */
   value: string
   /** `cleanName` of the form's `name_field` value; absent when blank or not mapped. */

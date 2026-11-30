@@ -101,6 +101,8 @@ export interface ContactsTable {
   merged_into_id: string | null
   additional_props: AdditionalPropsColumn
 }
+/** The kinds `identities.kind` holds, one per row of `identity_kinds`; `@vibase/api`'s `IDENTITY_KINDS` is the list in code, pinned equal by its `address-kind.typecheck.ts`. */
+export type IdentityKindColumn = 'email' | 'phone' | 'linkedin' | 'x' | 'github' | 'instagram' | 'facebook' | 'tiktok'
 export interface IdentitiesTable {
   id: string
   created_at: Timestamp
@@ -108,7 +110,7 @@ export interface IdentitiesTable {
   organization_id: string
   created_by: string
   deleted_at: NullableTimestamp
-  kind: 'email' | 'phone'
+  kind: IdentityKindColumn
   value: string
   contact_id: string | null
   own: BooleanColumn

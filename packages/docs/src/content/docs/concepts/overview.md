@@ -13,7 +13,7 @@ These are the building blocks:
 | --- | --- | --- |
 | [Workspace](/concepts/workspaces-and-agents/) | One organization's CRM and access boundary | Your company's Vibase deployment |
 | [Record](/concepts/records/) | A typed business entity | A contact, company, task, or deal |
-| [Identity](/concepts/contacts-and-identities/) | An address belonging to a contact or your organization | A contact's work email |
+| [Identity](/concepts/contacts-and-identities/) | An address or public profile belonging to a contact or your organization | A contact's work email |
 | [Relationship](/concepts/records/#relationships) | A reference or association between records | A research note linked to a company |
 | [Conversation](/concepts/conversations/) | Messages and the interactions they create | An email thread with a prospect |
 | [Agent](/concepts/workspaces-and-agents/#agents) | Software with an attributed identity and explicit grants | A sales research assistant |

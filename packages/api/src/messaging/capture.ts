@@ -20,7 +20,7 @@ import {
   type Step,
   type Unit,
 } from '@vibase/storage'
-import type { ChannelName } from '../channels/port.js'
+import type { AddressKind, ChannelName } from '../channels/port.js'
 import { cleanName, resolveProgram, type ContactsDefinition, type ResolveEntry } from '../identity/resolve.js'
 import { normalizeIdentityValue } from '../identity/normalize.js'
 import { operationOf, type Program } from '../identity/program.js'
@@ -35,7 +35,7 @@ import { rankedHints, resolveThreads } from './thread-resolution.js'
 
 export type CaptureRole = 'from' | 'to' | 'cc' | 'bcc'
 export interface CaptureParticipant {
-  kind: 'email' | 'phone'
+  kind: AddressKind
   value: string
   name?: string
   role: CaptureRole

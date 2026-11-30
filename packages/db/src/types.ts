@@ -29,7 +29,10 @@ export type Database = Omit<
   principals: Omit<Principals, 'kind'> & { kind: 'user' | 'agent' | 'system' }
   memberships: Omit<Memberships, 'role'> & { role: 'owner' | 'member' }
   tasks: Omit<Tasks, 'status'> & { status: Generated<'open' | 'done'> }
-  identities: Omit<Identities, 'kind'> & { kind: 'email' | 'phone' }
+  identities: Omit<Identities, 'kind'> & {
+    // the shared row type's kinds (`@vibase/storage`); the parked Postgres `identities_kind` CHECK still allows email and phone only ([[CORE721]] D11)
+    kind: 'email' | 'phone' | 'linkedin' | 'x' | 'github' | 'instagram' | 'facebook' | 'tiktok'
+  }
   // Messaging (CORE25): literal vocabularies, no Generated<> (no column here has a default).
   threads: Omit<Threads, 'channel'> & { channel: 'email' }
   messages: Omit<Messages, 'channel' | 'kind'> & { channel: 'email'; kind: 'message' | 'reaction' }

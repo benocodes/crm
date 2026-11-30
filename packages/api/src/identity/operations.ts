@@ -42,6 +42,8 @@ export function identityOperations(
       surface: 'api',
       name: 'identities.resolve',
       summary: 'Resolve addresses to identities, creating contacts for new ones',
+      description:
+        "Find the identity and contact for each address (the contact is null for one of the organisation's own). An unknown address gets a new contact, named from name when given. kind is email, phone or a public profile (linkedin, x, github, instagram, facebook, tiktok); a profile may be given as a URL or a handle.",
       tags: ['identities'],
       method: 'post',
       path: '/identities/resolve',

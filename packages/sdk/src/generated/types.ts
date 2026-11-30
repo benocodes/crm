@@ -248,7 +248,7 @@ export interface paths {
         put?: never;
         /**
          * Create a identity
-         * @description Record an address, for a contact (contact_id) or as one of our own (own: true; a signed-in person only, 403 user_required for an agent). 409 identity_exists when the address is already live.
+         * @description Record an address or a public profile, for a contact (contact_id) or as one of our own (own: true; a signed-in person only, 403 user_required for an agent). For the kinds linkedin, x, github, instagram, facebook and tiktok a profile may be given as a URL or a handle; the lowercase handle is stored. A profile belongs to a contact: own: true is 400 validation_error. 400 invalid_identity when the value is not valid for its kind. 409 identity_exists when the address is already live.
          */
         post: operations["identities.create"];
         delete?: never;
@@ -277,7 +277,7 @@ export interface paths {
         head?: never;
         /**
          * Update a identity
-         * @description Change which contact an address belongs to (contact_id), or mark it as one of our own (own: true). Marking an address own, or giving an own address a contact_id, needs a signed-in person: 403 user_required for an agent. 409 identity_in_use when a connected mailbox uses the identity and the change would alter its contact or own; disconnect the mailbox first.
+         * @description Change which contact an address belongs to (contact_id), or mark it as one of our own (own: true; 400 validation_error for a profile kind). Marking an address own, or giving an own address a contact_id, needs a signed-in person: 403 user_required for an agent. 409 identity_in_use when a connected mailbox uses the identity and the change would alter its contact or own; disconnect the mailbox first.
          */
         patch: operations["identities.update"];
         trace?: never;
@@ -749,7 +749,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Resolve addresses to identities, creating contacts for new ones */
+        /**
+         * Resolve addresses to identities, creating contacts for new ones
+         * @description Find the identity and contact for each address (the contact is null for one of the organisation's own). An unknown address gets a new contact, named from name when given. kind is email, phone or a public profile (linkedin, x, github, instagram, facebook, tiktok); a profile may be given as a URL or a handle.
+         */
         post: operations["identities.resolve"];
         delete?: never;
         options?: never;
@@ -2193,7 +2196,7 @@ export interface operations {
                             /** Format: uuid */
                             organization_id: string;
                             /** @enum {string} */
-                            kind: "email" | "phone";
+                            kind: "email" | "phone" | "linkedin" | "x" | "github" | "instagram" | "facebook" | "tiktok";
                             value: string;
                             /** Format: uuid */
                             contact_id: string | null;
@@ -2221,7 +2224,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    kind: "email" | "phone";
+                    kind: "email" | "phone" | "linkedin" | "x" | "github" | "instagram" | "facebook" | "tiktok";
                     value: string;
                     /** Format: uuid */
                     contact_id?: string;
@@ -2243,7 +2246,7 @@ export interface operations {
                         /** Format: uuid */
                         organization_id: string;
                         /** @enum {string} */
-                        kind: "email" | "phone";
+                        kind: "email" | "phone" | "linkedin" | "x" | "github" | "instagram" | "facebook" | "tiktok";
                         value: string;
                         /** Format: uuid */
                         contact_id: string | null;
@@ -2280,7 +2283,7 @@ export interface operations {
                         /** Format: uuid */
                         organization_id: string;
                         /** @enum {string} */
-                        kind: "email" | "phone";
+                        kind: "email" | "phone" | "linkedin" | "x" | "github" | "instagram" | "facebook" | "tiktok";
                         value: string;
                         /** Format: uuid */
                         contact_id: string | null;
@@ -2346,7 +2349,7 @@ export interface operations {
                         /** Format: uuid */
                         organization_id: string;
                         /** @enum {string} */
-                        kind: "email" | "phone";
+                        kind: "email" | "phone" | "linkedin" | "x" | "github" | "instagram" | "facebook" | "tiktok";
                         value: string;
                         /** Format: uuid */
                         contact_id: string | null;
@@ -4274,7 +4277,7 @@ export interface operations {
                 "application/json": {
                     identities: {
                         /** @enum {string} */
-                        kind: "email" | "phone";
+                        kind: "email" | "phone" | "linkedin" | "x" | "github" | "instagram" | "facebook" | "tiktok";
                         value: string;
                         name?: string;
                     }[];
@@ -4296,7 +4299,7 @@ export interface operations {
                                 /** Format: uuid */
                                 organization_id: string;
                                 /** @enum {string} */
-                                kind: "email" | "phone";
+                                kind: "email" | "phone" | "linkedin" | "x" | "github" | "instagram" | "facebook" | "tiktok";
                                 value: string;
                                 /** Format: uuid */
                                 contact_id: string | null;
