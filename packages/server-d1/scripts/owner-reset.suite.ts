@@ -3,7 +3,7 @@
 // The real Better Auth handler (`authKit`) is composed over the same control D1 under AUTH_SECRET, which no command is given to compose with ([[OPS735]] D8), so the printed link is judged by the library
 // that would accept it on a Worker whose secret the operator does not hold (`src/owner-reset-workerd.test.ts` proves the same on the shipped Worker).
 import { createHash } from 'node:crypto'
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import {
   createInvitation,
   hasLiveInvitationForToken,
@@ -16,18 +16,8 @@ import { uuidv7 } from '@vibase/storage'
 import { AUTH_SECRET_MIN_LENGTH } from '../src/auth-config.js'
 import { bootstrapD1 } from '../src/bootstrap-d1.js'
 import { openWorkerPair, spyD1, type WorkerPair } from '../src/test/kit.js'
+import { composed } from './owner-reset.composed.js'
 import { AUTH_BASE, AUTH_SECRET, authKit, type AuthKit } from '../src/test/auth-kit.js'
-
-/** Every secret a command composed Better Auth with (`createAuth`, the reset link's one composition), in order. The kit's handler uses `createAuthHandler`, so it is not here. */
-const composed = vi.hoisted(() => [] as string[])
-vi.mock('@vibase/auth', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@vibase/auth')>()
-  const createAuth: typeof real.createAuth = (db, config, o) => {
-    composed.push(config.secret)
-    return real.createAuth(db, config, o)
-  }
-  return { ...real, createAuth }
-})
 
 /** What the instance's record and secrets file say, as a front-end must express them. Absent keys are the healthy `better-auth` instance. */
 export interface RecordVariant {

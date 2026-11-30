@@ -2,12 +2,17 @@
 // the question and its place in the help text. Settings and secrets are real files; the instance's databases are the two local D1s behind the kit's `openD1`.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runInstance, INSTANCE_HELP } from './main.js'
 import { runOwnerReset } from './owner-reset.js'
 import { serverHelpProblems } from '../../../release/src/help-assertions.js'
 import { ownerResetSuite, SECRET, BASE, type Driver, type RunOptions } from '../owner-reset.suite.js'
 import { SECRETS_TEXT, cleanup, controlSettings, makeWorld } from './test-kit.js'
+
+// [[OPS735]]: the secrets Better Auth is composed with are recorded for the shared suite (`vi.mock` is hoisted above every import).
+vi.mock('@vibase/auth', async (importOriginal) =>
+  (await import('../owner-reset.composed.js')).recordingAuth(await importOriginal()),
+)
 
 afterEach(() => cleanup())
 

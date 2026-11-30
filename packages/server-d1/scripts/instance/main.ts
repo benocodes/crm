@@ -59,8 +59,8 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
 
   vibase-server owner-reset --env <name> [--email <owner>] [--dry-run] [--yes] [--settings <path>] [--secrets-file <path>]
       Recovery for an owner who lost their password: prints a one-time owner reset link (once, stored nowhere) for the one Better Auth owner, or for --email
-      when there are several. With no owner at all it issues an owner invitation for --email instead. Needs this instance's Cloudflare credentials and the
-      AUTH_SECRET in the secrets file (setup put it there: keep that file). Better Auth instances only. --dry-run reads only and prints no link. Exit 0: done; 2: refused before any write; 3: failed after a write began (nothing was printed; run it again).
+      when there are several. With no owner at all it issues an owner invitation for --email instead. Needs only this instance's Cloudflare credentials.
+      Better Auth instances only. --dry-run reads only and prints no link. Exit 0: done; 2: refused before any write; 3: failed after a write began (nothing was printed; run it again).
 
   link, upgrade, redeploy, setup and owner-reset print their plan, then ask \`proceed? [Y/n]\` once before the first change; --yes (-y), or no terminal on stdin, skips it. --dry-run never asks.
 

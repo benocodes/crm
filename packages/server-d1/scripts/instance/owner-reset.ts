@@ -8,7 +8,7 @@ import { providerFromVars } from '../setup/better-auth.js'
 import { withGeneratedConfigAsync } from './config.js'
 import { ABORT_LINE, confirmProceed } from './prompt.js'
 import { childEnv } from './gate.js'
-import { defaultSecretsPath, loadSecrets, parseDotenv } from './secrets.js'
+import { defaultSecretsPath, loadSecrets } from './secrets.js'
 import { defaultSettingsPath, loadSettings } from './settings.js'
 import { InstanceRefusal, isRefusal, type InstanceDeps } from './types.js'
 
@@ -57,8 +57,6 @@ export async function runOwnerReset(argv: string[], deps: InstanceDeps): Promise
     const secretsPath = values['secrets-file'] ?? defaultSecretsPath(deps.env, deps.homedir, values.env)
     const secrets = loadSecrets(secretsPath, deps.env, values.env)
     redact = secrets.redact
-    // The instance's own AUTH_SECRET comes from the secrets file alone (OPS249 D3), never from the process environment.
-    const authSecret = parseDotenv(secrets.text).AUTH_SECRET?.trim() || undefined
 
     const result = await ownerReset({
       record: {
@@ -66,8 +64,6 @@ export async function runOwnerReset(argv: string[], deps: InstanceDeps): Promise
         hasControl: settings.control_d1 !== undefined,
         publicBaseUrl: settings.vars.PUBLIC_BASE_URL,
       },
-      authSecret,
-      secretsFile: secretsPath,
       email: values.email,
       dryRun,
       // [[OPS493]] P2: the plan, then the one question, inside the database session and before the first write.

@@ -1,8 +1,8 @@
 // `CONFIRM_REMOTE=1 pnpm -C packages/server-d1 bootstrap -- --remote --env <name> --owner-reset [--email <owner>]` ([[OPS307]] D9, D10): the source twin of `vibase-server owner-reset`, for an instance deployed from the
-// repository. The rules are `owner-reset.ts`'s; this file reads the instance's record from `wrangler.jsonc`'s env block and `AUTH_SECRET` from the instance's own gitignored `.env.<env>` (never the root `.env`, which
-// holds another instance's values), opens the remote CRM and control databases through wrangler's `getPlatformProxy` as `bootstrap --remote` does, and maps the outcome to bootstrap's exit codes
+// repository. The rules are `owner-reset.ts`'s; this file reads the instance's record from `wrangler.jsonc`'s env block, needs only the Cloudflare credentials (`loadEnv`; no `AUTH_SECRET`, [[OPS732]] D8),
+// opens the remote CRM and control databases through wrangler's `getPlatformProxy` as `bootstrap --remote` does, and maps the outcome to bootstrap's exit codes
 // (P6: its refusals and its failures both exit 1). No dry run on this path (D9).
-import { parseArgs, parseEnv } from 'node:util'
+import { parseArgs } from 'node:util'
 import type { D1Like } from '@vibase/storage-d1'
 import { OwnerResetFailure, OwnerResetRefusal, ownerReset, ownerResetLines } from './owner-reset.js'
 import { RemoteRefusal, requireConfirm, resolveTarget, type ConfigLike } from './remote.js'
@@ -15,12 +15,6 @@ export interface OwnerResetRemoteDeps {
   /** Loads the Cloudflare credentials from the instance's env file (and refuses when they are missing). */
   loadEnv(envName: string): void
   readConfig(envName: string): ConfigLike & { vars?: Record<string, unknown> }
-  /** The instance's own env file `.env.<env>` as `probeEnvFile` reports it. */
-  readInstanceEnv(envName: string): {
-    display: string
-    status: 'ok' | 'missing' | 'not-ignored' | 'root-env'
-    text?: string
-  }
   getPlatformProxy(envName: string): Promise<{ env: { DB: D1Like; CONTROL_DB?: D1Like }; dispose(): Promise<void> }>
   log(line: string): void
   error(line: string): void
@@ -59,18 +53,6 @@ export async function runOwnerResetRemote(
     const config = deps.readConfig(envName)
     const target = resolveTarget(config, envName)
     deps.log(`target: env ${target.env}, database ${target.databaseName} (${target.databaseId})`)
-    const file = deps.readInstanceEnv(envName)
-    if (file.status === 'root-env')
-      throw new RemoteRefusal(
-        `${file.display} is the root .env, which holds another instance's values: use the instance's own file (.env.${envName})`,
-      )
-    if (file.status === 'missing')
-      throw new RemoteRefusal(
-        `${file.display} does not exist: it holds this instance's AUTH_SECRET, which owner-reset needs (setup:remote wrote it there; if the Worker has one, copy it in)`,
-      )
-    if (file.status === 'not-ignored')
-      throw new RemoteRefusal(`${file.display} is not ignored by git: add it to .gitignore before it holds a secret`)
-    const authSecret = parseEnv(file.text ?? '').AUTH_SECRET?.trim() || undefined
 
     const result = await ownerReset({
       record: {
@@ -78,8 +60,6 @@ export async function runOwnerResetRemote(
         hasControl: target.control !== undefined,
         publicBaseUrl: typeof config.vars?.PUBLIC_BASE_URL === 'string' ? config.vars.PUBLIC_BASE_URL : undefined,
       },
-      authSecret,
-      secretsFile: file.display,
       email: values.email,
       dryRun: false,
       withDatabases: async (fn) => {
