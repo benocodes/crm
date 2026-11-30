@@ -2,7 +2,7 @@
 '@vibase/server-d1': minor
 ---
 
-Migration `0002_identity_kinds.sql`: the identity kinds are now rows of a new `identity_kinds` table (`email`, `phone`) that `identities.kind` references, and `identities` gains a database CHECK that a phone is in E.164 form (the email CHECK is unchanged). `schema.get` lists the new table. No new kind yet; the identity operations behave as before. Run the migration before deploying, as for any upgrade (`vibase-server upgrade` does).
+Migration `0002_identity_kinds.sql`: the identity kinds are now rows of a new `identity_kinds` table (`email`, `phone`, `linkedin`, `x`, `github`, `instagram`, `facebook` and `tiktok`) that `identities.kind` references, and `identities` gains a database CHECK that a phone is in E.164 form (the email CHECK is unchanged). `schema.get` lists the new table. Run the migration before deploying, as for any upgrade (`vibase-server upgrade` does).
 
 **If the upgrade is refused with `unit_assertion_holds`.** The migration first checks every stored phone identity, deleted ones included. Vibase has only ever written E.164 phones, so this means a row was changed by hand. Nothing has been changed: the migration is not recorded, no row is rewritten or removed, and a Worker built for this release answers `503 migrations_pending` until the migration applies. To find the rows, run this against the CRM database (`wrangler d1 execute <database> --remote --command "..."`):
 

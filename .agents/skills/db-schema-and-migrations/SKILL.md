@@ -180,9 +180,10 @@ status-like columns, JSONB shapes) goes in `src/types.ts`, which re-exports the 
 
 - **`identities.kind` is the one vocabulary held as data** ([[CORE721]] D5): `identity_kinds` has one row per kind,
   added only by numbered migrations, and the key `identities_kind_fk` refuses any other kind; a new kind is an `INSERT`,
-  never a rebuild. Its rows are schema, not data (`clearD1` keeps them). The worked example is
-  `0003_profile_identity_kinds.sql` ([[CORE726]]): one `INSERT`, landed in the same commit that widens `IDENTITY_KINDS`
-  so the code-to-table drift test holds on every commit. Every other vocabulary stays a named CHECK.
+  never a rebuild. Its rows are schema, not data (`clearD1` keeps them). `0002_identity_kinds.sql` seeds the first eight
+  (#729 folded the unreleased `0003` into it). Once it is in a release, the next kind is a new numbered migration holding
+  one `INSERT`, landed in the same commit that widens `IDENTITY_KINDS` so the code-to-table drift test holds on every
+  commit. Every other vocabulary stays a named CHECK.
   `identities.value` keeps CHECKs for the two standard formats only (email, E.164 phone).
 - **Append-only by grant on Postgres, by trigger on D1.** A capture table gets `SELECT, INSERT` for `vault_authenticated`
   and no `UPDATE`/`DELETE` (migration 008); D1 has no grants, so each capture table has
