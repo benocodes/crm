@@ -42,7 +42,8 @@ export interface Transport {
  * [[CHN737]] P2: a transport whose configuration is read when an attempt is made. The runner resolves it once per attempt; null means this deployment has none now, and the attempt ends exactly as
  * with no transport registered under that name.
  */
+export const TRANSPORT_UNAVAILABLE = 'unavailable'
 export interface DeferredTransport {
-  resolve(): Promise<Transport | null>
+  resolve(): Promise<Transport | null | typeof TRANSPORT_UNAVAILABLE>
 }
 export type TransportRegistry = Readonly<Record<string, Transport | DeferredTransport>>

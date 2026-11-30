@@ -6,6 +6,7 @@ import { CONTROL_MIGRATIONS_DIR, applyControlMigrations, openLocalD1, type Local
 
 // [[CORE259]] D4, D13: control 0001 applied to an EMPTY D1 under its own tracker; it holds the auth tables and the control marker and nothing of the CRM.
 const ORG = '0190b2c4-0000-7000-8000-00000000a001'
+const APPLIED = ['0001_genesis.sql', '0002_connector_settings.sql']
 let local: LocalD1
 let control: D1Like
 beforeAll(async () => {
@@ -36,26 +37,27 @@ const run = (d1: D1Like, text: string, ...binds: unknown[]) =>
 
 describe('control genesis on an empty database', () => {
   it('applies from its own directory, tracked in its own d1_migrations, and the tracker equals the shipped manifest', async () => {
-    expect(await applyControlMigrations(control)).toEqual(['0001_genesis.sql'])
+    expect(await applyControlMigrations(control)).toEqual(APPLIED)
     const state = await readMigrationState(
       control,
       CONTROL_MIGRATIONS.map((m) => m.name),
     )
     expect(state).toMatchObject({
       status: 'current',
-      applied: ['0001_genesis.sql'],
+      applied: APPLIED,
     })
     expect(CONTROL_MIGRATIONS_DIR).toMatch(/storage-d1\/control-migrations$/)
   })
 
-  it('creates the 14 auth tables, control_deployment (0002, CORE245) invitations and control_audit, (0004, CORE327) the four webhook tables, (0005, CORE328) api_keys, and no CRM table', async () => {
+  it('creates the 14 auth tables, control_deployment (0002, CORE245) invitations and control_audit, (0004, CORE327) the four webhook tables, (0005, CORE328) api_keys, (0002, CHN747) connector_settings, and no CRM table', async () => {
     const names = (await tables(control)).filter((n) => n !== 'd1_migrations')
     expect(names).toContain('control_deployment')
     expect(names).toEqual(expect.arrayContaining(['invitations', 'control_audit']))
     expect(names.filter((n) => n.startsWith('auth_'))).toHaveLength(14)
     expect(names.filter((n) => n.startsWith('webhook_'))).toHaveLength(4)
     expect(names).toContain('api_keys')
-    expect(names).toHaveLength(22)
+    expect(names).toContain('connector_settings')
+    expect(names).toHaveLength(23)
     for (const crmTable of ['deployment', 'organizations', 'principals', 'events'])
       expect(names).not.toContain(crmTable)
   })

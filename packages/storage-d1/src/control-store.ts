@@ -1594,6 +1594,25 @@ export const webhookStore = (c: ControlDb): WebhookStore => ({
   record: (a) => recordWebhookDeliveries(c, a),
 })
 
+// ---- Connector settings ([[CHN747]] red stub) ----
+export interface ConnectorSettingsChange {
+  connector: string
+  organizationId: string
+  actorId: string
+  auditId: string
+  now: string
+  set: ReadonlyArray<{ name: string; value: string; secret: boolean; keyVersion: number | null }>
+  clear: readonly string[]
+}
+export async function readConnectorSettings(_c: ControlDb, _connector: string): Promise<unknown[]> {
+  return []
+}
+export async function applyConnectorSettings(_c: ControlDb, _a: ConnectorSettingsChange): Promise<void> {}
+export async function deleteConnectorSettings(
+  _c: ControlDb,
+  _a: { connector: string; actorId: string; auditId: string; now: string },
+): Promise<void> {}
+
 // ---- The first-party OAuth client store ([[CORE623]] D4, D5, D6, D9): create, list, get, update and delete over `auth_oauth_clients` and `auth_oauth_client_resources`, with hand-written SQL in the encodings
 // Better Auth itself writes (JSON arrays as text, booleans as 0/1, ISO-8601 text), proven against the real library's authorize, token and refresh. Every change is ONE control batch with its
 // `oauth_client.*` `control_audit` row ([[CORE259]] D12), and a guarded change that matches no first-party row writes nothing, audit row included.

@@ -21,7 +21,10 @@ export interface GmailLoad {
   pushProblems: readonly string[]
   /** Gmail configured, the `GMAIL_SYNC` binding present and push parsed. */
   pushOn: boolean
+  unreadable?: true
 }
+
+export type StoredSettings = readonly { name: string; value: string; secret: boolean; keyVersion: number | null }[]
 
 export interface GmailLoader {
   load(): Promise<GmailLoad>
@@ -72,4 +75,12 @@ export function deploymentGmailLoader(
   }
   logNotices(answer)
   return { load: async () => answer }
+}
+
+/** [[CHN747]] red stub. */
+export function createGmailLoader(
+  env: Record<string, string | undefined>,
+  options: { syncBound: boolean; settings?: { read: () => Promise<StoredSettings>; clock?: () => Date } },
+): GmailLoader & { invalidate(): void } {
+  return { ...deploymentGmailLoader(env, options), invalidate: () => undefined }
 }
