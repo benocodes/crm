@@ -204,7 +204,7 @@ CONFIRM_REMOTE=1 pnpm -C packages/server-d1 setup:remote -- --env acme --auth cl
   [--clerk-env-file .env.acme] [--clerk-production] [--no-dcr] [--rotate-secrets] \
   [--web-origin https://app.example.com] [--extra-origin https://other.example.com] \
   [--operator-agent operator --key-env ACME_OPERATOR_KEY [--org <name>]] [--only clerk,secrets]
-# No domain: --workers-dev instead of --api-host; later `vibase-server change-host --env <name> --api-host <new>` moves it to a custom domain:
+# No domain: --workers-dev instead of --api-host; later --api-host <new> --change-host moves it to a custom domain:
 CONFIRM_REMOTE=1 pnpm -C packages/server-d1 setup:remote -- --env acme --workers-dev --owner-email you@example.com
 CONFIRM_REMOTE=1 pnpm -C packages/server-d1 setup:remote -- --env smoked1 --auth none --api-host api.smoked1.example.com \
   [--operator-agent operator --key-env SMOKED1_KEY --owner-email you@example.com]

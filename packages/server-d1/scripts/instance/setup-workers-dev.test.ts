@@ -224,7 +224,7 @@ describe('2. the subdomain read, registration and preflight (D12, P3)', () => {
     expect(s.w.err.join('\n')).toContain('Workers Scripts')
     expect(s.settings()).toBeNull()
   })
-  it('a renamed account subdomain on a recorded workers.dev instance is a host change: refused naming change-host, nothing written', async () => {
+  it('a renamed account subdomain on a recorded workers.dev instance is refused: it says vibase-server does not follow it and gives both ways out, nothing written (723.28)', async () => {
     const s = recordedWorld({
       ...RECORD_WD,
       api_host: 'vb-demo.old.workers.dev',
@@ -232,8 +232,14 @@ describe('2. the subdomain read, registration and preflight (D12, P3)', () => {
     })
     const before = s.settings()
     expect(await run(s, WD)).toBe(2)
-    expect(s.w.err.join('\n')).toContain('vibase-server change-host --env demo --api-host <host>')
-    expect(s.w.err.join('\n')).not.toContain('--change-host')
+    const said = s.w.err.join('\n')
+    expect(said).toContain("the account's workers.dev subdomain changed from old to team")
+    expect(said).toContain('vibase-server does not follow a renamed subdomain')
+    expect(said).toContain("rename the account's workers.dev subdomain back to old in the Cloudflare dashboard")
+    expect(said).toContain(
+      'or move to a custom domain with vibase-server change-host --env demo --api-host <custom host>',
+    )
+    expect(said).not.toContain('--change-host')
     expect(s.settings()).toBe(before)
     expect(s.writes()).toEqual([])
   })

@@ -39,8 +39,11 @@ function refuseChangeHost(env: string | undefined, file: InstanceFile | null): n
 /** [[OPS723]] D7, D9: where `vibase-server setup` sends a host that differs from the record. */
 const changeHostPointer =
   (env: string): HostPointer =>
-  (host) =>
-    `To move a deployed instance, run vibase-server change-host --env ${env} --api-host ${host ?? '<host>'}`
+  (host, renamed) =>
+    renamed
+      ? // `change-host` takes no workers.dev host (D6), so a renamed subdomain has its own two ways out (723.28).
+        `Here the account's workers.dev subdomain changed from ${renamed.from} to ${renamed.to}, and vibase-server does not follow a renamed subdomain: rename the account's workers.dev subdomain back to ${renamed.from} in the Cloudflare dashboard (Workers & Pages > Overview > Account details > Subdomain), or move to a custom domain with vibase-server change-host --env ${env} --api-host <custom host>`
+      : `To move a deployed instance, run vibase-server change-host --env ${env} --api-host ${host ?? '<host>'}`
 
 /** [[OPS501]] D3: the init file's value is the default of its flag; a flag that differs is refused naming the flag, the value and the file. */
 function applyInitFile(values: Flags, init: InitSettings, where: string): void {
