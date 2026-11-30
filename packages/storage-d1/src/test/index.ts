@@ -124,7 +124,7 @@ export async function openLocalD1(
   }
 }
 
-/** Empties every table the migrations created (children first) and keeps the schema and `d1_migrations`. */
+/** Empties every table the migrations created (children first) and keeps the schema, `d1_migrations` and the reference rows of `identity_kinds`. */
 export async function clearD1(d1: D1Like): Promise<void> {
   const { results } = await d1
     .prepare(
@@ -184,6 +184,8 @@ export async function clearD1(d1: D1Like): Promise<void> {
   ]
   // wrangler's own tracker is migration state, not data ([[CORE61]] D10): emptying it would flip a gated database to `behind`.
   tables.delete('d1_migrations')
+  // [[CORE721]] D13: `identity_kinds` is reference data the migrations seed (schema, not data); every identity insert needs its rows.
+  tables.delete('identity_kinds')
   const known = order.filter((t) => tables.has(t))
   const rest = [...tables].filter((t) => !order.includes(t))
   const statements = [...rest, ...known].map((t) => d1.prepare(`DELETE FROM "${t}"`))

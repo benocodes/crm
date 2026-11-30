@@ -94,6 +94,14 @@ do there. Any other env, and creating resources beyond that list, stays a hard s
 api.smoked1.vibase.ai --dry-run` is a read-only check of the whole env: every step `ok`, except `deploy: update` (and
 `verify: blocked`) while HEAD is not what `smoked1` runs.
 
+**After a reinstall, the repo's `smoked1` env block is stale.** `wrangler.jsonc`'s `env.smoked1` pins the D1
+`database_id`s and the Workflow name; a reinstall makes new ones, and every remote script then fails on the deleted
+ids (remote D1 error `7404`). Before the first remote command after a reinstall, compare the block with `wrangler d1
+list`, `wrangler workflows list` and the live version (`wrangler versions view`), and commit the live values with
+their pin in `wrangler-config.test.ts` (CORE721 decision 721.46). The ratelimit namespace ids stay distinct per env
+(`form-bindings.test.ts`), even where the live Worker uses the top level's. A fresh reinstall also has no owner, agent,
+key or data: the agents claim the owner seat and make the operator key themselves (AGENTS.md, "Environments").
+
 To watch it: `pnpm -C packages/server-d1 exec wrangler tail --env smoked1 --format pretty`. With `--env`, pass **no**
 Worker name: wrangler appends the env to a given name (`vault-smoked1` becomes `vault-smoked1-smoked1`, error `10007`
 "Worker does not exist"). Rollback is `wrangler rollback --env smoked1`, Worker only; the database is never rolled back.
@@ -124,7 +132,10 @@ The commands AGENTS.md's "Stack and commands" leaves out. None is in the gate.
 repo root of the checkout they run in, never from the root `.env` (process variables still win; a refusal names
 `.env.smoked1`). A fresh worktree has none (the file is gitignored), so copy it from the main checkout before the first
 remote command: `cp /Users/ori/Code/crm/.env.smoked1 .env.smoked1` (run from the worktree root; the standing `smoked1`
-exception allows it; never print it). **Never copy or symlink the root `.env`** (it holds live Clerk keys). `hq` and
+exception allows it; never print it). The same file holds `smoked1`'s durable test owner
+(`VIBASE_SMOKED1_OWNER_EMAIL`, `VIBASE_SMOKED1_OWNER_PASSWORD`, for `smoked1-owner@vibase.test`) and the operator agent's
+`VIBASE_SMOKED1_VB_OPERATOR_KEY`, made by the CORE721 E2E: reuse them, or recover the owner with `owner-reset --email
+smoked1-owner@vibase.test` (a reset link, since the owner exists) and issue a new key from that session. **Never copy or symlink the root `.env`** (it holds live Clerk keys). `hq` and
 `hq-staging` files are never sourced by any script, and no script reads the root `.env` for them either.
 
 ### Release packages

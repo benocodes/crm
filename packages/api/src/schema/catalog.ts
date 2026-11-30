@@ -113,6 +113,14 @@ export const CATALOG: Catalog = {
         own: "True for the organisation's own addresses (no contact); false for a contact's and for an unattached address.",
       },
     },
+    identity_kinds: {
+      label: 'Identity kinds',
+      description:
+        'The kinds of address an identity may hold: one row per kind the deployment accepts, referenced by identities.kind. Reference data added only by migrations; no operation reads or writes it.',
+      columns: {
+        kind: 'The kind name, for example email or phone.',
+      },
+    },
     users: {
       label: 'Users',
       description:

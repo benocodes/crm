@@ -341,6 +341,7 @@ describe('the identity model slice (CORE36 C3)', () => {
     expect(await flat('identities')).toEqual(
       [
         'created_by->principals.id',
+        'kind->identity_kinds.kind',
         'organization_id->contacts.organization_id+contact_id->contacts.id',
         'organization_id->organizations.id',
       ].sort(),
@@ -370,7 +371,8 @@ describe('the identity model slice (CORE36 C3)', () => {
     await insertOk('identities', identity(2, { contact_id: null, own: 0, value: 'unattached@example.com' }))
     await insertOk('identities', identity(3, { contact_id: null, own: 1, value: 'me@example.com' }))
     expect(await insertInto('identities', identity(4, { own: 2 }))).toMatch(/CHECK/i)
-    expect(await insertInto('identities', identity(5, { kind: 'sms', value: 'x' }))).toMatch(/CHECK/i)
+    // [[CORE721]] D5: a kind with no `identity_kinds` row is refused by the key
+    expect(await insertInto('identities', identity(5, { kind: 'sms', value: 'x' }))).toMatch(/FOREIGN KEY/i)
   })
 
   it('enforces the tombstone checks on merged_into_id', async () => {

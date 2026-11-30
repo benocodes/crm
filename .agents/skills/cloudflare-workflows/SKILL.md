@@ -219,12 +219,12 @@ Gmail sync ([[CHN141]], CHN5 cycle 4) is the first Workflow. Paths are real:
   `src/cloudflare-workers.d.ts`); `src/instance.ts` is the one per-isolate composition that `fetch`, `scheduled` and the Workflow share;
   `compose.ts` returns `{ fetch, scheduled, runGmailSyncWorkflow }`. `src/worker.ts` must **export the class by name**: the binding names it.
 - `packages/server-d1/wrangler.jsonc`: `workflows` is **not inherited by an env** (a binding: each env states its own, `vb-gmail-sync`,
-  `vb-mail-sync-smoked1`, `vault-hq-mail-sync`), but `triggers` **is**: an env with no `triggers` key runs the top-level crons (proven on
+  `vb-gmail-sync-smoked1`, `vault-hq-mail-sync`), but `triggers` **is**: an env with no `triggers` key runs the top-level crons (proven on
   `smoked1` by the resolved config and the deploy output, OPS251 decision 251.10), so an env that must run none states
   `"triggers": { "crons": [] }`, as `hq` does. Config test: `src/wrangler-config.test.ts`, which also proves every
   recorded Workflow is bound `GMAIL_SYNC` with a `class_name` that `worker.ts` exports ([[CORE688]]). A recorded instance
-  keeps its Workflow *name* when the derived default changes (records win, OPS276), so `smoked1`/`hq` run
-  `GmailSyncWorkflow` under names created with `MailSyncWorkflow`. Whether Cloudflare accepts a changed `class_name`
+  keeps its Workflow *name* when the derived default changes (records win, OPS276), so `hq` runs
+  `GmailSyncWorkflow` under a name created with `MailSyncWorkflow` (`smoked1` was reinstalled on 2026-11-28 and has the derived name). Whether Cloudflare accepts a changed `class_name`
   on an existing Workflow name on deploy is **unproven** (CORE688 decision 688.6): the plan is to reinstall those
   instances; a charter that upgrades one in place proves it on a throwaway instance first.
 - `packages/api/src/test/workerd-boundary.ts` (`makeWorkerdStepShim`): the step shim. It walks returns with workerd's accept-list (constructor name and

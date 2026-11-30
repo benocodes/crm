@@ -14,7 +14,7 @@ export function selectColumns<T extends Table, C extends ColumnOf<T>>(
   qc: QueryContext,
   table: T,
   columns: readonly C[],
-): SelectQueryBuilder<StorageDatabase, T, Pick<RowOf<T>, C>> {
+): SelectQueryBuilder<StorageDatabase, T, Pick<RowOf<T>, NoInfer<C>>> {
   return (qc.db as unknown as Loose).selectFrom(table).select(columns) as SelectQueryBuilder<
     StorageDatabase,
     T,
@@ -27,7 +27,7 @@ export function publicSelect<T extends Table, C extends PublicColumn<T>>(
   qc: QueryContext,
   table: T,
   columns: readonly C[],
-): SelectQueryBuilder<StorageDatabase, T, Pick<RowOf<T>, C>> {
+): SelectQueryBuilder<StorageDatabase, T, Pick<RowOf<T>, NoInfer<C>>> {
   return selectColumns(qc, table, columns)
 }
 

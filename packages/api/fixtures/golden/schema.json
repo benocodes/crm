@@ -5447,7 +5447,10 @@
                     "description": "email or phone.",
                     "values": ["email", "phone"],
                     "exposed": true,
-                    "references": null
+                    "references": {
+                      "table": "identity_kinds",
+                      "column": "kind"
+                    }
                   },
                   {
                     "name": "value",
@@ -5517,8 +5520,42 @@
                       "columns": ["organization_id", "id"]
                     },
                     "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["kind"],
+                    "references": {
+                      "table": "identity_kinds",
+                      "columns": ["kind"]
+                    },
+                    "on_delete": "NO ACTION"
                   }
                 ]
+              },
+              {
+                "name": "identity_kinds",
+                "origin": "built_in",
+                "archived": false,
+                "label": "Identity kinds",
+                "description": "The kinds of address an identity may hold: one row per kind the deployment accepts, referenced by identities.kind. Reference data added only by migrations; no operation reads or writes it.",
+                "associable": false,
+                "resource": null,
+                "columns": [
+                  {
+                    "name": "kind",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": false,
+                    "primary_key": true,
+                    "default": null,
+                    "label": "Kind",
+                    "description": "The kind name, for example email or phone.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  }
+                ],
+                "derived": [],
+                "foreign_keys": []
               },
               {
                 "name": "interaction_participants",

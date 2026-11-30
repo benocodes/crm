@@ -4,7 +4,8 @@ export type IdentityKind = 'email' | 'phone'
 export const IDENTITY_KINDS: readonly IdentityKind[] = ['email', 'phone']
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const PHONE = /^\+[1-9][0-9]{6,14}$/
+/** The stored form of a phone; `identities_phone_e164` (CORE721 D6) accepts exactly what this accepts. */
+export const PHONE_E164 = /^\+[1-9][0-9]{6,14}$/
 const DOMAIN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 
 /** Normalises an address for storage and lookup. Throws ApiError(400, 'invalid_identity'). */
@@ -18,7 +19,7 @@ export function normalizeIdentityValue(kind: IdentityKind, value: string): strin
     return v
   }
   const v = value.replace(/[\s\-.()]/g, '')
-  if (!PHONE.test(v)) throw new ApiError(400, 'invalid_identity', 'invalid phone number (E.164 required)')
+  if (!PHONE_E164.test(v)) throw new ApiError(400, 'invalid_identity', 'invalid phone number (E.164 required)')
   return v
 }
 

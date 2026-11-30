@@ -603,7 +603,10 @@ One program, two engines: the same assertions run on Postgres and D1.
     filter reorder the goldens alone would not have named). That commit is the cycle's red-first evidence; builders
     written with the refactor are proven by absence mutations instead. Until #323 is fixed, `golden:check` fails on a clean `main` (committed fixtures are
     Biome-formatted, the generator's output is not): judge drift by `golden:generate`, then `pnpm format`, then
-    `git diff -- packages/api/fixtures/golden`, and say so in RESULT.md (CORE347).
+    `git diff -- packages/api/fixtures/golden`, and say so in RESULT.md (CORE347). A stale `golden:check` is no reason to
+    skip the regeneration: the replay test (`packages/api/src/storage/golden.integration.d1.test.ts`) compares parsed
+    content and goes red on a real drift. Any change that reaches `schema.get` (a migration, a table, catalog text)
+    puts that file in the affected-files run; CORE721 left it out and the full gate caught `schema.json` a round later.
     The **wire snapshot** (`packages/api/fixtures/wire-core554/`, `src/resources/wire-snapshot.rest.integration.d1.test.ts`,
     [[CORE554]]) holds SHA-256 digests of both OpenAPI documents, the MCP tool list, `schema.get` and the golden text, plus
     error bodies for contacts, companies, deals and tasks. Any deliberate change to a schema on those surfaces (a merge
