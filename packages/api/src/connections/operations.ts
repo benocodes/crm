@@ -20,19 +20,19 @@ import { parseCaptureUpdate, updateBody } from './capture-input.js'
 import { stopWatch } from '../channels/gmail/watch.js'
 import { ApiError } from '../errors.js'
 import type { TenantOperation } from '../registry.js'
-import type { GmailConfig, PushConfig } from './config.js'
+import type { GmailConfig } from './config.js'
+import type { GmailUse } from './gmail-loader.js'
 import { GOOGLE_ENDPOINTS, buildAuthorizeUrl, type GoogleEndpoints } from './google.js'
 import { pkceChallenge, pkceVerifier, signState } from './state.js'
 import { instanceId, type GmailSyncInstances } from '../sync/request.js'
 
-/** What the registry needs to answer `connections.authorize`: the Gmail configuration (null: unconfigured, D58) and Google's endpoints. */
+/** What the registry needs of the Gmail surface: the configuration of each use (a null `config`: unconfigured, D58) and Google's endpoints. */
 export interface ConnectionsRuntime {
-  config: GmailConfig | null
+  /** [[CHN737]] D5: asked by each use of an operation, never kept. `push` is the effective push configuration ([[CHN5]] D87), null when push is off: `connections.delete` stops the watch only when it is set. */
+  load: () => Promise<GmailUse>
   endpoints?: GoogleEndpoints
   /** The `GMAIL_SYNC` Workflow binding ([[CHN141]] D75). Absent: `connections.sync` answers `501 provider_not_configured`. */
   instances?: GmailSyncInstances
-  /** The effective push configuration ([[CHN5]] D87): null when push is off. `connections.delete` stops the watch only when it is set. */
-  push?: PushConfig | null
   /** The `fetch` and Gmail base of the stop call, as the rest of the surface. */
   fetch?: typeof fetch
   gmailBaseUrl?: string
@@ -103,7 +103,7 @@ export function connectionOperations(runtime: ConnectionsRuntime | null): Tenant
         // Agents never connect (an API key is an agent): the scope is not grantable to them, and this holds even if one were handed it.
         if (env.actor.kind !== 'user')
           throw new ApiError(403, 'user_required', 'connecting a mailbox needs a signed-in person')
-        const config = runtime?.config
+        const config = (await runtime?.load())?.config
         if (!config) throw new ApiError(501, 'provider_not_configured', 'Google is not configured on this deployment')
         const redirectUri = redirectUriOf(config, input.origin)
         if (!redirectUri)
@@ -268,11 +268,11 @@ export function connectionOperations(runtime: ConnectionsRuntime | null): Tenant
       d1Only: true,
       request: { params: syncParams },
       response: { status: 202, schema: syncResponse },
-      prepare: (env, input) => {
+      prepare: async (env, input) => {
         // Refusal order (D75): the scope and `d1Only` are checked before `prepare`; then who, then configuration, then the connection.
         if (env.actor.kind !== 'user')
           throw new ApiError(403, 'user_required', 'syncing a mailbox needs a signed-in person')
-        if (!runtime?.config || !runtime.instances)
+        if (!(await runtime?.load())?.config || !runtime?.instances)
           throw new ApiError(
             501,
             'provider_not_configured',
@@ -338,16 +338,18 @@ export function connectionOperations(runtime: ConnectionsRuntime | null): Tenant
 /**
  * `connections.delete` with the stop of its watch ([[CHN5]] D91). The generated operation stays as it is; this adds two reads before its unit (the watch row and the
  * newest credential's ciphertext, which the unit deletes) and an `after` stage that calls `users.stop` once the unit has committed. Only while push is on. A failure
- * of the stop is logged by `stopWatch` and never changes the 204.
+ * of the stop is logged by `stopWatch` and never changes the 204. Whether push is on is asked by each delete ([[CHN737]] D5).
  */
 export function withWatchStop(op: TenantOperation, runtime: ConnectionsRuntime | null): TenantOperation {
-  const config = runtime?.config
-  if (!config || !runtime?.push) return op
-  type Stop = { connectionId: string; ciphertext: string; keyVersion: number }
+  if (!runtime) return op
+  // The configuration travels from `prepare` to `after` with the stop: one delete is one use of one load ([[CHN737]] P1).
+  type Stop = { config: GmailConfig; connectionId: string; ciphertext: string; keyVersion: number }
   return {
     ...op,
     prepare: async (env, input, ctx) => {
       const inner = (await op.prepare(env, input, ctx)) as PreparedOperation<unknown>
+      const { config, push } = await runtime.load()
+      if (!config || !push) return inner
       const id = String((input.params as { id: string }).id).toLowerCase()
       const org = env.organizationId
       return defineOperation<{ stop: Stop | null }>({
@@ -385,6 +387,7 @@ export function withWatchStop(op: TenantOperation, runtime: ConnectionsRuntime |
                 stop:
                   watch && credential
                     ? {
+                        config,
                         connectionId: id,
                         ciphertext: String(credential.refresh_token_ciphertext),
                         keyVersion: Number(credential.key_version),
@@ -400,7 +403,6 @@ export function withWatchStop(op: TenantOperation, runtime: ConnectionsRuntime |
       const stop = (value as { stop: Stop | null } | undefined)?.stop
       if (stop)
         await stopWatch({
-          config,
           ...stop,
           ...(runtime.endpoints ? { endpoints: runtime.endpoints } : {}),
           ...(runtime.fetch ? { fetch: runtime.fetch } : {}),

@@ -9,6 +9,7 @@ import { SEED_AT } from '../test/insert.js'
 import { coldStorage } from '../test/storage.js'
 import { fakeUserAuthenticator, mintTestUserToken } from '../test/user-auth.js'
 import { parseGmailConfig } from './config.js'
+import { fixedGmailLoader } from '../test/gmail-loader.js'
 
 // CHN140 D20, D22, D41, D42, D43: the `connections` resource (list, get, delete), its scopes, its secrecy and the Postgres answer.
 let e: Engine
@@ -253,12 +254,14 @@ describe('scopes (D20)', () => {
       userAuthenticator: fakeUserAuthenticator(),
       gmail: {
         session: { mode: 'state-only' },
-        config: parseGmailConfig({
-          GOOGLE_CLIENT_ID: 'id',
-          GOOGLE_CLIENT_SECRET: 's',
-          OAUTH_STATE_SECRET: 'o',
-          CREDENTIALS_KEY: Buffer.alloc(32).toString('base64'),
-        }).config,
+        ...fixedGmailLoader({
+          config: parseGmailConfig({
+            GOOGLE_CLIENT_ID: 'id',
+            GOOGLE_CLIENT_SECRET: 's',
+            OAUTH_STATE_SECRET: 'o',
+            CREDENTIALS_KEY: Buffer.alloc(32).toString('base64'),
+          }).config,
+        }),
       },
     })
     const token = (scopes: string[]) =>
@@ -341,12 +344,14 @@ describe('Postgres compiles only (D29): the connection operations and the callba
       userAuthenticator: fakeUserAuthenticator(),
       gmail: {
         session: { mode: 'state-only' },
-        config: parseGmailConfig({
-          GOOGLE_CLIENT_ID: 'id',
-          GOOGLE_CLIENT_SECRET: 's',
-          OAUTH_STATE_SECRET: 'o',
-          CREDENTIALS_KEY: Buffer.alloc(32).toString('base64'),
-        }).config,
+        ...fixedGmailLoader({
+          config: parseGmailConfig({
+            GOOGLE_CLIENT_ID: 'id',
+            GOOGLE_CLIENT_SECRET: 's',
+            OAUTH_STATE_SECRET: 'o',
+            CREDENTIALS_KEY: Buffer.alloc(32).toString('base64'),
+          }).config,
+        }),
       },
     })
     const token = mintTestUserToken({

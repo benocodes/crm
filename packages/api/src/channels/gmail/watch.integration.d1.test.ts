@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { uuidv7 } from '@vibase/storage'
 import { SCOPE_POLICY } from '../../auth/roles.js'
 import { parseGmailConfig, parsePushConfig } from '../../connections/config.js'
+import { fixedGmailLoader } from '../../test/gmail-loader.js'
 import { createApp } from '../../rest/app.js'
 import { openD1Engine, type Engine } from '../../test/engines.js'
 import { FAKE_ENDPOINTS, FAKE_GMAIL_BASE, FakeGoogle, type FakeAccount } from '../../test/google.js'
@@ -63,8 +64,7 @@ const buildApp = (env: Record<string, string | undefined> = { ...ENV, ...PUSH_EN
     newId: () => uuidv7(now),
     gmail: {
       session: { mode: 'state-only' },
-      config,
-      push,
+      ...fixedGmailLoader({ config, push }),
       instances,
       endpoints: FAKE_ENDPOINTS,
       fetch: google.fetch,

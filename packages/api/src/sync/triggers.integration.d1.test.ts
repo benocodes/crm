@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { uuidv7 } from '@vibase/storage'
 import { SCOPE_POLICY, type Role } from '../auth/roles.js'
 import { parseGmailConfig } from '../connections/config.js'
+import { fixedGmailLoader } from '../test/gmail-loader.js'
 import { createApp } from '../rest/app.js'
 import { openD1Engine, type Engine } from '../test/engines.js'
 import { FAKE_ENDPOINTS, FAKE_GMAIL_BASE, FakeGoogle } from '../test/google.js'
@@ -113,7 +114,7 @@ describe('connections.sync (D43, D75)', () => {
       newId: () => uuidv7(now),
       gmail: {
         session: { mode: 'state-only' },
-        config: over.config === false ? null : config,
+        ...fixedGmailLoader({ config: over.config === false ? null : config }),
         endpoints: FAKE_ENDPOINTS,
         fetch: google.fetch,
         gmailBaseUrl: FAKE_GMAIL_BASE,
@@ -213,7 +214,7 @@ describe('connections.sync (D43, D75)', () => {
 describe('the connect flow requests a sync after its unit commits (D9, D55)', () => {
   const roles = new Map<string, Role | null>([['user_engine_1', 'owner']])
   const build = (inst: GmailSyncInstances | undefined) => {
-    const { config, problems } = parseGmailConfig(ENV)
+    const { config } = parseGmailConfig(ENV)
     return createApp({
       storage: () => e.binding,
       userAuthenticator: fakeUserAuthenticator(),
@@ -221,8 +222,7 @@ describe('the connect flow requests a sync after its unit commits (D9, D55)', ()
       newId: () => uuidv7(now),
       gmail: {
         session: { mode: 'state-only' },
-        config,
-        problems,
+        ...fixedGmailLoader({ config }),
         endpoints: FAKE_ENDPOINTS,
         fetch: google.fetch,
         gmailBaseUrl: FAKE_GMAIL_BASE,

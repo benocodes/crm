@@ -17,8 +17,7 @@ import {
   createProfileCache,
   createGoogleKeyCache,
   createVibaseRegistry,
-  parseGmailConfig,
-  parsePushConfig,
+  deploymentGmailLoader,
   renewWatches,
   handleFormIngress,
   siteverifyVerifier,
@@ -49,6 +48,7 @@ import {
   type InvitationsRuntime,
   type OAuthClientsRuntime,
   type MembersRuntime,
+  type GmailLoader,
   type GmailSyncInstances,
   type GmailSyncParams,
   type GmailSyncRuntime,
@@ -341,6 +341,8 @@ export function composeD1Worker(
     schemaFile?: AttachedSchemaFile
     transports?: TransportRegistry /** Node tests only: workerd's stream primitives are absent there. */
     streams?: StreamPrimitives
+    /** [[CHN737]] P5: Node tests only: the Gmail loader every path asks. Absent: the deployment loader over `vars`. */
+    gmailLoader?: GmailLoader
     clock?: () => Date
     newId?: () => string /** Milliseconds for the migration-state re-read window; defaults to `Date.now`. */
     nowMs?: () => number
@@ -403,8 +405,8 @@ export function composeD1Worker(
     console.error(`[d1-worker] invalid auth configuration: ${err instanceof Error ? err.message : 'unknown error'}`)
   }
 
-  // [[CHN5]] D58: parsed once; the app logs what is missing or malformed (names only) and gates the Gmail surface on it.
-  const gmail = parseGmailConfig(vars)
+  // [[CHN737]] D5, P5: ONE Gmail loader per Worker. Every Gmail path below asks it on each use and keeps no answer (P1); it logs what is missing or malformed, names only ([[CHN5]] D58, P4).
+  const gmailLoader = deps.gmailLoader ?? deploymentGmailLoader(vars, { syncBound: env.GMAIL_SYNC !== undefined })
   // [[API7]] D12, D13: read from `CREDENTIALS_KEY` on its own, so webhooks do not depend on the Google variables above.
   const parsedWebhooks = parseWebhooksConfig(vars)
   // [[CORE337]] P5: the subscriptions, their dispatch and the sender run on the control store; the port is the one handle composition gives the API package.
@@ -412,9 +414,6 @@ export function composeD1Worker(
     ...parsedWebhooks,
     runtime: { ...parsedWebhooks.runtime, port: control ? webhookStore(control) : null },
   }
-  // [[CHN5]] D87: push is judged once, by the parser `setup:remote` shares. It is ON only with Gmail and the GMAIL_SYNC binding too; the app logs why when it is not.
-  const pushParsed = parsePushConfig(vars)
-  const pushOn = gmail.config !== null && env.GMAIL_SYNC !== undefined && pushParsed.config !== null
 
   const clock = deps.clock ?? (() => new Date())
   // [[AGT8]] D52/D70: the real Gmail transport is shared by waitUntil and cron; test transports only arrive through `deps`.
@@ -423,20 +422,27 @@ export function composeD1Worker(
     counted?: { fetch: typeof fetch; bodies: R2BucketLike; instances: GmailSyncInstances | undefined },
   ): TransportRegistry => {
     if (deps.transports) return deps.transports
-    if (!gmail.config || !env.BODIES) return {}
+    if (!env.BODIES) return {}
     const instances = counted ? counted.instances : env.GMAIL_SYNC
     return {
-      gmail: gmailTransport({
-        binding,
-        organizationId: binding.organizationId,
-        config: gmail.config,
-        objects: r2ObjectStore(counted ? counted.bodies : env.BODIES),
-        clock,
-        newId: deps.newId ?? (() => uuidv7(clock())),
-        randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
-        ...((counted?.fetch ?? deps.fetch) ? { fetch: (counted?.fetch ?? deps.fetch)! } : {}),
-        ...(instances ? { instances } : {}),
-      }),
+      // [[CHN737]] P2: registered whenever BODIES is bound; the configuration is loaded when an attempt is made, and without one the attempt ends as with no transport.
+      gmail: {
+        resolve: async () => {
+          const { config } = await gmailLoader.load()
+          if (!config) return null
+          return gmailTransport({
+            binding,
+            organizationId: binding.organizationId,
+            config,
+            objects: r2ObjectStore(counted ? counted.bodies : env.BODIES!),
+            clock,
+            newId: deps.newId ?? (() => uuidv7(clock())),
+            randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
+            ...((counted?.fetch ?? deps.fetch) ? { fetch: (counted?.fetch ?? deps.fetch)! } : {}),
+            ...(instances ? { instances } : {}),
+          })
+        },
+      },
     }
   }
   // [[CHN5]] D78: parsed once (a bad value is logged by name, never by value). Off, `fetchFor` hands back `deps.fetch` itself, so nothing is wrapped.
@@ -756,12 +762,9 @@ export function composeD1Worker(
           ? { mode: 'better-auth', read: (headers) => builtInAuth().sessionSubject(headers) }
           : { mode: 'state-only' },
         ...(builtIn ? { roleOf: membershipRoleReader(binding, 'better-auth') } : {}),
-        config: gmail.config,
-        problems: gmail.problems,
+        load: () => gmailLoader.load(),
         // [[UI469]] D5: with the app served, an unset CONNECT_RETURN_URL returns the connect flow to the instance's own Connected accounts page.
         ...(env.ASSETS ? { defaultReturnPath: '/app/accounts' } : {}),
-        push: pushParsed.config,
-        pushProblems: pushParsed.problems,
         ...(googleFetch ? { fetch: googleFetch } : {}),
         keys: googleKeys,
         ...(env.GMAIL_SYNC ? { instances: env.GMAIL_SYNC } : {}),
@@ -818,12 +821,12 @@ export function composeD1Worker(
 
   /** Re-resolved by every Workflow step ([[CHN5]] D11): nothing here is ever returned from a step. Throws (retryably) when the deployment cannot sync. */
   async function gmailSyncRuntime(googleFetch: typeof fetch | undefined): Promise<GmailSyncRuntime> {
-    if (!gmail.config) throw new Error('Gmail is not configured on this deployment')
+    const { config: c } = await gmailLoader.load()
+    if (!c) throw new Error('Gmail is not configured on this deployment')
     if (!env.GMAIL_SYNC) throw new Error('the GMAIL_SYNC Workflow binding is missing')
     if (!env.BODIES) throw new Error('the BODIES bucket is missing')
     const found = await syncBinding()
     if ('why' in found) throw new Error(`Gmail sync cannot run: ${found.why} (migrations_pending or not initialised)`)
-    const c = gmail.config
     return {
       pages: {
         binding: found.binding,
@@ -1011,7 +1014,7 @@ export function composeD1Worker(
       return
     }
     try {
-      if (!gmail.config || !env.GMAIL_SYNC) {
+      if (!(await gmailLoader.load()).config || !env.GMAIL_SYNC) {
         console.log(`[cron] ${controller.cron}: Gmail work skipped (Gmail or the GMAIL_SYNC binding is not configured)`)
         return
       }
@@ -1032,10 +1035,11 @@ export function composeD1Worker(
       )
       // [[CHN5]] D89: watch renewal, after the sync requests, so nothing it does can hold them back. Its failures are per connection and logged by class; this
       // catch is for the read of the candidates. Off unless push is on; the Google calls are recorded under this tick's own run name (D92).
-      if (pushOn && gmail.config && pushParsed.config) {
+      // Asked again: the renewal is a use of its own ([[CHN737]] P1).
+      const { config: c, push, pushOn } = await gmailLoader.load()
+      if (pushOn && c && push) {
         const at = controller.scheduledTime ?? clock().getTime()
         try {
-          const c = gmail.config
           const cronFetch = recording.fetchFor({ id: `cron-${at}`, start: new Date(at) })
           const renewed = await renewWatches({
             binding: found.binding,
@@ -1049,7 +1053,7 @@ export function composeD1Worker(
               credentialsKey: c.credentialsKey,
               keyVersion: c.keyVersion,
             },
-            topicName: pushParsed.config.topicName,
+            topicName: push.topicName,
             ...(cronFetch ? { fetch: cronFetch } : {}),
           })
           console.log(

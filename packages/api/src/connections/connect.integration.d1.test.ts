@@ -11,6 +11,8 @@ import { FAKE_ENDPOINTS, FAKE_GMAIL_BASE, FakeGoogle, type ConsentOptions, type 
 import { fakeUserAuthenticator, mintTestUserToken } from '../test/user-auth.js'
 import type { CallbackSession } from './callback.js'
 import { parseGmailConfig } from './config.js'
+import { fixedGmailLoader } from '../test/gmail-loader.js'
+import { deploymentGmailLoader } from './gmail-loader.js'
 import { openToken } from './credentials.js'
 import { connectOperation } from './connect.js'
 import { GMAIL_READONLY, GMAIL_SEND } from './google.js'
@@ -78,15 +80,13 @@ const buildApp = (
     session?: CallbackSession
   } = {},
 ) => {
-  const { config, problems } = parseGmailConfig(envVars)
   return createApp({
     storage: () => e.binding,
     userAuthenticator: fakeUserAuthenticator(),
     clock: () => now,
     newId: () => uuidv7(now),
     gmail: {
-      config,
-      problems,
+      ...deploymentGmailLoader(envVars, { syncBound: false }),
       endpoints: FAKE_ENDPOINTS,
       fetch: google.fetch,
       gmailBaseUrl: FAKE_GMAIL_BASE,
@@ -575,7 +575,7 @@ describe('every callback refusal writes nothing and emits nothing (D9, D33, D57)
       userAuthenticator: fakeUserAuthenticator(),
       clock: () => now,
       gmail: {
-        config: parseGmailConfig(ENV).config,
+        ...fixedGmailLoader({ config: parseGmailConfig(ENV).config }),
         endpoints: FAKE_ENDPOINTS,
         fetch: google.fetch,
         gmailBaseUrl: `${FAKE_GMAIL_BASE}/nope`,
@@ -711,7 +711,12 @@ describe('the browser session (CORE572)', () => {
       createApp({
         storage: () => e.binding,
         userAuthenticator: fakeUserAuthenticator(),
-        gmail: { config, endpoints: FAKE_ENDPOINTS, fetch: google.fetch, roleOf: async () => 'owner' } as never,
+        gmail: {
+          ...fixedGmailLoader({ config }),
+          endpoints: FAKE_ENDPOINTS,
+          fetch: google.fetch,
+          roleOf: async () => 'owner',
+        } as never,
       }),
     ).toThrow(/session/)
   })

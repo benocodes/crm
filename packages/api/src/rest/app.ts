@@ -12,7 +12,7 @@ import { createProfileCache, createWorkspaceAuthenticator, workspaceRole } from 
 import { SCOPE_POLICY, type Role, type ScopePolicy } from '../auth/roles.js'
 import { googleCallbackHandler, type CallbackSession } from '../connections/callback.js'
 import type { GmailSyncInstances } from '../sync/request.js'
-import { gmailConfigNotice, gmailUnconfigured, type GmailConfig, type PushConfig } from '../connections/config.js'
+import type { GmailLoader, GmailUse } from '../connections/gmail-loader.js'
 import { PUSH_PATH, gmailPushHandler } from '../channels/gmail/push.js'
 import { createGoogleKeyCache, type GoogleKeyCache } from '../connections/google-keys.js'
 import { CLERK_WEBHOOK_PATH, clerkWebhookHandler } from '../directory/webhook.js'
@@ -51,13 +51,10 @@ import { originMatches } from '../origins.js'
 import { MCP_PATH, mcpMethodNotAllowed, mcpPost } from '../mcp/handler.js'
 import { documentOperation, honoPath, registerSecurityScheme } from './openapi.js'
 
-/** The Gmail surface of an app ([[CHN5]] D58). `config` null is "unconfigured": the callback answers 404 and `connections.authorize` 501. */
-export interface GmailAppOptions {
-  config: GmailConfig | null
+/** The Gmail surface of an app ([[CHN5]] D58, [[CHN737]] D5). Every Gmail use calls `load`; a null `config` is "unconfigured": the callback answers 404 and `connections.authorize` 501. */
+export interface GmailAppOptions extends GmailLoader {
   /** [[CORE572]] P2: how the callback binds the browser to the person who started the connect, named by the composition from the auth provider; `createApp` refuses a Gmail surface without it. */
   session: CallbackSession
-  /** From `parseGmailConfig`: the variables that are missing or malformed (named in a startup log line, never their values). */
-  problems?: readonly string[]
   /** Google's endpoints; default the real ones. Injected in tests and the workerd smoke. */
   endpoints?: GoogleEndpoints
   /** The `fetch` every Google and Gmail call uses; default the global one. */
@@ -72,12 +69,11 @@ export interface GmailAppOptions {
   policy?: ScopePolicy
   /** [[UI469]] D5: the page of this instance the callback returns to when `CONNECT_RETURN_URL` is unset (the composition passes `/app/accounts` when it serves the app). Absent: the built-in result page. */
   defaultReturnPath?: string
-  /** The `GMAIL_SYNC` Workflow binding ([[CHN141]] D75). Absent: `connections.sync` answers `501 provider_not_configured` and the callback requests no sync. */
+  /**
+   * The `GMAIL_SYNC` Workflow binding ([[CHN141]] D75). Absent: `connections.sync` answers `501 provider_not_configured` and the callback requests no sync. Push ([[CHN5]] D87) is on for a use only
+   * when its load has `push` and `config` AND this is set; otherwise `POST /inbound/gmail` answers 404 and no watch is registered.
+   */
   instances?: GmailSyncInstances
-  /** Push configuration from `parsePushConfig` ([[CHN5]] D87). Push is on only when this is set AND `config` and `instances` are too; otherwise `POST /inbound/gmail` answers 404 and no watch is registered. */
-  push?: PushConfig | null
-  /** The variables `parsePushConfig` found missing or malformed (names only), logged at startup. */
-  pushProblems?: readonly string[]
 }
 export type AppEnv = { Variables: { principal: Principal; storage: StorageBinding } }
 export interface AppOptions {
@@ -343,7 +339,12 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
     throw new Error('createApp: pass only one of authAdapter, userAuthenticator and workspace')
   }
   const gmail = options.gmail
-  const push: PushConfig | null = gmail?.config && gmail.instances && gmail.push ? gmail.push : null
+  // [[CHN737]] D5, P3: asked on each use, never kept. Push counts only with Gmail and this app's `GMAIL_SYNC` binding.
+  const gmailUse = async (): Promise<GmailUse> => {
+    if (!gmail) return { config: null, push: null }
+    const { config, push } = await gmail.load()
+    return { config, push: config && gmail.instances ? push : null }
+  }
   const registry =
     options.registry ??
     createVibaseRegistry({
@@ -357,25 +358,15 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
       ...(options.apiKeys?.store ? { apiKeys: options.apiKeys.store } : {}),
       ...(options.webhooks ? { webhooks: options.webhooks.runtime } : {}),
       connections: {
-        config: gmail?.config ?? null,
+        load: gmailUse,
         ...(gmail?.endpoints ? { endpoints: gmail.endpoints } : {}),
         ...(gmail?.instances ? { instances: gmail.instances } : {}),
-        push,
         ...(gmail?.fetch ? { fetch: gmail.fetch } : {}),
         ...(gmail?.gmailBaseUrl ? { gmailBaseUrl: gmail.gmailBaseUrl } : {}),
       },
     })
-  // [[CHN5]] D58: a partial configuration is a startup log line naming what is wrong; nothing configured at all is simply "off".
-  if (gmail?.problems && gmail.problems.length > 0 && !gmailUnconfigured(gmail.problems))
-    console.warn(gmailConfigNotice(gmail.problems))
   if (options.webhooks?.problems && options.webhooks.problems.length > 0)
     console.warn(webhooksConfigNotice(options.webhooks.problems))
-  if (gmail?.pushProblems && gmail.pushProblems.length > 0)
-    console.warn(`[gmail] push is off: set or fix ${gmail.pushProblems.join(', ')}`)
-  else if (gmail?.push && !push)
-    console.warn(
-      `[gmail] push is off: ${gmail.config ? 'the GMAIL_SYNC binding is missing' : 'Gmail is not configured'}`,
-    )
   const profiles = options.workspace?.adapter ? createProfileCache(options.workspace.adapter) : null
   const userAuthenticator =
     options.userAuthenticator ??
@@ -494,7 +485,7 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
     CALLBACK_PATH,
     googleCallbackHandler({
       session: gmailSession,
-      config: gmail?.config ?? null,
+      load: gmailUse,
       endpoints: gmail?.endpoints ?? GOOGLE_ENDPOINTS,
       keys: googleKeys,
       fetch: googleFetch,
@@ -510,7 +501,6 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
           : null),
       policy: gmail?.policy ?? SCOPE_POLICY,
       ...(gmail?.instances ? { instances: gmail.instances } : {}),
-      push,
       declaredScopes: registry.declaredScopes(),
       storage: options.storage,
       clock: options.clock,
@@ -523,7 +513,7 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
   app.post(
     PUSH_PATH,
     gmailPushHandler({
-      push,
+      load: gmailUse,
       keys: googleKeys,
       ...(gmail?.instances ? { instances: gmail.instances } : {}),
       storage: options.storage,

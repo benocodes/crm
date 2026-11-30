@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { SignJWT } from 'jose'
 import { uuidv7 } from '@vibase/storage'
-import { parseGmailConfig, parsePushConfig } from '../../connections/config.js'
+import { deploymentGmailLoader } from '../../connections/gmail-loader.js'
 import { createApp } from '../../rest/app.js'
 import { dueConnections, type GmailSyncInstances, type GmailSyncParams } from '../../sync/request.js'
 import { finishPass } from '../../sync/lease.js'
@@ -67,8 +67,6 @@ const app = (
   } = {},
 ) => {
   const env = over.env ?? { ...ENV, ...PUSH_ENV }
-  const { config } = parseGmailConfig(env)
-  const { config: push, problems } = parsePushConfig(env)
   return createApp({
     storage: () => over.binding ?? e.binding,
     userAuthenticator: fakeUserAuthenticator(),
@@ -76,9 +74,7 @@ const app = (
     newId: () => uuidv7(now),
     gmail: {
       session: { mode: 'state-only' },
-      config,
-      push,
-      pushProblems: problems,
+      ...deploymentGmailLoader(env, { syncBound: over.instances !== null }),
       fetch: jwks.fetch,
       ...(over.instances === null ? {} : { instances: over.instances ?? instances }),
     },

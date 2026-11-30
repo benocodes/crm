@@ -185,7 +185,8 @@ async function runClaimedExecution(
   const identity = { kind: 'internal', organizationId } as const
   const op = d.registry.get(row.operation)
   const decl = op?.kind === 'tenant' ? op.execution : undefined
-  const transport = decl ? d.transports[decl.transport] : undefined
+  const registered = decl ? d.transports[decl.transport] : undefined
+  const transport = registered && 'resolve' in registered ? await registered.resolve() : registered
   const policy: RetryPolicy = decl?.retry ?? 'reconcile'
 
   const finish = async (outcome: Outcome): Promise<RunOutcome> => {

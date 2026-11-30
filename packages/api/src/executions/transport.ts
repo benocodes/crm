@@ -38,4 +38,11 @@ export interface Transport {
   dispatch(call: TransportCall): Promise<DispatchOutcome>
   reconcile?(call: TransportCall): Promise<ReconcileOutcome>
 }
-export type TransportRegistry = Readonly<Record<string, Transport>>
+/**
+ * [[CHN737]] P2: a transport whose configuration is read when an attempt is made. The runner resolves it once per attempt; null means this deployment has none now, and the attempt ends exactly as
+ * with no transport registered under that name.
+ */
+export interface DeferredTransport {
+  resolve(): Promise<Transport | null>
+}
+export type TransportRegistry = Readonly<Record<string, Transport | DeferredTransport>>

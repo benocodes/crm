@@ -8,7 +8,7 @@ import { sql } from 'kysely'
 import { decodeProtectedHeader, jwtVerify } from 'jose'
 import type { Context } from 'hono'
 import { defineOperation, execute, readSet, unit, uuidv7, type D1Binding, type StorageBinding } from '@vibase/storage'
-import type { PushConfig } from '../../connections/config.js'
+import type { GmailUse } from '../../connections/gmail-loader.js'
 import type { GoogleKeyCache } from '../../connections/google-keys.js'
 import { instanceId, markRequested, type GmailSyncInstances } from '../../sync/request.js'
 
@@ -23,8 +23,8 @@ export const COALESCE_MS = 60_000
 const JWT_SHAPE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/
 
 export interface PushDeps {
-  /** Null: push is off, the route answers 404 ([[CHN5]] D87). */
-  push: PushConfig | null
+  /** [[CHN737]] P3: asked once per request. A null `push`: push is off, the route answers 404 ([[CHN5]] D87). */
+  load: () => Promise<GmailUse>
   /** The Google signing-key cache ([[CORE577]] D21): shared with the connect callback, one per isolate. */
   keys: GoogleKeyCache
   instances?: GmailSyncInstances
@@ -116,7 +116,7 @@ async function watched(binding: D1Binding, mailbox: string): Promise<Watched[]> 
 
 export function gmailPushHandler(d: PushDeps): (c: Context) => Promise<Response> {
   return async (c) => {
-    const push = d.push
+    const { push } = await d.load()
     if (!push) return error(c, 404, 'not_found', 'no such route')
     const binding = d.storage(c)
     if (binding.kind !== 'd1') return error(c, 501, 'not_implemented', 'Gmail push is implemented for D1 only')

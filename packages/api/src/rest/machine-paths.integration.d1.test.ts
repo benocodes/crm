@@ -4,6 +4,7 @@ import { CLERK_WEBHOOK_PATH } from '../directory/webhook.js'
 import { CALLBACK_PATH } from '../connections/operations.js'
 import { PUSH_PATH } from '../channels/gmail/push.js'
 import { parseGmailConfig, parsePushConfig } from '../connections/config.js'
+import { fixedGmailLoader } from '../test/gmail-loader.js'
 import { createApp } from './app.js'
 import { openD1Engine, type Engine } from '../test/engines.js'
 import { PUSH, jwksFetch, pushBody, newPushKey, signPushToken, type PushKey } from '../test/push.js'
@@ -39,8 +40,7 @@ beforeAll(async () => {
     newId: () => uuidv7(),
     gmail: {
       session: { mode: 'state-only' },
-      config,
-      push,
+      ...fixedGmailLoader({ config, push }),
       fetch: jwksFetch([key]).fetch,
       instances: { create: async () => undefined },
     },
