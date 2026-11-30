@@ -49,6 +49,15 @@ describe('setup and AUTH_TRUSTED_ORIGINS', () => {
     expect(s.w.all()).not.toMatch(/AUTH_TRUSTED_ORIGINS/)
   })
 
+  it('OPS736 P4: a config:write update keeps repo_notice, and setup prints no notice', async () => {
+    const w = recordedWith({ AUTH_PROVIDER: 'better-auth', PUBLIC_BASE_URL: BASE })
+    const s = world({ ...w, settings: { ...w.settings, repo_notice: true } })
+    expect(await runSetup(ARGS, s.w.deps), s.w.all()).toBe(0)
+    expect(s.rows().find((r) => r.step === 'config:write')!.status).toBe('update')
+    expect(JSON.parse(s.settings()!).repo_notice).toBe(true)
+    expect(s.w.all()).not.toMatch(/disconnect/i)
+  })
+
   it('a fresh instance records nothing for it', async () => {
     const s = world()
     await runSetup(ARGS, s.w.deps)

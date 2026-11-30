@@ -476,3 +476,15 @@ describe('group 4 (CORE561): the extend-only file is a file (P3)', () => {
     }
   })
 })
+
+describe('OPS736 group 3: redeploy --schema on a linked file', () => {
+  it('ends with the path recorded and repo_notice gone, the notice printed once', async () => {
+    const p = extFile('a.json', ext.a())
+    const { w, code } = await go('redeploy', extSim(), ['--schema', p, '--yes'], {
+      settings: validSettings({ repo_notice: true }),
+    })
+    expect(code, w.all()).toBe(0)
+    expect(w.out.filter((l) => /disconnect it now/.test(l))).toHaveLength(1)
+    expect(settingsOf(w)).toEqual(validSettings({ schema: p }))
+  })
+})

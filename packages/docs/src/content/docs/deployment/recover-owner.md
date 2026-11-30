@@ -15,4 +15,4 @@ With one Better Auth owner, it prints a one-time reset link for them. With sever
 
 If the instance has no owner at all, `owner-reset --email <address>` issues an owner invitation for that address instead and replaces any live owner invitation, printed once the same way. An instance whose owners sign in through another provider is refused: recover those through that provider.
 
-The command composes Better Auth on your machine with the instance's `AUTH_SECRET`, so keep the secrets file that setup wrote (`<env>.env`, mode 600): without `AUTH_SECRET` in it the command refuses, and a new value would sign everyone out. If the Worker has one and your file does not, copy it in.
+The command needs the instance's settings file and only its Cloudflare credentials (`CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, from the secrets file `<env>.env` or the environment); no other secret of the instance has to be on your machine. If this machine does not have the instance's files, [connect the CLI to it](/deployment/link/) first.

@@ -39,7 +39,7 @@ import {
   type LiveSchemaFile,
   type RemotePlan,
 } from './schema-file.js'
-import { recordSchemaFile } from './settings.js'
+import { clearRepoNotice, recordSchemaFile } from './settings.js'
 import { isDnsFailure } from './reach.js'
 import { dnsHint, waitLine } from '../setup/verify-better-auth.js'
 import { isRefusal, InstanceRefusal, type InstanceDeps } from './types.js'
@@ -85,6 +85,22 @@ class StepFailure extends Error {
     detail: string,
   ) {
     super(detail)
+  }
+}
+
+/** [[OPS732]] D10's text. */
+const repoNotice = (worker: string): string =>
+  `If a Git repository deploys this Worker (the Deploy to Cloudflare button connects one), disconnect it now: in the Cloudflare dashboard, Workers & Pages > ${worker} > Settings > Builds > Disconnect. Deploy with vibase-server from here on.`
+
+/** Prints the notice once and removes its key. The deploy has succeeded, so a failed removal is a note and the notice shows again next time ([[OPS736]] P3). */
+function showRepoNotice(worker: string, settingsPath: string, deps: InstanceDeps, redact: (t: string) => string): void {
+  deps.out(repoNotice(worker))
+  try {
+    clearRepoNotice(settingsPath)
+  } catch (e) {
+    deps.out(
+      `note: could not remove repo_notice from ${settingsPath} (${redact(e instanceof Error ? e.message : 'failed')}): the notice will show again`,
+    )
   }
 }
 
@@ -290,6 +306,8 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
     if (bad.length > 0)
       throw new StepFailure('smoke', `${bad.length} check(s) failed: ${bad.map((b) => b.name).join('; ')}`)
     deps.out(`${redeploy ? 'redeployed' : 'upgraded'} ${settings.env} to ${manifest.version}`)
+    // [[OPS732]] D10: only here, after deploy, verify and smoke: until then a connected repository may be the only working way to deploy.
+    if (settings.repo_notice === true) showRepoNotice(settings.worker, g.settingsPath, deps, redact)
     return EXIT_DONE
   } catch (e) {
     if (!began) {

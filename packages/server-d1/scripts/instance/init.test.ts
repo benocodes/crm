@@ -188,6 +188,13 @@ describe('the file (D3)', () => {
     expect(await run(w, ALL)).toBe(2)
     expect(readFileSync(w.secretsPath, 'utf8')).toBe('KEEP=me\n')
   })
+  it('OPS736 P7: its refusal for an existing file names init', () => {
+    const path = join(mkTmp(), 'x.env')
+    fs.writeFileSync(path, 'KEEP=me\n')
+    expect(() => createSecretsFile(path, 'A=1\n')).toThrow(
+      `${path} already exists: edit it instead (init never overwrites a file)`,
+    )
+  })
   it('a write that fails part-way leaves no file behind', () => {
     const path = join(mkTmp(), 'x.env')
     const ops = {

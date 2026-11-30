@@ -307,15 +307,13 @@ describe('the docs agree with the program on Better Auth (OPS306 D13)', () => {
   it('self-hosting names the owner invitation link printed once', () => {
     expect(s()).toMatch(/shown once|printed once/i)
   })
-  it('the recover-owner page gives the command, says what it prints once, and why the secrets file must be kept (OPS307 D13)', () => {
+  it('the recover-owner page gives the command and says what it prints once (OPS307 D13)', () => {
     const body = page('deployment/recover-owner')
     expect(body).toContain('owner-reset --env <name>')
     expect(body).toMatch(/--email/)
     expect(has(body, 'reset link')).toBe(true)
     expect(has(body, 'invitation')).toBe(true)
     expect(has(body, 'printed once')).toBe(true)
-    expect(has(body, 'AUTH_SECRET')).toBe(true)
-    expect(has(body, 'keep')).toBe(true)
     expect(has(body, 'Cloudflare credentials')).toBe(true)
     expect(body).toMatch(/--dry-run/)
   })

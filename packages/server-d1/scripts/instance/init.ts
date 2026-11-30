@@ -58,14 +58,14 @@ export type FileOps = Pick<
 >
 
 /** Creates the file exclusively at mode 600 (its parent, when missing, at 700). A write that fails part-way removes the file; a file that exists is never opened for writing. */
-export function createSecretsFile(path: string, text: string, ops: FileOps = fs): void {
+export function createSecretsFile(path: string, text: string, ops: FileOps = fs, command = 'init'): void {
   ops.mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   let fd: number
   try {
     fd = ops.openSync(path, 'wx', 0o600)
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'EEXIST')
-      throw new InstanceRefusal(`${path} already exists: edit it instead (init never overwrites a file)`)
+      throw new InstanceRefusal(`${path} already exists: edit it instead (${command} never overwrites a file)`)
     throw e
   }
   try {

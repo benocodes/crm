@@ -234,6 +234,7 @@ const EXPECTED_RECORD = {
   r2_bucket: 'recorded-bodies',
   workflow: { name: 'recorded-sync' },
   vars: { AUTH_PROVIDER: 'better-auth', PUBLIC_BASE_URL: 'https://api.demo.invalid' },
+  repo_notice: true,
 }
 
 describe('the record (D3)', () => {
@@ -867,6 +868,8 @@ describe('the question and the writes (D1)', () => {
     }
     expect(await link(w), w.all()).toBe(3)
     expect(w.err.join('\n')).toContain(`could not write ${path(w)}`)
+    expect(w.err.join('\n')).not.toMatch(/\binit\b/)
+    if (_n === 'secrets') expect(w.err.join('\n')).toContain('(link never overwrites a file)')
     expect(readFileSync(path(w), 'utf8')).toBe('someone else’s file')
     expect(readdirSync(w.instances).filter((n) => n.endsWith('.tmp'))).toEqual([])
   })
@@ -891,6 +894,7 @@ describe('the output (D5, D11)', () => {
       'live: version 0.1.0, commit feedface; package: vibase-server/0.1.0 (abc1234)',
       'migrations: current (2 applied, 2 expected)',
       'schema: none',
+      'repo_notice: recorded; the first upgrade or redeploy that passes prints a one-time note about a connected Git repository',
       `will write ${w.defaultSettings}`,
       `will write ${w.defaultSecrets}`,
       `wrote ${w.defaultSecrets} (mode 600)`,

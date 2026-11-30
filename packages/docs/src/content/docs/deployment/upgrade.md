@@ -3,7 +3,7 @@ title: Upgrade, redeploy and roll back
 description: Check an instance, move it to a newer version, put a build on it, and what a rollback does not undo.
 ---
 
-Install the version you want, then run the command against your instance. The installed package is the version that deploys.
+Install the version you want, then run the command against your instance. The installed package is the version that deploys. If this machine has no settings file for the instance, [connect the CLI to it](/deployment/link/) first.
 
 ```bash
 npm install -g @vibase/server-d1@<version>
