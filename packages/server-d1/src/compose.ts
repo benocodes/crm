@@ -1,5 +1,6 @@
 import {
   CALLBACK_PATH,
+  OWNERS_SQL,
   parseWebhooksConfig,
   parseTickBudget,
   DEFAULT_TICK_BUDGET,
@@ -76,6 +77,7 @@ import {
   readOAuthClientName,
   readOAuthClientBound,
   acceptInvitation,
+  reissueOwnerInvitation,
   findAdoptableInvitation,
   reissueAgentInvitation,
   findLiveInvitationByToken,
@@ -115,6 +117,7 @@ import {
   type AuthService,
 } from '@vibase/auth'
 import { parseBuiltInAuthConfig } from './auth-config.js'
+import { CLAIM_PATH, handleClaim } from './claim.js'
 import { invitationAdmission } from './invitation-admission.js'
 import { cloudflareEmailSender, parseEmailConfig, type EmailBindingLike } from './email.js'
 
@@ -544,6 +547,30 @@ export function composeD1Worker(
     return undefined
   }
 
+  /** The CRM reads of the first owner ([[CORE733]]): the shared owner definition, and the system principal and organisation as bootstrap and owner-reset read them. Never cached. */
+  const hasOwner = async () => {
+    const row = (await env.DB.prepare(OWNERS_SQL).first()) as { owners: number }
+    return Number(row.owners) > 0
+  }
+  const idOf = async (query: string) => ((await env.DB.prepare(query).first()) as { id: string } | null)?.id ?? null
+  const systemPrincipalId = () => idOf("select id from principals where kind = 'system' limit 1")
+  /** [[CORE733]] D5: the claim gets these ports, never the control handle. */
+  const claim = (req: Request) =>
+    handleClaim(
+      {
+        hasOwner,
+        seed: async () => ({
+          organizationId: await idOf('select id from organizations limit 1'),
+          systemId: await systemPrincipalId(),
+        }),
+        reissue: (a) => reissueOwnerInvitation(control!, a),
+        publicBaseUrl: builtInConfig!.baseURL,
+        clock,
+        newId,
+      },
+      req,
+    )
+
   async function approvalBoundOf(subject: string): Promise<ApprovalBound> {
     const link = await readDeployment(env.DB)
     if (!link) throw new Error('the deployment is not initialised')
@@ -615,6 +642,7 @@ export function composeD1Worker(
             if (!link) throw new Error('the deployment is not initialised')
             return d1Binding(env.DB, link)
           },
+          systemPrincipalId,
           clock,
           newId,
         }),
@@ -1145,6 +1173,7 @@ export function composeD1Worker(
             if (refused) return refused
             // [[CORE259]] D3: Better Auth is composed on the control-plane database, never on `DB`.
             if (req.method === 'GET' && url.pathname === CONSENT_BOUND_PATH) return await consentBound(req)
+            if (url.pathname === CLAIM_PATH) return await claim(req)
             return await builtInAuth().handler(req)
           }
           const res = await answer()

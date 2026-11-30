@@ -1,5 +1,6 @@
 // The subprocesses `setup:remote` issues and their parsers ([[OPS65]] D6): every wrangler and git call the steps make is built here,
 // so the set of writes is one list (`isWriteCommand`) the dry-run guard checks.
+import { OWNERS_SQL } from '@vibase/api'
 import { deployCommands, migrateCommands, parseTrackerOutput, trackerReadCommand, type Cmd } from '../remote.js'
 import type { SetupCmd } from './types.js'
 
@@ -41,10 +42,9 @@ export const CONTROL_MARKER_SQL = 'select organization_id from control_deploymen
 export const controlMarkerCommand = (env: string): SetupCmd =>
   wrangler(['d1', 'execute', 'CONTROL_DB', '--remote', '--env', env, '--json', '--command', CONTROL_MARKER_SQL])
 /**
- * The owner state ([[OPS249]] D7), two reads: whether an owner membership exists in the CRM database, and the newest live owner invitation in the control database
+ * The owner state ([[OPS249]] D7), two reads: whether an owner membership exists in the CRM database (`OWNERS_SQL`, shared with the Worker, [[CORE733]]), and the newest live owner invitation in the control database
  * (live = not accepted, not revoked, `expires_at` in the future by the database's own clock, [[CORE245]]).
  */
-export const OWNERS_SQL = "select count(*) as owners from memberships where role = 'owner' and deleted_at is null"
 export const OWNER_INVITATIONS_SQL =
   "select email, expires_at from invitations where role = 'owner' and accepted_at is null and revoked_at is null and expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now') order by created_at desc"
 export const ownersCommand = (env: string): SetupCmd =>
