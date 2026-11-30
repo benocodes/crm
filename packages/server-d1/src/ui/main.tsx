@@ -7,6 +7,7 @@ import { ConsentPage } from './consent-page.js'
 import { DevicePage } from './device-page.js'
 import { InvitePage } from './invite-page.js'
 import { ResetPage } from './reset-page.js'
+import { SetupPage } from './setup-page.js'
 import { SignInPage } from './sign-in-page.js'
 
 const pageFor = (path: string): { title: string; view: ReactNode } => {
@@ -20,6 +21,8 @@ const pageFor = (path: string): { title: string; view: ReactNode } => {
       return { title: 'Allow access', view: <ConsentPage /> }
     case '/app/device':
       return { title: 'Sign in from your terminal', view: <DevicePage /> }
+    case '/app/setup':
+      return { title: 'Claim this instance', view: <SetupPage /> }
     default:
       return { title: 'Sign in', view: <SignInPage /> }
   }

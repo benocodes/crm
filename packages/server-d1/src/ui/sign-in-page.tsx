@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Alert, Button, Card, Field, FormLayout } from '@vibase/ui/components'
-import { getSession, signIn, signOut, type SessionUser } from './auth-api.js'
+import { getClaimable, getSession, signIn, signOut, type SessionUser } from './auth-api.js'
 import { MESSAGES, genericFailure } from './messages.js'
 import { crossOriginTarget, returnTarget } from './continuation.js'
 import { emailError, goTo, type PageProps } from './page.js'
@@ -13,9 +13,24 @@ const DEFAULT_TARGET = '/app/home'
 /**
  * [[UI246]] D5. A session is the signed-in view (the email as text) with sign-out; no session is the form. No sign-up link (admission is the invitation), a "Forgot password?" request when discovery says `self_service_reset` ([[CORE304]] D7), otherwise a line saying
  * to ask an owner. [[UI247]] D6 adds the continuation: a signed OAuth query (`sig`) is forwarded as `oauth_query` and the form shows even with a session; otherwise a `return_to` of `/app/device`, the connect page or an app page is where a finished sign-in goes (and a signed-in visitor gets a Continue link).
+ * [[CORE733]] D7: on an instance with no owner (`GET /auth/claim` says `claimable: true`) the page is replaced by `/app/setup`, whatever the query; nothing is drawn until that read answers, and every other answer or failure leaves the page as it is.
  */
 export function SignInPage({ navigate = goTo }: PageProps) {
   const [session, setSession] = useState<SessionUser | null | undefined>(undefined)
+  // True once the instance is known not to be claimable (or the read failed: fail to this page, never to the claim).
+  const [stay, setStay] = useState(false)
+  useEffect(() => {
+    let live = true
+    void getClaimable().then((r) => {
+      if (!live) return
+      // `replace`: Back must not return to a sign-in nobody can use. No query is carried.
+      if (r.ok && r.data) location.replace('/app/setup')
+      else setStay(true)
+    })
+    return () => {
+      live = false
+    }
+  }, [])
   const oauthQuery = new URLSearchParams(location.search).has('sig') ? location.search.slice(1) : undefined
   const target = oauthQuery === undefined ? returnTarget(location.search) : null
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once on mount; the address and session are read once
@@ -34,7 +49,7 @@ export function SignInPage({ navigate = goTo }: PageProps) {
     }
   }, [])
 
-  if (session === undefined) return null
+  if (!stay || session === undefined) return null
   return session ? (
     <SignedIn user={session} target={target ?? DEFAULT_TARGET} onSignedOut={() => setSession(null)} />
   ) : (

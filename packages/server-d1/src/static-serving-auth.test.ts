@@ -13,14 +13,7 @@ const NOT_FOUND = { error: { code: 'not_found', message: 'no such route' } }
 const EXACT_CSP =
   "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; form-action 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 const HTML = '<!doctype html><title>auth</title>'
-const PAGES = [
-  '/app/sign-in',
-  '/app/invite',
-  '/app/reset-password',
-  '/app/consent',
-  '/app/device',
-  '/app/setup',
-]
+const PAGES = ['/app/sign-in', '/app/invite', '/app/reset-password', '/app/consent', '/app/device', '/app/setup']
 const ASSET_PATHS = ['/assets/ui/app.js', '/assets/ui/ui.css']
 // The fake serves the built files under /assets/ui/ AND, deliberately, the same files (and the pages) at the root: a Worker that routed a path to the assets binding by mistake would answer 200.
 const FILES: Record<string, { type: string; body: string }> = {
@@ -263,14 +256,7 @@ describe('with a paired, bootstrapped better-auth instance', () => {
     )
   })
 
-  it.each([
-    '/app/sign-in/',
-    '/app/invite/',
-    '/app/reset-password/',
-    '/app/consent/',
-    '/app/device/',
-    '/app/setup/',
-  ])(
+  it.each(['/app/sign-in/', '/app/invite/', '/app/reset-password/', '/app/consent/', '/app/device/', '/app/setup/'])(
     "%s (trailing slash) is the Worker's 404 not_found, not a page",
     async (path) => {
       const res = await send(betterAuthWorker(), path)

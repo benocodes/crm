@@ -36,6 +36,12 @@ export function fakeFetch(routes: Record<string, Handler>) {
         status: 200,
         headers: { 'content-type': 'application/json' },
       })
+    // [[CORE742]]: the sign-in page reads the claim state first. It answers "has an owner" unless a suite routes it, and unrouted it stays out of `calls` too.
+    if (key === 'GET /auth/claim' && !routes[key])
+      return new Response(JSON.stringify({ claimable: false }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
     if (key !== 'GET /.well-known/vibase') calls.push(call)
     const h = routes[key]
     if (!h) throw new Error(`unexpected request ${method} ${url.pathname}`)
