@@ -7,6 +7,7 @@ import { FAKE_ENDPOINTS, FAKE_GMAIL_BASE, FakeGoogle, type FakeAccount } from '.
 import { PUSH, newPushKey, pushBody, signPushToken, type PushKey } from '../test/push.js'
 import { fakeUserAuthenticator, mintTestUserToken } from '../test/user-auth.js'
 import { parseGmailConfig, parsePushConfig } from './config.js'
+import { fixedGmailLoader } from '../test/gmail-loader.js'
 
 // [[CORE577]] D21, P6 at the composition seam: ONE Google key cache serves `/inbound/gmail` and the connect callback's ID-token check. Google's keys are the real URL's, served by an injected `fetch` that counts them;
 // the ID token is signed by FakeGoogle (kid `fake-google-1`), the push token by a local key, and which of the two the JWKS holds is the test's to choose.
@@ -63,8 +64,7 @@ const app = () => {
     clock: () => now,
     newId: () => uuidv7(now),
     gmail: {
-      config,
-      push,
+      ...fixedGmailLoader({ config, push }),
       instances: { create: async () => {} },
       endpoints: { ...FAKE_ENDPOINTS, jwksUrl: GOOGLE_JWKS_URL },
       fetch: fetchFn,

@@ -11,7 +11,7 @@ import { normalizeIdentityValue } from '../identity/normalize.js'
 import { ScopeSet } from '../scopes.js'
 import type { PreparedEnv } from '../storage/definition.js'
 import { connectOperation } from './connect.js'
-import type { GmailConfig, PushConfig } from './config.js'
+import type { GmailUse } from './gmail-loader.js'
 import { sealToken } from './credentials.js'
 import type { GoogleKeyCache } from './google-keys.js'
 import { GMAIL_READONLY, GoogleExchangeError, exchangeCode, verifyIdToken, type GoogleEndpoints } from './google.js'
@@ -66,8 +66,8 @@ export type CallbackSession =
 export interface CallbackDeps {
   /** [[CORE572]] P2: required, so a composition that forgets it does not compile. */
   session: CallbackSession
-  /** Null: unconfigured, the route answers 404 ([[CHN5]] D58). */
-  config: GmailConfig | null
+  /** [[CHN737]] D5: asked once per request. A null `config`: unconfigured, the route answers 404 ([[CHN5]] D58). A set `push` ([[CHN5]] D87): the callback registers the watch. */
+  load: () => Promise<GmailUse>
   endpoints: GoogleEndpoints
   /** The Google signing-key cache of the ID-token check ([[CORE577]] D21): shared with push, one per isolate. */
   keys: GoogleKeyCache
@@ -82,8 +82,6 @@ export interface CallbackDeps {
   defaultReturnPath?: string
   /** The `GMAIL_SYNC` Workflow binding ([[CHN141]] D55, D75). Absent: the connection is committed and no sync is requested. */
   instances?: GmailSyncInstances
-  /** The effective push configuration ([[CHN5]] D87): when set, the callback registers the watch. */
-  push?: PushConfig | null
   storage: (c: Context) => StorageBinding
   clock?: () => Date
   newId?: () => string
@@ -126,8 +124,8 @@ export function userSubjectOperation(userId: string): PreparedOperation<string |
 }
 
 export function googleCallbackHandler(deps: CallbackDeps): (c: Context) => Promise<Response> {
-  const config = deps.config
   return async (c) => {
+    const { config, push } = await deps.load()
     if (!config) return c.json({ error: { code: 'not_found', message: 'no such route' } }, 404)
     const storage = deps.storage(c)
     if (storage.kind !== 'd1')
@@ -273,8 +271,8 @@ export function googleCallbackHandler(deps: CallbackDeps): (c: Context) => Promi
     // The watch ([[CHN5]] D89), after the person is admitted and before the unit: a failure never refuses the connect. The connection commits without a row and the
     // next cron tick registers it. The log names the class and Google's status, never the address, the topic or a token.
     let watchExpiresAt: string | undefined
-    if (deps.push) {
-      const w = await watchAtConnect(gmail, deps.push.topicName)
+    if (push) {
+      const w = await watchAtConnect(gmail, push.topicName)
       if (w.ok) watchExpiresAt = w.expires_at
       else console.warn(`[gmail] watch not registered at connect (${w.klass}, ${w.detail}); the cron will retry`)
     }

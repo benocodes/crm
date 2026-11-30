@@ -55,9 +55,15 @@ const configured = (push: boolean): GmailLoad => ({
 })
 
 let answer: GmailLoad = UNCONFIGURED
+/** Moves the composed Worker's clock ahead, for a retry that is due later. */
+let offsetMs = 0
 const loader: GmailLoader = { load: async () => answer }
 
-let w: WorkerD1, ck: ClerkKit, google: FakeGoogle, mail: FakeGmail, bucket = fakeR2Bucket()
+let w: WorkerD1,
+  ck: ClerkKit,
+  google: FakeGoogle,
+  mail: FakeGmail,
+  bucket = fakeR2Bucket()
 let owner: string, org: string, token: string, connection: string
 let created: Array<{ id: string; params: { connection_id: string } }>
 let lines: string[]
@@ -85,7 +91,12 @@ const workerEnv = () => ({
 /** One composed Worker per test: every "second use" below is a second use of the same Worker. */
 let worker: ReturnType<typeof composeD1Worker>
 const compose = () =>
-  composeD1Worker(workerEnv(), { fetch: fakeFetch, gmailLoader: loader, streams: nodeStreams() })
+  composeD1Worker(workerEnv(), {
+    fetch: fakeFetch,
+    gmailLoader: loader,
+    streams: nodeStreams(),
+    clock: () => new Date(Date.now() + offsetMs),
+  })
 
 const call = async (method: string, path: string, body?: unknown) => {
   const pending: Promise<unknown>[] = []
@@ -115,6 +126,7 @@ beforeEach(async () => {
   await w.reset()
   await w.d1.prepare('drop table if exists d1_migrations').run()
   answer = UNCONFIGURED
+  offsetMs = 0
   created = []
   lines = []
   for (const k of ['log', 'info', 'warn', 'error'] as const)
@@ -173,7 +185,11 @@ const ORDERS = [
 ] as const
 
 /** Runs `use` twice on the one Worker, the loader answering `on ? configured : unconfigured` for each. */
-async function twice(order: readonly [boolean, boolean], push: boolean, use: (on: boolean, n: number) => Promise<void>) {
+async function twice(
+  order: readonly [boolean, boolean],
+  push: boolean,
+  use: (on: boolean, n: number) => Promise<void>,
+) {
   for (const [n, on] of order.entries()) {
     answer = on ? configured(push) : UNCONFIGURED
     await use(on, n)
@@ -291,6 +307,31 @@ describe.each(ORDERS)('%s: every path follows the answer of this use', (_label, 
       if (on) await expect(run).resolves.toMatchObject({ end: 'complete' })
       else await expect(run).rejects.toThrow('Gmail is not configured on this deployment')
     })
+  })
+})
+
+describe('an execution already dispatched when Gmail goes (P2)', () => {
+  it('ends as with no transport: outcome_unknown, with no second send', async () => {
+    answer = configured(false)
+    // The send reaches Gmail and the answer is lost: the execution stays queued, stamped as dispatched.
+    mail.failWhen((c) => c.op === 'send', new Error('response lost'))
+    await call('POST', '/api/v1/messages/send', {
+      connection_id: connection,
+      mode: 'new',
+      subject: 'Lost',
+      to: ['recipient@example.test'],
+      body: 'LOADER_LOST',
+      idempotency_key: 'loader-lost',
+    })
+    const queued = (await sql('select * from action_executions'))[0]
+    expect([queued.status, queued.dispatched_at === null]).toEqual(['queued', false])
+    const attempts = mail.calls.length
+    answer = UNCONFIGURED
+    offsetMs = 60 * 60_000
+    await worker.scheduled({ cron: '* * * * *' })
+    const row = (await sql('select * from action_executions'))[0]
+    expect([row.status, row.error_code]).toEqual(['failed', 'outcome_unknown'])
+    expect(mail.calls).toHaveLength(attempts)
   })
 })
 

@@ -76,7 +76,12 @@ describe('source: deployment (D4, D5)', () => {
     const answer = await load(env)
     expect(answer).toEqual({ source: 'deployment', ...parsed(env, true) })
     expect(answer.config).toBeNull()
-    expect(answer.problems).toEqual(['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'OAUTH_STATE_SECRET', 'CREDENTIALS_KEY'])
+    expect(answer.problems).toEqual([
+      'GOOGLE_CLIENT_ID',
+      'GOOGLE_CLIENT_SECRET',
+      'OAUTH_STATE_SECRET',
+      'CREDENTIALS_KEY',
+    ])
     expect(answer.pushOn).toBe(false)
   })
   it('a client id that is not one, with nothing else: today’s problem names', async () => {
