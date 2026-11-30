@@ -262,10 +262,10 @@ describe('the database pair never turns Google sign-in on (D6)', () => {
         CONTROL_DB: watchedControl(w.control),
         AUTH_PROVIDER: 'better-auth',
         AUTH_SECRET,
-        PUBLIC_BASE_URL: AUTH_BASE,
         BODIES: bucket,
         GMAIL_SYNC: { create: async () => undefined },
         ...INSTANCE,
+        PUBLIC_BASE_URL: AUTH_BASE,
       },
       { fetch: fakeFetch },
     )
@@ -291,7 +291,8 @@ describe('737.52: a failed settings read ends nothing (P6)', () => {
     expect(mail.sendRequests).toHaveLength(0)
     expect(lines).toContain('[gmail] connector_settings unreadable: Error')
     broken = false
-    offsetMs = 60 * 60_000
+    // Past the 30 s backoff, inside the execution's deadline.
+    offsetMs = 60_000
     await worker.scheduled({ cron: RAIL })
     expect([(await lastExecution()).status, mail.sendRequests.length]).toEqual(['done', 1])
   })

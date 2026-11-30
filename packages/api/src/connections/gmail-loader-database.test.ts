@@ -142,7 +142,12 @@ describe('the database source (D5, P3, P4)', () => {
   it('zero rows: the problems of an empty record, and no notice', async () => {
     spy()
     const answer = await load([])
-    expect(answer.problems).toEqual(['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'OAUTH_STATE_SECRET', 'CREDENTIALS_KEY'])
+    expect(answer.problems).toEqual([
+      'GOOGLE_CLIENT_ID',
+      'GOOGLE_CLIENT_SECRET',
+      'OAUTH_STATE_SECRET',
+      'CREDENTIALS_KEY',
+    ])
     expect(lines).toEqual([])
   })
 
@@ -247,9 +252,7 @@ describe('the cache (P5)', () => {
     h.at(30_000)
     await h.loader.load()
     await h.loader.load()
-    expect(lines).toEqual(
-      Array(2).fill('[gmail] Gmail connections are not available: set or fix GOOGLE_CLIENT_SECRET'),
-    )
+    expect(lines).toEqual(Array(2).fill('[gmail] Gmail connections are not available: set or fix GOOGLE_CLIENT_SECRET'))
   })
 
   it('the 30 s run from the read’s completion, not its start', async () => {

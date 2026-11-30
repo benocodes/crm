@@ -56,7 +56,8 @@ const plain = (over: Record<string, unknown> = {}) => ({
   updated_by: OWNER,
   ...over,
 })
-const sealed = (over: Record<string, unknown> = {}) => plain({ value: 'sealed-text', secret: 1, key_version: 1, ...over })
+const sealed = (over: Record<string, unknown> = {}) =>
+  plain({ value: 'sealed-text', secret: 1, key_version: 1, ...over })
 
 describe('connector_settings refuses what D1 refuses', () => {
   it('accepts a valid plain row and a valid sealed row', async () => {
@@ -67,10 +68,22 @@ describe('connector_settings refuses what D1 refuses', () => {
   })
 
   it.each([
-    ['a misplaced dash in organization_id', plain({ organization_id: MISPLACED }), 'connector_settings_organization_id_uuid'],
+    [
+      'a misplaced dash in organization_id',
+      plain({ organization_id: MISPLACED }),
+      'connector_settings_organization_id_uuid',
+    ],
     ['a misplaced dash in updated_by', plain({ updated_by: MISPLACED }), 'connector_settings_updated_by_uuid'],
-    ['an upper-case uuid', plain({ updated_by: OWNER.replace('0190b2c4', '0190B2C4') }), 'connector_settings_updated_by_uuid'],
-    ['a timestamp without milliseconds', plain({ updated_at: '2026-12-01T09:00:00Z' }), 'connector_settings_updated_at_timestamp'],
+    [
+      'an upper-case uuid',
+      plain({ updated_by: OWNER.replace('0190b2c4', '0190B2C4') }),
+      'connector_settings_updated_by_uuid',
+    ],
+    [
+      'a timestamp without milliseconds',
+      plain({ updated_at: '2026-12-01T09:00:00Z' }),
+      'connector_settings_updated_at_timestamp',
+    ],
     ['a timestamp that is not one', plain({ updated_at: 'yesterday' }), 'connector_settings_updated_at_timestamp'],
     ['an empty connector', plain({ connector: '' }), 'connector_settings_connector_length'],
     ['a 33-character connector', plain({ connector: 'a'.repeat(33) }), 'connector_settings_connector_length'],

@@ -1438,6 +1438,14 @@ or an operation (`control-boundary.test.ts`, [[CORE259]] D5).
   row (`detail` holds `agent_id`, `prefix`, `expires_at`, never the key, its hash or any part of it);
   `stampApiKeyUsed` writes `last_used_at` only, at most once a minute, never `updated_at`, with no audit row
   (machinery, as the CRM stamp). `organization_id`, `agent_id` and `created_by` are CRM ids held by value, no FK.
+- **`connector_settings`** (control migration 0002, [[CHN737]] D1, D11, [[CHN747]]): a connector's settings, secrets
+  sealed under `CREDENTIALS_KEY` by the caller. Written only by the control store's connector methods
+  (`applyConnectorSettings`, `deleteConnectorSettings`), through the port the composition hands over; each change is one
+  control batch with its `connector_settings.updated` / `connector_settings.deleted` `control_audit` row (`target_type`
+  `connector`, `target_id` the connector, `detail` the names set, cleared and secrets replaced, never a value) and
+  emits **no** CRM event. The writers have no caller until the owner endpoint (#748). The store never sees the key. The
+  Gmail loader reads the table through `readConnectorSettings`, handed to it as a function. A connection's own status
+  change still emits its event.
 
 ## Response shape and errors
 

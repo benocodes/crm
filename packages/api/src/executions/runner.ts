@@ -28,13 +28,14 @@ import {
   type ExecutionRow,
   type Outcome,
 } from './programs.js'
-import type {
-  DispatchOutcome,
-  FailureCode,
-  ReconcileOutcome,
-  Transport,
-  TransportCall,
-  TransportRegistry,
+import {
+  TRANSPORT_UNAVAILABLE,
+  type DispatchOutcome,
+  type FailureCode,
+  type ReconcileOutcome,
+  type Transport,
+  type TransportCall,
+  type TransportRegistry,
 } from './transport.js'
 
 // [[AGT8]] D13, D14, D28, D50, D52-D55: the runner of the execution rail. Everything the Worker does for an enqueued operation after its authorisation is here: one
@@ -186,8 +187,15 @@ async function runClaimedExecution(
   const op = d.registry.get(row.operation)
   const decl = op?.kind === 'tenant' ? op.execution : undefined
   const registered = decl ? d.transports[decl.transport] : undefined
-  const resolved = registered && 'resolve' in registered ? await registered.resolve() : registered
-  const transport = resolved === 'unavailable' ? null : resolved
+  let resolved: Transport | null | undefined | typeof TRANSPORT_UNAVAILABLE
+  try {
+    resolved = registered && 'resolve' in registered ? await registered.resolve() : registered
+  } catch (err) {
+    console.error(
+      `[rail] execution ${id}: the transport could not be resolved: ${err instanceof Error ? err.name : 'error'}`,
+    )
+    resolved = TRANSPORT_UNAVAILABLE
+  }
   const policy: RetryPolicy = decl?.retry ?? 'reconcile'
 
   const finish = async (outcome: Outcome): Promise<RunOutcome> => {
@@ -213,7 +221,9 @@ async function runClaimedExecution(
     return ok ? { outcome: 'retry' } : SKIPPED
   }
 
-  if (!decl || !transport) return fail(row.dispatched_at !== null ? 'outcome_unknown' : 'provider_rejected')
+  if (!decl || !resolved) return fail(row.dispatched_at !== null ? 'outcome_unknown' : 'provider_rejected')
+  /** Absent while the transport is unavailable: no call is made, and the execution is retried or ended by the same cap and deadline as any other ([[CHN737]] D5, review 737.52). */
+  const transport = resolved === TRANSPORT_UNAVAILABLE ? undefined : resolved
   const call = callOf(row, budget.signal)
   const maybeSent = row.dispatched_at !== null
   /** Whether the execution may have been delivered as things stand now: the stamp of an earlier attempt, or this attempt's call. */
@@ -223,7 +233,7 @@ async function runClaimedExecution(
   /** The last word on an execution that cannot be attempted again: one final reconcile when it may have been sent, else the code that stopped it. */
   const terminal = async (never: FailureCode): Promise<RunOutcome> => {
     if (!sentNow) return fail(never)
-    if (policy !== 'never') {
+    if (policy !== 'never' && transport) {
       const r = await reconcileSafe(transport, call, budget)
       if (r.kind === 'found') return finish({ ok: true, result: r.result })
     }
@@ -240,6 +250,9 @@ async function runClaimedExecution(
     if (d.clock().getTime() + delayMs > deadline) return terminal('deadline_passed')
     return schedule(delayMs, sentNow, code)
   }
+
+  // Before anything that calls the transport, and before the dispatch stamp: an earlier attempt's stamp is kept, and none is added.
+  if (!transport) return retryOr(backoffMs(row.attempts), 'transport_unavailable')
 
   if (maybeSent) {
     if (policy === 'never') return fail('outcome_unknown')

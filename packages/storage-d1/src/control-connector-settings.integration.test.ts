@@ -53,9 +53,9 @@ const stored = async () =>
     Record<string, unknown>
   >
 const audit = async () =>
-  (
-    (await d1.prepare('select * from control_audit order by id').all()).results as Array<Record<string, string>>
-  ).map((r) => ({ ...r, detail: JSON.parse(r.detail!) as Record<string, string[]> }))
+  ((await d1.prepare('select * from control_audit order by id').all()).results as Array<Record<string, string>>).map(
+    (r) => ({ ...r, id: r.id!, detail: JSON.parse(r.detail!) as Record<string, string[]> }),
+  )
 
 describe('apply', () => {
   it('on an empty table: the rows as given, and one audit row naming settings', async () => {
@@ -108,7 +108,13 @@ describe('apply', () => {
     )
     const rows = await stored()
     expect(rows.map((r) => r.name)).toEqual(['client_id', 'client_secret'])
-    expect(rows[1]).toMatchObject({ value: 'second', secret: 1, key_version: 3, updated_at: T1, updated_by: OTHER_OWNER })
+    expect(rows[1]).toMatchObject({
+      value: 'second',
+      secret: 1,
+      key_version: 3,
+      updated_at: T1,
+      updated_by: OTHER_OWNER,
+    })
     expect(rows[0]).toMatchObject({ value: PLAIN_VALUE, updated_at: T0, updated_by: OWNER })
   })
 
@@ -146,7 +152,11 @@ describe('apply', () => {
     await expect(
       applyConnectorSettings(
         control,
-        change({ auditId: first.auditId, now: T1, set: [{ name: 'client_id', value: 'new', secret: false, keyVersion: null }] }),
+        change({
+          auditId: first.auditId,
+          now: T1,
+          set: [{ name: 'client_id', value: 'new', secret: false, keyVersion: null }],
+        }),
       ),
     ).rejects.toThrow(/UNIQUE|constraint/i)
     expect((await stored())[0]).toMatchObject({ value: PLAIN_VALUE, updated_at: T0 })
@@ -154,7 +164,10 @@ describe('apply', () => {
 
   it('is one batch: a row the table refuses leaves no audit row', async () => {
     await expect(
-      applyConnectorSettings(control, change({ set: [{ name: 'client_id', value: '', secret: false, keyVersion: null }] })),
+      applyConnectorSettings(
+        control,
+        change({ set: [{ name: 'client_id', value: '', secret: false, keyVersion: null }] }),
+      ),
     ).rejects.toThrow(/CHECK/i)
     expect(await audit()).toEqual([])
   })

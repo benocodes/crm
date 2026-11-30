@@ -38,11 +38,12 @@ export interface Transport {
   dispatch(call: TransportCall): Promise<DispatchOutcome>
   reconcile?(call: TransportCall): Promise<ReconcileOutcome>
 }
+/** A deferred transport's answer when it cannot tell whether the deployment has it (its configuration could not be read): not the same as having none ([[CHN737]] D5, review 737.52). */
+export const TRANSPORT_UNAVAILABLE = 'unavailable'
 /**
  * [[CHN737]] P2: a transport whose configuration is read when an attempt is made. The runner resolves it once per attempt; null means this deployment has none now, and the attempt ends exactly as
- * with no transport registered under that name.
+ * with no transport registered under that name. `TRANSPORT_UNAVAILABLE`, or a `resolve()` that throws, ends nothing: the attempt is retried under the rail's retry rule.
  */
-export const TRANSPORT_UNAVAILABLE = 'unavailable'
 export interface DeferredTransport {
   resolve(): Promise<Transport | null | typeof TRANSPORT_UNAVAILABLE>
 }

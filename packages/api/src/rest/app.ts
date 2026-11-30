@@ -342,8 +342,8 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
   // [[CHN737]] D5, P3: asked on each use, never kept. Push counts only with Gmail and this app's `GMAIL_SYNC` binding.
   const gmailUse = async (): Promise<GmailUse> => {
     if (!gmail) return { config: null, push: null }
-    const { config, push } = await gmail.load()
-    return { config, push: config && gmail.instances ? push : null }
+    const { config, push, unreadable } = await gmail.load()
+    return { config, push: config && gmail.instances ? push : null, ...(unreadable ? { unreadable } : {}) }
   }
   const registry =
     options.registry ??

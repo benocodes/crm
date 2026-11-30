@@ -131,7 +131,9 @@ describe('what stays as it was', () => {
 
   it('a throwing resolve is logged by error name, never its text', async () => {
     const lines: string[] = []
-    const spy = vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => void lines.push(a.map(String).join(' ')))
+    const spy = vi
+      .spyOn(console, 'error')
+      .mockImplementation((...a: unknown[]) => void lines.push(a.map(String).join(' ')))
     const id = await enqueue()
     await run(id, THROWS)
     spy.mockRestore()

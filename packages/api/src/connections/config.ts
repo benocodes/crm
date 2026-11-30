@@ -37,23 +37,28 @@ export function decodeBase64(text: string): Uint8Array | null {
   }
 }
 
+/** The sealing key and its version as the Worker's variables give them: `key` is null unless `CREDENTIALS_KEY` decodes to 32 bytes, `keyVersion` (default 1) null when `CREDENTIALS_KEY_VERSION` is malformed. */
+export function credentialsKeyOf(env: Record<string, string | undefined>): {
+  key: Uint8Array | null
+  keyVersion: number | null
+} {
+  const decoded = present(env.CREDENTIALS_KEY) ? decodeBase64(env.CREDENTIALS_KEY) : null
+  const version = env.CREDENTIALS_KEY_VERSION?.trim()
+  return {
+    key: decoded?.length === 32 ? decoded : null,
+    keyVersion: version === undefined ? 1 : /^[1-9]\d{0,8}$/.test(version) ? Number(version) : null,
+  }
+}
+
 /** Reads the Gmail configuration from the Worker's variables. `config` is null unless every required value is set and well formed. */
 export function parseGmailConfig(env: Record<string, string | undefined>): {
   config: GmailConfig | null
   problems: string[]
 } {
   const problems: string[] = REQUIRED.filter((name) => !present(env[name]))
-  let key: Uint8Array | null = null
-  if (present(env.CREDENTIALS_KEY)) {
-    key = decodeBase64(env.CREDENTIALS_KEY)
-    if (key?.length !== 32) problems.push('CREDENTIALS_KEY')
-  }
-  let keyVersion = 1
-  if (env.CREDENTIALS_KEY_VERSION !== undefined) {
-    const raw = env.CREDENTIALS_KEY_VERSION.trim()
-    if (!/^[1-9]\d{0,8}$/.test(raw)) problems.push('CREDENTIALS_KEY_VERSION')
-    else keyVersion = Number(raw)
-  }
+  const { key, keyVersion } = credentialsKeyOf(env)
+  if (present(env.CREDENTIALS_KEY) && key === null) problems.push('CREDENTIALS_KEY')
+  if (keyVersion === null) problems.push('CREDENTIALS_KEY_VERSION')
   const positive = (name: 'GMAIL_BACKFILL_DAYS' | 'ATTACHMENT_MAX_BYTES', fallback: number): number => {
     const raw = env[name]
     if (raw === undefined) return fallback
@@ -73,7 +78,7 @@ export function parseGmailConfig(env: Record<string, string | undefined>): {
       clientSecret: env.GOOGLE_CLIENT_SECRET!,
       stateSecret: env.OAUTH_STATE_SECRET!,
       credentialsKey: key!,
-      keyVersion,
+      keyVersion: keyVersion!,
       publicBaseUrl: present(env.PUBLIC_BASE_URL) ? env.PUBLIC_BASE_URL.trim().replace(/\/+$/, '') : null,
       returnUrl: present(env.CONNECT_RETURN_URL) ? env.CONNECT_RETURN_URL.trim() : null,
       backfillDays,

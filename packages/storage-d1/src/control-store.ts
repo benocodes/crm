@@ -1594,24 +1594,95 @@ export const webhookStore = (c: ControlDb): WebhookStore => ({
   record: (a) => recordWebhookDeliveries(c, a),
 })
 
-// ---- Connector settings ([[CHN747]] red stub) ----
-export interface ConnectorSettingsChange {
+// ---- Connector settings ([[CHN737]] D1, D11; [[CHN747]] P1). The store keeps and returns rows as given: it never sees CREDENTIALS_KEY, so sealing is the caller's. Each change is ONE control batch with its
+// `control_audit` row, whose detail holds setting NAMES only. The two writers are dormant: cycle c's owner endpoint is their first caller, which is why the package index does not export them yet. ----
+export interface ConnectorSettingValue {
+  name: string
+  /** The plain value of a setting; the sealed text of a secret. */
+  value: string
+  secret: boolean
+  /** The `CREDENTIALS_KEY_VERSION` a secret was sealed under; null for a plain setting. */
+  keyVersion: number | null
+}
+export interface ConnectorSettingRecord extends ConnectorSettingValue {
+  updatedAt: string
+  updatedBy: string
+}
+export interface ConnectorSettingsDeletion {
   connector: string
-  organizationId: string
+  /** The owner's user id: the audit actor. */
   actorId: string
+  /** The `control_audit` row written in the same batch. */
   auditId: string
   now: string
-  set: ReadonlyArray<{ name: string; value: string; secret: boolean; keyVersion: number | null }>
+}
+export interface ConnectorSettingsChange extends ConnectorSettingsDeletion {
+  organizationId: string
+  /** Rows to write: a new name is inserted, an existing one replaced in place. */
+  set: readonly ConnectorSettingValue[]
+  /** Names to delete. */
   clear: readonly string[]
 }
-export async function readConnectorSettings(_c: ControlDb, _connector: string): Promise<unknown[]> {
-  return []
+
+/** One connector's rows, by name. */
+export async function readConnectorSettings(c: ControlDb, connector: string): Promise<ConnectorSettingRecord[]> {
+  const res = await raw(c)
+    .prepare(
+      'select name, value, secret, key_version, updated_at, updated_by from connector_settings where connector = ? order by name',
+    )
+    .bind(connector)
+    .all()
+  return ((res.results ?? []) as Array<Record<string, unknown>>).map((r) => ({
+    name: r.name as string,
+    value: r.value as string,
+    secret: Number(r.secret) === 1,
+    keyVersion: r.key_version === null ? null : Number(r.key_version),
+    updatedAt: r.updated_at as string,
+    updatedBy: r.updated_by as string,
+  }))
 }
-export async function applyConnectorSettings(_c: ControlDb, _a: ConnectorSettingsChange): Promise<void> {}
-export async function deleteConnectorSettings(
-  _c: ControlDb,
-  _a: { connector: string; actorId: string; auditId: string; now: string },
-): Promise<void> {}
+
+/** Writes `set` (upserts), deletes `clear` and records the change, all or nothing. */
+export async function applyConnectorSettings(c: ControlDb, a: ConnectorSettingsChange): Promise<void> {
+  const d1 = raw(c)
+  const detail = JSON.stringify({
+    set: a.set.filter((s) => !s.secret).map((s) => s.name),
+    cleared: a.clear,
+    secrets_replaced: a.set.filter((s) => s.secret).map((s) => s.name),
+  })
+  await d1.batch([
+    ...a.set.map((s) =>
+      d1
+        .prepare(
+          `insert into connector_settings (connector, name, value, secret, key_version, organization_id, updated_at, updated_by) values (?, ?, ?, ?, ?, ?, ?, ?)
+           on conflict (connector, name) do update set value = excluded.value, secret = excluded.secret, key_version = excluded.key_version,
+             organization_id = excluded.organization_id, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+        )
+        .bind(a.connector, s.name, s.value, s.secret ? 1 : 0, s.keyVersion, a.organizationId, a.now, a.actorId),
+    ),
+    d1
+      .prepare('delete from connector_settings where connector = ? and name in (select value from json_each(?))')
+      .bind(a.connector, JSON.stringify(a.clear)),
+    d1
+      .prepare(`${AUDIT_INSERT} values (?, ?, ?, 'connector_settings.updated', 'connector', ?, ?)`)
+      .bind(a.auditId, a.now, a.actorId, a.connector, detail),
+  ])
+}
+
+/** Deletes all of one connector's rows and records which names went (none is a change too), all or nothing. */
+export async function deleteConnectorSettings(c: ControlDb, a: ConnectorSettingsDeletion): Promise<void> {
+  const d1 = raw(c)
+  await d1.batch([
+    // The audit row first: it reads the names the next statement removes.
+    d1
+      .prepare(
+        `${AUDIT_INSERT} select ?, ?, ?, 'connector_settings.deleted', 'connector', ?,
+         json_object('set', json_array(), 'cleared', (select json_group_array(name order by name) from connector_settings where connector = ?), 'secrets_replaced', json_array())`,
+      )
+      .bind(a.auditId, a.now, a.actorId, a.connector, a.connector),
+    d1.prepare('delete from connector_settings where connector = ?').bind(a.connector),
+  ])
+}
 
 // ---- The first-party OAuth client store ([[CORE623]] D4, D5, D6, D9): create, list, get, update and delete over `auth_oauth_clients` and `auth_oauth_client_resources`, with hand-written SQL in the encodings
 // Better Auth itself writes (JSON arrays as text, booleans as 0/1, ISO-8601 text), proven against the real library's authorize, token and refresh. Every change is ONE control batch with its

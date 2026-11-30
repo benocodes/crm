@@ -17,7 +17,9 @@ import {
   createProfileCache,
   createGoogleKeyCache,
   createVibaseRegistry,
-  deploymentGmailLoader,
+  createGmailLoader,
+  GMAIL_DEFINITION,
+  TRANSPORT_UNAVAILABLE,
   renewWatches,
   handleFormIngress,
   siteverifyVerifier,
@@ -74,6 +76,7 @@ import {
   readAuthJwks,
   readAuthProfile,
   readControlMarker,
+  readConnectorSettings,
   readOAuthClientName,
   readOAuthClientBound,
   acceptInvitation,
@@ -341,7 +344,7 @@ export function composeD1Worker(
     schemaFile?: AttachedSchemaFile
     transports?: TransportRegistry /** Node tests only: workerd's stream primitives are absent there. */
     streams?: StreamPrimitives
-    /** [[CHN737]] P5: Node tests only: the Gmail loader every path asks. Absent: the deployment loader over `vars`. */
+    /** [[CHN737]] P5: Node tests only: the Gmail loader every path asks. Absent: `createGmailLoader` over `vars` and the control database's settings. */
     gmailLoader?: GmailLoader
     clock?: () => Date
     newId?: () => string /** Milliseconds for the migration-state re-read window; defaults to `Date.now`. */
@@ -405,8 +408,6 @@ export function composeD1Worker(
     console.error(`[d1-worker] invalid auth configuration: ${err instanceof Error ? err.message : 'unknown error'}`)
   }
 
-  // [[CHN737]] D5, P5: ONE Gmail loader per Worker. Every Gmail path below asks it on each use and keeps no answer (P1); it logs what is missing or malformed, names only ([[CHN5]] D58, P4).
-  const gmailLoader = deps.gmailLoader ?? deploymentGmailLoader(vars, { syncBound: env.GMAIL_SYNC !== undefined })
   // [[API7]] D12, D13: read from `CREDENTIALS_KEY` on its own, so webhooks do not depend on the Google variables above.
   const parsedWebhooks = parseWebhooksConfig(vars)
   // [[CORE337]] P5: the subscriptions, their dispatch and the sender run on the control store; the port is the one handle composition gives the API package.
@@ -416,6 +417,16 @@ export function composeD1Worker(
   }
 
   const clock = deps.clock ?? (() => new Date())
+  // [[CHN737]] D4, D5: ONE Gmail loader per Worker. Every Gmail path below asks it on each use and keeps no answer (P1); it logs what is missing or malformed, names only ([[CHN5]] D58, P4). The
+  // deployment's variables win; with none of Gmail's set it reads the control database, through the one function handed to it here. Google sign-in never asks it (D6).
+  const gmailLoader =
+    deps.gmailLoader ??
+    createGmailLoader(vars, {
+      syncBound: env.GMAIL_SYNC !== undefined,
+      ...(control
+        ? { settings: { read: () => readConnectorSettings(control, GMAIL_DEFINITION.connector), clock } }
+        : {}),
+    })
   // [[AGT8]] D52/D70: the real Gmail transport is shared by waitUntil and cron; test transports only arrive through `deps`.
   const transportsFor = (
     binding: D1Binding,
@@ -428,7 +439,9 @@ export function composeD1Worker(
       // [[CHN737]] P2: registered whenever BODIES is bound; the configuration is loaded when an attempt is made, and without one the attempt ends as with no transport.
       gmail: {
         resolve: async () => {
-          const { config } = await gmailLoader.load()
+          const { config, unreadable } = await gmailLoader.load()
+          // Review 737.52: a failed read is not "no Gmail", which would end the send for good.
+          if (unreadable) return TRANSPORT_UNAVAILABLE
           if (!config) return null
           return gmailTransport({
             binding,
