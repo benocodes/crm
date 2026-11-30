@@ -240,33 +240,12 @@ describe('3. AUTH_SECRET (D3), four states', () => {
     )
   })
 
-  it('(d) Worker only: nothing generated, nothing written, nothing put, and a `manual` step that names the file', async () => {
-    const w = world({ secrets: ['AUTH_SECRET'] })
-    await firstRun(w)
-    const o = await secretsRun(w)
-    expect(o.exitCode).toBe(0)
-    expect(w.events).toEqual([])
-    expect(w.secretInputs).toEqual([])
-    expect(w.state.envFileText).toBeNull()
-    const s = step(o, 'secrets')
-    expect(s.status).toBe('manual')
-    expect(s.detail).toBe(
-      'AUTH_SECRET is set on the Worker but not in .env.acme: owner-reset needs it; copy it in if you have it',
-    )
-    expect(w.logs.join('\n')).toMatch(/manual:\n\s+secrets: AUTH_SECRET is set on the Worker/)
-  })
-
-  it('--rotate-secrets never replaces AUTH_SECRET (present on both sides, and file only)', async () => {
+  it('--rotate-secrets never replaces AUTH_SECRET (present on both sides)', async () => {
     const both = world({ clerkEnvText: `AUTH_SECRET=${SECRET_43}\n`, secrets: ['AUTH_SECRET'] })
     await firstRun(both)
     await secretsRun(both, [...ONLY, '--rotate-secrets'])
     expect(both.secretInputs).toEqual([])
     expect(both.events).toEqual([])
-    const only = world({ secrets: ['AUTH_SECRET'] })
-    await firstRun(only)
-    await secretsRun(only, [...ONLY, '--rotate-secrets'])
-    expect(only.secretInputs).toEqual([])
-    expect(only.state.envFileText).toBeNull()
   })
 
   it('(a) a missing file git does not ignore is never created: the step fails, "nothing was put", no secret bulk runs', async () => {
@@ -308,6 +287,118 @@ describe('3. AUTH_SECRET (D3), four states', () => {
     expect(o.exitCode).toBe(1)
     expect(w.logs.join('\n')).toMatch(/AUTH_SECRET/)
     expect(w.argv).toEqual([])
+  })
+})
+
+describe('OPS735 D9: the AUTH_SECRET states a-d, --rotate-secrets off and on', () => {
+  const ONLY = [...ACME, '--only', 'secrets']
+  const GOOGLE =
+    'AUTH_GOOGLE_CLIENT_ID=gid-1.apps.googleusercontent.com\nAUTH_GOOGLE_CLIENT_SECRET=gsecret-0123456789\n'
+  const GOOGLE_NAMES = ['AUTH_GOOGLE_CLIENT_ID', 'AUTH_GOOGLE_CLIENT_SECRET']
+  const KEPT_C =
+    'AUTH_SECRET are present and kept as they are: a changed value in the secrets file is not applied without --rotate-secrets (AUTH_SECRET is never replaced)'
+  const KEPT_D = 'AUTH_SECRET is present on the Worker and kept (no copy in .env.acme)'
+  const make = (inFile: boolean, onWorker: string[], extraText = '') => {
+    const text = `${inFile ? `AUTH_SECRET=${SECRET_43}\n` : ''}${extraText}`
+    return world({ clerkEnvText: text === '' ? null : text, secrets: onWorker })
+  }
+  const go = async (w: World, argv: string[]) => {
+    await firstRun(w)
+    w.events.length = 0
+    w.logs.length = 0
+    return run(w, argv)
+  }
+  const puts = (w: World) => w.secretInputs.map((s) => JSON.parse(s) as Record<string, string>)
+  const noManualForSecrets = (w: World) => {
+    const all = w.logs.join('\n').split('\n')
+    const at = all.indexOf('manual:')
+    expect(at < 0 ? [] : all.slice(at + 1).filter((l) => /secrets:|AUTH_SECRET/.test(l))).toEqual([])
+    expect(all.join('\n')).not.toMatch(/owner-reset needs/)
+  }
+
+  describe.each([
+    ['without --rotate-secrets', [] as string[]],
+    ['with --rotate-secrets', ['--rotate-secrets']],
+  ])('%s', (_n, flag) => {
+    const argv = [...ONLY, ...flag]
+
+    it('(a) neither: generated, written to the file and put (as on main)', async () => {
+      const w = make(false, [])
+      const o = await go(w, argv)
+      expect(o.exitCode, w.logs.join('\n')).toBe(0)
+      const value = puts(w)[0]!.AUTH_SECRET!
+      expect(puts(w)).toEqual([{ AUTH_SECRET: value }])
+      expect(w.state.envFileText).toBe(`AUTH_SECRET=${value}\n`)
+      expect(step(o, 'secrets')).toMatchObject({ status: 'create', detail: 'put AUTH_SECRET' })
+    })
+
+    it('(b) file only: the file value is put (as on main)', async () => {
+      const w = make(true, [])
+      const o = await go(w, argv)
+      expect(o.exitCode, w.logs.join('\n')).toBe(0)
+      expect(puts(w)).toEqual([{ AUTH_SECRET: SECRET_43 }])
+      expect(step(o, 'secrets')).toMatchObject({ status: 'create', detail: 'put AUTH_SECRET' })
+    })
+
+    it('(c) both: ok, nothing put (as on main)', async () => {
+      const w = make(true, ['AUTH_SECRET'])
+      const o = await go(w, argv)
+      expect(o.exitCode, w.logs.join('\n')).toBe(0)
+      expect(puts(w)).toEqual([])
+      expect(step(o, 'secrets')).toMatchObject({ status: 'ok', detail: KEPT_C })
+    })
+
+    it.each([
+      ['a real run', [] as string[]],
+      ['a dry run', ['--dry-run']],
+    ])(
+      '(d) Worker only, %s: ok with the kept wording, no put, nothing written, no manual step, exit 0',
+      async (_r, dryFlag) => {
+        const w = make(false, ['AUTH_SECRET'])
+        await firstRun(w)
+        w.events.length = 0
+        w.logs.length = 0
+        const o = dryFlag.length > 0 ? await dry(w, argv) : await run(w, argv)
+        expect(o.exitCode, w.logs.join('\n')).toBe(0)
+        expect(puts(w)).toEqual([])
+        expect(w.events).toEqual([])
+        expect(w.state.envFileText).toBeNull()
+        expect(step(o, 'secrets')).toMatchObject({ status: 'ok', detail: KEPT_D })
+        noManualForSecrets(w)
+      },
+    )
+
+    it('(d) while another name is put (the Google pair, absent from the Worker): the step names AUTH_SECRET as kept and never puts it', async () => {
+      const onWorker = flag.length > 0 ? ['AUTH_SECRET', ...GOOGLE_NAMES] : ['AUTH_SECRET']
+      for (const isDry of [true, false]) {
+        const w = make(false, [...onWorker], GOOGLE)
+        await firstRun(w)
+        w.events.length = 0
+        w.logs.length = 0
+        const o = isDry ? await dry(w, argv) : await run(w, argv)
+        expect(o.exitCode, w.logs.join('\n')).toBe(0)
+        expect(puts(w).map((b) => Object.keys(b))).toEqual(isDry ? [] : [GOOGLE_NAMES])
+        expect(w.state.envFileText).toBe(GOOGLE)
+        expect(step(o, 'secrets')).toMatchObject({
+          status: flag.length > 0 ? 'update' : 'create',
+          detail: `${isDry ? 'would ' : ''}put ${GOOGLE_NAMES.join(', ')}`,
+        })
+        expect(step(o, 'secrets').lines).toContain(KEPT_D)
+        noManualForSecrets(w)
+      }
+    })
+  })
+
+  it('(d) beside other names that are present and kept (nothing to put): ok, AUTH_SECRET named with the kept wording, the others with the flag', async () => {
+    const w = make(false, ['AUTH_SECRET', ...GOOGLE_NAMES], GOOGLE)
+    const o = await go(w, ONLY)
+    expect(o.exitCode, w.logs.join('\n')).toBe(0)
+    expect(puts(w)).toEqual([])
+    expect(step(o, 'secrets')).toMatchObject({
+      status: 'ok',
+      detail: `${KEPT_D}; ${GOOGLE_NAMES.join(' and ')} are present and kept as they are: a changed value in the secrets file is not applied without --rotate-secrets`,
+    })
+    noManualForSecrets(w)
   })
 })
 

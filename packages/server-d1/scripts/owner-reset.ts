@@ -1,12 +1,14 @@
 // [[OPS307]] D9, D10, D11: the owner recovery both front-ends share (`vibase-server owner-reset` and `CONFIRM_REMOTE=1 pnpm -C packages/server-d1 bootstrap -- --remote --env <name> --owner-reset`).
-// One targeting rule, one link, one invitation; a front-end supplies the instance's record, the secrets file's `AUTH_SECRET` and the way to open the remote databases, and maps the outcome to its exit code.
+// One targeting rule, one link, one invitation; a front-end supplies the instance's record and the way to open the remote databases, and maps the outcome to its exit code.
 //
 //  - Targets are the live `owner` memberships whose users are `better-auth` users. `--email` must name one; without it there must be exactly one.
 //  - With NO owner membership of any provider it issues an owner invitation instead (D11, P2). Owners that exist but none on `better-auth` are refused: an invitation beside a working owner on another
 //    provider would hand out a second owner seat.
 //  - The reset link is Better Auth's own, issued in this process against the remote control database (D10): `issueResetToken`, then the `user.reset_link_issued` audit row, and only then is the link returned.
 //    If the audit write fails nothing is returned and the unused verification row expires (P3 a). It never writes the CRM database.
-// Nothing here prints: it returns the outcome; `AUTH_SECRET` is only ever handed to `createAuth`, and no error message holds a token or a URL.
+//  - The instance's `AUTH_SECRET` is never read ([[OPS732]] D8): Better Auth's reset token is a random value the Worker checks against the stored verification row, not something the secret signs, so each reset
+//    composes Better Auth under a secret of its own. The run writes no `jwks` row (a signing key encrypted under that secret would break every token); `src/owner-reset-workerd.test.ts` proves both.
+// Nothing here prints: it returns the outcome; the per-run secret is only ever handed to `issueResetLink` and is kept nowhere, and no error message holds a token or a URL.
 import { INVITATION_TTL_MS, invitationUrl, newInvitationToken, normaliseInvitationEmail } from '@vibase/api'
 import { uuidv7 } from '@vibase/storage'
 import { openControlDb, reissueOwnerInvitation, type D1Like } from '@vibase/storage-d1'
@@ -32,10 +34,6 @@ export interface OwnerResetDatabases {
 }
 export interface OwnerResetParams {
   record: OwnerResetRecord
-  /** `AUTH_SECRET` as the instance's secrets file holds it. Absent: refused on the reset path (OPS249 D3 state d). */
-  authSecret: string | undefined
-  /** The secrets file as shown to the operator (a path, or `.env.<env>`). */
-  secretsFile: string
   email: string | undefined
   dryRun: boolean
   /** Opens the instance's remote databases for `fn` and closes them after. Called only once every check on the record has passed. */
@@ -53,6 +51,10 @@ export type OwnerResetResult =
   | { kind: 'invitation'; email: string; url: string; expiresAt: string; revoked: number }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'unknown error')
+
+/** A new secret for one reset ([[OPS732]] D8), longer than the shortest the Worker's composition takes. */
+const runSecret = (): string =>
+  Buffer.from(crypto.getRandomValues(new Uint8Array(AUTH_SECRET_MIN_LENGTH))).toString('base64url')
 
 /** The record checks, in order, before anything is opened. */
 function checkRecord(r: OwnerResetRecord): string {
@@ -163,14 +165,6 @@ export async function ownerReset(p: OwnerResetParams): Promise<OwnerResetResult>
           `this instance has ${targets.length} better-auth owners: pass --email <address> with one of ${targets.map((o) => o.email).join(', ')}`,
         )
       }
-      if (!p.authSecret)
-        throw new OwnerResetRefusal(
-          `AUTH_SECRET is not in ${p.secretsFile}: owner-reset needs it to compose Better Auth as the Worker does. If the Worker has one, copy it into that file; a new value would sign everyone out`,
-        )
-      if (p.authSecret.length < AUTH_SECRET_MIN_LENGTH)
-        throw new OwnerResetRefusal(
-          `AUTH_SECRET in ${p.secretsFile} is shorter than ${AUTH_SECRET_MIN_LENGTH} characters: it is not the value the Worker holds`,
-        )
       // `users` holds `auth_provider` and `auth_subject` both or neither (a CHECK), so a better-auth owner always has a subject.
       const subject = target.auth_subject as string
       if (p.dryRun) return { kind: 'dry-run', action: 'reset', email: target.email }
@@ -182,7 +176,7 @@ export async function ownerReset(p: OwnerResetParams): Promise<OwnerResetResult>
         link = await issueResetLink({
           control,
           baseUrl,
-          authSecret: p.authSecret,
+          authSecret: runSecret(),
           email: target.email,
           subject,
           actorId: system,

@@ -579,6 +579,10 @@ One program, two engines: the same assertions run on Postgres and D1.
     The same shape serves two front-ends of one rule (`scripts/owner-reset.suite.ts`, [[OPS307]]). A case that only
     one entry has is registered conditionally from an argument the entry passes at collection time
     (`if (opts.dryRun) it(...)`), never an early `return` inside the test body, which reports a pass for a test that never ran.
+    A `vi.mock` the body needs goes in **each entry file**, not the shared body: Vitest hoists it to the top of the
+    file that writes it, so in the body it registers only when the body module runs, too late for a module the entry's
+    import graph already loaded, and the mock silently records nothing. Keep the mock's state in a small helper both entries import
+    (`scripts/owner-reset.composed.ts`, [[OPS735]]).
   - `src/test/engines.ts` opens Postgres (`vault_app`, no presets) and a Miniflare D1, with injected
     clock and ids.
   - `runContractSuite({ ..., backend })` runs the same assertions on the backend it is given (`d1Backend()`,

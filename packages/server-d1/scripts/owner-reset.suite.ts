@@ -1,6 +1,7 @@
 // [[OPS307]] groups 2, 3 and 4 as ONE shared body, run by each front-end's entry file (`instance/owner-reset.test.ts` for `vibase-server owner-reset`, `bootstrap-owner-reset.test.ts` for
 // `bootstrap --remote --owner-reset`): the same targeting rule, the same link, the same invitation, whichever command asked. A front-end supplies a `Driver`; everything else is here.
-// The real Better Auth handler (`authKit`) is composed over the same control D1 with the same AUTH_SECRET, so the printed link is judged by the library that would accept it on the Worker.
+// The real Better Auth handler (`authKit`) is composed over the same control D1 under AUTH_SECRET, which no command is given to compose with ([[OPS735]] D8), so the printed link is judged by the library
+// that would accept it on a Worker whose secret the operator does not hold (`src/owner-reset-workerd.test.ts` proves the same on the shipped Worker).
 import { createHash } from 'node:crypto'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -12,8 +13,10 @@ import {
 } from '@vibase/storage-d1'
 import { seedMembership, seedPrincipal } from '@vibase/storage-d1/test/seed'
 import { uuidv7 } from '@vibase/storage'
+import { AUTH_SECRET_MIN_LENGTH } from '../src/auth-config.js'
 import { bootstrapD1 } from '../src/bootstrap-d1.js'
 import { openWorkerPair, spyD1, type WorkerPair } from '../src/test/kit.js'
+import { composed } from './owner-reset.composed.js'
 import { AUTH_BASE, AUTH_SECRET, authKit, type AuthKit } from '../src/test/auth-kit.js'
 
 /** What the instance's record and secrets file say, as a front-end must express them. Absent keys are the healthy `better-auth` instance. */
@@ -43,6 +46,8 @@ export interface Run {
   err: string[]
   /** [[OPS493]]: each question asked, with the number of output lines already printed. */
   asked?: { prompt: string; out: number }[]
+  /** The text of every file the command could have written (the instance's settings and secrets files, its temporary directory); a front-end that writes none leaves it empty. */
+  files?: string
 }
 export interface Driver {
   /** The exit code of a refusal before any write, and of a failure after one (P6). */
@@ -101,6 +106,37 @@ function failingAudit(real: D1Like): D1Like {
   }
 }
 
+/** The initialised `better-auth` instance with the given owners. `account: false` leaves a membership with no Better Auth account behind it. */
+export async function seedOwners(
+  pair: WorkerPair,
+  owners: Array<{ email: string; provider?: string; account?: boolean }>,
+) {
+  const kit = authKit(pair.control)
+  const boot = await bootstrapD1(
+    pair.d1,
+    { organizationName: 'Acme', authProvider: 'better-auth', authOrgId: 'better-auth', publicBaseUrl: BASE },
+    { control: openControlDb(pair.control) },
+  )
+  const system = (await rows(pair.d1, "select id from principals where kind = 'system'"))[0]!.id as string
+  const made: Array<{ email: string; userId: string; subject: string }> = []
+  for (const o of owners) {
+    const provider = o.provider ?? 'better-auth'
+    const subject =
+      provider === 'better-auth' && o.account !== false ? (await kit.signUp(o.email)).userId : `sub-${uuidv7()}`
+    const userId = uuidv7()
+    await seedPrincipal(pair.d1, {
+      id: userId,
+      kind: 'user',
+      email: o.email,
+      authProvider: provider,
+      authSubject: subject,
+    })
+    await seedMembership(pair.d1, { organizationId: boot.organizationId, userId, role: 'owner' })
+    made.push({ email: o.email, userId, subject })
+  }
+  return { kit, system, owners: made }
+}
+
 /** `dryRun`: whether the front-end has `--dry-run`; the dry-run case is only registered when it does, so a front-end without it never reports a test that did not run. */
 export function ownerResetSuite(
   label: string,
@@ -122,32 +158,10 @@ export function ownerResetSuite(
       await pair.reset()
     })
 
-    /** The initialised `better-auth` instance with the given owners. `account: false` leaves a membership with no Better Auth account behind it. */
     async function seed(owners: Array<{ email: string; provider?: string; account?: boolean }>) {
-      kit = authKit(pair.control)
-      const boot = await bootstrapD1(
-        pair.d1,
-        { organizationName: 'Acme', authProvider: 'better-auth', authOrgId: 'better-auth', publicBaseUrl: BASE },
-        { control: openControlDb(pair.control) },
-      )
-      const system = (await rows(pair.d1, "select id from principals where kind = 'system'"))[0]!.id as string
-      const made: Array<{ email: string; userId: string; subject: string }> = []
-      for (const o of owners) {
-        const provider = o.provider ?? 'better-auth'
-        const subject =
-          provider === 'better-auth' && o.account !== false ? (await kit.signUp(o.email)).userId : `sub-${uuidv7()}`
-        const userId = uuidv7()
-        await seedPrincipal(pair.d1, {
-          id: userId,
-          kind: 'user',
-          email: o.email,
-          authProvider: provider,
-          authSubject: subject,
-        })
-        await seedMembership(pair.d1, { organizationId: boot.organizationId, userId, role: 'owner' })
-        made.push({ email: o.email, userId, subject })
-      }
-      return { system, owners: made }
+      const made = await seedOwners(pair, owners)
+      kit = made.kit
+      return made
     }
 
     /** Runs the command over spies, and returns what it wrote. */
@@ -199,16 +213,6 @@ export function ownerResetSuite(
       it('no PUBLIC_BASE_URL', async () => {
         await seed([{ email: 'o@x.test' }])
         await refusal({ record: { baseUrl: null } }, /PUBLIC_BASE_URL/)
-      })
-      it('no AUTH_SECRET in the secrets file: the refusal names the file state (OPS249 D3 state d)', async () => {
-        await seed([{ email: 'o@x.test' }])
-        await refusal({ record: { secret: null } }, /AUTH_SECRET/)
-      })
-      it("an AUTH_SECRET shorter than the Worker accepts is refused (it cannot be the Worker's value), and the value is never printed", async () => {
-        await seed([{ email: 'o@x.test' }])
-        await refusal({ record: { secret: 'short-secret-value' } }, /shorter than 32/)
-        const r = await drive({ record: { secret: 'short-secret-value' } })
-        expect(allText(r)).not.toContain('short-secret-value')
       })
       it('several better-auth owners without --email: refused, listing their emails', async () => {
         await seed([{ email: 'a@x.test' }, { email: 'b@x.test' }])
@@ -317,6 +321,80 @@ export function ownerResetSuite(
           expect(b.asked ?? []).toEqual([])
         })
       })
+
+    describe('OPS735 D8: the command needs no AUTH_SECRET, ignores one it is given and composes with its own', () => {
+      const linkLines = (r: Run, path: 'reset-password' | 'invite') =>
+        r.out.filter((l) => l.includes(`/app/${path}#token=`))
+
+      it('no AUTH_SECRET anywhere: the reset succeeds, exit 0, one URL line, and the link sets the password', async () => {
+        await seed([{ email: 'owner@x.test' }])
+        const r = await drive({ record: { secret: null } })
+        expect(r.code, allText(r)).toBe(0)
+        expect(r.err).toEqual([])
+        expect(r.out.filter((l) => l.includes('https://'))).toEqual(linkLines(r, 'reset-password'))
+        expect(linkLines(r, 'reset-password')).toHaveLength(1)
+        const token = new URL(linkLines(r, 'reset-password')[0]!.match(/https:\/\/\S+/)![0]).hash.replace(
+          /^#token=/,
+          '',
+        )
+        expect((await kit.call('/auth/reset-password', { body: { newPassword: NEW_PASSWORD, token } })).status).toBe(
+          200,
+        )
+      })
+
+      it('no AUTH_SECRET anywhere and no owner: the invitation succeeds, exit 0, one URL line', async () => {
+        await seed([])
+        const r = await drive({ record: { secret: null }, email: 'first@x.test' })
+        expect(r.code, allText(r)).toBe(0)
+        expect(r.err).toEqual([])
+        expect(linkLines(r, 'invite')).toHaveLength(1)
+        expect(r.out.filter((l) => l.includes('https://'))).toHaveLength(1)
+      })
+
+      it.each([
+        ["the Worker's own value", SECRET],
+        ['a value shorter than the Worker accepts', 'short-secret-value'],
+      ])(
+        'an AUTH_SECRET in the file (%s) is ignored: each run composes with its own secret, long enough, different every run, printed and stored nowhere',
+        async (_name, inFile) => {
+          await seed([{ email: 'owner@x.test' }])
+          composed.length = 0
+          const env = { AUTH_SECRET: 'process-env-auth-secret-0123456789-abcdefghij' }
+          const runs = [
+            await drive({ record: { secret: inFile }, env }),
+            await drive({ record: { secret: inFile }, env }),
+          ]
+          for (const r of runs) {
+            expect(r.code, allText(r)).toBe(0)
+            expect(linkLines(r, 'reset-password')).toHaveLength(1)
+          }
+          expect(composed).toHaveLength(2)
+          expect(composed[0]).not.toBe(composed[1])
+          const stored = [await dump(pair.d1), await dump(pair.control)].join('\n')
+          for (const used of composed) {
+            expect(used.length).toBeGreaterThanOrEqual(AUTH_SECRET_MIN_LENGTH)
+            expect([inFile, env.AUTH_SECRET]).not.toContain(used)
+            for (const r of runs) {
+              expect(allText(r)).not.toContain(used)
+              expect(r.files ?? '').not.toContain(used)
+              expect(JSON.stringify(r.writes)).not.toContain(used)
+            }
+            expect(stored).not.toContain(used)
+          }
+          for (const r of runs) expect(allText(r)).not.toContain(inFile)
+        },
+      )
+
+      it('a failed audit write after the link was composed: the error line holds no secret either', async () => {
+        await seed([{ email: 'owner@x.test' }])
+        composed.length = 0
+        const r = await drive({ record: { secret: null }, control: failingAudit(pair.control) })
+        expect(r.code, allText(r)).toBe(driver.failed)
+        expect(composed).toHaveLength(1)
+        expect(allText(r)).not.toContain(composed[0]!)
+        expect(r.files ?? '').not.toContain(composed[0]!)
+      })
+    })
 
     describe('3. the reset link works and is accounted for', () => {
       it('the single better-auth owner needs no --email; the printed link sets a password on the real handler, sign-in with it succeeds, and the old one stops working', async () => {

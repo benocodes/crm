@@ -1,13 +1,28 @@
 // [[OPS307]] D9, D10 on `vibase-server owner-reset`: the shared suite (refusals and targeting, the reset link, the no-owner invitation), then what only this front-end has: its arguments, its exit codes,
 // the question and its place in the help text. Settings and secrets are real files; the instance's databases are the two local D1s behind the kit's `openD1`.
-import { afterEach, describe, expect, it } from 'vitest'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runInstance, INSTANCE_HELP } from './main.js'
 import { runOwnerReset } from './owner-reset.js'
 import { serverHelpProblems } from '../../../release/src/help-assertions.js'
 import { ownerResetSuite, SECRET, BASE, type Driver, type RunOptions } from '../owner-reset.suite.js'
 import { SECRETS_TEXT, cleanup, controlSettings, makeWorld } from './test-kit.js'
 
+// [[OPS735]]: the secrets Better Auth is composed with are recorded for the shared suite (`vi.mock` is hoisted above every import).
+vi.mock('@vibase/auth', async (importOriginal) =>
+  (await import('../owner-reset.composed.js')).recordingAuth(await importOriginal()),
+)
+
 afterEach(() => cleanup())
+
+/** The names and text of every file under a directory. */
+function filesUnder(dir: string): string {
+  return readdirSync(dir, { recursive: true, encoding: 'utf8' })
+    .filter((f) => statSync(join(dir, f)).isFile())
+    .map((f) => `${f}\n${readFileSync(join(dir, f), 'utf8')}`)
+    .join('\n')
+}
 
 function world(o: RunOptions) {
   const r = o.record ?? {}
@@ -35,7 +50,13 @@ const driver: Driver = {
     const w = world(o)
     const argv = ['--env', 'demo', ...(o.email ? ['--email', o.email] : []), ...(o.dryRun ? ['--dry-run'] : [])]
     const code = await runOwnerReset(argv, w.deps)
-    return { code, out: w.out, err: w.err, asked: w.asked.map((a) => ({ prompt: a.prompt, out: a.out })) }
+    return {
+      code,
+      out: w.out,
+      err: w.err,
+      asked: w.asked.map((a) => ({ prompt: a.prompt, out: a.out })),
+      files: [w.config, w.tmpRoot].map(filesUnder).join('\n'),
+    }
   },
 }
 ownerResetSuite('vibase-server owner-reset', () => driver, { dryRun: true, question: true })

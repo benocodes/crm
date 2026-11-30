@@ -10,7 +10,7 @@
 //   pnpm -C packages/server-d1 bootstrap -- --org <name> --auth-provider better-auth --public-base-url <PUBLIC_BASE_URL> [--auth-org-id <name>] [--agent <name>] [--owner-email <email>]   (no human; seeds vibase-cli, CORE283; --owner-email issues the first owner invitation and prints its URL once, CORE245 P7)
 //   pnpm -C packages/server-d1 bootstrap -- --org <name> --auth-provider none --auth-org-id <name> --email <email> --agent <name>
 //   CONFIRM_REMOTE=1 pnpm -C packages/server-d1 bootstrap -- --remote --env <name> --key-env <NAME> --org ... (same flags)
-//   CONFIRM_REMOTE=1 pnpm -C packages/server-d1 bootstrap -- --remote --env <name> --owner-reset [--email <owner>]   (OPS307: a one-time owner reset link, or with no owner an owner invitation, printed once; Better Auth instances; AUTH_SECRET from .env.<name>)
+//   CONFIRM_REMOTE=1 pnpm -C packages/server-d1 bootstrap -- --remote --env <name> --owner-reset [--email <owner>]   (OPS307: a one-time owner reset link, or with no owner an owner invitation, printed once; Better Auth instances; needs only the Cloudflare credentials)
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -18,10 +18,8 @@ import { uuidv7 } from '@vibase/storage'
 import { openControlDb, type ControlDb, type D1Like } from '@vibase/storage-d1'
 import { bootstrapD1, probeBatchAtomicity, type BootstrapD1Result } from '../src/bootstrap-d1.js'
 import { runOwnerResetRemote } from './bootstrap-owner-reset.js'
-import { probeEnvFile } from './setup/env-file.js'
 import {
   CONFIG_PATH,
-  REPO_ROOT,
   ROOT_ENV_PATH,
   RemoteRefusal,
   loadRemoteEnv,
@@ -268,7 +266,6 @@ async function mainOwnerReset(): Promise<void> {
       unstable_readConfig({ config: CONFIG_PATH, env: envName }) as unknown as ConfigLike & {
         vars?: Record<string, unknown>
       },
-    readInstanceEnv: (envName) => probeEnvFile(undefined, envName, REPO_ROOT, ROOT_ENV_PATH),
     getPlatformProxy: (envName) => getPlatformProxy<{ DB: D1Like; CONTROL_DB?: D1Like }>(remoteProxyOptions(envName)),
     log: (l) => console.log(l),
     error: (l) => console.error(l),

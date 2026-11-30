@@ -749,6 +749,16 @@ Write the scenario so a tester can run it literally ([[CORE74]] needed two devia
   it**, and the writes are checked against the script's or route's source. This applies to whoever writes the
   runbook, a planner in review mode included. [[CORE729]]'s run 2 stopped on a query remote D1 refuses (six-term
   compound `SELECT`) and a wrong route (`/api/v1/me`; `me.get` is `/meta/v1/me`); both were found only by the run.
+  **Each literal in a write step or an expected output (a route, a link path the tool prints, a body, a status, an
+  error code) names the source file it was read from, beside it in the charter**; one the planner cannot cite is
+  marked "unverified" and the tester stops on it rather than improvising. [[OPS735]]'s run 1 stopped on the reset
+  link path, chartered as `/reset-password` from memory (live: `404`; `passwordResetUrl` makes `/app/reset-password`),
+  the second runbook in a row to fail on an unchecked literal; its run-2 charter cited every route and passed.
+- **A plan-time probe that needs a credential reads it inside a script** (a Node file in a temp dir that loads
+  `.env.<env>` and prints statuses only), never as a `curl -H "authorization: Bearer …"` argument or an exported
+  variable on the command line: AGENTS.md's no-secret-on-a-command-line rule binds the planner's probes as much as
+  the tester's steps. [[OPS735]]'s planner put the `smoked1` operator key on a `curl` line (735.14: not persisted,
+  no rotation needed; the next one might be).
 - **A migration over data seeds the old schema directly** (SQL against the database at the previous
   migration, or the previous build), never through the new Worker: since [[CORE61]] the new code answers
   `503 migrations_pending` until the database is current. List that `503` as an expected step.
@@ -792,7 +802,9 @@ A scenario states, in order:
 2. Every deferred item has a cycle or issue; the spec's **Implementation cycles** block lists them.
    The **Size** line's counts match the charter and sit within the budget.
 3. Every "Must be tested" bullet names its evidence.
-4. Commit straight to the knowledge repo's `main` and push (no PR; the coder and the reviewer must read the
+4. A remote E2E: every read in it was run as written (say when, as [[OPS735]]'s run-2 charter does), and every route,
+   printed path and expected answer in its write steps cites its source file.
+5. Commit straight to the knowledge repo's `main` and push (no PR; the coder and the reviewer must read the
    same charter):
 
 ```bash

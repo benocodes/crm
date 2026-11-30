@@ -11,7 +11,7 @@ import { initDeploymentOperation } from '../../src/init-deployment.js'
 import { PLACEHOLDER_DATABASE_ID, formatMigrationDiff, statusOf } from '../remote.js'
 import {
   GOOGLE_SECRET_NAMES,
-  authSecretManual,
+  authSecretKept,
   authSecretState,
   newAuthSecret,
   type BetterAuthInputs,
@@ -885,22 +885,20 @@ const secrets: Step = async (ctx) => {
     // [[GH442]] item 4: present secrets that this run does not replace.
     ...(stays.length > 0 && put.length > 0 ? [secretsKeptSentence(stays)] : []),
   ]
-  const manual = authState === 'd' ? authSecretManual(ba!.file) : undefined
+  // [[OPS732]] D9: state (d) is fine. It is said apart from the other names: no changed value in the file could apply to it.
+  const keptAuth = authState === 'd' ? authSecretKept(ba!.file) : undefined
   if (put.length === 0) {
-    if (manual) return result('secrets', 'manual', manual, kept.length ? kept : undefined)
-    return result(
-      'secrets',
-      'ok',
-      `${names.join(' and ')} are present and kept as they are: a changed value in the secrets file is not applied without --rotate-secrets${ctx.gmail ? ` (which never replaces ${NEVER_REPLACED})` : ''}${ba ? ' (AUTH_SECRET is never replaced)' : ''}`,
-      kept.length ? kept : undefined,
-    )
+    const others = keptAuth ? names.filter((n) => n !== 'AUTH_SECRET') : names
+    const unchanged =
+      others.length > 0
+        ? `${others.join(' and ')} are present and kept as they are: a changed value in the secrets file is not applied without --rotate-secrets${ctx.gmail ? ` (which never replaces ${NEVER_REPLACED})` : ''}${ba && !keptAuth ? ' (AUTH_SECRET is never replaced)' : ''}`
+        : undefined
+    return result('secrets', 'ok', [keptAuth, unchanged].filter(Boolean).join('; '), kept.length ? kept : undefined)
   }
+  if (keptAuth) kept.unshift(keptAuth)
   const status = put.filter((n) => present.includes(n)).length === put.length ? 'update' : 'create'
   const wouldPut = `${authState === 'a' ? `would generate AUTH_SECRET into ${ba!.file} and ` : 'would '}put ${put.join(', ')}`
-  if (ctx.opts.dryRun)
-    return manual
-      ? result('secrets', 'manual', manual, [wouldPut, ...kept])
-      : result('secrets', status, wouldPut, kept.length ? kept : undefined)
+  if (ctx.opts.dryRun) return result('secrets', status, wouldPut, kept.length ? kept : undefined)
   const values: Record<string, string> = {}
   if (put.includes('CLERK_SECRET_KEY')) values.CLERK_SECRET_KEY = ctx.keys!.secretKey
   if (put.includes('CLERK_JWT_KEY')) values.CLERK_JWT_KEY = await signingKeyPem(ctx)
@@ -926,9 +924,7 @@ const secrets: Step = async (ctx) => {
       `wrangler secret bulk failed (exit ${r.status ?? 'none'})${authState === 'a' ? `; AUTH_SECRET is in ${ba!.file}, the next run puts it` : ''}`,
     )
   const done = `put ${put.join(', ')}`
-  return manual
-    ? result('secrets', 'manual', manual, [done, ...kept])
-    : result('secrets', status, done, kept.length ? kept : undefined)
+  return result('secrets', status, done, kept.length ? kept : undefined)
 }
 
 /** `/.well-known/vibase` `auth` must equal what setup configured ([[OPS65]] D21). */

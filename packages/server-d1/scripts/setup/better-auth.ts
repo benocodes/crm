@@ -113,6 +113,6 @@ export type AuthSecretState = 'a' | 'b' | 'c' | 'd'
 export const authSecretState = (inFile: boolean, onWorker: boolean): AuthSecretState =>
   inFile ? (onWorker ? 'c' : 'b') : onWorker ? 'd' : 'a'
 
-/** State (d)'s `manual` line: the Worker has a secret the operator does not hold, and nothing replaces it ([[OPS249]] D3). */
-export const authSecretManual = (file: string): string =>
-  `AUTH_SECRET is set on the Worker but not in ${file}: owner-reset needs it; copy it in if you have it`
+/** What the secrets step says in state (d): the Worker's value is kept as it is, `--rotate-secrets` included, since the file has nothing to replace it with ([[OPS732]] D9). No command needs a copy. */
+export const authSecretKept = (file: string): string =>
+  `AUTH_SECRET is present on the Worker and kept (no copy in ${file})`
