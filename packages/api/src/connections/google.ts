@@ -134,7 +134,10 @@ export interface RefreshedToken {
   accessToken: string
   refreshToken: string | null
 }
-/** A refresh that failed, as a short code only (never the body, the URL or a token). `invalid_grant` is Google's verdict on the grant itself ([[CHN5]] D68). */
+/**
+ * A refresh that failed, as a short code only (never the body, the URL or a token). `invalid_grant` is Google's verdict on the grant itself ([[CHN5]] D68), Google's `unauthorized_client` included:
+ * a token issued to another client, after the client changed ([[CHN737]] D10).
+ */
 export class GoogleRefreshError extends Error {
   override name = 'GoogleRefreshError'
   constructor(readonly code: 'invalid_grant' | 'oauth_error' | 'token_endpoint' | 'bad_response') {
@@ -143,7 +146,7 @@ export class GoogleRefreshError extends Error {
 }
 /**
  * The refresh-token grant ([[CHN5]] D68): one POST of `grant_type=refresh_token`, the refresh token, client id and secret, as a form. A 400 whose
- * `error` is `invalid_grant` is Google's verdict on the grant. Every other failure (another OAuth error, a non-2xx, a network error) is a different
+ * `error` is `invalid_grant` or `unauthorized_client` is Google's verdict on the grant. Every other failure (another OAuth error, a non-2xx, a network error) is a different
  * code. Nothing returned or thrown carries a response body, the URL, a token or the secret.
  */
 export async function refreshAccessToken(p: {
@@ -178,7 +181,9 @@ export async function refreshAccessToken(p: {
     // not JSON: classified by status below
   }
   if (!res.ok) {
-    if (res.status === 400 && body.error === 'invalid_grant') throw new GoogleRefreshError('invalid_grant')
+    // RFC 6749 5.2 names a token "issued to another client" `invalid_grant`; Google's own docs name no code for it and it is reported to answer `unauthorized_client`.
+    if (res.status === 400 && (body.error === 'invalid_grant' || body.error === 'unauthorized_client'))
+      throw new GoogleRefreshError('invalid_grant')
     if (res.status < 500 && typeof body.error === 'string') throw new GoogleRefreshError('oauth_error')
     throw new GoogleRefreshError('token_endpoint')
   }

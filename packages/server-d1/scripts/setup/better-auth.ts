@@ -2,6 +2,7 @@
 // bootstrap steps share. Pure: no subprocess, no file, no network. Nothing here prints a value: refusals name the variable or the file.
 import { randomBytes } from 'node:crypto'
 import { parseEnv } from 'node:util'
+import { GOOGLE_CLIENT_ID_SUFFIX, googleClientIdProblem, looksLikeGoogleClientId } from '@vibase/api'
 import { AUTH_SECRET_MIN_LENGTH } from '../../src/auth-config.js'
 import { RemoteRefusal } from '../remote.js'
 import type { RecordedHost } from './host.js'
@@ -46,15 +47,6 @@ export function chooseProvider(flag: string | undefined, record: RecordedAuth | 
 
 /** The Worker secrets of the optional Google sign-in client ([[CORE294]] D7): both or neither. */
 export const GOOGLE_SECRET_NAMES = ['AUTH_GOOGLE_CLIENT_ID', 'AUTH_GOOGLE_CLIENT_SECRET'] as const
-
-/** [[GH442]] item 3: every Google OAuth client ID ends in this. */
-export const GOOGLE_CLIENT_ID_SUFFIX = '.apps.googleusercontent.com'
-export const looksLikeGoogleClientId = (v: string): boolean => v.trim().endsWith(GOOGLE_CLIENT_ID_SUFFIX)
-/** The refusal text for a client ID that is not one, or `null`. Names the variable and the file, never the value. */
-export const googleClientIdProblem = (name: string, v: string, file: string): string | null =>
-  looksLikeGoogleClientId(v)
-    ? null
-    : `${name} in ${file} does not end in ${GOOGLE_CLIENT_ID_SUFFIX}: it is not a Google OAuth client ID (are the client ID and the client secret swapped?)`
 
 export interface BetterAuthInputs {
   /** The instance's own file as shown to the owner (`.env.<env>`, or the secrets file's path). */

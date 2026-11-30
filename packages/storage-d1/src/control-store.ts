@@ -1595,7 +1595,7 @@ export const webhookStore = (c: ControlDb): WebhookStore => ({
 })
 
 // ---- Connector settings ([[CHN737]] D1, D11; [[CHN747]] P1). The store keeps and returns rows as given: it never sees CREDENTIALS_KEY, so sealing is the caller's. Each change is ONE control batch with its
-// `control_audit` row, whose detail holds setting NAMES only. The two writers are dormant: cycle c's owner endpoint is their first caller, which is why the package index does not export them yet. ----
+// `control_audit` row, whose detail holds setting NAMES only. The writers' one caller is the owner endpoint, through the port the composition builds ([[CHN748]]). ----
 export interface ConnectorSettingValue {
   name: string
   /** The plain value of a setting; the sealed text of a secret. */

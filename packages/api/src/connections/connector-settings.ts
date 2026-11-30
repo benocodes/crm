@@ -1,5 +1,6 @@
 // What a connector's settings are ([[CHN737]] D2) and how a secret one is sealed (D3). A definition is data: each setting's name, the environment name it stands for, whether it is secret and whether it is
-// required. The loader reads it today; the owner endpoint (cycle c) shares it and the seal pair.
+// required; beside it, one check per setting. The loader, the owner endpoint and `setup` share the checks and the seal pair.
+import { isValidPushVar } from './config.js'
 import { openToken, sealToken } from './credentials.js'
 
 export interface ConnectorSetting {
@@ -24,6 +25,68 @@ export const GMAIL_DEFINITION: ConnectorDefinition = {
     { name: 'push_subscription', env: 'GMAIL_PUSH_SUBSCRIPTION', secret: false, required: false },
     { name: 'push_service_account', env: 'GMAIL_PUSH_SERVICE_ACCOUNT', secret: false, required: false },
   ],
+}
+
+/** [[GH442]] item 3: every Google OAuth client ID ends in this. */
+export const GOOGLE_CLIENT_ID_SUFFIX = '.apps.googleusercontent.com'
+export const looksLikeGoogleClientId = (v: string): boolean => v.trim().endsWith(GOOGLE_CLIENT_ID_SUFFIX)
+/** `setup`'s refusal text for a client ID that is not one, or `null`. Names the variable and the file, never the value. */
+export const googleClientIdProblem = (name: string, v: string, file: string): string | null =>
+  looksLikeGoogleClientId(v)
+    ? null
+    : `${name} in ${file} does not end in ${GOOGLE_CLIENT_ID_SUFFIX}: it is not a Google OAuth client ID (are the client ID and the client secret swapped?)`
+
+const pushCheck =
+  (setting: string, env: Parameters<typeof isValidPushVar>[0], rule: string) =>
+  (value: string): string | null =>
+    isValidPushVar(env, value) ? null : `${setting}: ${rule}`
+
+/** [[CHN737]] D2's "Check" column, by setting name: what is wrong with a value, as a message that names the setting and never holds the value. */
+export const GMAIL_CHECKS: Record<string, (value: string) => string | null> = {
+  client_id: (v) =>
+    looksLikeGoogleClientId(v)
+      ? null
+      : `client_id: does not end in ${GOOGLE_CLIENT_ID_SUFFIX}: it is not a Google OAuth client ID (are the client ID and the client secret swapped?)`,
+  client_secret: (v) => {
+    if (v.trim() === '') return 'client_secret: must not be empty'
+    return looksLikeGoogleClientId(v)
+      ? 'client_secret: looks like a client ID (are the client ID and the client secret swapped?)'
+      : null
+  },
+  topic_name: pushCheck('topic_name', 'GMAIL_TOPIC_NAME', 'must look like projects/<project>/topics/<topic>'),
+  push_subscription: pushCheck(
+    'push_subscription',
+    'GMAIL_PUSH_SUBSCRIPTION',
+    'must look like projects/<project>/subscriptions/<subscription>',
+  ),
+  push_service_account: pushCheck('push_service_account', 'GMAIL_PUSH_SERVICE_ACCOUNT', 'must be an email address'),
+}
+
+export interface SettingProblem {
+  setting: string
+  message: string
+}
+
+/**
+ * What stops a write of `values` (the settings it would leave set, an omitted one absent), in the definition's order: each value's own check, a required setting that would not exist (a stored secret is
+ * kept, so it exists), and the optional settings, push's three, which go together ([[CHN5]] D87).
+ */
+export function checkGmailSettings(
+  values: Record<string, string | undefined>,
+  stored: { secretStored: boolean },
+): SettingProblem[] {
+  const together = GMAIL_DEFINITION.settings.filter((s) => !s.required)
+  const anyTogether = together.some((s) => values[s.name] !== undefined)
+  const problems: SettingProblem[] = []
+  for (const { name, secret, required } of GMAIL_DEFINITION.settings) {
+    const value = values[name]
+    let message: string | null = null
+    if (value !== undefined) message = GMAIL_CHECKS[name]!(value)
+    else if (required) message = secret && stored.secretStored ? null : `${name}: required`
+    else if (anyTogether) message = `${name}: the three push settings go together: set all of them or none`
+    if (message !== null) problems.push({ setting: name, message })
+  }
+  return problems
 }
 
 /** Seals a secret setting under the credentials key ([[CHN737]] D3: [[CHN5]] D4's format, no associated data): the stored value and the key version beside it. `iv` is 12 fresh random bytes. */
@@ -52,13 +115,4 @@ export async function openSecret(
   } catch {
     return problem
   }
-}
-
-export const looksLikeGoogleClientId = (_v: string): boolean => false
-export const GMAIL_CHECKS: Record<string, (value: string) => string | null> = {}
-export function checkGmailSettings(
-  _values: Record<string, string | undefined>,
-  _stored: { secretStored: boolean },
-): Array<{ setting: string; message: string }> {
-  return []
 }

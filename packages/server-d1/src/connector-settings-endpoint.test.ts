@@ -229,7 +229,12 @@ describe('GET: the view (D8)', () => {
     await seedClient(2)
     const body = (await get()).body
     expect(body.secrets).toEqual({ client_secret: { set: true, usable: false } })
-    expect(body.status).toEqual({ configured: false, push: false, problems: [OTHER_KEY_PROBLEM] })
+    // The loader's own answer (747.13): the parser's name for the value it did not get, and the stored setting's reason.
+    expect(body.status).toEqual({
+      configured: false,
+      push: false,
+      problems: ['GOOGLE_CLIENT_SECRET', OTHER_KEY_PROBLEM],
+    })
   })
 
   it('push complete is on with the GMAIL_SYNC binding and off without it', async () => {

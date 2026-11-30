@@ -45,6 +45,7 @@ import {
   workspaceRole,
   type ApiKeyControlRuntime,
   type ApprovalBound,
+  type ConnectorSettingsRuntime,
   type AuditRuntime,
   type AuthAdapter,
   type InvitationsRuntime,
@@ -77,6 +78,8 @@ import {
   readAuthProfile,
   readControlMarker,
   readConnectorSettings,
+  applyConnectorSettings,
+  deleteConnectorSettings,
   readOAuthClientName,
   readOAuthClientBound,
   acceptInvitation,
@@ -419,7 +422,7 @@ export function composeD1Worker(
   const clock = deps.clock ?? (() => new Date())
   // [[CHN737]] D4, D5: ONE Gmail loader per Worker. Every Gmail path below asks it on each use and keeps no answer (P1); it logs what is missing or malformed, names only ([[CHN5]] D58, P4). The
   // deployment's variables win; with none of Gmail's set it reads the control database, through the one function handed to it here. Google sign-in never asks it (D6).
-  const gmailLoader =
+  const gmailLoader: GmailLoader & { invalidate?: () => void } =
     deps.gmailLoader ??
     createGmailLoader(vars, {
       syncBound: env.GMAIL_SYNC !== undefined,
@@ -756,6 +759,18 @@ export function composeD1Worker(
       : null
   // [[CORE261]] P1: the audit log's read port over the control store, on every D1 composition ([[CORE326]] P3).
   const audit: AuditRuntime | null = control ? { port: { list: (a) => listControlAudit(control, a) } } : null
+  // [[CHN737]] D7, D11: the owner endpoint's port over the control store (Postgres hands none, so it has no such route). A write drops this isolate's loader copy; making the call reads nothing.
+  const connectorSettings: ConnectorSettingsRuntime | null = control
+    ? {
+        port: {
+          read: (connector) => readConnectorSettings(control, connector),
+          apply: (change) => applyConnectorSettings(control, change),
+          delete: (deletion) => deleteConnectorSettings(control, deletion),
+        },
+        env: vars,
+        invalidate: () => gmailLoader.invalidate?.(),
+      }
+    : null
   // [[CORE350]] P5: API keys are looked up in the control plane only ([[CORE329]]); the port is the one handle composition gives the API package for them.
   // [[CORE351]] P5: the same store serves the four `api_keys.*` operations.
   const apiKeys: ApiKeyControlRuntime | null = control
@@ -774,6 +789,7 @@ export function composeD1Worker(
       members,
       audit,
       apiKeys,
+      connectorSettings,
       workspace: { adapter: authAdapter, cliClientId },
       gmail: {
         // [[CORE572]] P2: the callback's session mode is named per auth provider, never inferred. Better Auth: the browser must hold the starter's live session (the reader is Better Auth's own lookup over `CONTROL_DB`).

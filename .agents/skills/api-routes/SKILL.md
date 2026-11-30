@@ -1451,7 +1451,9 @@ or an operation (`control-boundary.test.ts`, [[CORE259]] D5).
   (`applyConnectorSettings`, `deleteConnectorSettings`), through the port the composition hands over; each change is one
   control batch with its `connector_settings.updated` / `connector_settings.deleted` `control_audit` row (`target_type`
   `connector`, `target_id` the connector, `detail` the names set, cleared and secrets replaced, never a value) and
-  emits **no** CRM event. The writers have no caller until the owner endpoint (#748). The store never sees the key. The
+  emits **no** CRM event. Their one caller is the owner endpoint, `GET`/`PUT`/`DELETE /connector-settings/gmail`
+  (`connections/settings-endpoint.ts`, a root route over `ConnectorSettingsPort`, no operation; [[CHN737]] D7, [[CHN748]]),
+  which then drops the isolate's loader copy. The store never sees the key. The
   Gmail loader reads the table through `readConnectorSettings`, handed to it as a function. A connection's own status
   change still emits its event.
 

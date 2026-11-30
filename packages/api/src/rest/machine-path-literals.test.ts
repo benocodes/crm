@@ -8,11 +8,12 @@ import { describe, expect, it } from 'vitest'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../../..')
 // `channels/gmail/push.js` is a module path, not the URL
 const OLD = [/\/oauth\/google\/callback/, /\/gmail\/push(?!\.js)/, /\/webhooks\/clerk/]
-const NEW = ['/oauth/callback/google', '/inbound/gmail', '/inbound/clerk']
+const NEW = ['/oauth/callback/google', '/inbound/gmail', '/inbound/clerk', '/connector-settings/gmail']
 const DEFINITIONS = [
   /export const CALLBACK_PATH = '\/oauth\/callback\/google'/,
   /export const PUSH_PATH = '\/inbound\/gmail'/,
   /export const CLERK_WEBHOOK_PATH = '\/inbound\/clerk'/,
+  /export const GMAIL_SETTINGS_PATH = '\/connector-settings\/gmail'/,
 ]
 
 function walk(dir: string, out: string[] = []): string[] {
