@@ -113,6 +113,10 @@ export interface IdentitiesTable {
   contact_id: string | null
   own: BooleanColumn
 }
+/** Instance-wide reference data ([[CORE721]] D13): the identity kinds `identities.kind` references. Only numbered migrations write it; no operation reads it. */
+export interface IdentityKindsTable {
+  kind: string
+}
 export interface UsersTable {
   id: string
   created_at: Timestamp
@@ -582,6 +586,7 @@ export interface StorageDatabase {
   message_attachments: MessageAttachmentsTable
   message_sources: MessageSourcesTable
   thread_sources: ThreadSourcesTable
+  identity_kinds: IdentityKindsTable
 }
 
 export type Table = keyof StorageDatabase & string
@@ -674,6 +679,7 @@ export const COLUMN_KINDS = {
     merged_into_id: 'uuid',
     additional_props: 'json',
   },
+  identity_kinds: { kind: 'text' },
   identities: {
     id: 'uuid',
     created_at: 'timestamp',

@@ -178,6 +178,10 @@ status-like columns, JSONB shapes) goes in `src/types.ts`, which re-exports the 
 
 ## Append-only tables, vocabularies and sources ([[CORE25]])
 
+- **`identities.kind` is the one vocabulary held as data** ([[CORE721]] D5): `identity_kinds` has one row per kind,
+  added only by numbered migrations, and the key `identities_kind_fk` refuses any other kind; a new kind is an `INSERT`,
+  never a rebuild. Its rows are schema, not data (`clearD1` keeps them). Every other vocabulary stays a named CHECK.
+  `identities.value` keeps CHECKs for the two standard formats only (email, E.164 phone).
 - **Append-only by grant on Postgres, by trigger on D1.** A capture table gets `SELECT, INSERT` for `vault_authenticated`
   and no `UPDATE`/`DELETE` (migration 008); D1 has no grants, so each capture table has
   `CREATE TRIGGER <table>_append_only BEFORE UPDATE ON <table> BEGIN SELECT RAISE(ABORT, 'append_only'); END;`. There is
@@ -208,7 +212,8 @@ status-like columns, JSONB shapes) goes in `src/types.ts`, which re-exports the 
   `idx_<t>_organization_id_id` (C5, never a table-level `UNIQUE (organization_id, id)`) before the children are
   written: their composite FKs depend on it. Test it over data with child rows present and
   `PRAGMA foreign_key_check` empty after (the `identities` rebuild, `identities-unattached-schema.integration.test.ts`,
-  [[CORE408]]).
+  [[CORE408]]). `0002_identity_kinds.sql` ([[CORE721]]) is the current worked example, with a first-statement
+  `unit_assertion` guard that refuses the whole migration when an existing row would fail a new CHECK.
 - **A rebuild's test compares each re-created index and trigger by its `sqlite_master.sql`, not by its name.** If the test
   compares names only, a re-created index with a wrong column list still passes ([[CHN421]]'s first review). For an
   independent check before review, apply `0001..N-1` to a scratch file with the `sqlite3` CLI, dump `sqlite_master` for

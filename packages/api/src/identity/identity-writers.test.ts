@@ -11,11 +11,31 @@ const PARKED = ['db', 'storage-postgres', 'server-postgres']
 /** The two modules that may write `identities` rows' kind and value; a third is added here on purpose, with its own normalisation proof. */
 const DOORS = ['packages/api/src/identity/resolve.ts', 'packages/api/src/resources/identities.ts']
 
-/** The sources that write `identities` rows' kind or value (the red commit's stub finds nothing). */
+/**
+ * The sources that write `identities` rows' kind or value: a SQL or Kysely insert into the table, an update of it whose
+ * SET clause names `kind` or `value`, or a second prepared resource definition over it. A text scan: it sees the
+ * table named literally, not one built at run time.
+ */
 function findIdentityWriters(
-  _sources: readonly { path: string; text: string }[],
+  sources: readonly { path: string; text: string }[],
 ): Array<{ path: string; match: string }> {
-  return []
+  const WRITES = [
+    /\binsert\s+(?:or\s+\w+\s+)?into\s+["'`]?identities\b(?!_)/gi,
+    /\binsertInto\(\s*['"`]identities['"`]\s*\)/g,
+    /\bdefine(?:Prepared)?Resource\(\{[^}]{0,300}?\btable:\s*['"]identities['"]/g,
+  ]
+  // The SET clause: from the match to the statement's WHERE, so a filter on `value` is not an update of it.
+  const UPDATES = [/\bupdate\s+["'`]?identities["'`]?\s+set\b/gi, /\bupdateTable\(\s*['"`]identities['"`]\s*\)/g]
+  const found: Array<{ path: string; match: string }> = []
+  for (const { path, text } of sources) {
+    for (const re of WRITES) for (const m of text.matchAll(re)) found.push({ path, match: m[0] })
+    for (const re of UPDATES)
+      for (const m of text.matchAll(re)) {
+        const clause = text.slice(m.index + m[0].length, m.index + m[0].length + 600).split(/\bwhere\b|\.where\(/i)[0]!
+        if (/\b(kind|value)\b/.test(clause)) found.push({ path, match: m[0] })
+      }
+  }
+  return found
 }
 
 function sources(): Array<{ path: string; text: string }> {
@@ -25,7 +45,7 @@ function sources(): Array<{ path: string; text: string }> {
       const full = join(dir, d.name)
       if (d.isDirectory()) {
         if (!['node_modules', 'dist', 'test', 'fixtures', 'e2e'].includes(d.name)) walk(full)
-      } else if (/\.tsx?$/.test(d.name) && !/\.(test|suite|e2e)\.tsx?$|\.d\.ts$/.test(d.name))
+      } else if (/\.tsx?$/.test(d.name) && !/\.(test|suite|e2e|typecheck)\.tsx?$|\.d\.ts$/.test(d.name))
         out.push({ path: relative(ROOT, full), text: readFileSync(full, 'utf-8') })
     }
   }
@@ -54,7 +74,7 @@ describe('D14: no third writer of identities', () => {
     ['unquoted upper-case insert', "db.prepare('INSERT INTO identities (id) VALUES (?)')"],
     ['insert or ignore', "db.prepare('INSERT OR IGNORE INTO identities (id) VALUES (?)')"],
     ['kysely insert', "qc.db.insertInto('identities').values(row)"],
-    ['raw update of value', 'sql`update "identities" set "value" = ${v} where "id" = ${id}`'],
+    ['raw update of value', 'sql`update "identities" set "value" = ? where "id" = ?`'],
     ['raw update of kind', "db.prepare('UPDATE identities SET kind = ? WHERE id = ?')"],
     [
       'kysely update of value',
@@ -69,11 +89,8 @@ describe('D14: no third writer of identities', () => {
   })
 
   it.each([
-    ['a read', 'sql`select "value" from "identities" where "kind" = ${k}`'],
-    [
-      'an update of another column',
-      'sql`update "identities" set "contact_id" = ${c} where "kind" = ${k} and "value" = ${v}`',
-    ],
+    ['a read', 'sql`select "value" from "identities" where "kind" = ?`'],
+    ['an update of another column', 'sql`update "identities" set "contact_id" = ? where "kind" = ? and "value" = ?`'],
     ['a kysely update of another column', "db.updateTable('identities').set({ contact_id: c }).where('value', '=', v)"],
     ['another table', "db.insertInto('identities_backup').values(r)"],
     ['a merge reference entry', "{ def: identities, table: 'identities', column: 'contact_id', liveOnly: true }"],

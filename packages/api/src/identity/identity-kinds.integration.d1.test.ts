@@ -18,16 +18,16 @@ const schema = async (): Promise<any> => {
   return (await e.run(await op.prepare(e.env(), { params: {}, query: {}, body: undefined }))).value
 }
 const rows = async () =>
-  (await e.d1!.prepare('SELECT kind FROM identity_kinds').all()).results.map((r) => (r as { kind: string }).kind)
+  ((await e.d1!.prepare('SELECT kind FROM identity_kinds').all()).results ?? []).map(
+    (r) => (r as { kind: string }).kind,
+  )
 
 describe('D16: discoverable', () => {
   it('schema.get lists identity_kinds with its catalogue text and no resource', async () => {
     const t = (await schema()).tables.find((x: any) => x.name === 'identity_kinds')
-    expect(t).toMatchObject({ label: 'Identity kinds', resource: null, primary_key: ['kind'] })
+    expect(t).toMatchObject({ label: 'Identity kinds', resource: null })
     expect(t.description).toMatch(/identit/i)
-    expect(t.columns.map((c: any) => [c.name, c.description !== null && c.description.length > 0])).toEqual([
-      ['kind', true],
-    ])
+    expect(t.columns.map((c: any) => [c.name, c.primary_key, Boolean(c.description)])).toEqual([['kind', true, true]])
   })
   it('identities.kind references identity_kinds.kind and its values are still email and phone', async () => {
     const t = (await schema()).tables.find((x: any) => x.name === 'identities')
