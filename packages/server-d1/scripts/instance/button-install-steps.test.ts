@@ -24,7 +24,9 @@ import { runInstance, INSTANCE_HELP } from './main.js'
 import { ALL_MIGRATIONS, type SetupWorld } from './setup-kit.js'
 import { CONTROL_ALL } from './test-kit.js'
 import { GENERATED_SECRETS } from './button-install-steps.js'
-import type { InstanceDeps, RunResult } from './types.js'
+import type { InstanceDeps } from './types.js'
+
+type Ran = { status: number; stdout: string; stderr: string }
 
 let pair: WorkerPair
 beforeAll(async () => {
@@ -86,7 +88,11 @@ const callStep = (args: string[]): StepId | null => {
   if (j.includes(' migrations apply ')) return 'migrate'
   if (args[0] === 'd1' && args[1] === 'execute') {
     const sql = args[args.indexOf('--command') + 1] ?? ''
-    return /d1_migrations/.test(sql) ? 'migrate' : /from deployment|from control_deployment/.test(sql) ? 'bootstrap' : null
+    return /d1_migrations/.test(sql)
+      ? 'migrate'
+      : /from deployment|from control_deployment/.test(sql)
+        ? 'bootstrap'
+        : null
   }
   return null
 }
@@ -104,9 +110,10 @@ const rowsOf = (s: SetupWorld) => s.rows()
 /** A claimed deploy: the instance ends as `setup` leaves it, read from the databases and the fake account. */
 async function leftBehind(s: SetupWorld) {
   const org = (await pair.d1.prepare('select name from organizations').all()).results as { name: string }[]
-  const marker = (await pair.d1
-    .prepare('select auth_provider, auth_org_id from deployment')
-    .first()) as { auth_provider: string; auth_org_id: string } | null
+  const marker = (await pair.d1.prepare('select auth_provider, auth_org_id from deployment').first()) as {
+    auth_provider: string
+    auth_org_id: string
+  } | null
   const control = (await pair.control
     .prepare('select organization_id from control_deployment where singleton = 1')
     .first()) as { organization_id: string } | null
@@ -288,7 +295,7 @@ const FAULTS: Fault[] = [
     step: 'secrets',
     deployed: true,
     opts: (on) => ({
-      intercept: (a): RunResult | undefined =>
+      intercept: (a): Ran | undefined =>
         on() && a[0] === 'secret' && a[1] === 'list' ? { status: 1, stdout: '', stderr: 'list refused' } : undefined,
     }),
   },
@@ -376,7 +383,7 @@ describe('2. resume after a failure at each step (matrix)', () => {
 
 describe('3. secrets: only the absent ones are generated, none is replaced, read or printed', () => {
   const subsets = (names: readonly string[]): string[][] =>
-    names.reduce<string[][]>((acc, n) => [...acc, ...acc.map((x) => [...x, n])], [[]])
+    Array.from({ length: 2 ** names.length }, (_, mask) => names.filter((_n, i) => (mask >> i) & 1))
   it.each(subsets(GENERATED_SECRETS).map((present) => [present.join('+') || 'none', present] as const))(
     'on the Worker already: %s',
     async (_name, present) => {
@@ -402,14 +409,16 @@ describe('3. secrets: only the absent ones are generated, none is replaced, read
         expect(filesHolding(v, s.w.tmpRoot, s.w.config, s.w.deps.homedir, clone.dir)).toEqual([])
       }
       for (const c of s.w.wrangler) if (c !== bulk) expect(c.input ?? '').not.toContain('{')
-      expect(s.sim.secrets.sort()).toEqual([...new Set([...present, 'AUTH_GOOGLE_CLIENT_ID', ...GENERATED_SECRETS])].sort())
+      expect(s.sim.secrets.sort()).toEqual(
+        [...new Set([...present, 'AUTH_GOOGLE_CLIENT_ID', ...GENERATED_SECRETS])].sort(),
+      )
     },
   )
   it('an unreadable list exits 3 at secrets with no bulk call and nothing generated', async () => {
     for (const intercept of [
-      (a: string[]): RunResult | undefined =>
+      (a: string[]): Ran | undefined =>
         a[0] === 'secret' && a[1] === 'list' ? { status: 1, stdout: '', stderr: 'denied' } : undefined,
-      (a: string[]): RunResult | undefined =>
+      (a: string[]): Ran | undefined =>
         a[0] === 'secret' && a[1] === 'list' ? { status: 0, stdout: 'not json', stderr: '' } : undefined,
     ]) {
       const s = world({ intercept })
@@ -466,7 +475,6 @@ describe('4. bootstrap’s refusals are setup’s, shared', () => {
 })
 
 describe('5. verify reads /health and /auth/claim', () => {
-  const REL = (s: SetupWorld) => release(s)
   const bad: { name: string; health: (s: SetupWorld, b: Record<string, unknown>) => Response; needle: RegExp }[] = [
     {
       name: 'another version',
@@ -518,7 +526,6 @@ describe('5. verify reads /health and /auth/claim', () => {
     const s = world({ claim: true })
     expect(await run(s, mkClone()), s.w.all()).toBe(0)
     expect(s.w.out.slice(-2)).toEqual([`host: ${HOST}`, `claim: ${URL_BASE}/app/setup`])
-    expect(REL(s).version).toBeTruthy()
   })
   it('claimable: false says the instance already has an owner, prints no claim URL, exit 0', async () => {
     const s = world({ claim: false })
@@ -536,7 +543,9 @@ describe('6. the command is registered and its log is clean', () => {
     const s = world()
     const clone = mkClone()
     const io = { stdout: () => {}, stderr: () => {}, env: s.w.deps.env }
-    expect(await runInstance(['button-install', '--config', clone.config, '--dry-run'], io, s.w.pkg.dir, s.w.deps)).toBe(0)
+    expect(
+      await runInstance(['button-install', '--config', clone.config, '--dry-run'], io, s.w.pkg.dir, s.w.deps),
+    ).toBe(0)
     expect(s.w.out.join('\n')).toContain(`${PROGRAM.slice(0, -2)}: ${WORKER}`)
     expect(INSTANCE_HELP).toContain('vibase-server button-install [--config <path>] [--dry-run]')
     const refused = world()

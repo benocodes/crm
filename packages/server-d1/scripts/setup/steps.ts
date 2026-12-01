@@ -864,15 +864,8 @@ function repairLines(ctx: Ctx, marker: Marker): string[] {
   const none = `CONFIRM_REMOTE=1 pnpm -C packages/server-d1 bootstrap -- --remote --env ${opts.env} --key-env <NAME> --org <name> --auth-provider none --auth-org-id ${opts.env} --email <email> --agent <name>`
   const builtIn = `CONFIRM_REMOTE=1 pnpm -C packages/server-d1 bootstrap -- --remote --env ${opts.env} --key-env <NAME> --org <name> --auth-provider better-auth --auth-org-id ${opts.env} --public-base-url https://${opts.apiHost} --agent <name>`
   const clerk = `CONFIRM_REMOTE=1 pnpm -C packages/server-d1 bootstrap -- --remote --env ${opts.env} --key-env <NAME> --org <name> --issuer ${want.authOrgId} --agent <name>`
-  if (
-    marker !== null &&
-    marker !== 'no-table' &&
-    (marker.authProvider !== want.authProvider || marker.authOrgId !== want.authOrgId)
-  ) {
-    return [
-      `the database is marked ${marker.authProvider}:${marker.authOrgId}, not ${want.authProvider}:${want.authOrgId}: it belongs to another deployment`,
-    ]
-  }
+  const other = markerProblem(want, marker === 'no-table' ? null : marker, undefined)
+  if (other !== null) return [other]
   if (marker !== null && marker !== 'no-table' && marker.organizations > 0) {
     return [
       `this env is bootstrapped; create agents and keys through agents.create and api_keys.create on /meta/v1 (${opts.auth === 'none' ? 'with an existing owner key' : 'after vibase login'})`,
