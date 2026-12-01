@@ -165,6 +165,7 @@ interface Row {
   clone?: CloneOpts
   world?: (s: () => SetupWorld) => WorldOpts
   needle: string | RegExp
+  notNeedle?: RegExp
 }
 const OWN_VARS = async (): Promise<Record<string, string>> => {
   const s = world()
@@ -217,8 +218,18 @@ const ROWS: Row[] = [
     world: () => ({ sim: { subdomain: { subdomain: 'team', puts: [], denied: true } } }),
     needle: 'HTTP 403',
   },
-  { name: 'a custom object in the schema file', clone: { schema: DECLARED }, needle: 'not supported yet' },
-  { name: 'an extension field in the schema file', clone: { schema: EXTENDED }, needle: 'not supported yet' },
+  {
+    name: 'a custom object in the schema file',
+    clone: { schema: DECLARED },
+    needle: /not supported yet[\s\S]*empty or delete vibase\.schema\.json[\s\S]*push again/,
+    notNeedle: /vibase-server (redeploy|setup|upgrade)/,
+  },
+  {
+    name: 'an extension field in the schema file',
+    clone: { schema: EXTENDED },
+    needle: /not supported yet[\s\S]*empty or delete vibase\.schema\.json[\s\S]*push again/,
+    notNeedle: /vibase-server (redeploy|setup|upgrade)/,
+  },
   { name: 'a schema file that does not parse', clone: { schema: '{"version":' }, needle: 'vibase.schema.json' },
   { name: 'an owner', world: () => ({ sim: OWNER }), needle: 'an owner (1 live owner membership)' },
   {
@@ -294,6 +305,7 @@ describe('1. every refusal before a write (matrix: with and without --dry-run)',
         expect(code, s.w.all()).toBe(2)
         expect(s.w.err.join('\n')).toMatch(new RegExp(`^${PROGRAM}`))
         expect(s.w.err.join('\n')).toMatch(row.needle)
+        if (row.notNeedle) expect(s.w.err.join('\n')).not.toMatch(row.notNeedle)
         nothingWritten(s, before, read())
         noSecrets(s)
       })

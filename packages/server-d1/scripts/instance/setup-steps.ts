@@ -14,12 +14,12 @@ import {
   GOOGLE_SECRET_NAMES,
   authSecretKept,
   authSecretState,
+  betterAuthVars,
   newAuthSecret,
   type BetterAuthInputs,
 } from '../setup/better-auth.js'
 import { clerkStep, configuredCliClientId, signingKeyPem, type ClerkCtx } from '../setup/clerk.js'
 import type { ClerkKeys } from '../setup/clerk-keys.js'
-import { betterAuthVars } from '../setup/better-auth.js'
 import { desiredBlock } from '../setup/config-editor.js'
 import {
   CONTROL_MARKER_SQL,

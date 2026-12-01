@@ -146,7 +146,7 @@ function checkSchemaFile(config: string): void {
   }
   if (isFile(run))
     throw new InstanceRefusal(
-      `${path} declares custom objects or fields: custom-schema templates are not supported yet (the Deploy button installs with an empty schema; apply a schema after linking, with vibase-server redeploy --schema)`,
+      `${path} declares custom objects or fields: custom-schema templates are not supported yet (the Deploy button installs with an empty schema): empty or delete vibase.schema.json in the repository and push again; a custom schema can be applied with the vibase-server CLI once the instance is linked)`,
     )
 }
 

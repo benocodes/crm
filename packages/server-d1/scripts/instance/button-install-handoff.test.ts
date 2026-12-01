@@ -1,7 +1,7 @@
 // [[OPS241]] cycle 1, obligation 4: the installer's refusal hands off to commands that accept the instance. The refusal names `link`, `upgrade` and `owner-reset`; this suite runs each as named, on the instance the
 // refusal describes (a real pair of D1s the way the button's bootstrap leaves them: the deployment and control markers, no human, no owner), and checks that `link` succeeds and that the others pass their own
 // record and provider checks on the record it wrote. The refusal's Found lines are the same function setup's refusal prints.
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { openControlDb } from '@vibase/storage-d1'
@@ -14,7 +14,6 @@ import { runOwnerReset } from './owner-reset.js'
 import { ALL_MIGRATIONS, setupWorld, type SetupWorld } from './setup-kit.js'
 import { ACCOUNT, cleanup, CONTROL_UUID, mkTmp, TOKEN, UUID } from './test-kit.js'
 import { runUpgrade } from './upgrade.js'
-import { writeFileSync } from 'node:fs'
 
 let pair: WorkerPair
 beforeAll(async () => {
