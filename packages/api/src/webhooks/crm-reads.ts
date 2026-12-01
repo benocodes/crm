@@ -1,5 +1,4 @@
-import { sql } from 'kysely'
-import { codecs, defineOperation, readAll, readMaybe, unit, type PreparedOperation } from '@vibase/storage'
+import { codecs, defineOperation, memberOf, readAll, readMaybe, unit, type PreparedOperation } from '@vibase/storage'
 import { toEvent, type FeedEvent } from '../events/feed.js'
 import type { Registry } from '../registry.js'
 import { ScopeSet } from '../scopes.js'
@@ -76,9 +75,13 @@ export function readEligibleAgents(organizationId: string): PreparedOperation<Ag
     mutates: false,
     reads: (qc) => ({
       rows: readAll(
-        sql`select id, scopes, disabled_at, delegated_by from agents where organization_id = ${organizationId} and disabled_at is null and delegated_by is null order by id`.compile(
-          qc.db,
-        ),
+        qc.db
+          .selectFrom('agents')
+          .select(['agents.id', 'agents.scopes', 'agents.disabled_at', 'agents.delegated_by'])
+          .where('agents.organization_id', '=', organizationId)
+          .where('agents.disabled_at', 'is', null)
+          .where('agents.delegated_by', 'is', null)
+          .orderBy('agents.id'),
       ),
     }),
     build: (found) => unit({ steps: [], events: [], decode: () => found.all('rows').map(agentOf) }),
@@ -96,14 +99,26 @@ export function readAgentsAndEvents(a: {
     mutates: false,
     reads: (qc) => ({
       agents: readAll(
-        sql`select id, scopes, disabled_at, delegated_by from agents where organization_id = ${a.organizationId} and id in (select value from json_each(${JSON.stringify(a.agentIds)}))`.compile(
-          qc.db,
-        ),
+        qc.db
+          .selectFrom('agents')
+          .select(['agents.id', 'agents.scopes', 'agents.disabled_at', 'agents.delegated_by'])
+          .where('agents.organization_id', '=', a.organizationId)
+          .where(memberOf(qc, 'agents', 'id', a.agentIds)),
       ),
       events: readAll(
-        sql`select id, created_at, type, resource_type, resource_id, actor_id, "before", "after" from events where id in (select value from json_each(${JSON.stringify(a.eventIds)}))`.compile(
-          qc.db,
-        ),
+        qc.db
+          .selectFrom('events')
+          .select([
+            'events.id',
+            'events.created_at',
+            'events.type',
+            'events.resource_type',
+            'events.resource_id',
+            'events.actor_id',
+            'events.before',
+            'events.after',
+          ])
+          .where(memberOf(qc, 'events', 'id', a.eventIds)),
       ),
     }),
     build: (found) =>
