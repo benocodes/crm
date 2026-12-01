@@ -33,7 +33,7 @@ const BUCKET = 'acme-crm-bodies'
 const HOST = `${WORKER}.team.workers.dev`
 const PROGRAM = 'vibase-server button-install: '
 const DECLARED = `${JSON.stringify({ version: 1, define: { projects__c: { label: 'Projects', fields: { code: { kind: 'text' } } } } })}\n`
-const EXTENDED = `${JSON.stringify({ version: 1, define: {}, extend: { contacts: { fields: { tier__c: { kind: 'money' } } } } })}\n`
+const EXTENDED = `${JSON.stringify({ version: 1, define: {}, extend: { contacts: { fields: { tier__c: { kind: 'text' } } } } })}\n`
 const OBJECT_DDL = 'create table "projects__c" ("id" text primary key)'
 const FIELD_DDL = 'alter table "contacts" add column "tier__c" text'
 const OWNER = { owners: 1, applied: [...ALL_MIGRATIONS] }
@@ -559,14 +559,22 @@ describe('5. no secret, no file, still dormant', () => {
       expect(s.w.wrangler.every((c) => c.configPath === null || !existsSync(c.configPath))).toBe(true)
     }
   })
-  it('the default clone is ./wrangler.jsonc of the working directory: with no --config nothing in an empty directory is created', async () => {
+  it('with no --config the clone is ./wrangler.jsonc of the working directory, and a run in an empty directory with an empty home creates nothing', async () => {
     const empty = mkTmp('ops241-empty-')
-    mkdirSync(join(empty, 'sub'))
     const s = world()
-    const code = await runButtonInstall([], s.w.deps)
-    // The suite's own working directory has no wrangler.jsonc of a button: a refusal, never a file.
-    expect([0, 2]).toContain(code)
-    expect(snapshot(empty)).toEqual([`${join(empty, 'sub')}/`])
+    const here = process.cwd()
+    const home = snapshot(s.w.config, s.w.deps.homedir)
+    process.chdir(empty)
+    try {
+      expect(await runButtonInstall([], s.w.deps), s.w.all()).toBe(2)
+      expect(s.w.err.join('\n')).toMatch(/cannot read .*wrangler\.jsonc/)
+      expect(await runButtonInstall(['--dry-run'], s.w.deps)).toBe(2)
+    } finally {
+      process.chdir(here)
+    }
+    expect(snapshot(empty)).toEqual([])
+    expect(snapshot(s.w.config, s.w.deps.homedir)).toEqual(home)
+    expect(readdirSync(s.w.tmpRoot)).toEqual([])
   })
   it('vibase-server button-install is still an unknown command (this test is meant to break: OPS783 registers it and deletes it)', async () => {
     const out: string[] = []
