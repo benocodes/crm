@@ -46,6 +46,7 @@ import {
   type ApiKeyControlRuntime,
   type ApprovalBound,
   type ConnectorSettingsRuntime,
+  type CredentialStore,
   type AuditRuntime,
   type AuthAdapter,
   type InvitationsRuntime,
@@ -102,6 +103,7 @@ import {
   readControlMigrations,
   webhookStore,
   apiKeyStore,
+  credentialStore,
   readMigrationState,
   runAuthSweep,
   type ControlDb,
@@ -315,6 +317,15 @@ function withBearerCors(res: Response, origin: string): Response {
   headers.set('access-control-allow-origin', origin)
   headers.append('vary', 'Origin')
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
+}
+
+/**
+ * [[CORE758]] D8: the connection credentials' port, over the Worker's control binding (never `DB`) and the instance's organisation, which the caller takes from its CRM binding (the deployment row).
+ * Nothing calls it yet: connect, the connection delete and the token resolver still use the CRM table.
+ */
+export function credentialStoreFor(env: Pick<D1WorkerEnv, 'CONTROL_DB'>, organizationId: string): CredentialStore {
+  if (!env.CONTROL_DB) throw new Error('the credential store needs the CONTROL_DB binding')
+  return credentialStore(openControlDb(env.CONTROL_DB), organizationId)
 }
 
 /**

@@ -1684,6 +1684,106 @@ export async function deleteConnectorSettings(c: ControlDb, a: ConnectorSettings
   ])
 }
 
+// ---- Connection credentials ([[CORE758]] D6, D8). The sealed refresh token of a connected account; the store keeps what it is given and never sees CREDENTIALS_KEY. Every statement names the
+// organisation. A write is no resource: no `control_audit` row ([[CORE758]] D12) and nothing in the CRM database.
+export interface ConnectionCredentialRecord {
+  id: string
+  /** The sealed refresh token. */
+  sealed: string
+  /** The `CREDENTIALS_KEY_VERSION` it was sealed under. */
+  keyVersion: number
+}
+export interface NewConnectionCredential extends ConnectionCredentialRecord {
+  connectionId: string
+  createdBy: string
+  createdAt: string
+}
+
+/** The connection's latest row by `created_at`, then `id`; null when it has none. */
+export async function readNewestConnectionCredential(
+  c: ControlDb,
+  organizationId: string,
+  connectionId: string,
+): Promise<ConnectionCredentialRecord | null> {
+  const row = await raw(c)
+    .prepare(
+      'select id, sealed, key_version from connection_credentials where organization_id = ? and connection_id = ? order by created_at desc, id desc limit 1',
+    )
+    .bind(organizationId, connectionId)
+    .first()
+  return row ? { id: row.id as string, sealed: row.sealed as string, keyVersion: Number(row.key_version) } : null
+}
+
+const credentialInsert = (d1: D1Like, organizationId: string, a: NewConnectionCredential) =>
+  d1
+    .prepare(
+      'insert into connection_credentials (id, created_at, organization_id, created_by, connection_id, sealed, key_version) values (?, ?, ?, ?, ?, ?, ?)',
+    )
+    .bind(a.id, a.createdAt, organizationId, a.createdBy, a.connectionId, a.sealed, a.keyVersion)
+const otherCredentialsDelete = (d1: D1Like, organizationId: string, connectionId: string, keepId: string) =>
+  d1
+    .prepare('delete from connection_credentials where organization_id = ? and connection_id = ? and id <> ?')
+    .bind(organizationId, connectionId, keepId)
+
+export async function insertConnectionCredential(
+  c: ControlDb,
+  organizationId: string,
+  a: NewConnectionCredential,
+): Promise<void> {
+  await credentialInsert(raw(c), organizationId, a).run()
+}
+
+/** Inserts `a` and deletes the connection's other rows in one control batch. */
+export async function rotateConnectionCredential(
+  c: ControlDb,
+  organizationId: string,
+  a: NewConnectionCredential,
+): Promise<void> {
+  const d1 = raw(c)
+  await d1.batch([
+    credentialInsert(d1, organizationId, a),
+    otherCredentialsDelete(d1, organizationId, a.connectionId, a.id),
+  ])
+}
+
+export async function deleteOtherConnectionCredentials(
+  c: ControlDb,
+  organizationId: string,
+  connectionId: string,
+  keepId: string,
+): Promise<void> {
+  await otherCredentialsDelete(raw(c), organizationId, connectionId, keepId).run()
+}
+
+export async function deleteConnectionCredential(c: ControlDb, organizationId: string, id: string): Promise<void> {
+  await raw(c)
+    .prepare('delete from connection_credentials where organization_id = ? and id = ?')
+    .bind(organizationId, id)
+    .run()
+}
+
+export async function deleteAllConnectionCredentials(
+  c: ControlDb,
+  organizationId: string,
+  connectionId: string,
+): Promise<void> {
+  await raw(c)
+    .prepare('delete from connection_credentials where organization_id = ? and connection_id = ?')
+    .bind(organizationId, connectionId)
+    .run()
+}
+
+/** The credential store as the port `@vibase/api` declares: the functions above bound to one control handle and the instance's organisation, which no call passes. */
+export const credentialStore = (c: ControlDb, organizationId: string) => ({
+  newest: (connectionId: string) => readNewestConnectionCredential(c, organizationId, connectionId),
+  insert: (row: NewConnectionCredential) => insertConnectionCredential(c, organizationId, row),
+  rotate: (row: NewConnectionCredential) => rotateConnectionCredential(c, organizationId, row),
+  deleteOthers: (connectionId: string, keepId: string) =>
+    deleteOtherConnectionCredentials(c, organizationId, connectionId, keepId),
+  deleteById: (id: string) => deleteConnectionCredential(c, organizationId, id),
+  deleteAll: (connectionId: string) => deleteAllConnectionCredentials(c, organizationId, connectionId),
+})
+
 // ---- The first-party OAuth client store ([[CORE623]] D4, D5, D6, D9): create, list, get, update and delete over `auth_oauth_clients` and `auth_oauth_client_resources`, with hand-written SQL in the encodings
 // Better Auth itself writes (JSON arrays as text, booleans as 0/1, ISO-8601 text), proven against the real library's authorize, token and refresh. Every change is ONE control batch with its
 // `oauth_client.*` `control_audit` row ([[CORE259]] D12), and a guarded change that matches no first-party row writes nothing, audit row included.
