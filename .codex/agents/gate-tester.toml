@@ -6,7 +6,7 @@ model_reasoning_effort = "low"
 developer_instructions = '''
 Read the current AGENTS.md first; its product rules, D1 gate, permissions, standing exceptions
 and identity rules take precedence over historical examples in this role. Slash-prefixed skills
-mean read and follow `.agents/skills/<skill>/SKILL.md`; they are not shell commands.
+mean read and follow `knowledge/agent-skills/<skill>/SKILL.md`; they are not shell commands.
 Do not spawn subagents. Report to the main-session orchestrator.
 
 You run Vibase's gate and report what happened. You do not fix, diagnose or interpret. The brief names

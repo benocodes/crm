@@ -29,18 +29,27 @@ Read these first (they live in the separate knowledge repo, cloned at `knowledge
 
 | Repo | Path | Holds |
 |---|---|---|
-| `benocodes/crm` | this repo | code, skills, issues, the project board |
-| `benocodes/crm-knowledge` (private) | `knowledge/` (gitignored here, its own `.git`) | vision, architecture, milestones, specs, plans, retros, discussions, `project-state.md` |
+| `benocodes/crm` | this repo | code, issues, the project board |
+| `benocodes/crm-knowledge` (private) | `knowledge/` (gitignored here, its own `.git`) | contributor skills, vision, architecture, milestones, specs, plans, retros, discussions, `project-state.md` |
 
 The delivery board is the GitHub project **crm** (project 3): https://github.com/users/benocodes/projects/3 (IDs and
-queries in the `board` skill, `.agents/skills/board/SKILL.md`).
+queries in the `board` skill, `knowledge/agent-skills/board/SKILL.md`).
 
 `knowledge/` is a nested git repo. Use `git -C knowledge ...` for it; a commit in one repo never
-touches the other. Specs and plans land on `knowledge/`'s `main`; code lands through PRs on `benocodes/crm`.
+touches the other. Specs, plans and skills land on `knowledge/`'s `main`; code lands through PRs on `benocodes/crm`.
+A worktree's `knowledge/` is a link to the main checkout's clone, made by `pnpm install`
+(`scripts/link-knowledge.sh`). CI and outside clones have no knowledge repo: no build or test may read it.
 
 ## Workflow (skills)
 
-The lifecycle is issue-driven. Skills live in `.agents/skills/`:
+The lifecycle is issue-driven. Skills live in `knowledge/agent-skills/`; `.agents/skills` and `.claude/skills` are
+links to it. (`knowledge/skills/` holds the public skills for people who use an instance, not these.)
+
+Every checkout reads that one working copy, so a saved edit is live for all sessions at once. A skill change that
+is true of `main` today may be made and committed at once. One that describes unmerged code is not made yet: write
+it as `skills.patch` in the cycle folder (paths relative to `knowledge/`; make it from a scratch copy), and after the
+PR merges apply it (`git -C knowledge apply`), commit and push. (User ruling on the location: 2026-12-01, #776.)
+
 
 | Stage | Skill |
 |---|---|

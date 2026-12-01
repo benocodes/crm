@@ -9,6 +9,7 @@
   },
   "scripts": {
     "changeset": "changeset",
+    "prepare": "sh scripts/link-knowledge.sh",
     "vibase": "node scripts/vibase.mjs",
     "test-scan": "node scripts/test-scan/cli.ts",
     "orchestrator": "bash scripts/launch-orchestrator.sh",
