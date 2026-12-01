@@ -105,11 +105,16 @@ async function countConnections(c: Context<AppEnv>, organizationId: string): Pro
   return (await execute(c.var.storage, identity, op)).value
 }
 
-const connectionsExist = (count: number) =>
+/** What each write does to the connected mailboxes ([[CHN737]] D10, 749.1): another client strands their tokens; a removal leaves them to resume under the same client. */
+const AFTER_CHANGE = {
+  client: 'will each have to be reconnected',
+  removal: 'will stop syncing and resume when the same client is set again',
+}
+const connectionsExist = (count: number, after: keyof typeof AFTER_CHANGE) =>
   new SettingsRefusal(
     409,
     'connections_exist',
-    `${count} connected mailbox(es) will each have to be reconnected: confirm with confirm_reconnect`,
+    `${count} connected mailbox(es) ${AFTER_CHANGE[after]}: confirm with confirm_reconnect`,
     { connections: count },
   )
 
@@ -256,7 +261,7 @@ export function gmailSettingsHandler(deps: ConnectorSettingsHandlerDeps) {
       connections > 0 &&
       body.confirm_reconnect !== true
     )
-      throw connectionsExist(connections)
+      throw connectionsExist(connections, 'client')
 
     const { key, keyVersion } = credentialsKeyOf(env)
     const set: ConnectorSettingValue[] = []
@@ -287,7 +292,7 @@ export function gmailSettingsHandler(deps: ConnectorSettingsHandlerDeps) {
   /** D10. Allowed under the deployment source too: it only clears stale rows there. */
   async function remove(c: Context<AppEnv>, organizationId: string): Promise<number> {
     const connections = await countConnections(c, organizationId)
-    if (connections > 0 && c.req.query('confirm_reconnect') !== 'true') throw connectionsExist(connections)
+    if (connections > 0 && c.req.query('confirm_reconnect') !== 'true') throw connectionsExist(connections, 'removal')
     await port.delete({
       connector: CONNECTOR,
       actorId: c.var.principal.actor.id,

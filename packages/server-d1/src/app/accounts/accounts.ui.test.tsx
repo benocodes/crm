@@ -41,7 +41,16 @@ const fakeApi = (
   ),
 })
 const show = (api: ReturnType<typeof fakeApi>, scopes: string[] = RW, navigate = vi.fn()) => {
-  render(<AccountsPage api={api as never} userId={ME} scopes={scopes} now={() => NOW} navigate={navigate} />)
+  render(
+    <AccountsPage
+      api={api as never}
+      userId={ME}
+      workspaceRole="member"
+      scopes={scopes}
+      now={() => NOW}
+      navigate={navigate}
+    />,
+  )
   return navigate
 }
 const noViolations = async () => {
@@ -95,7 +104,9 @@ describe('lists and states (group 4: D2, D12)', () => {
         return new Response(JSON.stringify({ id, value: `${id.slice(2)}@x.test` }))
       }) as unknown as typeof fetch,
     })
-    render(<AccountsPage api={api} userId={ME} scopes={RW} now={() => NOW} navigate={() => {}} />)
+    render(
+      <AccountsPage api={api} userId={ME} workspaceRole="member" scopes={RW} now={() => NOW} navigate={() => {}} />,
+    )
     await screen.findByText('amy@x.test')
     expect(screen.getByText('bob@x.test')).toBeTruthy()
     expect(urls.filter((u) => u.includes('/connections'))).toHaveLength(2)
@@ -220,7 +231,7 @@ describe('Connect Gmail and Reconnect (group 3: D3)', () => {
     const user = userEvent.setup()
     await user.click(screen.getAllByRole('button', { name: 'Connect Gmail' })[0]!)
     expect((await screen.findByRole('alert')).textContent).toBe(
-      "Gmail is not set up on this instance. The instance's operator sets it up (see the setup guide).",
+      'Gmail is not set up on this instance. An owner sets it up on this page.',
     )
     expect(navigate).not.toHaveBeenCalled()
     expect((screen.getAllByRole('button', { name: 'Connect Gmail' })[0] as HTMLButtonElement).disabled).toBe(false)
@@ -292,7 +303,16 @@ describe('the connect return (group 2: D4)', () => {
     const replace = vi.spyOn(history, 'replaceState')
     const assign = vi.fn()
     const api = fakeApi({ connections: async () => ok([conn('c-amy', { identity_id: 'i-amy' })]) })
-    render(<AccountsPage api={api as never} userId={ME} scopes={RW} now={() => NOW} navigate={assign} />)
+    render(
+      <AccountsPage
+        api={api as never}
+        userId={ME}
+        workspaceRole="member"
+        scopes={RW}
+        now={() => NOW}
+        navigate={assign}
+      />,
+    )
     expect(location.pathname + location.search).toBe('/app/accounts?x=1')
     expect(replace).toHaveBeenCalled()
     expect(assign).not.toHaveBeenCalled()

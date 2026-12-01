@@ -1,5 +1,5 @@
 // [[UI467]] D2, D3, D4, D12 and [[UI468]] D6, D8, D9 ([[UI458]]): the Connected accounts page. The logic is the pure view model (`view-model.ts`) and the connect return (`connect-return.ts`); this file reads the list, draws it and runs Connect Gmail / Reconnect, Sync now and Disconnect.
-// `?connection=<id>` is the settings view instead of the lists (`settings.tsx`).
+// `?connection=<id>` is the settings view instead of the lists (`settings.tsx`). An owner also gets the Gmail settings above the lists (`gmail-panel.tsx`, [[CHN749]]).
 // Every string from the vault is rendered as text, never markup. Without `connections:read` nothing is read (D12).
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, ResourceList, SettingsPage, SettingsSection, StatusBadge } from '@vibase/ui/components'
@@ -7,16 +7,20 @@ import type { Api } from '../session/api.js'
 import type { ConnectionRecord } from '../session/types.js'
 import { describeReturn, takeConnectReturn } from './connect-return.js'
 import { DisconnectDialog } from './disconnect-dialog.js'
+import { type GmailApi, GmailPanel, useGmailSettings } from './gmail-panel.js'
 import { ConnectionSettings, type SettingsApi } from './settings.js'
 import { type AccountRowModel, buildAccountsView, disconnected, type RowNote, syncOutcome } from './view-model.js'
 
 export type AccountsApi = Pick<Api, 'connections' | 'identityAddress' | 'authorizeGmail' | 'syncConnection'> &
-  SettingsApi
+  SettingsApi &
+  GmailApi
 
 export interface AccountsPageProps {
   api: AccountsApi
   /** `me.get`'s user id: the split of Your / Other mailboxes is by `owner_id === userId`. */
   userId: string
+  /** The person's role in the workspace: only an `owner` gets the Gmail settings panel. */
+  workspaceRole: string
   /** The active organisation's scopes (`me.get`). */
   scopes: readonly string[]
   now?: () => Date
@@ -30,7 +34,7 @@ type Load =
   | { kind: 'ready'; connections: ConnectionRecord[]; addresses: Record<string, string | null> }
 
 const LIST_UNREADABLE = 'The mailboxes could not be read. Try again.'
-const NOT_CONFIGURED = "Gmail is not set up on this instance. The instance's operator sets it up (see the setup guide)."
+const NOT_CONFIGURED = 'Gmail is not set up on this instance. An owner sets it up on this page.'
 const CONNECT_FAILED = 'Could not start connecting. Try again.'
 
 /** D6, D12: without `connections:read` nothing is read; `?connection=<id>` is the settings view, anything else the lists. */
@@ -58,6 +62,7 @@ export function AccountsPage(props: AccountsPageProps) {
 function AccountsList({
   api,
   userId,
+  workspaceRole,
   scopes,
   now = () => new Date(),
   navigate = (url) => window.location.assign(url),
@@ -74,6 +79,9 @@ function AccountsList({
     return taken.ret
   })
   const access = scopes.includes('connections:read')
+  // [[CHN749]] P1: the Gmail settings are the owner's; nobody else's page asks for them.
+  const owner = workspaceRole === 'owner'
+  const gmail = useGmailSettings(api, owner && access)
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is Retry's trigger: bumping it re-runs the read
@@ -164,6 +172,7 @@ function AccountsList({
     const r = await api.deleteConnection(row.id)
     if (!disconnected(r)) throw new Error(`Could not disconnect ${row.title} (${r.code ?? r.status}). Try again.`)
     setGone(`Disconnected ${row.title}.`)
+    gmail.recount()
     setAttempt((n) => n + 1)
   }
 
@@ -182,11 +191,13 @@ function AccountsList({
       </SettingsPage>
     )
 
-  const connectButton = view.canConnect ? (
-    <Button busy={busy} onClick={() => void connect()}>
-      Connect Gmail
-    </Button>
-  ) : undefined
+  // [[CHN749]] P6: the owner, who sees why, is offered Connect only once Gmail is configured.
+  const connectButton =
+    view.canConnect && (!owner || gmail.configured) ? (
+      <Button busy={busy} onClick={() => void connect()}>
+        Connect Gmail
+      </Button>
+    ) : undefined
   const items = (rows: AccountRowModel[]) =>
     rows.map((r) => ({
       id: r.id,
@@ -226,19 +237,23 @@ function AccountsList({
         title="Connected accounts"
         description="The mailboxes connected to this workspace. Their conversations land in your CRM."
         {...(connectButton ? { actions: connectButton } : {})}
-        loading={load.kind === 'loading'}
+        // The page's own loading line would take the owner's panel with it, and with that whatever is typed there: for the owner only the lists wait ([[CHN749]]).
+        loading={!owner && load.kind === 'loading'}
         {...(load.kind === 'error' ? { error: LIST_UNREADABLE } : {})}
       >
         <div className="flex flex-col gap-6">
           {outcome ? <Alert variant={outcome.variant}>{outcome.text}</Alert> : null}
           {notice ? <Alert variant="error">{notice}</Alert> : null}
           {gone ? <Alert variant="success">{gone}</Alert> : null}
+          {owner ? <GmailPanel api={api} gmail={gmail} /> : null}
           {load.kind === 'error' ? (
             <div>
               <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
                 Retry
               </Button>
             </div>
+          ) : load.kind === 'loading' ? (
+            <p className="text-sm text-muted-foreground">Loading…</p>
           ) : (
             <>
               <SettingsSection title="Your mailboxes">

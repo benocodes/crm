@@ -565,6 +565,21 @@ describe('PUT: D2’s checks (737.45)', () => {
 })
 
 describe('DELETE (D10)', () => {
+  it('the 409 says mailboxes stop and resume with the same client; only the client change on PUT says each must reconnect (749.1)', async () => {
+    await configure()
+    await connect()
+    const removal = await del()
+    expect([removal.status, removal.body.error.code]).toEqual([409, 'connections_exist'])
+    expect(removal.body.error.message).toBe(
+      '1 connected mailbox(es) will stop syncing and resume when the same client is set again: confirm with confirm_reconnect',
+    )
+    const change = await configure(OTHER)
+    expect([change.status, change.body.error.code]).toEqual([409, 'connections_exist'])
+    expect(change.body.error.message).toBe(
+      '1 connected mailbox(es) will each have to be reconnected: confirm with confirm_reconnect',
+    )
+  })
+
   it('with connected mailboxes and no confirmation: 409 with the count, nothing removed, the copy kept', async () => {
     await configure()
     await connect()

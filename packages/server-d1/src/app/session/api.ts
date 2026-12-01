@@ -1,5 +1,8 @@
 // [[UI30]] D8: the three calls the page makes. A fresh token from Clerk per request, sent only as `Authorization: Bearer`.
-import type { AgentRecord, ConnectionRecord, FormRecord, Me } from './types.js'
+import type { AgentRecord, ConnectionRecord, FormRecord, GmailSaveBody, GmailSettingsView, Me } from './types.js'
+
+/** [[CHN737]] D7: the owner's Gmail settings, a root route outside `/v1`. The app's copy of `@vibase/api`'s `GMAIL_SETTINGS_PATH` (the browser bundle never imports `@vibase/api`); `api.test.ts` holds the two equal. */
+export const APP_GMAIL_SETTINGS_PATH = '/connector-settings/gmail'
 
 export interface ApiResult<T> {
   status: number
@@ -10,6 +13,10 @@ export interface ApiResult<T> {
   code?: string
   /** The `error.message` of a non-2xx answer, when it has one ([[UI468]] D7, D9: the server's words are shown). */
   message?: string
+  /** A refused connector settings write's `error.details` ([[CHN748]]): which setting is wrong and why, never a value. */
+  details?: { setting: string; message: string }[]
+  /** A `409 connections_exist` answer's `error.connections`: how many mailboxes the change touches. */
+  connections?: number
 }
 export interface Api {
   me(): Promise<ApiResult<Me>>
@@ -34,6 +41,18 @@ export interface Api {
   syncConnection(id: string): Promise<ApiResult<{ requested_at: string }>>
   /** [[UI468]] D8: `connections.delete`; `204` has no body. */
   deleteConnection(id: string): Promise<ApiResult<null>>
+  /** [[CHN737]] D8-D10 ([[CHN749]]): the owner's view of Gmail's settings, and the two writes, which answer the new view. */
+  gmailSettings(): Promise<ApiResult<GmailSettingsView>>
+  saveGmailSettings(body: GmailSaveBody): Promise<ApiResult<GmailSettingsView>>
+  removeGmailSettings(confirmReconnect: boolean): Promise<ApiResult<GmailSettingsView>>
+}
+
+/** A refusal's `error.details`, when it is a list of a setting and its message; anything else is left out. */
+function settingDetails(value: unknown): { setting: string; message: string }[] | undefined {
+  const is = (d: unknown): d is { setting: string; message: string } =>
+    typeof (d as { setting?: unknown } | null)?.setting === 'string' &&
+    typeof (d as { message?: unknown } | null)?.message === 'string'
+  return Array.isArray(value) && value.every(is) ? value : undefined
 }
 
 export function createApi(deps: { origin: string; getToken(): Promise<string | null>; fetch: typeof fetch }): Api {
@@ -55,12 +74,17 @@ export function createApi(deps: { origin: string; getToken(): Promise<string | n
       parsed = null
     }
     if (res.ok) return { status: res.status, body: parsed }
-    const error = (parsed as { error?: { code?: unknown; message?: unknown } } | null)?.error
+    const error = (
+      parsed as { error?: { code?: unknown; message?: unknown; details?: unknown; connections?: unknown } } | null
+    )?.error
+    const details = settingDetails(error?.details)
     return {
       status: res.status,
       body: null,
       ...(typeof error?.code === 'string' ? { code: error.code } : {}),
       ...(typeof error?.message === 'string' ? { message: error.message } : {}),
+      ...(details ? { details } : {}),
+      ...(typeof error?.connections === 'number' ? { connections: error.connections } : {}),
     }
   }
 
@@ -147,5 +171,12 @@ export function createApi(deps: { origin: string; getToken(): Promise<string | n
     syncConnection: (id) =>
       call<{ requested_at: string }>('POST', `/meta/v1/connections/${encodeURIComponent(id)}/sync`),
     deleteConnection: (id) => call<null>('DELETE', `/meta/v1/connections/${encodeURIComponent(id)}`),
+    gmailSettings: () => call<GmailSettingsView>('GET', APP_GMAIL_SETTINGS_PATH),
+    saveGmailSettings: (body) => call<GmailSettingsView>('PUT', APP_GMAIL_SETTINGS_PATH, body),
+    removeGmailSettings: (confirmReconnect) =>
+      call<GmailSettingsView>(
+        'DELETE',
+        `${APP_GMAIL_SETTINGS_PATH}${confirmReconnect ? '?confirm_reconnect=true' : ''}`,
+      ),
   }
 }

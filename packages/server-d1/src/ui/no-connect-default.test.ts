@@ -130,12 +130,25 @@ describe('no skill or AGENTS.md cites a deleted /connect artefact (UI479)', () =
     'connect-seam',
     'connectCsp',
   ]
+  /** A script name ends where the name does: the deleted `e2e:connect` is not `e2e:connector-settings` ([[CHN749]]). The other names match anywhere. */
+  const cites = (text: string, dead: string) =>
+    dead === 'e2e:connect' ? /e2e:connect(?![\w-])/.test(text) : text.includes(dead)
+  it.each([
+    ['pnpm -C packages/server-d1 e2e:connect', true],
+    ['run `e2e:connect`.', true],
+    ['e2e:connect # the old page', true],
+    ['e2e:connect', true],
+    ['pnpm -C packages/server-d1 e2e:connector-settings', false],
+    ['`e2e:connector-settings` replaces nothing; `e2e:connect` is gone', true],
+  ])('the e2e:connect matcher: %s -> %s', (text, cited) => {
+    expect(cites(text, 'e2e:connect')).toBe(cited)
+  })
   const docs = [...walk(join(REPO, '.agents/skills')).filter((f) => f.endsWith('.md')), join(REPO, 'AGENTS.md')]
   it('the scan sees the skills', () => {
     expect(docs.length).toBeGreaterThan(10)
   })
   it.each(DEAD)('nothing cites %s', (dead) => {
-    const hits = docs.filter((f) => readFileSync(f, 'utf8').includes(dead)).map((f) => relative(REPO, f))
+    const hits = docs.filter((f) => cites(readFileSync(f, 'utf8'), dead)).map((f) => relative(REPO, f))
     expect(hits).toEqual([])
   })
 })

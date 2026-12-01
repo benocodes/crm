@@ -24,7 +24,9 @@ evidence kind; this skill is how the coder proves it, and `execute-cycle` is the
   only the absence mutations showed its rows could fail). **Paste the red run into the cycle's RESULT.md when you
   make the red commit**, not only into the final report: a report can be lost with its agent, and
   [[CORE38]] then had red commits but no red output, so review had to accept the commit order plus the
-  absence mutations instead.
+  absence mutations instead. **A "nothing happens" test is green at red** when the feature does not exist yet (no panel
+  and no request for a non-owner, [[CHN749]]): its proof is the mutation that makes the feature happen for everyone
+  (749's M2 turned the three role rows red), named as such in RESULT.md.
 - **A suite that needs the whole vertical (contract, parity, atomicity, concurrency, golden replay) cannot
   fail meaningfully first.** Prove its strength with **absence mutations**: inject one fault into the
   implementation, see the named test turn red, restore it, and keep the raw output in RESULT.md. Examples
@@ -1055,7 +1057,9 @@ Assert the browser *property* in Chromium, as `packages/ui/e2e/gallery-react.e2e
   no-transition wrapper, and Playwright leaves the pointer on the last button it clicked: [[UI459]]'s dialog axe step
   failed in dark on the hovered destructive button (459.32; the hover colour itself fails AA, #477). Before axe or a
   screenshot on a state reached by clicking, park the pointer away from controls (`page.mouse.move(0, 0)`); a fixed wait
-  does not settle a hover.
+  does not settle a hover. The same portal also escapes the no-transition rule, so a dialog opened just after a scheme
+  flip can still be mid-colour: [[CHN749]]'s step 8 axe failed in dark on both dialog buttons. Wait for
+  `document.getAnimations()` to finish before each axe run (749.16).
 - **"No horizontal scroll" does not prove a narrow layout.** A flex row whose content column is `flex-1` (zero basis)
   beside actions kept the page within 375 px while collapsing a `CommandBlock`'s `pre` to 0 px; axe and the scroll check
   were green ([[UI459]] review round 2). When a cycle puts new content in a shared row or flex component, the narrow-width
@@ -1279,6 +1283,7 @@ pnpm -C packages/server-d1 e2e:oauth-pages         # Better Auth /device and /co
 pnpm -C packages/server-d1 e2e:accounts-connect      # the connect return and Home's Connect your email prompt (UI469): its own Worker with the Gmail core four set and no CONNECT_RETURN_URL (Gmail on would flip e2e:auth-pages' 501 legs), Google answered by a Playwright route, the callback's refusal returns real; fresh local state, recipe in the spec header; no Clerk; not in the gate
 pnpm -C packages/server-d1 e2e:auth-pages-reset      # self-service reset by email on /sign-in (CORE304): its own email-on Worker from the test-only entry src/test/entry-email.ts (a recording EMAIL binding read at /__emails), over HTTPS, fresh local state (recipe in the spec file header); no Clerk; not in the gate
 pnpm -C packages/server-d1 e2e:claim              # the browser claim of an instance with no owner (CORE742): /app/setup, the sign-in redirect, a displaced first claim, the closed claim and the rows; its own state: bootstrap WITHOUT --owner-email, local better-auth Worker on :8787 the operator starts, no email binding; recipe in e2e/claim.e2e.ts; no Clerk; not in the gate
+pnpm -C packages/server-d1 e2e:connector-settings  # the owner's Gmail settings panel on /app/accounts (CHN749): set-up form, a refused client ID, save, Connect Gmail with the saved client, client change and Remove dialogs, the control rows; its own Worker with CREDENTIALS_KEY and OAUTH_STATE_SECRET and none of Gmail's five variables; fresh local state (each run consumes the owner invitation); recipe in e2e/connector-settings.e2e.ts; no Clerk; not in the gate
 pnpm -C packages/server-d1 e2e:approvals-app      # the approvals app (:8788, started by the config) signs in, approves and signs out through Better Auth against a local better-auth Worker on :8787 that the operator starts (UI388); E2E_INVITE_URL from bootstrap; recipe in e2e/approvals-app.e2e.ts; no Clerk; not in the gate
 pnpm -C packages/server-d1 e2e:browser-app        # the browser sign-in example (DX637): the owner signs up, registers a first-party client, then the script builds (`build:app`) and serves packages/browser-app-example on :5180 (inspector 9231) and drives sign-in, reload, Refresh now, sign out and a deleted client in a real browser, checking no cookie and the CORS answer on the token requests; local better-auth Worker on :8787 the operator starts, CORS_ALLOWED_ORIGINS=http://localhost:5180; recipe in e2e/browser-app.e2e.ts; no Clerk; not in the gate
 pnpm -C packages/server-d1 e2e:auth-migration     # the hq auth migration end to end (OPS397, OPS394): the real `auth:migrate:remote` plan, apply, claim and revert through a test-only driver (e2e/auth-migration-driver.ts: local D1 pair, fixed Time Travel bookmark, `deploy` = restart the local Worker on the committed record's provider) against the Clerk dev instance (users and sessions by the Backend API, keys from `.env.dev`, E2E_DEV_ENV_FILE may name it), then a claim link opened in the browser; own temp state, removed at the end; recipe in the spec header; E2E_BROWSER_CHANNEL=chrome if Playwright's Chromium is not installed; not in the gate

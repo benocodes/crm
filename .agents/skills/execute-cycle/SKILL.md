@@ -234,7 +234,10 @@ a path in `git diff --name-only main...`, test-only and `scripts/` files include
 `packages/webhook-receiver-example/scripts/`, typechecked only `api`, and lost a gate round to a TS2339), the two
 repo-wide guards in `@vibase/storage` that scan every package's files whatever you touched
 (`pnpm -C packages/storage test src/import-boundary.test.ts src/schema-file-name.test.ts`: CORE726 lost a gate round to
-an `api/src` import of `@vibase/db` and a banned word in a comment, and the red package stopped `pnpm -r` there), and `pnpm format`
+an `api/src` import of `@vibase/db` and a banned word in a comment, and the red package stopped `pnpm -r` there), the
+machine-path guard in `@vibase/api` whenever your diff names a machine endpoint's path anywhere, an app or script included
+(`pnpm -C packages/api test src/rest/machine-path-literals.test.ts`, [[API503]] D2: CHN749 lost a gate round to a path
+literal in `packages/server-d1/src/app/session/api.ts`), and `pnpm format`
 then `pnpm lint` after your last edit, a lint fix included (UI510 committed a `release:check` leg after its lint run and
 lost a gate round to a format diff; AGT702's hand lint-fix commit left a line over Biome's width and lost one too;
 about a second; Biome's a11y rules fire only there: UI381 lost a gate round to `useSemanticElements` refusing
