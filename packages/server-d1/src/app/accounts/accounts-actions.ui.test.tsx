@@ -48,7 +48,7 @@ const fakeApi = (
   updateConnection: vi.fn(),
 })
 const show = (api: ReturnType<typeof fakeApi>, scopes: string[] = RW, navigate = vi.fn()) => {
-  render(<AccountsPage api={api as never} userId={ME} scopes={scopes} navigate={navigate} />)
+  render(<AccountsPage api={api as never} userId={ME} workspaceRole="member" scopes={scopes} navigate={navigate} />)
   return navigate
 }
 const rowOf = (address: string) => screen.getByText(address).closest('li') as HTMLElement

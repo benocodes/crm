@@ -218,3 +218,61 @@ describe('the Connected accounts calls', () => {
     expect(calls[0]!.init.method).toBe('DELETE')
   })
 })
+
+// [[CHN749]] group 3 and 4: the three connector-settings calls, and a refusal's own fields.
+describe('createApi: the Gmail settings calls', () => {
+  const view = { connector: 'gmail', source: 'database' }
+  const seen = (calls: Call[]) =>
+    calls.map((c) => [
+      c.init.method,
+      c.url,
+      c.init.credentials,
+      c.init.body === undefined ? undefined : JSON.parse(c.init.body as string),
+    ])
+
+  it('GET, PUT with the body, and DELETE with and without confirm_reconnect, each with a fresh bearer and no cookies', async () => {
+    const { api, calls } = rig(() => json(view))
+    const body = { settings: { client_id: 'c', topic_name: null, push_subscription: null, push_service_account: null } }
+    expect((await api.gmailSettings()).body).toEqual(view)
+    await api.saveGmailSettings(body)
+    await api.removeGmailSettings(false)
+    await api.removeGmailSettings(true)
+    const url = `${ORIGIN}/connector-settings/gmail`
+    expect(seen(calls)).toEqual([
+      ['GET', url, 'omit', undefined],
+      ['PUT', url, 'omit', body],
+      ['DELETE', url, 'omit', undefined],
+      ['DELETE', `${url}?confirm_reconnect=true`, 'omit', undefined],
+    ])
+    expect(calls.map((c) => new Headers(c.init.headers).get('authorization'))).toEqual(
+      [1, 2, 3, 4].map((n) => `Bearer token-${n}`),
+    )
+  })
+
+  it('a refusal carries error.details and error.connections', async () => {
+    const details = [{ setting: 'client_id', message: 'client_id: nope' }]
+    const { api } = rig(() => json({ error: { code: 'validation_error', message: 'm', details } }, 400))
+    expect(await api.gmailSettings()).toEqual({
+      status: 400,
+      body: null,
+      code: 'validation_error',
+      message: 'm',
+      details,
+    })
+    const second = rig(() => json({ error: { code: 'connections_exist', message: 'm', connections: 2 } }, 409))
+    expect(await second.api.removeGmailSettings(false)).toEqual({
+      status: 409,
+      body: null,
+      code: 'connections_exist',
+      message: 'm',
+      connections: 2,
+    })
+  })
+
+  it('details of another shape and a non-numeric count are left out', async () => {
+    const { api } = rig(() =>
+      json({ error: { code: 'x', details: [{ setting: 1, message: 'm' }], connections: '2' } }, 400),
+    )
+    expect(await api.gmailSettings()).toEqual({ status: 400, body: null, code: 'x' })
+  })
+})

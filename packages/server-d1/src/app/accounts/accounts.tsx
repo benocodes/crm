@@ -17,6 +17,8 @@ export interface AccountsPageProps {
   api: AccountsApi
   /** `me.get`'s user id: the split of Your / Other mailboxes is by `owner_id === userId`. */
   userId: string
+  /** The person's role in the workspace: only an `owner` gets the Gmail settings panel. */
+  workspaceRole: string
   /** The active organisation's scopes (`me.get`). */
   scopes: readonly string[]
   now?: () => Date

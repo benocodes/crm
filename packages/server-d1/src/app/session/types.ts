@@ -39,6 +39,39 @@ export interface AgentRecord {
   delegated_by: string | null
 }
 
+/** [[CHN737]] D8: `GET /connector-settings/gmail`'s view. A secret is only `set` and `usable`, never a value. */
+export interface GmailSettingsView {
+  connector: 'gmail'
+  source: 'deployment' | 'database' | 'none'
+  settings: {
+    client_id: string | null
+    topic_name: string | null
+    push_subscription: string | null
+    push_service_account: string | null
+  }
+  secrets: { client_secret: { set: boolean; usable: boolean } }
+  status: { configured: boolean; push: boolean; problems: string[] }
+  instance: { ready: boolean; missing: string[] }
+  redirect_uri: string
+  push_endpoint: string
+  /** The Gmail connections that are not disconnected. */
+  connections: number
+  updated_at: string | null
+  updated_by: string | null
+}
+
+/** [[CHN737]] D9: the body of `PUT /connector-settings/gmail`. */
+export interface GmailSaveBody {
+  settings: {
+    client_id: string | null
+    topic_name: string | null
+    push_subscription: string | null
+    push_service_account: string | null
+  }
+  secrets?: { client_secret: string }
+  confirm_reconnect?: true
+}
+
 /** [[UI459]] D6: the fields of a form (`forms.list`) the Agents page reads: its id is its agent's id. */
 export interface FormRecord {
   id: string

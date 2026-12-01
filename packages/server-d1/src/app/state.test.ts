@@ -53,6 +53,9 @@ const api = (...answers: (ApiResult<Me> | Error)[]) => {
     updateConnection: vi.fn(),
     syncConnection: vi.fn(),
     deleteConnection: vi.fn(),
+    gmailSettings: vi.fn(),
+    saveGmailSettings: vi.fn(),
+    removeGmailSettings: vi.fn(),
     forms: vi.fn(),
   } satisfies Api
 }
