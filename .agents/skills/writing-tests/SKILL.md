@@ -149,6 +149,11 @@ evidence kind; this skill is how the coder proves it, and `execute-cycle` is the
   index's trailing column order, so with an index ending in `id`, `ORDER BY created_at DESC` already breaks ties by
   greater id and the absence mutation "drop `id DESC`" survives ([[CORE760]] M10, `newest` on
   `connection_credentials`). Run the tie case once more with the index dropped, so only the `ORDER BY` decides.
+- **A dropped or moved table is proven absent, not empty.** When a table leaves a database, rewrite each "nothing
+  was written to it" assertion as "the database has no table of that name", don't delete it: it is still the proof
+  that the data never lands there. Use `namedInSchema(d1, name)` from `@vibase/storage-d1/test` (`sqlite_master` by
+  name, so tables and indexes; expect `[]`), as [[CORE329]] did for `api_keys` and [[CORE763]] for the CRM
+  `connection_credentials`.
 - **A case behind an earlier layer cannot be red.** A test that a new route answers `503` while a gate is closed passes
   before the route exists when the gate runs before routing ([[API63]]: the [[CORE61]] `migrations_pending` gate). Keep
   it as a regression guard and pair it with a case that needs the new code (gate open → `200`); a charter should not
@@ -579,6 +584,10 @@ When the contract is a compile-time one (a typed storage or definition API), tes
   "wrong type") kept compiling red, now because the column is secret, and stopped testing the type mismatch it named.
   A cycle that tightens a type rule greps the existing negatives for the affected columns and re-targets each one whose
   error reason changed (fixture 9 moved to the public `version` column); review caught this, the gate could not.
+- **A negative that a name is not a table names nothing else.** `selectColumns(qc, 'x', ['id'])` stays red when `x`
+  comes back as a table without an `id` column, so the absence mutation (the table type restored) passes. Give the
+  negative only the table name (`selectColumns(qc, 'connection_credentials', [])`), so the table name is the only
+  possible error ([[CORE763]] 763.10).
 - **Type a column by its decoded value, not by the union of engine representations.** With
   `string[] | string` (Postgres array or D1 JSON text), `scopes: z.string()` is assignable and the negative can
   never go red. `StringArrayColumn` is `string[]`, because only `toRecord` sees the raw text ([[CORE40]]).

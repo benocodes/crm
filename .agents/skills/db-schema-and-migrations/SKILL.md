@@ -543,9 +543,12 @@ tracker inside its own database. No foreign key or trigger crosses them; they li
   that owns the migration. CRM `0019` (drop `auth_*`) broke `packages/server-d1/src/auth-routing.test.ts`, which the
   charter's watch list missed and only the full gate found ([[OPS260]]). Grep `scripts/` too: `smoke:worker` is not
   in the gate, so its check 25d (reading the dropped CRM `auth_jwks`) stayed broken on `main` until [[CORE244]] needed
-  the smoke; a cycle that drops a table runs `pnpm -C packages/server-d1 smoke:worker` before review. Until #295, #334
-  and #361 are fixed the smoke aborts after check 25a on `main` (better-auth bootstrap without a control database), so
-  every later check runs on no branch: say so in RESULT.md rather than reading the abort as a pass ([[CORE329]]).
+  the smoke; a cycle that drops a table runs `pnpm -C packages/server-d1 smoke:worker` on the base and on the branch
+  before review, and reads the last line: `all checks ok` with exit 0 is a pass, an abort is not ([[CORE329]]; the smoke
+  passes on `main` since [[CORE762]]). Besides genesis (re-pinned in `genesis-pin.test.ts`), a CRM table lives in
+  `StorageDatabase` and `COLUMN_KINDS` in `@vibase/storage` (they move together: restoring one alone breaks unrelated
+  files), `HIDDEN_TABLES` in `packages/api/src/schema/catalog.ts` if it was hidden, and the table lists of the test kits
+  and schema suites ([[CORE763]]).
 - **Drop children before parents on D1.** D1 enforces foreign keys during `DROP TABLE` (it is an implicit
   `DELETE`), and `pragma foreign_keys = off` is ignored, so dropping a referenced table that holds rows fails
   `FOREIGN KEY constraint failed`. Order the drops leaf first and prove it over seeded rows in every table, with
