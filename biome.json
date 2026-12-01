@@ -15,6 +15,7 @@
       "!pnpm-lock.yaml",
       "!.changeset/*.md",
       "!**/*.md",
+      "!packages/release/template/vibase.schema.json",
       "!packages/db/src/generated",
       "!packages/sdk/src/generated",
       "!packages/sdk/src/generate/fixtures/workspace"

@@ -33,7 +33,12 @@ export function releaseAssets(dist: string, version: string): string[] {
     `vibase-sdk-${version}.tgz`,
     'SHA256SUMS',
   ]
-  const found = existsSync(dist) ? readdirSync(dist) : []
+  // [[OPS784]] P5: `release:build` stages the Deploy button's template beside the tarballs; it is not a release asset, so it is accepted here and never returned. Only a directory of that name.
+  const found = existsSync(dist)
+    ? readdirSync(dist, { withFileTypes: true })
+        .filter((e) => !(e.name === 'template' && e.isDirectory()))
+        .map((e) => e.name)
+    : []
   const problems = [
     ...want.filter((f) => !found.includes(f)).map((f) => `${f} is missing`),
     ...found.filter((f) => !want.includes(f)).map((f) => `${f} is extra`),

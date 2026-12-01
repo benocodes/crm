@@ -20,6 +20,7 @@ import { listFiles } from '../src/manifest.js'
 import { readReleaseVersion } from '../src/version.js'
 import { packRelease } from '../src/pack.js'
 import { buildSdk } from '../src/sdk-build.js'
+import { stageTemplate } from '../src/template.js'
 import { deriveBaseConfig, readWranglerVersion, stageClient, stageSdk, stageServer } from '../src/stage.js'
 
 const PKG = fileURLToPath(new URL('..', import.meta.url))
@@ -117,6 +118,9 @@ export async function buildRelease(
     assertSdkLayout(sdkDir, version)
     console.log(`sdk: ${listFiles(sdkDir).length} files staged, scanned for forbidden content, layout asserted`)
     assertCommit(manifest.commit)
+    // [[OPS784]] D10, P2: the Deploy button's template, staged beside the tarballs with the exact pin; not a release asset.
+    stageTemplate({ srcDir: join(PKG, 'template'), outDir: join(DIST, 'template'), version, databaseIds })
+    console.log(`template: staged to ${join(DIST, 'template')} with ${'@vibase/server-d1'} pinned at ${version}`)
     return { ...packRelease({ clientDir, serverDir, sdkDir, dist: DIST, version }), version, commit }
   } finally {
     rmSync(work, { recursive: true, force: true })

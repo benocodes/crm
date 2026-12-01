@@ -1,0 +1,15 @@
+// The Deploy to Cloudflare button's provisioning manifest: names only. The deploy script (`vibase-server button-install`) deploys the instance from the installed
+// package's own config, so nothing here is a setting. No vars, secrets, workflows or routes: nothing for the person to fill in.
+{
+  "name": "vibase",
+  "main": "node_modules/@vibase/server-d1/worker/worker.js",
+  "compatibility_date": "2026-07-30",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [
+    { "binding": "DB", "database_name": "vibase-crm" },
+    { "binding": "CONTROL_DB", "database_name": "vibase-control" }
+  ],
+  "r2_buckets": [{ "binding": "BODIES", "bucket_name": "vibase-bodies" }]
+}

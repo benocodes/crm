@@ -73,6 +73,18 @@ describe('the release asset list (P2)', () => {
   it('an extra file refuses, naming it', () => {
     expect(() => releaseAssets(dist([...GOOD, 'notes.txt']), '0.1.0')).toThrow(/notes\.txt/)
   })
+  it('OPS784 P5: a directory named template is accepted and not returned (the upload list stays four files)', () => {
+    const d = dist(GOOD)
+    mkdirSync(join(d, 'template'))
+    expect(releaseAssets(d, '0.1.0')).toEqual(GOOD.map((f) => join(d, f)))
+  })
+  it('OPS784 P5: a second directory beside template, or a file named template, still refuses by name', () => {
+    const d = dist(GOOD)
+    mkdirSync(join(d, 'template'))
+    mkdirSync(join(d, 'other'))
+    expect(() => releaseAssets(d, '0.1.0')).toThrow(/other/)
+    expect(() => releaseAssets(dist([...GOOD, 'template']), '0.1.0')).toThrow(/template/)
+  })
   it('an extra directory refuses', () => {
     const d = dist(GOOD)
     mkdirSync(join(d, 'sub'))
