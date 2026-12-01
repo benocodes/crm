@@ -69,7 +69,9 @@ Don't restyle working code. Verdict: `approve` or `changes requested`, with each
 
 Run `/retrospect` on the cycle folder, including its ingest step (skills, AGENTS.md invariants,
 architecture, spec status and changelog, project-state). Commit and push the knowledge repo; commit any
-skill or AGENTS.md changes on the cycle's branch in the worktree so they ship with the PR.
+AGENTS.md changes on the cycle's branch in the worktree so they ship with the PR. A skill change that describes
+the cycle's unmerged code goes into the cycle folder's `skills.patch`, not into `knowledge/agent-skills/`
+(AGENTS.md, "Workflow (skills)"); say in your report that there is one.
 
 ## Recording decisions
 
