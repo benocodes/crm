@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { OWNERS_SQL } from '@vibase/api'
 import { execute } from '@vibase/storage'
 import { d1Binding, openControlDb, writeControlMarker } from '@vibase/storage-d1'
 import { applyEdits, modify, parse } from 'jsonc-parser'
@@ -423,6 +424,30 @@ describe('D18 bootstrap marker', () => {
     )
     expect(states(o)).toEqual(['bootstrap:fail'])
     expect(await readDeployment(db.d1)).toBeNull()
+  })
+})
+
+describe('[[OPS723]] D9: setup:remote has no install-only guard', () => {
+  it('on an instance with an owner it runs as before: the same re-run succeeds', async () => {
+    const w = smoked1World()
+    const args = [
+      ...SMOKED1,
+      '--only',
+      'bootstrap',
+      '--operator-agent',
+      'operator',
+      '--key-env',
+      'SMOKED1_KEY',
+      '--owner-email',
+      'owner@example.com',
+    ]
+    expect(states(await runSetup(args, CONFIRM, w.deps))).toEqual(['bootstrap:create'])
+    const owners = (await db.d1.prepare(OWNERS_SQL).first()) as { owners: number }
+    expect(owners.owners).toBe(1)
+    const again = await runSetup(args, CONFIRM, w.deps)
+    expect(again.exitCode, w.logs.join('\n')).toBe(0)
+    expect(states(again)).toEqual(['bootstrap:ok'])
+    expect(w.logs.join('\n')).not.toMatch(/setup only installs|cannot check/)
   })
 })
 

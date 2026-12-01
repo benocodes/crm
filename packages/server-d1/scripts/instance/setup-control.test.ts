@@ -1,5 +1,6 @@
 // OPS279 (`vibase-server setup`): the control database `vb-control-<env>` is derived, created, recorded as `control_d1`, migrated before the CRM database and
 // paired by the control marker ([[CORE259]] D7, D9, D14, D16; [[OPS276]] P3 extended, P4). `setup:remote`'s side is scripts/setup/control-database.test.ts.
+import { writeFileSync } from 'node:fs'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { memoryControl } from '../setup/test/world.js'
 import { openControlDb, readControlMarker, writeControlMarker } from '@vibase/storage-d1'
@@ -260,9 +261,9 @@ describe('migrate control first, then CRM (D14)', () => {
 })
 
 describe('the control marker in the bootstrap step (D7, D9)', () => {
-  const ready = async () =>
+  const ready = async (settings: Record<string, unknown> = controlSettings(VARS)) =>
     world({
-      settings: controlSettings(VARS),
+      settings,
       sim: {
         d1s: [
           { uuid: UUID, name: 'vault-demo' },
@@ -318,17 +319,25 @@ describe('the control marker in the bootstrap step (D7, D9)', () => {
     })
   })
 
+  // [[OPS745]]: the `none` bootstrap wrote an owner, so only [[OPS723]] D5's record with no `control_d1` (the instance that predates the control database) is still unfinished.
   it('an instance bootstrapped before this cycle (CRM row present, control marker missing) gets the marker, and a second run is ok with no write', async () => {
     await legacyBootstrap()
-    const s = await ready()
+    const s = await ready(noControlSettings(VARS))
     expect(await run(s)).toBe(0)
     expect(s.rows().find((r) => r.step === 'bootstrap')!.status).toBe('create')
     expect(await readControlMarker(control(s))).toEqual({
       organizationId: (await readDeployment(d1.d1))!.organizationId,
     })
     const inserts = s.control.inserts.length
+    // The run recorded `control_d1`, so the instance now counts as finished: the same command is refused, and writes nothing.
     s.w.out.length = 0
-    expect(await run(s)).toBe(0)
+    expect(await run(s)).toBe(2)
+    expect(s.w.err.join('\n')).toContain('an owner (1 live owner membership)')
+    expect(s.control.inserts.length).toBe(inserts)
+    // Without `control_d1` again, the bootstrap step meets the paired instance: ok, and no write.
+    const { control_d1: _dropped, ...rest } = JSON.parse(s.settings()!)
+    writeFileSync(s.w.settingsPath, JSON.stringify(rest))
+    expect(await run(s), s.w.all()).toBe(0)
     expect(s.rows().find((r) => r.step === 'bootstrap')!.status).toBe('ok')
     expect(s.control.inserts.length).toBe(inserts)
   })

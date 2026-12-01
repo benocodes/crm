@@ -555,22 +555,51 @@ describe('6. re-runs and the one-time link (D7)', () => {
     for (const text of [s.w.all(), s.settings() ?? '', file(s)]) expect(text).not.toContain(token)
   })
 
-  it('owner exists: ok, nothing is issued, no row changes', async () => {
+  /** An instance set up, and then its owner arrived. */
+  const ownedInstance = async (user: string) => {
     const s = world()
     await run(s)
     const [org] = await rowsOf(pair.d1, 'select id from organizations')
-    const user = '0190b2c4-0000-7000-8000-00000000c001'
     await seedPrincipal(pair.d1, { id: user, kind: 'user', email: OWNER })
     await seedMembership(pair.d1, { organizationId: org!.id, userId: user, role: 'owner' })
     await s.sync()
-    const snapshot = JSON.stringify({ i: await invitationRows(), a: await auditRows() })
+    return s
+  }
+  const snapshotOf = async () => JSON.stringify({ i: await invitationRows(), a: await auditRows() })
+  /** [[OPS723]] D5: a record with no `control_d1` is an unfinished install even with an owner, the one way the bootstrap step still meets one. */
+  const dropControl = (s: SetupWorld) => {
+    const { control_d1: _dropped, ...rest } = JSON.parse(s.settings()!)
+    writeFileSync(s.w.settingsPath, JSON.stringify(rest))
+  }
+
+  it('owner exists on a record with no control_d1 (D5): the bootstrap step is ok, nothing is issued, no row changes', async () => {
+    const s = await ownedInstance('0190b2c4-0000-7000-8000-00000000c001')
+    dropControl(s)
+    const snapshot = await snapshotOf()
     before(s)
-    expect(await run(s)).toBe(0)
+    expect(await run(s), s.w.all()).toBe(0)
     expect(row(s, 'bootstrap').status).toBe('ok')
-    expect(row(s, 'bootstrap').detail).toMatch(/owner/)
-    expect(JSON.stringify({ i: await invitationRows(), a: await auditRows() })).toBe(snapshot)
+    expect(row(s, 'bootstrap').detail).toMatch(/an owner exists: nothing to issue/)
+    expect(await snapshotOf()).toBe(snapshot)
     expect(urlLines(s)).toEqual([])
   })
+
+  it.each([
+    ['the re-run', []],
+    ['the dry run', ['--dry-run']],
+  ])(
+    '[[OPS745]] owner exists: %s is refused before the first step: nothing is issued, no row changes',
+    async (_n, flags) => {
+      const s = await ownedInstance('0190b2c4-0000-7000-8000-00000000c002')
+      const snapshot = await snapshotOf()
+      before(s)
+      expect(await run(s, [...ARGS, ...flags])).toBe(2)
+      expect(s.w.err.join('\n')).toContain('an owner (1 live owner membership)')
+      expect(s.rows()).toEqual([])
+      expect(await snapshotOf()).toBe(snapshot)
+      expect(urlLines(s)).toEqual([])
+    },
+  )
 
   it('an initialised instance with no owner and no live invitation (a run that stopped before the invitation): the re-run issues one', async () => {
     const s = world()
@@ -607,20 +636,6 @@ describe('6. re-runs and the one-time link (D7)', () => {
       expect(await run(s, [...ARGS, '--dry-run'])).toBe(0)
       expect(row(s, 'bootstrap').detail).toContain(`owner invitation pending for ${OWNER}`)
       expect(row(s, 'bootstrap').detail).toContain(`a new link: vibase-server owner-reset --env demo --email ${OWNER}`)
-      expect(await invitationRows()).toEqual(snapshot)
-    })
-    it('owner exists: reports it and issues nothing', async () => {
-      const s = world()
-      await run(s)
-      const [org] = await rowsOf(pair.d1, 'select id from organizations')
-      const user = '0190b2c4-0000-7000-8000-00000000c002'
-      await seedPrincipal(pair.d1, { id: user, kind: 'user', email: OWNER })
-      await seedMembership(pair.d1, { organizationId: org!.id, userId: user, role: 'owner' })
-      await s.sync()
-      const snapshot = await invitationRows()
-      before(s)
-      expect(await run(s, [...ARGS, '--dry-run'])).toBe(0)
-      expect(row(s, 'bootstrap').status).toBe('ok')
       expect(await invitationRows()).toEqual(snapshot)
     })
   })

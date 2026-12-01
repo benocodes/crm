@@ -2,6 +2,7 @@
 // fetch, and a real local D1 behind the bootstrap step. The runner records every call (the kit does); here it also answers the way wrangler's
 // output looks, and a write changes the state the next read sees. Nothing reaches a network, an account or the repo's wrangler.
 import { existsSync, readFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
 import type { D1Like } from '@vibase/storage-d1'
 import type { WorkerD1 } from '../../src/test/kit.js'
 import { OWNERS_SQL } from '@vibase/api'
@@ -52,8 +53,10 @@ export interface Marker {
 export interface Sim {
   d1s: { uuid: string; name: string }[]
   r2s: string[]
-  /** `null`: no d1_migrations table. */
+  /** `null`: no d1_migrations table, and no `memberships` table either (an unmigrated database). */
   applied: string[] | null
+  /** [[OPS745]] DDL that gives the CRM database custom structure (a `__c` table, a `__c` column on a built-in), run over a real SQLite for the schema reads of setup's install-only check. */
+  crmDdl?: string[]
   /** The control database's tracker (OPS279); `null`: no table. */
   controlApplied: string[] | null
   failControlApply?: boolean
@@ -124,6 +127,20 @@ export const isWrite = (args: string[]): boolean => {
     args[0] === 'deploy' ||
     j.includes(' secret bulk ')
   )
+}
+
+/** [[OPS745]] `sqlite_master` and `pragma_table_info` as D1 answers them: a real SQLite holding the four extensible built-ins once migrated, then `crmDdl`. */
+function answerSchemaRead(sim: Sim, sql: string): unknown[] {
+  const db = new DatabaseSync(':memory:')
+  try {
+    if (sim.applied !== null)
+      for (const t of ['contacts', 'companies', 'deals', 'tasks'])
+        db.exec(`create table ${t} (id text primary key, name text)`)
+    for (const s of sim.crmDdl ?? []) db.exec(s)
+    return db.prepare(sql).all()
+  } finally {
+    db.close()
+  }
 }
 
 const stripConfig = (args: string[]): string[] => {
@@ -365,8 +382,12 @@ export function setupWorld(o: SetupWorldOptions): SetupWorld {
           if (/from invitations/.test(sql))
             return ok(JSON.stringify([{ results: sim.ownerInvitations, success: true }]))
         }
+        if (/sqlite_master|pragma_table_info/.test(sql))
+          return ok(JSON.stringify([{ results: answerSchemaRead(sim, sql), success: true }]))
         if (/from memberships/.test(sql))
-          return ok(JSON.stringify([{ results: [{ owners: sim.owners }], success: true }]))
+          return sim.applied === null
+            ? { status: 1, stdout: JSON.stringify({ error: { text: 'no such table: memberships' } }), stderr: '' }
+            : ok(JSON.stringify([{ results: [{ owners: sim.owners }], success: true }]))
         if (/d1_migrations/.test(sql))
           return sim.applied === null
             ? { status: 1, stdout: NO_TRACKER_JSON, stderr: '' }
@@ -417,18 +438,22 @@ export function setupWorld(o: SetupWorldOptions): SetupWorld {
         dispose: async () => {
           sim.marker = await readMarker(o.d1.d1)
           if (o.control) await sync()
+          else await syncOwners()
         },
       }
     },
   })
   settingsText = () => (existsSync(world.settingsPath) ? readFileSync(world.settingsPath, 'utf8') : '{}')
-  const sync = async (): Promise<void> => {
-    if (!o.control) return
+  const syncOwners = async (): Promise<void> => {
     const owners = (await o.d1.d1
       .prepare(OWNERS_SQL)
       .first()
       .catch(() => null)) as { owners: number } | null
     sim.owners = owners?.owners ?? 0
+  }
+  const sync = async (): Promise<void> => {
+    if (!o.control) return
+    await syncOwners()
     sim.ownerInvitations = ((await o.control.prepare(OWNER_INVITATIONS_SQL).all()).results ?? []) as {
       email: string
       expires_at: string
