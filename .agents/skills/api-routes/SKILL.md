@@ -517,7 +517,10 @@ REST (@hono/zod-openapi)   MCP tools (Workers)   CLI (later)
     (`/oauth/callback/microsoft`, `/inbound/zernio`). Sign-in stays under Better Auth's `/auth/callback/google`, and
     the browser form route `/f/<public_id>` is not in either family. Each path is one exported constant in `@vibase/api`
     (`CALLBACK_PATH`, `PUSH_PATH`, `CLERK_WEBHOOK_PATH`); redirect URIs, audiences, setup text and smokes derive from it,
-    never a literal (`machine-path-literals.test.ts` enforces it). A retired path is removed, not aliased.
+    never a literal (`machine-path-literals.test.ts` enforces it). A retired path is removed, not aliased. The
+    workspace app's bundle may hold no `@vibase/api` module (`scripts/build-app.test.ts`), so an app that calls such a
+    path keeps its own exported copy, listed in the guard's `APP_COPIES` by file and exact line, and a server-d1 test
+    holds the copy equal to the constant (`APP_GMAIL_SETTINGS_PATH`, CHN749 749.17).
   - `GET /api/v1/openapi.json` (`Vibase records API`) and `GET /meta/v1/openapi.json` (`Vibase meta API`) are
     unauthenticated; each lists only its surface's operations at full paths. There is no root document and no
     root resource path ([[API32]] D4, D5, D8). Machinery (`/health`, `/inbound/clerk`) stays at the root,
