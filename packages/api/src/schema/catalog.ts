@@ -120,6 +120,38 @@ export const CATALOG: Catalog = {
         kind: 'The kind name, for example email or linkedin.',
       },
     },
+    channels: {
+      label: 'Channels',
+      description:
+        'The channels a conversation can arrive through: one row per channel the deployment accepts, referenced by threads.channel, messages.channel and interactions.channel. Reference data added only by migrations; no operation reads or writes it.',
+      columns: {
+        channel: 'The channel name, for example email or form.',
+      },
+    },
+    message_kinds: {
+      label: 'Message kinds',
+      description:
+        'The kinds of captured message: one row per kind the deployment accepts, referenced by messages.kind. Reference data added only by migrations; no operation reads or writes it.',
+      columns: {
+        kind: 'The kind name, for example message or reaction.',
+      },
+    },
+    interaction_kinds: {
+      label: 'Interaction kinds',
+      description:
+        'The kinds of interaction on a timeline: one row per kind the deployment accepts, referenced by interactions.kind. Reference data added only by migrations; no operation reads or writes it.',
+      columns: {
+        kind: 'The kind name, for example message or reaction.',
+      },
+    },
+    connection_providers: {
+      label: 'Connection providers',
+      description:
+        'The providers an account can be connected through: one row per provider the deployment accepts, referenced by connections.provider. Reference data added only by migrations; no operation reads or writes it.',
+      columns: {
+        provider: 'The provider name, for example google.',
+      },
+    },
     users: {
       label: 'Users',
       description:

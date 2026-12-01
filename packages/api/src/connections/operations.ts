@@ -15,6 +15,7 @@ import {
 import { eventStatement } from '../outbox.js'
 import { connections, type ConnectionRecord } from '../resources/connections.js'
 import { parseInput } from '../resources/define.js'
+import { CONNECTION_PROVIDERS } from '../vocabularies.js'
 import { afterOf, beforeRead, receipt, resultStep, toRecord } from '../storage/crud.js'
 import { parseCaptureUpdate, updateBody } from './capture-input.js'
 import { stopWatch } from '../channels/gmail/watch.js'
@@ -49,7 +50,7 @@ export const redirectUriOf = (config: GmailConfig, origin: string | undefined): 
   return base ? `${base}${CALLBACK_PATH}` : null
 }
 
-const body = z.strictObject({ provider: z.literal('google') })
+const body = z.strictObject({ provider: z.literal(CONNECTION_PROVIDERS) })
 const response = z.object({
   authorize_url: z
     .string()

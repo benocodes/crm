@@ -7,6 +7,7 @@ import { IDENTITY_KINDS } from '../identity/normalize.js'
 import { agentRecord, agents } from '../resources/agents.js'
 import { API_KEY_COLUMN_KINDS, apiKeyRecord, apiKeys } from '../resources/api-keys.js'
 import { memberships } from '../resources/memberships.js'
+import { INTERACTION_KINDS, MESSAGE_KINDS } from '../vocabularies.js'
 import { defineGrammarResource, definePreparedResource } from './definition.js'
 
 const filter = { schema: z.string() }
@@ -345,10 +346,10 @@ const attachmentRecord = z.array(z.object({ id: z.uuid(), position: z.number(), 
 const messagesBase = {
   id: z.uuid(),
   thread_id: z.uuid(),
-  kind: z.enum(['message', 'reaction']),
+  kind: z.enum(MESSAGE_KINDS),
   occurred_at: z.string(),
 }
-const interactionsBase = { id: z.uuid(), kind: z.enum(['message', 'reaction']), thread_id: z.uuid().nullable() }
+const interactionsBase = { id: z.uuid(), kind: z.enum(INTERACTION_KINDS), thread_id: z.uuid().nullable() }
 const goodEmbed = {
   attachments: {
     table: 'message_attachments',

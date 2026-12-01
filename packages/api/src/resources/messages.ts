@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CHANNELS, MESSAGE_KINDS } from '../vocabularies.js'
 import { definePreparedResource } from '../storage/definition.js'
 import { withColumnSorts } from '../storage/sorts.js'
 import { withColumnFilters } from '../storage/column-filters.js'
@@ -37,8 +38,8 @@ export const messages = withColumnFilters(
       record: z.object({
         id: z.uuid(),
         thread_id: z.uuid(),
-        channel: z.enum(['email', 'form']),
-        kind: z.enum(['message', 'reaction']),
+        channel: z.enum(CHANNELS),
+        kind: z.enum(MESSAGE_KINDS),
         external_id: z.string(),
         in_reply_to: z.string().nullable(),
         author,
@@ -75,8 +76,8 @@ export const messages = withColumnFilters(
       },
       filters: {
         thread_id: { schema: z.uuid(), normalize: (v) => (v as string).toLowerCase() },
-        channel: { schema: z.enum(['email', 'form']) },
-        kind: { schema: z.enum(['message', 'reaction']) },
+        channel: { schema: z.enum(CHANNELS) },
+        kind: { schema: z.enum(MESSAGE_KINDS) },
         external_id: { schema: z.string().min(1).max(998) },
         in_reply_to: { schema: z.string().min(1).max(998) },
       },

@@ -347,7 +347,7 @@ Carried over from the predecessor product, where each cost real time. Add new on
    Writes that skip events are allowed only when they are not resources and a spec decision names them:
    identity bookkeeping, channel machinery tables, the `bootstrap` script, the
    execution lease columns, the D1 full-text search indexes,
-   `identity_kinds` (rows seeded by the CRM genesis only), and the
+   the CRM reference tables (`identity_kinds` and the vocabularies of [[CORE773]] D7), and the
    control-plane database `CONTROL_DB` (`auth_*`, `control_deployment`, `invitations`, `control_audit`, the four `webhook_*` tables, `api_keys`, `connector_settings`, `connection_credentials`).
    The exact tables and columns, who may write each and the deciding spec are the table in `api-routes`
    ("Writes that emit no event"); read it before writing to any of them. No operation reaches

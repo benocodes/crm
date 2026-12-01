@@ -1,5 +1,6 @@
 import { sql } from 'kysely'
 import { z } from 'zod'
+import { CHANNELS, INTERACTION_KINDS } from '../vocabularies.js'
 import { definePreparedResource } from '../storage/definition.js'
 import { withColumnSorts } from '../storage/sorts.js'
 import { withColumnFilters } from '../storage/column-filters.js'
@@ -23,8 +24,8 @@ export const interactions = withColumnFilters(
       operations: ['list', 'get'],
       record: z.object({
         id: z.uuid(),
-        kind: z.enum(['message', 'reaction']),
-        channel: z.enum(['email', 'form']),
+        kind: z.enum(INTERACTION_KINDS),
+        channel: z.enum(CHANNELS),
         direction: z.enum(['inbound', 'outbound']),
         occurred_at: z.string(),
         thread_id: z.uuid().nullable(),
@@ -42,8 +43,8 @@ export const interactions = withColumnFilters(
         },
       },
       filters: {
-        kind: { schema: z.enum(['message', 'reaction']) },
-        channel: { schema: z.enum(['email', 'form']) },
+        kind: { schema: z.enum(INTERACTION_KINDS) },
+        channel: { schema: z.enum(CHANNELS) },
         direction: { schema: z.enum(['inbound', 'outbound']) },
         thread_id: { schema: z.uuid(), normalize: lower },
         message_id: { schema: z.uuid(), normalize: lower },

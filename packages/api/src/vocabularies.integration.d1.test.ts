@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { connectionOperations } from './connections/operations.js'
 import { createVibaseRegistry } from './operations.js'
 import type { TenantOperation } from './registry.js'
 import { connections } from './resources/connections.js'
@@ -20,7 +19,7 @@ afterAll(() => e.close())
 const shape = (record: unknown) => (record as { shape: Record<string, unknown> }).shape
 const options = (schema: unknown) => (schema as { options: string[] }).options
 const authorizeProvider = () => {
-  const op = connectionOperations().find((o) => o.name === 'connections.authorize')!
+  const op = createVibaseRegistry().get('connections.authorize') as TenantOperation
   return (op.request!.body as any).shape.provider.def.values as string[]
 }
 

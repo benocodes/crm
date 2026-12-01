@@ -119,6 +119,19 @@ export interface IdentitiesTable {
 export interface IdentityKindsTable {
   kind: string
 }
+/** The CRM reference tables of [[CORE773]] D7, as `identity_kinds`: only the CRM genesis writes them and no operation reads them; `@vibase/api`'s vocabulary constants are pinned equal to their rows. D1 only. */
+export interface ChannelsTable {
+  channel: string
+}
+export interface MessageKindsTable {
+  kind: string
+}
+export interface InteractionKindsTable {
+  kind: string
+}
+export interface ConnectionProvidersTable {
+  provider: string
+}
 export interface UsersTable {
   id: string
   created_at: Timestamp
@@ -578,6 +591,10 @@ export interface StorageDatabase {
   message_sources: MessageSourcesTable
   thread_sources: ThreadSourcesTable
   identity_kinds: IdentityKindsTable
+  channels: ChannelsTable
+  message_kinds: MessageKindsTable
+  interaction_kinds: InteractionKindsTable
+  connection_providers: ConnectionProvidersTable
 }
 
 export type Table = keyof StorageDatabase & string
@@ -669,6 +686,10 @@ export const COLUMN_KINDS = {
     additional_props: 'json',
   },
   identity_kinds: { kind: 'text' },
+  channels: { channel: 'text' },
+  message_kinds: { kind: 'text' },
+  interaction_kinds: { kind: 'text' },
+  connection_providers: { provider: 'text' },
   identities: {
     id: 'uuid',
     created_at: 'timestamp',

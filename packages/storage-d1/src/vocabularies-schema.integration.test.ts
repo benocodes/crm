@@ -49,7 +49,8 @@ const VOCABULARIES = [
     ],
   },
 ] as const
-const REFERENCES = VOCABULARIES.flatMap((v) => v.references.map((r) => ({ ...r, vocabulary: v })))
+type Reference = (typeof VOCABULARIES)[number]['references'][number]
+const REFERENCES: readonly Reference[] = VOCABULARIES.flatMap((v): readonly Reference[] => v.references)
 
 let local: LocalD1
 let d1: D1Like
@@ -165,7 +166,7 @@ describe.each(VOCABULARIES)('D7: $table is a vocabulary shaped like identity_kin
     expect(await rowsOf(v.table, v.column)).toEqual([...v.rows])
   })
 
-  it.each(v.references)(
+  it.each<Reference>([...v.references])(
     'referencing key $key: the only key on the column is $key, and no CHECK lists the values',
     async (r) => {
       const keys = await all<{ table: string; from: string; to: string; id: number }>(
@@ -181,7 +182,7 @@ describe.each(VOCABULARIES)('D7: $table is a vocabulary shaped like identity_kin
     },
   )
 
-  it.each(v.references)(
+  it.each<Reference>([...v.references])(
     'referencing key $key: an unknown value is refused by the key, a known one inserts',
     async (r) => {
       await seed()

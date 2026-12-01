@@ -249,7 +249,9 @@ describe('the channel and source-key constraints', () => {
       /FOREIGN KEY constraint failed/,
     )
     expect(await insert('interactions', i(54, 'form', id(50), id(52)))).toBeNull()
-    expect(await insert('interactions', i(55, 'sms', id(50), id(52)))).toMatch(/FOREIGN KEY constraint failed/)
+    // a second message, so the one-interaction-per-message index cannot be what refuses
+    expect(await insert('messages', msg(56, { thread_id: id(50), channel: 'form' }))).toBeNull()
+    expect(await insert('interactions', i(55, 'sms', id(50), id(56)))).toMatch(/FOREIGN KEY constraint failed/)
   })
 
   it.each([

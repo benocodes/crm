@@ -1,5 +1,6 @@
 import { sql, type Expression } from 'kysely'
 import { z } from 'zod'
+import { CONNECTION_PROVIDERS } from '../vocabularies.js'
 import type { QueryContext } from '@vibase/storage'
 import { definePreparedResource, type DerivedDecl } from '../storage/definition.js'
 import { withColumnSorts } from '../storage/sorts.js'
@@ -30,7 +31,7 @@ export type ConnectionRecord = {
 const record = z.object({
   id: z.uuid(),
   organization_id: z.uuid(),
-  provider: z.enum(['google']).describe('The provider of the account; google only for now.'),
+  provider: z.enum(CONNECTION_PROVIDERS).describe('The provider of the account; google only for now.'),
   account_id: z
     .string()
     .describe("The provider's stable id for the account (Google's `sub`). Not the address: an address can change."),
