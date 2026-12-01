@@ -1,13 +1,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { execute, uuidv7 } from '@vibase/storage'
+import { uuidv7 } from '@vibase/storage'
 import { ScopeSet, sealSetting, sealToken } from '@vibase/api'
 import { d1Binding } from '@vibase/storage-d1'
-import { connectOperation } from '../../../../api/src/connections/connect.js'
+import { connectMailbox } from '../../../../api/src/connections/connect-mailbox.js'
 import type { composeD1Worker } from '../../compose.js'
 import { AUTH_BASE } from '../../test/auth-kit.js'
 import { KEY, openSettingsKit, type Env, type Person, type SettingsKit } from '../../test/connector-settings-kit.js'
 import { createApi } from '../session/api.js'
 import { fieldsFromView, panelState, saveBody } from './gmail-settings-model.js'
+import { credentialStoreFor } from '../../compose.js'
 
 // [[CHN749]] group 1 (D14, P2), and the client's half of groups 3 and 4: the page's API client and view logic over the REAL composed Worker (Better Auth) with an owner's session token.
 const CLIENT = 'db-client.apps.googleusercontent.com'
@@ -64,28 +65,29 @@ async function seedClient(version = 1) {
 /** A connected mailbox owned by the signed-in owner, as the connect flow writes it. */
 async function connect() {
   const now = new Date()
-  await execute(
-    d1Binding(k.w.d1, { organizationId: k.orgId, authProvider: 'none', authOrgId: 'org_acme' }),
-    { kind: 'tenant', actorId: owner.id, organizationId: k.orgId },
-    connectOperation(
-      {
-        actor: { id: owner.id, kind: 'user' },
-        organizationId: k.orgId,
-        scopes: ScopeSet.parse([]),
-        now,
-        newId: () => uuidv7(now),
-        randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
-      },
-      {
-        google_sub: 'sub-1',
-        mailbox: 'box@vibase.test',
-        own_addresses: ['box@vibase.test'],
-        granted_scopes: ['https://www.googleapis.com/auth/gmail.readonly'],
-        ciphertext: await sealToken(KEY, 'refresh', crypto.getRandomValues(new Uint8Array(12))),
-        key_version: 1,
-        cursor: '1000',
-      },
-    ),
+  await connectMailbox(
+    {
+      binding: d1Binding(k.w.d1, { organizationId: k.orgId, authProvider: 'none', authOrgId: 'org_acme' }),
+      credentials: credentialStoreFor({ CONTROL_DB: k.w.control }, k.orgId),
+    },
+
+    {
+      actor: { id: owner.id, kind: 'user' },
+      organizationId: k.orgId,
+      scopes: ScopeSet.parse([]),
+      now,
+      newId: () => uuidv7(now),
+      randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
+    },
+    {
+      google_sub: 'sub-1',
+      mailbox: 'box@vibase.test',
+      own_addresses: ['box@vibase.test'],
+      granted_scopes: ['https://www.googleapis.com/auth/gmail.readonly'],
+      sealed: await sealToken(KEY, 'refresh', crypto.getRandomValues(new Uint8Array(12))),
+      key_version: 1,
+      cursor: '1000',
+    },
   )
 }
 

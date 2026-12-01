@@ -1,4 +1,5 @@
-import { connectionOperations, withWatchStop, type ConnectionsRuntime } from './connections/operations.js'
+import { connectionOperations, withDeleteCleanup, type ConnectionsRuntime } from './connections/operations.js'
+import type { CredentialStore } from './connections/credential-store.js'
 import { contentOperations } from './messaging/content-operations.js'
 import { adminOperations } from './admin/operations.js'
 import { apiKeyOperations } from './admin/api-keys.js'
@@ -51,6 +52,8 @@ import type { WebhooksRuntime } from './webhooks/config.js'
 export function createVibaseRegistry(
   options: {
     connections?: ConnectionsRuntime /** Operations registered before the queue's, so `action_requests.create` lists the proposable ones (Node tests and compositions that add an enqueued operation; the Worker passes none). */
+    /** [[CORE762]] P1: the credential store `connections.delete` empties once its unit has committed, whether Gmail is configured or not. Absent or null: this composition has no control store and the delete does nothing about credentials. */
+    credentials?: CredentialStore | null
     operations?: (
       registry: Registry,
     ) => void /** [[API7]] D12, D13: the webhook configuration (the credentials key, the insecure-URL switch). Absent: unconfigured; the operations are registered all the same. */
@@ -76,7 +79,9 @@ export function createVibaseRegistry(
   registry.registerResource(connections)
   registry.registerResource(blockedSenders)
   registry.registerResource(forms)
-  registry.decorate('connections.delete', (op) => withWatchStop(op, options.connections ?? null))
+  registry.decorate('connections.delete', (op) =>
+    withDeleteCleanup(op, options.connections ?? null, options.credentials ?? null),
+  )
   for (const op of connectionOperations(options.connections ?? null)) registry.register(op)
   for (const op of dealOperations(b)) registry.register(op)
   registry

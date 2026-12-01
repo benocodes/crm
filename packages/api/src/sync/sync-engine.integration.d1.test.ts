@@ -4,7 +4,7 @@ import { SCOPE_POLICY, type Role, type ScopePolicy } from '../auth/roles.js'
 import { GmailApiError } from '../channels/gmail/client.js'
 import type { GmailSyncDeps } from '../channels/gmail/sync.js'
 import { memoryObjectStore } from '../objects/store.js'
-import { openD1Engine, type Engine } from '../test/engines.js'
+import { controlCredentials, openD1Engine, type Engine } from '../test/engines.js'
 import { FAKE_ENDPOINTS, FakeGoogle } from '../test/google.js'
 import { FakeGmail, type BuiltGmailMessage } from '../test/gmail.js'
 import { gmailFixture } from '../test/gmail-fixtures.js'
@@ -93,6 +93,7 @@ async function setup(
   const gmail = new FakeGmail(opts.messages ?? [], { chunk: 2048 })
   const pages: GmailSyncDeps = {
     binding: e.binding,
+    credentials: e.credentials!,
     organizationId: e.organizationId,
     objects: memoryObjectStore(),
     streams: nodeStreams(),
@@ -685,7 +686,7 @@ describe('secrecy', () => {
       JSON.stringify(await e.rows('connection_sync_state')),
       JSON.stringify(await e.rows('connection_sync_cursors')),
       JSON.stringify(await e.rows('events')),
-      JSON.stringify(await e.rows('connection_credentials')),
+      JSON.stringify(await controlCredentials(e)),
     ].join('\n')
     for (const secret of secrets) expect(haystack).not.toContain(secret)
     expect(secrets.length).toBeGreaterThan(3)

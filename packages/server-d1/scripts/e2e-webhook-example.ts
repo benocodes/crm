@@ -10,8 +10,8 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { schemaFileTextModule } from './schema-file-text-plugin.js'
 import { Miniflare } from 'miniflare'
-import { execute, uuidv7 } from '@vibase/storage'
-import { d1Binding, MIGRATIONS, openControlDb, type D1Like } from '@vibase/storage-d1'
+import { uuidv7 } from '@vibase/storage'
+import { credentialStore, d1Binding, MIGRATIONS, openControlDb, type D1Like } from '@vibase/storage-d1'
 import {
   MIGRATIONS_DIR,
   applyControlMigrations,
@@ -21,7 +21,7 @@ import {
 } from '@vibase/storage-d1/test'
 import { seedAgent } from '@vibase/storage-d1/test/seed'
 import { ScopeSet, sealToken } from '@vibase/api'
-import { connectOperation } from '../../api/src/connections/connect.js'
+import { connectMailbox } from '../../api/src/connections/connect-mailbox.js'
 import { FakeGmail } from '@vibase/api/test/gmail'
 import { gmailFixture } from '@vibase/api/test/gmail-fixtures'
 import { API_URL, SECRET_KEY, clerkUser, fakeClerkFetch, mintClerkToken, testIssuer } from '@vibase/api/test/clerk'
@@ -191,23 +191,16 @@ try {
     randomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)),
   }
   const connection = (
-    await execute(
-      binding,
-      { kind: 'tenant', actorId: owner, organizationId: org },
-      connectOperation(env, {
-        google_sub: 'e2e-mailbox',
-        mailbox: 'owner@vibase.test',
-        own_addresses: ['owner@vibase.test'],
-        granted_scopes: [
-          'https://www.googleapis.com/auth/gmail.readonly',
-          'https://www.googleapis.com/auth/gmail.send',
-        ],
-        ciphertext: await sealToken(key, 'hook-e2e-refresh', crypto.getRandomValues(new Uint8Array(12))),
-        key_version: 1,
-        cursor: '1000',
-      }),
-    )
-  ).value.connection_id
+    await connectMailbox({ binding, credentials: credentialStore(openControlDb(control), org) }, env, {
+      google_sub: 'e2e-mailbox',
+      mailbox: 'owner@vibase.test',
+      own_addresses: ['owner@vibase.test'],
+      granted_scopes: ['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.send'],
+      sealed: await sealToken(key, 'hook-e2e-refresh', crypto.getRandomValues(new Uint8Array(12))),
+      key_version: 1,
+      cursor: '1000',
+    })
+  ).connection_id
   // One agent: it owns the subscription and is the Workflow's own identity.
   const agentId = uuidv7()
   agentKey = 'vk_' + Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')

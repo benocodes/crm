@@ -5,7 +5,7 @@
 // real `GmailChannel` over `FakeGmail`, which serves Gmail's wire form, so the streaming base64url decoder and the HTML-to-markdown
 // libraries run in workerd.
 import { uuidv7 } from '@vibase/storage'
-import { d1Binding, type D1Like } from '@vibase/storage-d1'
+import { credentialStore, d1Binding, openControlDb, type D1Like } from '@vibase/storage-d1'
 import {
   captureHistoryPage,
   captureMessages,
@@ -16,7 +16,6 @@ import {
   type PipelineContext,
   type R2BucketLike,
 } from '@vibase/api'
-import { execute } from '@vibase/storage'
 import { ensureConnection } from '@vibase/api/test/capture'
 import { bytesOf, FakeChannel } from '@vibase/api/test/channels'
 import { FakeGmail, type MessageSpec } from '@vibase/api/test/gmail'
@@ -27,6 +26,8 @@ import { ATTACHMENT_BYTES, GMAIL_ATTACHMENT_SEED, ORIGINAL_BYTES } from './smoke
 
 interface Env {
   DB: D1Like
+  /** The control database: where a connect writes its credential ([[CORE758]] D9). */
+  CONTROL_DB: D1Like
   BODIES: R2BucketLike
   AUTH_ORG_ID: string
 }
@@ -51,6 +52,7 @@ async function pagesKit(env: Env, p: { mailbox: string; sub: string; gmail: (now
   ).id
   const binding = d1Binding(env.DB, { organizationId: org, authProvider: 'clerk', authOrgId: env.AUTH_ORG_ID })
   const key = new Uint8Array(32).fill(5)
+  const credentials = credentialStore(openControlDb(env.CONTROL_DB), org)
   const refreshToken = `rt-${crypto.randomUUID()}`
   const accessTokens: string[] = []
   const hosts = new Set<string>()
@@ -75,16 +77,13 @@ async function pagesKit(env: Env, p: { mailbox: string; sub: string; gmail: (now
     randomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)),
   }
   const connectionId = await seedGmailConnection(
-    {
-      env: () => env0,
-      run: (op) => execute(binding, { kind: 'tenant', actorId: actor, organizationId: org }, op),
-      d1: env.DB,
-    },
+    { env: () => env0, binding, credentials, d1: env.DB },
     { key, refreshToken, mailbox: p.mailbox, sub: p.sub, historyId: '1000' },
   )
   const gmail = p.gmail(now)
   const deps: GmailSyncDeps = {
     binding,
+    credentials,
     organizationId: org,
     objects: r2ObjectStore(env.BODIES),
     streams: workerdStreams(),

@@ -73,6 +73,7 @@ const app = (
     clock: () => now,
     newId: () => uuidv7(now),
     gmail: {
+      credentials: e.credentials!,
       session: { mode: 'state-only' },
       ...deploymentGmailLoader(env, { syncBound: over.instances !== null }),
       fetch: jwks.fetch,

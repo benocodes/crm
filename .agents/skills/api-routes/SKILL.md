@@ -279,6 +279,11 @@ REST (@hono/zod-openapi)   MCP tools (Workers)   CLI (later)
     not the control handle, so a loader the tick calls that reads the control database (the Gmail settings loader on
     `connector_settings`) spends from the budget explicitly (`budget.spend(1)` per database-sourced `resolve()`, a cache
     hit included, since the caller cannot tell them apart). An uncounted read cost [[CHN747]] a review round (747.19).
+    A port the tick builds over the control database takes the tick's **counted** `CONTROL_DB` (`countD1`) instead, as
+    the send transport's credential store does; with no control database the port is unavailable, never absent, so
+    the execution stays queued ([[CORE762]] 762.12). The measured tests meter `CONTROL_DB` beside `DB` and pin the
+    two-database total, so a query that moves between the bindings neither drops out of the budget nor moves the
+    total (762.15).
     The per-minute tick is ONE invocation for the rail and webhook dispatch (and the [[API220]] sender). Its D1
     budget is shared: size new cron work against the rail's 45 worst case, not alone. Dispatch costs at least one
     read per eligible subscription per tick, and up to 11 with a backlog
@@ -1376,7 +1381,7 @@ that consequence still emits its event.
 | Write | Who writes it, and the limits | Decision |
 |---|---|---|
 | Identity bookkeeping: `principals`; `users` on first sight, on a provider profile refresh and on invitation acceptance; `users.auth_provider`/`auth_subject` re-pointed to the new provider by the hq auth migration's apply (`auth:migrate:remote apply`, one guarded unit that also writes the events of the memberships and agents it touches); the CRM `deployment` row's `auth_provider` moved from the snapshot's value to `better-auth` by the same unit, guarded by that value, `auth_org_id` unchanged (D14); `auth:migrate:remote revert` is the inverse unit (users and relinked agent accounts back, marker back to `clerk`, guarded by the value apply left; `agent.updated` and `membership.deleted` events as `system`; nothing in `CONTROL_DB`) ([[OPS394]]) | the identity paths; the migration's apply and revert | [[CORE3]] D12, [[CORE41]] P11, [[CORE287]] P3, [[OPS250]] D13, D14, D8 ([[OPS392]], [[OPS393]], [[OPS394]]) |
-| Channel machinery tables: credentials, subscriptions, sync state and cursors | the channel adapters | [[CHN5]] D22 |
+| Channel machinery tables: subscriptions, sync state and cursors | the channel adapters | [[CHN5]] D22 |
 | The provider-id maps `message_sources` and `thread_sources` | capture | [[CORE25]] D17 |
 | Whatever the dev/ops `bootstrap` script writes | `bootstrap` only | [[CORE15]] |
 | Execution lease columns: `action_executions.attempts`, `next_attempt_at`, `lease_until`, `lease_token`, `dispatched_at`, `last_error_code`, and the `queued`/`claimed` status they move between | claim, dispatch stamp, retry scheduling and lease recovery, without changing `updated_at`. Creation and the final outcome of an execution, and the linked request's `executed`/`failed`, are resources: they emit `action_execution.created`, `.completed`, `.failed` and `action_request.executed`, `.failed` | [[AGT8]] D56 |
@@ -1471,8 +1476,10 @@ port that composition builds from the control store (the Gmail settings loader, 
   `deleteOtherConnectionCredentials`, `deleteConnectionCredential`, `deleteAllConnectionCredentials`). The port is
   `CredentialStore` (`packages/api/src/connections/credential-store.ts`), built by `credentialStoreFor` in
   `server-d1/src/compose.ts`, which binds the instance's organisation; every statement filters on it. Its callers:
-  the OAuth callback, the token resolver and the connection delete, from [[CORE758]] cycle 3 (until then it has none,
-  `credential-store-dormant.test.ts`, and the CRM table of the same name is still the one in use). A write adds
+  the OAuth callback, the token resolver and the connection delete. A connect is two writes, so its order is the
+  guarantee and lives in one place, `connectMailbox` (`connections/connect-mailbox.ts`: the credential first, then
+  the CRM unit, then compensation; the kits and local scripts connect through it too). The delete removes the rows
+  only after its CRM unit has committed. The CRM table of the same name is neither read nor written. A write adds
   **no** `control_audit` row and emits **no** CRM event: connect and delete are recorded by their CRM events. The
   connection, organisation and creator are CRM ids held by value, no FK. The store never sees the key.
 

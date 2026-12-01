@@ -1,6 +1,6 @@
-// The connect unit ([[CHN5]] D9, D10, D26, D31, D55, D56): everything the OAuth callback writes, as ONE prepared unit acting as the user.
-// On D1 a unit is one batch, so the connection, its credential, its cursor, its sync-state row, the own identities and every event
-// exist together or not at all. Composition: each address runs [[CORE2]]'s `ensureOwnProgram` (its statements and events), then the
+// The connect unit ([[CHN5]] D9, D10, D26, D31, D55, D56): everything the OAuth callback writes to the CRM database, as ONE prepared unit acting as the user.
+// On D1 a unit is one batch, so the connection, its cursor, its sync-state row, the own identities and every event
+// exist together or not at all. The credential is not part of it: it is in the control database, written before this unit by `connectMailbox` ([[CORE758]] D9). Composition: each address runs [[CORE2]]'s `ensureOwnProgram` (its statements and events), then the
 // connection statement (insert, or the reconnect update, stamp-guarded), then the machinery rows. Assertions abort the whole batch as
 // drift when an expected event is missing, so a stale plan never leaves half a connect behind.
 import { sql, type SqlBool } from 'kysely'
@@ -29,6 +29,8 @@ import { afterOf, selectRecord, toRecord } from '../storage/crud.js'
 import type { PreparedEnv } from '../storage/definition.js'
 
 export interface ConnectInput {
+  /** The id the account's credential was stored under ([[CORE758]] D9): a new connection's id, or the live connection's. A live row with another id is drift. */
+  connection_id: string
   /** The Google account's stable id (the ID token's `sub`). */
   google_sub: string
   /** The profile's address: the connection's own identity. Must be one of `own_addresses`. */
@@ -37,9 +39,6 @@ export interface ConnectInput {
   own_addresses: readonly string[]
   /** The scopes Google says were granted. */
   granted_scopes: readonly string[]
-  /** `sealToken`'s output for the refresh token. */
-  ciphertext: string
-  key_version: number
   /** The profile's history id: the cursor a new connection starts from (a reconnect keeps its own). */
   cursor: string
   /** The watch's `expiration` as an ISO timestamp ([[CHN5]] D89): when set, the unit upserts the connection's `connection_watches` row. */
@@ -63,8 +62,7 @@ export function connectOperation(env: PreparedEnv, input: ConnectInput): Prepare
   const org = env.organizationId
   const actor = env.actor.id
   const at = codecs.timestamp.write(env.now)
-  const newConnectionId = env.newId()
-  const credentialId = env.newId()
+  const newConnectionId = input.connection_id
   const eventId = env.newId()
   const scopes = [...input.granted_scopes]
   const identityOfMailbox = sql<string>`(select "identities"."id" from "identities" where "identities"."organization_id" = ${org} and "identities"."kind" = 'email' and "identities"."value" = ${mailbox} and "identities"."deleted_at" is null)`
@@ -86,6 +84,8 @@ export function connectOperation(env: PreparedEnv, input: ConnectInput): Prepare
     }),
     build: (found, qc) => {
       const row = found.maybe(EXISTING)
+      // [[CORE758]] D9: the live row is not the one the credential was stored under (another connect of this account committed in between).
+      if (row && String(row.id) !== newConnectionId) throw new UnitDriftError('connections.connect')
       const steps: Step[] = []
       const events: EventReceipt[] = []
       // 1. The own identities: each program's statements and events, in address order; its result select is not ours.
@@ -199,35 +199,7 @@ export function connectOperation(env: PreparedEnv, input: ConnectInput): Prepare
         resourceId: id,
       })
       steps.push(assertStep(qc, eventExists(eventId)))
-      // 3. The machinery (D26): the credential (insert-only; a live reconnect replaces the older rows), the cursor (kept on a reconnect: a new
-      //    history id would open a gap), and the sync state (an old error is cleared on a reconnect).
-      steps.push(
-        bare(
-          step(
-            qc.db.insertInto('connection_credentials').values({
-              id: credentialId,
-              organization_id: org,
-              created_by: actor,
-              created_at: at,
-              connection_id: id,
-              refresh_token_ciphertext: input.ciphertext,
-              key_version: input.key_version,
-            }),
-          ),
-        ),
-      )
-      if (existingId)
-        steps.push(
-          bare(
-            step(
-              qc.db
-                .deleteFrom('connection_credentials')
-                .where('connection_id', '=', id)
-                .where('organization_id', '=', org)
-                .where('id', '!=', credentialId),
-            ),
-          ),
-        )
+      // 3. The machinery (D26): the cursor (kept on a reconnect: a new history id would open a gap) and the sync state (an old error is cleared on a reconnect).
       steps.push(
         bare(
           step(

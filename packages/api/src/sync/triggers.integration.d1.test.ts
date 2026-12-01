@@ -114,6 +114,7 @@ describe('connections.sync (D43, D75)', () => {
       newId: () => uuidv7(now),
       gmail: {
         session: { mode: 'state-only' },
+        credentials: e.credentials!,
         ...fixedGmailLoader({ config: over.config === false ? null : config }),
         endpoints: FAKE_ENDPOINTS,
         fetch: google.fetch,
@@ -222,6 +223,7 @@ describe('the connect flow requests a sync after its unit commits (D9, D55)', ()
       newId: () => uuidv7(now),
       gmail: {
         session: { mode: 'state-only' },
+        credentials: e.credentials!,
         ...fixedGmailLoader({ config }),
         endpoints: FAKE_ENDPOINTS,
         fetch: google.fetch,
@@ -267,13 +269,13 @@ describe('the connect flow requests a sync after its unit commits (D9, D55)', ()
   })
   it('a failed unit requests none and writes no request', async () => {
     await raw(
-      "create trigger boom_credentials before insert on connection_credentials begin select raise(abort, 'boom'); end",
+      "create trigger boom_sync_state before insert on connection_sync_state begin select raise(abort, 'boom'); end",
     )
     try {
       const res = await connect(build(instances))
       expect(res.status).toBe(503)
     } finally {
-      await raw('drop trigger boom_credentials')
+      await raw('drop trigger boom_sync_state')
     }
     expect(created).toEqual([])
     expect(await e.rows('connections')).toEqual([])

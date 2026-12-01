@@ -1,12 +1,11 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { sql } from 'kysely'
-import { step, uuidv7 } from '@vibase/storage'
+import { uuidv7 } from '@vibase/storage'
 import { resolveOperation } from '../identity/resolve.js'
 import type { Role } from '../auth/roles.js'
 import { SCOPE_POLICY, type ScopePolicy } from '../auth/roles.js'
 import { membershipRoleReader } from '../auth/membership-role.js'
 import { createApp } from '../rest/app.js'
-import { openD1Engine, type Engine } from '../test/engines.js'
+import { controlCredentials, openD1Engine, type Engine } from '../test/engines.js'
 import { FAKE_ENDPOINTS, FAKE_GMAIL_BASE, FakeGoogle, type ConsentOptions, type FakeAccount } from '../test/google.js'
 import { fakeUserAuthenticator, mintTestUserToken } from '../test/user-auth.js'
 import type { CallbackSession } from './callback.js'
@@ -14,7 +13,7 @@ import { parseGmailConfig } from './config.js'
 import { fixedGmailLoader } from '../test/gmail-loader.js'
 import { deploymentGmailLoader } from './gmail-loader.js'
 import { openToken } from './credentials.js'
-import { connectOperation } from './connect.js'
+import type { CredentialStore } from './credential-store.js'
 import { GMAIL_READONLY, GMAIL_SEND } from './google.js'
 import { signState } from './state.js'
 
@@ -42,7 +41,6 @@ const ANN: FakeAccount = {
 }
 const CONNECTION_TABLES = [
   'connections',
-  'connection_credentials',
   'connection_watches',
   'connection_sync_state',
   'connection_sync_cursors',
@@ -78,10 +76,13 @@ const buildApp = (
     roleOf?: (s: string) => Promise<Role | null>
     defaultReturnPath?: string
     session?: CallbackSession
+    /** The callback's credential port; the delete's is always the real one. */
+    credentials?: CredentialStore
   } = {},
 ) => {
   return createApp({
     storage: () => e.binding,
+    credentials: e.credentials,
     userAuthenticator: fakeUserAuthenticator(),
     clock: () => now,
     newId: () => uuidv7(now),
@@ -90,6 +91,7 @@ const buildApp = (
       endpoints: FAKE_ENDPOINTS,
       fetch: google.fetch,
       gmailBaseUrl: FAKE_GMAIL_BASE,
+      credentials: over.credentials ?? e.credentials!,
       policy,
       session: over.session ?? BETTER_AUTH_SESSION,
       ...(over.defaultReturnPath ? { defaultReturnPath: over.defaultReturnPath } : {}),
@@ -128,8 +130,9 @@ beforeEach(async () => {
   env = { ...ENV }
   app = buildApp(env)
 })
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks()
+  await dropFaults()
 })
 
 const token = (userId: string, scopes: string[], kind: 'user' | 'agent' = 'user') =>
@@ -181,8 +184,26 @@ async function connect(
   return (opts.app ?? app).request(callback.toString(), cookie ? { headers: { cookie } } : {})
 }
 const rows = (table: string) => e.rows(table)
-const snapshot = async () =>
-  Object.fromEntries(await Promise.all(CONNECTION_TABLES.map(async (t) => [t, (await rows(t)).length])))
+/** The credential rows of the control database, where a connect writes them ([[CORE758]] D9). */
+const creds = () => controlCredentials(e)
+/** What a refusal must leave as it was: the CRM tables' counts and the control database's credential ids. */
+const snapshot = async () => ({
+  ...Object.fromEntries(await Promise.all(CONNECTION_TABLES.map(async (t) => [t, (await rows(t)).length]))),
+  control: (await creds()).map((r) => r.id),
+})
+/** A real fault in one of the two databases: a trigger that aborts the named statement. `clearD1` keeps the schema, so `afterEach` drops it. */
+const faults: Array<{ db: 'crm' | 'control'; name: string }> = []
+async function abortOn(db: 'crm' | 'control', when: string) {
+  const name = `fault_${faults.length}`
+  await (db === 'crm' ? e.d1! : e.control!)
+    .prepare(`create trigger ${name} before ${when} begin select raise(abort, 'injected fault'); end`)
+    .run()
+  faults.push({ db, name })
+}
+const dropFaults = async () => {
+  for (const f of faults.splice(0))
+    await (f.db === 'crm' ? e.d1! : e.control!).prepare(`drop trigger if exists ${f.name}`).run()
+}
 const events = async () => (await rows('events')).filter((r) => /^(connection|identity)\./.test(r.type as string))
 
 describe('connect, happy path (one unit, acting as the user)', () => {
@@ -208,13 +229,20 @@ describe('connect, happy path (one unit, acting as the user)', () => {
       'sales@example.test:true:null',
     ])
     expect(idents.find((i) => i.id === c.identity_id)!.value).toBe('ann@example.test')
-    // The credential: the stored text is not the token, and opens to it under the key.
-    const creds = await rows('connection_credentials')
-    expect(creds).toHaveLength(1)
-    expect(creds[0]).toMatchObject({ connection_id: c.id, key_version: 1, created_by: e.userId })
+    // The credential, in the control database: the stored text is not the token, and opens to it under the key. The CRM table is not written.
+    const stored = await creds()
+    expect(stored).toHaveLength(1)
+    expect(stored[0]).toMatchObject({
+      connection_id: c.id,
+      organization_id: e.organizationId,
+      key_version: 1,
+      created_by: e.userId,
+      created_at: now.toISOString(),
+    })
     expect(google.refreshTokens.at(-1)).toBeDefined()
-    expect(creds[0]!.refresh_token_ciphertext).not.toContain(google.refreshTokens.at(-1))
-    expect(await openToken(KEY_BYTES, creds[0]!.refresh_token_ciphertext as string)).toBe(google.refreshTokens.at(-1))
+    expect(stored[0]!.sealed).not.toContain(google.refreshTokens.at(-1))
+    expect(await openToken(KEY_BYTES, stored[0]!.sealed as string)).toBe(google.refreshTokens.at(-1))
+    expect(await rows('connection_credentials')).toEqual([])
     // The cursor holds the profile's history id; the state row exists and is blank; nothing watches (D55).
     expect(await rows('connection_sync_cursors')).toEqual([
       expect.objectContaining({
@@ -283,27 +311,8 @@ describe('connect, happy path (one unit, acting as the user)', () => {
 
   it('a late statement that fails leaves nothing: no connection, credential, cursor, state row or identity (absence mutation target)', async () => {
     const before = await snapshot()
-    const op = connectOperation(e.env(), {
-      google_sub: 'sub-ann',
-      mailbox: 'ann@example.test',
-      own_addresses: ['ann@example.test', 'sales@example.test'],
-      granted_scopes: SCOPES_ALL,
-      ciphertext: 'c2VhbGVk',
-      key_version: 1,
-      cursor: '555',
-    })
-    const faulty = {
-      ...op,
-      build: (found: Parameters<typeof op.build>[0], qc: Parameters<typeof op.build>[1]) => {
-        const built = op.build(found, qc)
-        const fault = step(
-          sql`insert into "tasks" ("id", "organization_id") select null, "id" from "organizations"`.compile(qc.db),
-          'fault',
-        )
-        return { ...built, steps: [...built.steps, fault] }
-      },
-    }
-    await expect(e.run(faulty as never)).rejects.toThrow()
+    await abortOn('crm', 'insert on connection_sync_state')
+    expect(await (await connect()).text()).toContain('<code>temporarily_unavailable</code>')
     expect(await snapshot()).toEqual(before)
   })
 })
@@ -361,7 +370,7 @@ describe('reconnect (D31, D56)', () => {
   it('the same Google account by another connections:write holder updates the row: owner moves, active again, scopes replaced, created_by stays, one new credential replaces the old', async () => {
     await connect(ANN, { consent: { granted: [...SCOPES_ALL, 'https://www.googleapis.com/auth/calendar.readonly'] } })
     const first = (await rows('connections'))[0]!
-    const firstCred = (await rows('connection_credentials'))[0]!
+    const firstCred = (await creds())[0]!
     await e.update('connections', first.id as string, { status: 'reauth_required' })
     now = new Date('2026-11-06T10:00:00.000Z')
     const res = await connect({ ...ANN, historyId: '900' }, { as: e.user2Id })
@@ -377,10 +386,12 @@ describe('reconnect (D31, D56)', () => {
       deleted_at: null,
     })
     expect(conns[0]!.granted_scopes).toEqual(SCOPES_ALL)
-    const creds = await rows('connection_credentials')
-    expect(creds).toHaveLength(1)
-    expect(creds[0]!.id).not.toBe(firstCred.id)
-    expect(await openToken(KEY_BYTES, creds[0]!.refresh_token_ciphertext as string)).toBe(google.refreshTokens.at(-1))
+    const stored = await creds()
+    expect(stored).toHaveLength(1)
+    expect(stored[0]!.id).not.toBe(firstCred.id)
+    expect(stored[0]).toMatchObject({ connection_id: first.id, created_by: e.user2Id })
+    expect(await openToken(KEY_BYTES, stored[0]!.sealed as string)).toBe(google.refreshTokens.at(-1))
+    expect(await rows('connection_credentials')).toEqual([])
     expect((await events()).filter((x) => x.type === 'connection.updated')).toEqual([
       expect.objectContaining({ resource_id: first.id, actor_id: e.user2Id }),
     ])
@@ -403,7 +414,208 @@ describe('reconnect (D31, D56)', () => {
     const second = conns.find((c) => c.id !== first.id)!
     expect(second).toMatchObject({ deleted_at: null, status: 'active' })
     expect((await events()).filter((x) => x.type === 'connection.created')).toHaveLength(2)
-    expect(await rows('connection_credentials')).toEqual([expect.objectContaining({ connection_id: second.id })])
+    expect(await creds()).toEqual([expect.objectContaining({ connection_id: second.id })])
+  })
+})
+
+describe('connect writes the credential first, in the control database (CORE758 D9)', () => {
+  const CRM_TABLES = [
+    ...CONNECTION_TABLES,
+    'connection_capture_labels',
+    'connection_blocked_senders',
+    'connection_credentials',
+  ]
+  /** The whole of what a connect may touch, in both databases: every row, not only counts. */
+  const state = async () => ({
+    crm: Object.fromEntries(await Promise.all(CRM_TABLES.map(async (t) => [t, await rows(t)]))),
+    control: await creds(),
+  })
+  const logged = () => {
+    const lines: string[] = []
+    for (const k of ['log', 'warn', 'error'] as const)
+      vi.spyOn(console, k).mockImplementation((...a: unknown[]) => void lines.push(a.map(String).join(' ')))
+    return lines
+  }
+  const refused = async (res: Response) => {
+    expect(res.status).toBe(503)
+    expect(await res.text()).toContain('<code>temporarily_unavailable</code>')
+  }
+  /** The real port with something done right after its insert commits: where a concurrent writer lands between D9's step 1 and step 2. */
+  const afterInsert = (hook: (connectionId: string) => Promise<void>): CredentialStore => ({
+    ...e.credentials!,
+    insert: async (row) => {
+      await e.credentials!.insert(row)
+      await hook(row.connectionId)
+    },
+  })
+  const BOB: FakeAccount = { sub: 'sub-bob', email: 'bob@example.test', historyId: '42' }
+
+  it('new connect: one connection with its events and machinery rows, one credential naming it; the CRM table is empty', async () => {
+    expect((await connect()).status).toBe(200)
+    const c = (await rows('connections'))[0]!
+    expect(await creds()).toEqual([expect.objectContaining({ connection_id: c.id })])
+    expect((await events()).map((x) => x.type).sort()).toEqual([
+      'connection.created',
+      'identity.created',
+      'identity.created',
+    ])
+    expect(await rows('connection_sync_cursors')).toHaveLength(1)
+    expect(await rows('connection_sync_state')).toHaveLength(1)
+    expect(await rows('connection_credentials')).toEqual([])
+  })
+
+  it("reconnect: the connection is updated and only the new credential stays; another connection's is untouched", async () => {
+    await connect()
+    await connect(BOB)
+    const [ann, bob] = await rows('connections')
+    const bobCred = (await creds()).find((r) => r.connection_id === bob!.id)!
+    now = new Date('2026-11-06T10:00:00.000Z')
+    expect((await connect()).status).toBe(200)
+    const after = await creds()
+    expect(after).toHaveLength(2)
+    expect(after.find((r) => r.connection_id === bob!.id)).toEqual(bobCred)
+    const annCred = after.find((r) => r.connection_id === ann!.id)!
+    expect(await openToken(KEY_BYTES, annCred.sealed as string)).toBe(google.refreshTokens.at(-1))
+    expect((await events()).filter((x) => x.type === 'connection.updated')).toHaveLength(1)
+    expect(await rows('connection_credentials')).toEqual([])
+  })
+
+  it.each([
+    ['a new connect', false],
+    ['a reconnect', true],
+  ])('the step-1 insert fails on %s: temporarily_unavailable and neither database changes', async (_n, reconnect) => {
+    if (reconnect) await connect()
+    const before = await state()
+    await abortOn('control', 'insert on connection_credentials')
+    now = new Date('2026-11-06T10:00:00.000Z')
+    await refused(await connect())
+    expect(await state()).toEqual(before)
+  })
+
+  it('the unit fails on a new connect: the step-1 row is deleted again; both databases are as before', async () => {
+    const before = await state()
+    await abortOn('crm', 'insert on connection_sync_state')
+    await refused(await connect())
+    expect(await state()).toEqual(before)
+    expect(await creds()).toEqual([])
+  })
+
+  it('the unit fails on a reconnect: the step-1 row is deleted by id and the old credential stays', async () => {
+    await connect()
+    const before = await state()
+    expect(before.control).toHaveLength(1)
+    await abortOn('crm', 'update on connections')
+    now = new Date('2026-11-06T10:00:00.000Z')
+    await refused(await connect())
+    expect(await state()).toEqual(before)
+  })
+
+  it("drift: the account's live row is not the id the credential was stored under: refused and compensated, the concurrent connect stands", async () => {
+    let concurrent: Awaited<ReturnType<typeof state>> | undefined
+    let raced: string | undefined
+    const racing = buildApp(env, {
+      credentials: afterInsert(async (connectionId) => {
+        raced = connectionId
+        expect((await connect()).status).toBe(200)
+        concurrent = await state()
+      }),
+    })
+    await refused(await connect(ANN, { app: racing }))
+    const winner = (await rows('connections'))[0]!
+    expect(winner.id).not.toBe(raced)
+    // Only the concurrent connect's rows: its connection and its one credential; the refused attempt's is gone.
+    const end = await state()
+    expect(end.crm).toEqual(concurrent!.crm)
+    expect(end.control).toEqual(concurrent!.control.filter((r) => r.connection_id === winner.id))
+    expect(end.control).toHaveLength(1)
+  })
+
+  it('a primary-key conflict on the minted id: refused and compensated', async () => {
+    await connect(BOB)
+    const bob = (await rows('connections'))[0]!
+    let planted: Awaited<ReturnType<typeof state>> | undefined
+    const racing = buildApp(env, {
+      credentials: afterInsert(async (connectionId) => {
+        // A row takes the minted id before the unit commits (soft-deleted, so the unit's read does not see it).
+        await e.insert('connections', {
+          ...bob,
+          id: connectionId,
+          account_id: 'sub-other',
+          deleted_at: now.toISOString(),
+        })
+        planted = await state()
+      }),
+    })
+    await refused(await connect(ANN, { app: racing }))
+    const end = await state()
+    expect(end.crm).toEqual(planted!.crm)
+    expect(end.control).toEqual([expect.objectContaining({ connection_id: bob.id })])
+  })
+
+  it('a reconnect whose connection is deleted between the steps collides on its id: refused, and no credential is left for it', async () => {
+    await connect()
+    const first = (await rows('connections'))[0]!
+    const racing = buildApp(env, {
+      credentials: afterInsert(async () => {
+        expect((await api('DELETE', `/meta/v1/connections/${first.id}`)).status).toBe(204)
+      }),
+    })
+    await refused(await connect(ANN, { app: racing }))
+    expect(await rows('connections')).toEqual([expect.objectContaining({ id: first.id })])
+    expect((await rows('connections'))[0]!.deleted_at).not.toBeNull()
+    expect(await creds()).toEqual([])
+  })
+
+  it('the compensating delete fails on a new connect: the one leftover is a sealed row naming no connection; the CRM is untouched', async () => {
+    const before = await state()
+    await abortOn('crm', 'insert on connection_sync_state')
+    await abortOn('control', 'delete on connection_credentials')
+    const lines = logged()
+    await refused(await connect())
+    const end = await state()
+    expect(end.crm).toEqual(before.crm)
+    expect(end.control).toHaveLength(1)
+    expect((await rows('connections')).map((r) => r.id)).not.toContain(end.control[0]!.connection_id)
+    expect(lines).toContain('[gmail] credential not removed after a failed connect')
+    expect(lines.join('\n')).not.toContain(end.control[0]!.id as string)
+    expect(lines.join('\n')).not.toContain(end.control[0]!.connection_id as string)
+  })
+
+  it('the compensating delete fails on a reconnect: the leftover is one extra newest row holding the token just granted', async () => {
+    await connect()
+    const before = await state()
+    await abortOn('crm', 'update on connections')
+    await abortOn('control', 'delete on connection_credentials')
+    now = new Date('2026-11-06T10:00:00.000Z')
+    await refused(await connect())
+    const end = await state()
+    expect(end.crm).toEqual(before.crm)
+    expect(end.control).toHaveLength(2)
+    expect(end.control[0]).toEqual(before.control[0])
+    const newest = await e.credentials!.newest(String((await rows('connections'))[0]!.id))
+    expect(newest!.id).toBe(end.control[1]!.id)
+    expect(await openToken(KEY_BYTES, newest!.sealed)).toBe(google.refreshTokens.at(-1))
+  })
+
+  it('deleteOthers fails on a reconnect: the connect stands, both rows stay with the new one newest, and the log carries no id', async () => {
+    await connect()
+    const first = (await creds())[0]!
+    await abortOn('control', 'delete on connection_credentials')
+    now = new Date('2026-11-06T10:00:00.000Z')
+    const lines = logged()
+    const res = await connect()
+    expect(res.status).toBe(200)
+    const c = (await rows('connections'))[0]!
+    expect(c.connected_at).toBe(now.toISOString())
+    expect((await events()).filter((x) => x.type === 'connection.updated')).toHaveLength(1)
+    const after = await creds()
+    expect(after).toHaveLength(2)
+    expect(after[0]).toEqual(first)
+    expect((await e.credentials!.newest(String(c.id)))!.id).toBe(after[1]!.id)
+    expect(lines.filter((l) => l.includes('credential'))).toEqual([
+      '[gmail] old credentials not removed after reconnect',
+    ])
+    expect(await rows('connection_credentials')).toEqual([])
   })
 })
 
@@ -435,27 +647,8 @@ describe('default capture settings (CHN406 D4, D12)', () => {
 
   it('a late statement that fails leaves no label rows (the inserts are in the unit)', async () => {
     const before = (await rows('connection_capture_labels')).length
-    const op = connectOperation(e.env(), {
-      google_sub: 'sub-ann',
-      mailbox: 'ann@example.test',
-      own_addresses: ['ann@example.test'],
-      granted_scopes: SCOPES_ALL,
-      ciphertext: 'c2VhbGVk',
-      key_version: 1,
-      cursor: '555',
-    })
-    const faulty = {
-      ...op,
-      build: (found: Parameters<typeof op.build>[0], qc: Parameters<typeof op.build>[1]) => {
-        const built = op.build(found, qc)
-        const fault = step(
-          sql`insert into "tasks" ("id", "organization_id") select null, "id" from "organizations"`.compile(qc.db),
-          'fault',
-        )
-        return { ...built, steps: [...built.steps, fault] }
-      },
-    }
-    await expect(e.run(faulty as never)).rejects.toThrow()
+    await abortOn('crm', 'insert on connection_sync_state')
+    expect((await connect()).status).toBe(503)
     expect((await rows('connection_capture_labels')).length).toBe(before)
     expect(await rows('connections')).toEqual([])
   })
@@ -579,6 +772,7 @@ describe('every callback refusal writes nothing and emits nothing (D9, D33, D57)
         endpoints: FAKE_ENDPOINTS,
         fetch: google.fetch,
         gmailBaseUrl: `${FAKE_GMAIL_BASE}/nope`,
+        credentials: e.credentials!,
         session: BETTER_AUTH_SESSION,
         roleOf: async () => 'owner',
       },

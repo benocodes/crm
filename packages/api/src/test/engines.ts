@@ -312,6 +312,11 @@ async function openD1(opts: { maxSetSize?: number; maxCascadeSetSize?: number })
   return e
 }
 
+/** The control database's credential rows in write order, as stored (D1 engine only). */
+export async function controlCredentials(e: Engine): Promise<RawRow[]> {
+  return (await e.control!.prepare('select * from connection_credentials order by rowid').all()).results as RawRow[]
+}
+
 export function shared(self: () => Engine): Pick<Engine, 'env' | 'run' | 'runAs'> {
   return {
     env(over = {}) {

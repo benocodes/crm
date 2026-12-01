@@ -99,7 +99,8 @@ const derived = {
 /**
  * Connections ([[CHN5]] D3, D20, D42): a grant to one Google account, read and disconnect only. There is no create or update route: a connection
  * comes into being in the OAuth callback's unit (`connect.ts`), the only writer besides the sync engine's status changes. Delete soft-deletes it
- * and removes its four machinery rows in the same unit (D26): a secret has no history worth keeping. Captured messages and sources stay (D27).
+ * and removes its three machinery rows in the same unit (D26). Its credentials are in the control database and go once that unit has committed
+ * (`withDeleteCleanup`, [[CORE758]] D10): a secret has no history worth keeping. Captured messages and sources stay (D27).
  * D1 only (D29): on another engine every operation answers `501 not_implemented`.
  */
 export const connections = withColumnFilters(
@@ -133,12 +134,6 @@ export const connections = withColumnFilters(
         if (op !== 'delete') return []
         const org = env.organizationId
         return [
-          {
-            query: qc.db
-              .deleteFrom('connection_credentials')
-              .where('connection_id', '=', id)
-              .where('organization_id', '=', org),
-          },
           {
             query: qc.db
               .deleteFrom('connection_watches')
