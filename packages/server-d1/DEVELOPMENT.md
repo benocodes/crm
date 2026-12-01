@@ -108,8 +108,8 @@ Locally on Better Auth, set `AUTH_TRUSTED_ORIGINS=http://localhost:5173` in `.de
 | `CLERK_API_URL` | var | optional |
 | `GOOGLE_CLIENT_ID` | var | the Google OAuth client id of the Gmail channel; one of the four core Gmail names (all four or none); set by `setup:remote` from `.env.<env>` |
 | `GOOGLE_CLIENT_SECRET` | secret | the Google OAuth client secret; core; set by `setup:remote` from `.env.<env>` (`wrangler secret bulk`) |
-| `OAUTH_STATE_SECRET` | secret | signs the OAuth `state` of the connect flow; core; set by `setup:remote` from `.env.<env>` |
-| `CREDENTIALS_KEY` | secret | base64, exactly 32 bytes: encrypts stored channel credentials; core; put once, never replaced by `setup:remote` (not even with `--rotate-secrets`); set by `setup:remote` from `.env.<env>` |
+| `OAUTH_STATE_SECRET` | secret | signs the OAuth `state` of the connect flow; core; an instance key: on every instance, set by `setup:remote` from `.env.<env>`, generated into it when the Worker lacks it |
+| `CREDENTIALS_KEY` | secret | base64, exactly 32 bytes: encrypts stored channel credentials, connector secrets and webhook secrets; core; an instance key: on every instance, set by `setup:remote` from `.env.<env>`, generated into it when the Worker lacks it; put once, never replaced (not even with `--rotate-secrets`) |
 | `CREDENTIALS_KEY_VERSION` | var | positive integer naming the key in use (rotation raises it, [[CHN5]] D4); optional; set by `setup:remote` from `.env.<env>` |
 | `GMAIL_TOPIC_NAME` | var | `projects/<p>/topics/<t>`, the Pub/Sub topic Gmail watches publish to; optional; set by `setup:remote` from `.env.<env>` |
 | `GMAIL_PUSH_SUBSCRIPTION` | var | `projects/<p>/subscriptions/<s>`, the push subscription; a push whose body names another subscription is refused; optional; set by `setup:remote` from `.env.<env>` |
@@ -179,11 +179,19 @@ dashboard path, and the run stops before `config:write`. After the invitation is
 `GET /meta/v1/me` must show `role: owner`. The `secrets` step puts `CLERK_SECRET_KEY` and the derived `CLERK_JWT_KEY` with
 `wrangler secret bulk` (JSON on stdin) after the deploy and leaves present ones alone unless `--rotate-secrets`.
 
-**`--auth none`** is API keys only (`smoked1`): no Clerk steps, and no secrets unless the Gmail group below is set.
+**`--auth none`** is API keys only (`smoked1`): no Clerk steps, and no secrets but the instance keys below, plus the Gmail group's when set.
+
+**The instance keys (every configuration, [[CHN737]] D12).** `CREDENTIALS_KEY` and `OAUTH_STATE_SECRET` are in the `secrets` step's
+one `wrangler secret bulk` with or without Gmail, in `setup:remote` and in `vibase-server setup`. Each comes from the env file when it
+holds one. When neither the file nor the Worker has it, setup generates it, appends it to the file before the put, and never prints
+it (back the file up: losing `CREDENTIALS_KEY` makes stored credentials unreadable). A Worker that has it gets nothing generated.
+`CREDENTIALS_KEY` is never replaced; `--rotate-secrets` replaces `OAUTH_STATE_SECRET` when the file holds a value. A malformed
+`CREDENTIALS_KEY` in the file is refused before any command. `vibase-server upgrade` and `redeploy` put whichever of the two the
+Worker lacks, by the same rules.
 
 **The Gmail group (optional, either auth mode).** If the same env file (`.env.<env>`, or `--clerk-env-file`) holds the four
 core names `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OAUTH_STATE_SECRET` and `CREDENTIALS_KEY`, `setup:remote` carries the
-Gmail values to the Worker: the three secrets in the `secrets` step's one `wrangler secret bulk`, and the vars
+Gmail values to the Worker: `GOOGLE_CLIENT_SECRET` (beside the two instance keys) in the `secrets` step's one `wrangler secret bulk`, and the vars
 (`GOOGLE_CLIENT_ID`, `GMAIL_TOPIC_NAME`, `GMAIL_PUSH_SUBSCRIPTION`, `GMAIL_PUSH_SERVICE_ACCOUNT`, `PUBLIC_BASE_URL`,
 `CONNECT_RETURN_URL`, `CREDENTIALS_KEY_VERSION`, `GMAIL_BACKFILL_DAYS`, `ATTACHMENT_MAX_BYTES`) into `env.<name>.vars`, so
 `deploy:remote` keeps them. None of the four core names: the group is skipped (the report says so; on `--auth none` a missing
@@ -191,8 +199,9 @@ file is a skip too). Some but not all: refused before any command, naming the mi
 (`CREDENTIALS_KEY` base64 of 32 bytes, integers, `https` URLs, topic and subscription paths), and a refusal names the variable,
 never the value. Only these names are read; any other name in the file is ignored. Re-runs follow the usual rules: a present
 secret or equal var is left alone, a var that differs in `wrangler.jsonc` is a `fail`, a var the file omits is never deleted,
-and `CREDENTIALS_KEY` is never replaced (`--rotate-secrets` replaces the other two; rotating the key is a new
-`CREDENTIALS_KEY_VERSION`, not setup's job). The Google Cloud side (project, OAuth client, topic, push) is the guide in [Google Cloud setup for Gmail](#google-cloud-setup-for-gmail-user-run).
+and `CREDENTIALS_KEY` is never replaced (`--rotate-secrets` replaces the other secrets; rotating the key is a new
+`CREDENTIALS_KEY_VERSION`, not setup's job). This group is for a first install: it makes Gmail set by the deployment. On a running
+instance an owner sets Gmail up on `/app/accounts` instead, with no setup run and no deploy ([[CHN737]]). The Google Cloud side (project, OAuth client, topic, push) is the guide in [Google Cloud setup for Gmail](#google-cloud-setup-for-gmail-user-run).
 
 ```bash
 pnpm -C packages/server-d1 setup:remote -- --env acme --api-host crm.acme.example.com --owner-email you@example.com --dry-run
@@ -392,7 +401,20 @@ Pub/Sub's tokens may be up to an hour old; Vibase accepts them until their `exp`
 
 ### 4. Variables, secrets and the order
 
-Put the values in the instance's own gitignored env file (`.env.<env>`) and let `setup:remote` carry them (see "The Gmail group" above), or set them by hand:
+There are two places for Gmail's values.
+
+**In the app (a running instance).** Sign in as the owner, open **Connected accounts** (`https://<api-host>/app/accounts`), and enter the
+client ID, the client secret and, for push, the three push values. The one redirect URI is `https://<api-host>/oauth/callback/google`.
+The values are kept in the control database and take effect within a minute, with no deploy. The instance needs `CREDENTIALS_KEY` and
+`OAUTH_STATE_SECRET`; `vibase-server upgrade` adds either one the Worker lacks.
+
+**In the deployment (a first install, or `--auth none`).** The deployment's values win: while any of `GOOGLE_CLIENT_ID`,
+`GOOGLE_CLIENT_SECRET`, `GMAIL_TOPIC_NAME`, `GMAIL_PUSH_SUBSCRIPTION` or `GMAIL_PUSH_SERVICE_ACCOUNT` is set on the Worker, the app
+shows them read-only and ignores what it stored. To move such an instance to the app (a manual step, there is no command): remove the
+five from the env file and from `env.<name>.vars` (or the settings file's `vars`), delete the Worker secret `GOOGLE_CLIENT_SECRET`,
+deploy, then enter the values in the app. Mailboxes resume under the same client. Keep the two instance keys.
+
+For the deployment path, put the values in the instance's own gitignored env file (`.env.<env>`) and let `setup:remote` carry them (see "The Gmail group" above), or set them by hand:
 the vars `GOOGLE_CLIENT_ID`, `GMAIL_TOPIC_NAME`, `GMAIL_PUSH_SUBSCRIPTION`, `GMAIL_PUSH_SERVICE_ACCOUNT` and `PUBLIC_BASE_URL` go in `env.<name>.vars`; the secrets
 `GOOGLE_CLIENT_SECRET`, `OAUTH_STATE_SECRET` and `CREDENTIALS_KEY` (base64 of 32 random bytes) with `wrangler secret put` or the bulk. Then, in this order:
 

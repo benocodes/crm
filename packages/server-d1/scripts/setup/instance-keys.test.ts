@@ -222,6 +222,20 @@ for (const [frontEnd, run] of Object.entries(FRONT_ENDS)) {
       expect(o.failed, o.output).toBe(false)
       expect(o.bulk).toEqual([])
       expect(o.after).toBe(o.before)
+      expect(o.output).toMatch(/OAUTH_STATE_SECRET kept: .+ holds no value to rotate it to/)
+    })
+
+    it('with both on the Worker, "not applied without --rotate-secrets" speaks only of the keys the file holds', async () => {
+      const both = await run({ auth: 'none', file: KEYS, worker: KEYS })
+      expect(both.output).toMatch(
+        /OAUTH_STATE_SECRET and CREDENTIALS_KEY are present and kept as they are: a changed value in the secrets file is not applied without --rotate-secrets \(which never replaces CREDENTIALS_KEY\)/,
+      )
+      const one = await run({ auth: 'none', file: [OSS], worker: KEYS })
+      expect(one.output).toMatch(/OAUTH_STATE_SECRET are present and kept as they are/)
+      expect(one.output).not.toMatch(/which never replaces|CREDENTIALS_KEY are present/)
+      const neither = await run({ auth: 'none', file: [], worker: KEYS })
+      expect(neither.output).toContain('OAUTH_STATE_SECRET and CREDENTIALS_KEY are on the Worker: nothing to put')
+      expect(neither.output).not.toMatch(/not applied without|holds no value to rotate/)
     })
 
     it('--rotate-secrets still puts an absent CREDENTIALS_KEY from the file', async () => {

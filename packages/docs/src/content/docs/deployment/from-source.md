@@ -11,7 +11,7 @@ cd crm
 pnpm install
 ```
 
-Put the Cloudflare credentials in a gitignored `.env` at the repository root, then review the plan and apply it. A new instance uses Better Auth: setup generates `AUTH_SECRET` into the gitignored `.env.mycompany` (and reads an optional Google pair from it). For Clerk, add `--auth clerk` and put the Clerk keys in that file:
+Put the Cloudflare credentials in a gitignored `.env` at the repository root, then review the plan and apply it. A new instance uses Better Auth: setup generates `AUTH_SECRET` and the instance keys (`CREDENTIALS_KEY`, `OAUTH_STATE_SECRET`) into the gitignored `.env.mycompany` (and reads an optional Google pair from it). For Clerk, add `--auth clerk` and put the Clerk keys in that file:
 
 ```bash
 pnpm -C packages/server-d1 setup:remote -- --env mycompany --api-host crm.mycompany.com --owner-email owner@example.com --dry-run

@@ -7,6 +7,7 @@ import {
   CONTROL_ALL,
   captureHealthBody,
   cleanup,
+  instanceKeysListed,
   controlSettings,
   makeWorld,
   NO_TRACKER_JSON,
@@ -29,7 +30,8 @@ const answer = (t: Tracker): RunResult =>
   t === 'none' ? { status: 1, stdout: NO_TRACKER_JSON, stderr: '' } : { status: 0, stdout: trackerJson(t), stderr: '' }
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
-const writes = (w: World) => w.wrangler.filter((c) => c.args[0] !== 'd1' || c.args[1] !== 'execute')
+const writes = (w: World) =>
+  w.wrangler.filter((c) => !instanceKeysListed(c.args) && (c.args[0] !== 'd1' || c.args[1] !== 'execute'))
 
 describe('OPS275 status per database (the matrix)', () => {
   const run = async (control: Tracker, crm: Tracker, version = '0.1.0') => {
@@ -163,6 +165,8 @@ describe('OPS275 upgrade order and failure', () => {
         return json(401, { error: { code: 'unauthorized', message: 'unauthorized' } })
       },
       runner: (args) => {
+        const listed = instanceKeysListed(args)
+        if (listed) return listed
         const b = bindingOf(args)
         if (args[0] === 'deploy') {
           s.deployed = true
@@ -181,7 +185,7 @@ describe('OPS275 upgrade order and failure', () => {
   }
   const step = (c: { args: string[] }) =>
     `${c.args[0] === 'deploy' ? 'deploy' : c.args[1] === 'migrations' ? 'apply' : 'read'}:${c.args[0] === 'deploy' ? '' : bindingOf(c.args)}`
-  const steps = (w: World) => w.wrangler.map(step)
+  const steps = (w: World) => w.wrangler.filter((c) => !instanceKeysListed(c.args)).map(step)
 
   it('control apply, control tracker, crm apply, crm tracker, deploy, each on its own binding in the same generated config', async () => {
     const w = worldFor({ control: 'none', crm: [], deployed: false })
@@ -198,9 +202,10 @@ describe('OPS275 upgrade order and failure', () => {
     ])
     // The gate's two reads share one config; the four migrate steps and the deploy share another, with both bindings in it.
     expect(w.wrangler[0]!.configPath).toBe(w.wrangler[1]!.configPath)
-    expect(new Set(w.wrangler.slice(2).map((c) => c.configPath)).size).toBe(1)
+    const run = w.wrangler.filter((c) => !instanceKeysListed(c.args)).slice(2)
+    expect(new Set(run.map((c) => c.configPath)).size).toBe(1)
     expect(
-      JSON.parse(w.wrangler[2]!.configText!)
+      JSON.parse(run[0]!.configText!)
         .d1_databases.map((d: any) => d.binding)
         .sort(),
     ).toEqual(['CONTROL_DB', 'DB'])
@@ -244,6 +249,8 @@ describe('OPS275 upgrade order and failure', () => {
           : json(401, { error: { code: 'unauthorized', message: 'x' } })
       },
       runner: (args) => {
+        const listed = instanceKeysListed(args)
+        if (listed) return listed
         if (args[0] === 'deploy') deployed = true
         return args[0] === 'deploy'
           ? { status: 0, stdout: '', stderr: '' }

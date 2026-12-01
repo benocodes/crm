@@ -7,6 +7,7 @@ import { initDeploymentOperation, readDeployment } from '../../src/init-deployme
 import { openWorkerD1, type WorkerD1 } from '../../src/test/kit.js'
 import { PLACEHOLDER_DATABASE_ID } from '../remote.js'
 import { runSetup, type SetupOutcome } from './run.js'
+import { INSTANCE_KEY_NAMES } from './instance-keys.js'
 import {
   CONTROL_EXPECTED,
   CREDS,
@@ -58,7 +59,9 @@ beforeEach(async () => {
   await db.reset()
 })
 
-const world = (o: Partial<WorldOptions> = {}): World => makeWorld({ d1: db.d1, ...o })
+/** Both instance keys, already on the fake Worker: this suite is about other secrets ([[CHN750]]'s matrix is `instance-keys.test.ts`). */
+const world = (o: Partial<WorldOptions> = {}): World =>
+  makeWorld({ d1: db.d1, ...o, secrets: [...(o.secrets ?? []), ...INSTANCE_KEY_NAMES] })
 const smoked1World = (o: Partial<WorldOptions> = {}): World =>
   world({
     configText: smoked1Config,
@@ -106,6 +109,7 @@ describe('D8 guards', () => {
       'migrate:blocked',
       'bootstrap:blocked',
       'deploy:blocked',
+      'secrets:blocked',
       'verify:blocked',
     ])
   })
@@ -153,6 +157,7 @@ describe('idempotence', () => {
       'migrate:update',
       'bootstrap:create',
       'deploy:update',
+      'secrets:ok',
       'verify:ok',
     ])
     expect(w.state.deployedSha).toBe(SHA)
@@ -169,6 +174,7 @@ describe('idempotence', () => {
       'migrate:ok',
       'bootstrap:ok',
       'deploy:ok',
+      'secrets:ok',
       'verify:ok',
     ])
     expect(w.argv.slice(before).filter(isWriteCommand)).toEqual([])
@@ -190,6 +196,7 @@ describe('smoked1 plans no change (--auth none)', () => {
       'migrate:ok',
       'bootstrap:ok',
       'deploy:ok',
+      'secrets:ok',
       'verify:ok',
     ])
     expect(w.state.configText).toBe(smoked1Config)
@@ -252,6 +259,7 @@ describe('order and --only (D11, D6)', () => {
       'migrate',
       'bootstrap',
       'deploy',
+      'secrets',
       'verify',
     ])
   })

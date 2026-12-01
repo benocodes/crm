@@ -1,5 +1,5 @@
 // `vibase-server upgrade [--dry-run] --env <name>` and `vibase-server redeploy [--dry-run] --env <name>` ([[OPS210]] D13, D15, [[OPS234]], [[OPS487]]): from the installed release package, migrate, deploy the
-// package's own prebuilt Worker with `--no-bundle`, verify `/health` and run the key-less smoke. One runner, two modes: `upgrade` moves forward by version and stops on a same-version, different build;
+// package's own prebuilt Worker with `--no-bundle`, put the instance keys the Worker lacks ([[CHN737]] D12), verify `/health` and run the key-less smoke. One runner, two modes: `upgrade` moves forward by version and stops on a same-version, different build;
 // `redeploy` puts this build on the instance whatever is live (a new build of the same version, the same build again, an older package: the rollback) and applies only the migrations the instance lacks.
 // Every wrangler call is the package's own wrangler on the generated config (never `--env`, never `pnpm exec`); the instance is only ever told what is in the package.
 import { dirname, join } from 'node:path'
@@ -7,6 +7,9 @@ import { writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { ABORT_LINE, confirmProceed } from './prompt.js'
 import { statusOf } from '../remote.js'
+import { parseSecretList } from '../setup/commands.js'
+import { backupLine, keptInFile, NEVER_REPLACED, newInstanceKey } from '../setup/instance-keys.js'
+import { appendSecrets, keyPlanLines, planInstanceKeys, type DueKey } from './upgrade-keys.js'
 import { keylessChecks } from '../smoke-checks.js'
 import { withGeneratedConfig, withGeneratedConfigAsync } from './config.js'
 import {
@@ -77,6 +80,10 @@ export const migrateArgs = (configPath: string, binding: 'DB' | 'CONTROL_DB' = '
   '-c',
   configPath,
 ]
+
+/** The Worker's secret names, and the put of values given on stdin: the package's own wrangler on the generated config, as `deployArgs` is ([[CHN750]]). */
+export const secretListArgs = (configPath: string): string[] => ['secret', 'list', '--format', 'json', '-c', configPath]
+export const secretBulkArgs = (configPath: string): string[] => ['secret', 'bulk', '-c', configPath]
 
 /** A failure after the first remote write began: names the step. */
 class StepFailure extends Error {
@@ -154,7 +161,9 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
       deps,
     )
     if (schemaFileRun === null && g.settings.schema !== undefined) schemaFileRun = loadSchemaFile(g.settings.schema)
-    redact = g.secrets.redact
+    // Every instance key value this run reads or generates is masked too, as this reading parses it.
+    const masks: string[] = []
+    redact = (t) => masks.reduce((s, v) => s.split(v).join('***'), g.secrets.redact(t))
     const { manifest, settings } = g
     const expected = manifest.migrations.map((m) => m.name)
     const url = `https://${settings.api_host}`
@@ -168,8 +177,34 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
     // [[CORE543]] D29: refuse before any write when the live Worker has a file this run would drop; the plan names both digests.
     const guarded = schemaFileGuard(g.live.schemaFile, schemaFileRun, mode, settings.env)
     const schemaFileLines = (live: LiveSchemaFile): string[] => [schemaFileLine(live, schemaFileRun)]
+    // [[CHN750]] P2: the Worker's secret names are read while the plan is made, so the plan names every key it will put, and a key due on a current build is work to do.
+    const readDueKeys = (): DueKey[] => {
+      const r = withGeneratedConfig({ packageDir: deps.packageDir, settings, tmpRoot: deps.tmpRoot }, (configPath) =>
+        deps.runWrangler(secretListArgs(configPath), {
+          cwd: dirname(configPath),
+          env: childEnv(deps, g.secrets),
+        }),
+      )
+      if (r.status !== 0)
+        throw new InstanceRefusal(
+          `wrangler secret list failed (exit ${r.status ?? 'none'}): ${redact(r.stderr.trim() || r.stdout.trim()).slice(-400)}`,
+        )
+      let present: string[]
+      try {
+        present = parseSecretList(r.stdout)
+      } catch (e) {
+        throw new InstanceRefusal(e instanceof Error ? e.message : 'unreadable output from wrangler secret list')
+      }
+      const due = planInstanceKeys(present, g.secrets.text, g.secretsPath)
+      masks.push(...due.flatMap((k) => (k.held === undefined ? [] : [k.held])))
+      return due
+    }
+    let dueKeys: DueKey[]
+    /** The build is current and only keys are due: no migration, schema apply or deploy. */
+    let keysOnly = false
     if (redeploy) {
       if (guarded !== null) throw new InstanceRefusal(guarded)
+      dueKeys = readDueKeys()
       deps.out(
         `plan: redeploy, live ${g.live.version} (${g.live.commit ?? 'unknown'}) -> package ${manifest.version} (${manifest.commit})`,
       )
@@ -179,18 +214,25 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
     } else {
       // [[OPS487]] D4: before the nothing-to-do claim and before the question, whatever the migrations' state.
       if (sameVersionDifferentBuild(g)) throw new InstanceRefusal(differentBuildLines(g).join('\n'))
-      if (g.live.version === manifest.version && databasesCurrent(g, statusOf(g.applied, expected))) {
+      const current = g.live.version === manifest.version && databasesCurrent(g, statusOf(g.applied, expected))
+      dueKeys = readDueKeys()
+      keysOnly = current && dueKeys.length > 0
+      if (current && !keysOnly) {
         deps.out(`plan: nothing to do, the instance is at ${manifest.version}`)
         return EXIT_DONE
       }
-      if (guarded !== null) throw new InstanceRefusal(guarded)
-      deps.out(`plan: live ${g.live.version} -> package ${manifest.version}`)
-      for (const l of pendingLines(g)) deps.out(l)
-      for (const l of schemaFileLines(g.live.schemaFile)) deps.out(l)
+      if (keysOnly) deps.out(`plan: the instance is at ${manifest.version}; only the instance keys are missing`)
+      else {
+        if (guarded !== null) throw new InstanceRefusal(guarded)
+        deps.out(`plan: live ${g.live.version} -> package ${manifest.version}`)
+        for (const l of pendingLines(g)) deps.out(l)
+        for (const l of schemaFileLines(g.live.schemaFile)) deps.out(l)
+      }
     }
+    for (const l of keyPlanLines(dueKeys, g.secretsPath)) deps.out(l)
     // [[CORE543]] D30, P2: the live `__c` schema is read and the apply planned before `--dry-run` returns and before the question, so a refused or violating plan is exit 2 with no remote write.
     let remote: RemotePlan | null = null
-    if (schemaFileRun !== null) {
+    if (schemaFileRun !== null && !keysOnly) {
       remote = await withGeneratedConfigAsync(
         { packageDir: deps.packageDir, settings, tmpRoot: deps.tmpRoot },
         (configPath) =>
@@ -227,9 +269,53 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
 
     // From here on the instance may change: a failure is exit 3 and names its step.
     began = true
-    const wrangler = (configPath: string, args: string[]) =>
-      deps.runWrangler(args, { cwd: configPath.replace(/[/\\][^/\\]*$/, ''), env: childEnv(deps, g.secrets) })
+    const wrangler = (configPath: string, args: string[], input?: string) =>
+      deps.runWrangler(args, {
+        cwd: configPath.replace(/[/\\][^/\\]*$/, ''),
+        env: childEnv(deps, g.secrets),
+        ...(input === undefined ? {} : { input }),
+      })
     const tail = (r: { stdout: string; stderr: string }) => redact((r.stderr.trim() || r.stdout.trim()).slice(-400))
+    /** [[CHN750]] P2, P3: a generated value is in the secrets file before the put, so a failed put never loses the only copy; the next run puts it from there. */
+    const putInstanceKeys = (configPath: string): void => {
+      if (dueKeys.length === 0) return
+      step = 'instance keys'
+      const values: Record<string, string> = {}
+      const generated: [string, string][] = []
+      for (const k of dueKeys) {
+        values[k.name] = k.held ?? newInstanceKey()
+        if (k.held !== undefined) continue
+        masks.push(values[k.name]!)
+        generated.push([k.name, values[k.name]!])
+      }
+      const names = generated.map(([n]) => n)
+      if (generated.length > 0) {
+        try {
+          appendSecrets(g.secretsPath, generated)
+        } catch {
+          throw new StepFailure(step, `${names.join(', ')} could not be written to ${g.secretsPath}; nothing was put`)
+        }
+      }
+      if (names.includes(NEVER_REPLACED)) deps.out(backupLine(g.secretsPath))
+      const put = Object.keys(values)
+      const r = wrangler(configPath, secretBulkArgs(configPath), JSON.stringify(values))
+      if (r.status !== 0) {
+        // The whole output is masked before it is cut, so a cut can never leave part of a value.
+        const said = redact(r.stderr.trim() || r.stdout.trim()).slice(-400)
+        throw new StepFailure(
+          step,
+          `wrangler secret bulk failed (exit ${r.status ?? 'none'}): ${said}; ${keptInFile(put, g.secretsPath)}`,
+        )
+      }
+      deps.out(`instance keys: put ${put.join(', ')}`)
+    }
+    if (keysOnly) {
+      withGeneratedConfig({ packageDir: deps.packageDir, settings, tmpRoot: deps.tmpRoot }, putInstanceKeys)
+      deps.out(
+        `upgraded ${settings.env}: the instance keys are on the Worker, ${manifest.version} was already deployed`,
+      )
+      return EXIT_DONE
+    }
     withGeneratedConfig(
       { packageDir: deps.packageDir, settings, tmpRoot: deps.tmpRoot, schemaFile: schemaFileRun?.bytes },
       (configPath) => {
@@ -281,6 +367,7 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
         if (d.status !== 0)
           throw new StepFailure('deploy', `wrangler deploy failed (exit ${d.status ?? 'none'}): ${tail(d)}`)
         deps.out(`deploy: ${manifest.version} uploaded`)
+        putInstanceKeys(configPath)
       },
     )
 

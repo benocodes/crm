@@ -9,6 +9,7 @@ import { bootstrapD1 } from '../../src/bootstrap-d1.js'
 import { openWorkerPair, type WorkerPair } from '../../src/test/kit.js'
 import { makeClerk } from '../setup/test/clerk-world.js'
 import { memoryControl } from '../setup/test/world.js'
+import { INSTANCE_KEY_NAMES } from '../setup/instance-keys.js'
 import {
   ALL_MIGRATIONS,
   API_HOST,
@@ -38,7 +39,14 @@ beforeEach(async () => {
 })
 afterEach(() => cleanup())
 
-const world = (o: Partial<SetupWorldOptions> = {}): SetupWorld => setupWorld({ d1: pair, control: pair.control, ...o })
+/** Both instance keys, already on the fake Worker: this suite is about other secrets ([[CHN750]]'s matrix is `../setup/instance-keys.test.ts`). */
+const world = (o: Partial<SetupWorldOptions> = {}): SetupWorld =>
+  setupWorld({
+    d1: pair,
+    control: pair.control,
+    ...o,
+    sim: { ...o.sim, secrets: [...(o.sim?.secrets ?? []), ...INSTANCE_KEY_NAMES] },
+  })
 const run = (s: SetupWorld, argv: string[] = ARGS) => runSetup(argv, s.w.deps)
 const rowsOf = async (d1: WorkerPair['d1'], q: string) =>
   ((await d1.prepare(q).all()).results ?? []) as Record<string, any>[]

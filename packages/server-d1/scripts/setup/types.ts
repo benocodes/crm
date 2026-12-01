@@ -14,7 +14,7 @@ export const STEP_NAMES = [
   'secrets',
   'verify',
 ] as const
-/** Steps that exist only with `--auth clerk` ([[OPS65]] D11); `secrets` also runs on `--auth none` for the Gmail group ([[OPS65]] D41). */
+/** Steps that exist only with `--auth clerk` ([[OPS65]] D11); `secrets` runs on every configuration: it puts at least the instance keys ([[CHN750]]). */
 export const CLERK_ONLY_STEPS: readonly StepName[] = ['clerk']
 export type StepName = (typeof STEP_NAMES)[number]
 

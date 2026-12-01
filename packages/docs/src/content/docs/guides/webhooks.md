@@ -115,7 +115,7 @@ The two can be the same agent or different ones. Keeping them apart means the ke
 
 ## Operating an instance
 
-- Webhook secrets are sealed with `CREDENTIALS_KEY` (base64 of 32 random bytes). Without it, creating or rotating answers `501 webhooks_not_configured`.
+- Webhook secrets are sealed with `CREDENTIALS_KEY` (base64 of 32 random bytes). `vibase-server init`, `setup` and `upgrade` put it on every instance, with or without Gmail. A Worker without it (a local one, or one deployed by hand) answers `501 webhooks_not_configured` to creating or rotating.
 - `WEBHOOK_ALLOW_INSECURE_URLS=true` allows `http://` and loopback targets. Use it for local development only.
 - Each minute's run has a work budget. `CRON_TICK_BUDGET` raises it from the default of 50 to as much as 1000 when you have many subscriptions and your plan allows the extra calls.
-- On a remote environment, run the database migrations before deploying a Worker that includes webhooks, and re-run setup. (On a Clerk instance only, setup also updates the Clerk scope catalog with the new `webhooks:*` and `events:read` scopes.)
+- On a remote environment, `vibase-server upgrade` migrates the databases before it deploys and adds a missing `CREDENTIALS_KEY`. (On a Clerk instance only, also run setup, which updates the Clerk scope catalog with the new `webhooks:*` and `events:read` scopes.)

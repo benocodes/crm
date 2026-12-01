@@ -23,6 +23,7 @@ import {
   type FakeClerk,
 } from './test/clerk-world.js'
 import { openControlDb } from '@vibase/storage-d1'
+import { INSTANCE_KEY_NAMES } from './instance-keys.js'
 import {
   EXPECTED_MIGRATIONS,
   FIXTURE_CONFIG_PATH,
@@ -66,7 +67,8 @@ function setup(
   o: Partial<WorldOptions> = {},
 ): { clerk: FakeClerk; w: World; opts: WorldOptions } {
   const clerk = makeClerk(c)
-  const opts: WorldOptions = { d1: db.d1, clerk, ...o }
+  // Both instance keys are already on the fake Worker: this suite is about other secrets ([[CHN750]]'s matrix is `instance-keys.test.ts`).
+  const opts: WorldOptions = { d1: db.d1, clerk, ...o, secrets: [...(o.secrets ?? []), ...INSTANCE_KEY_NAMES] }
   return { clerk, w: makeWorld(opts), opts }
 }
 /** An instance already as setup wants it (apart from the origins), so a row under test is the only thing that can write. */
@@ -685,7 +687,12 @@ describe('full flow, 8. idempotence', () => {
       'verify:ok',
     ])
     expect(await readDeployment(db.d1)).toMatchObject({ authProvider: 'clerk', authOrgId: ISSUER })
-    expect(Object.keys(w.state.secrets).sort()).toEqual(['CLERK_JWT_KEY', 'CLERK_SECRET_KEY'])
+    expect(Object.keys(w.state.secrets).sort()).toEqual([
+      'CLERK_JWT_KEY',
+      'CLERK_SECRET_KEY',
+      'CREDENTIALS_KEY',
+      'OAUTH_STATE_SECRET',
+    ])
 
     const clerkWrites = clerk.writes().length
     const before = w.argv.length
@@ -718,7 +725,7 @@ describe('full flow, 8. idempotence', () => {
     expect(states(o)).toContain('clerk:create')
     expect(states(o)).toContain('config:write:update')
   })
-  it('--auth none makes no Clerk request and reads the env file only for the Gmail group (OPS150), never for Clerk keys', async () => {
+  it('--auth none makes no Clerk request and reads the env file for the instance keys and the Gmail group (OPS150), never for Clerk keys', async () => {
     const { clerk, w } = setup()
     await runSetup(['--env', 'acme', '--auth', 'none', '--api-host', 'api.acme.vibase.ai'], CONFIRM, w.deps)
     expect(clerk.requests).toEqual([])

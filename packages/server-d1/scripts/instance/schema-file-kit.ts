@@ -16,6 +16,7 @@ import {
   trackerJson,
   type World,
   type WorldOptions,
+  instanceKeysListed,
 } from './test-kit.js'
 import type { RunResult } from './types.js'
 
@@ -126,6 +127,8 @@ export const healthExt = (ext: HealthExt): Record<string, unknown> => (ext === '
 
 export function extRunner(s: ExtSim): (args: string[]) => RunResult {
   return (args) => {
+    const listed = instanceKeysListed(args)
+    if (listed) return listed
     const b = bindingOf(args)
     const sub = args.slice(0, 3).join(' ')
     if (sub.startsWith('d1 execute')) {

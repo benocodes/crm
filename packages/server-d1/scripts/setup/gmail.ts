@@ -10,9 +10,10 @@ import {
   parseGmailConfig,
 } from '@vibase/api'
 import { RemoteRefusal } from '../remote.js'
+import { CREDENTIALS_KEY_RULE } from './instance-keys.js'
 import type { EnvFileProbe, SetupOptions } from './types.js'
 
-/** Put on the Worker as secrets. `CREDENTIALS_KEY` is never replaced once present ([[CHN5]] D4 owns rotation). */
+/** The group's secrets on the Worker. The last two are the instance keys every instance gets (`instance-keys.ts`); `CREDENTIALS_KEY` is never replaced once present. */
 export const GMAIL_SECRET_NAMES = ['GOOGLE_CLIENT_SECRET', 'OAUTH_STATE_SECRET', 'CREDENTIALS_KEY'] as const
 /** Written into `env.<name>.vars` of the committed `wrangler.jsonc`: public values only. */
 export const GMAIL_VAR_NAMES = [
@@ -33,11 +34,9 @@ export const GMAIL_CORE_NAMES = [
   'OAUTH_STATE_SECRET',
   'CREDENTIALS_KEY',
 ] as const
-/** [[OPS494]] D6: the header line when Gmail is off, in both setup front-ends. */
-export const gmailOffLine = (file: string): string =>
-  `gmail: off (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set in ${file}): add them and re-run setup`
-/** Never replaced, even with `--rotate-secrets`: stored credentials are encrypted under it. */
-export const NEVER_REPLACED = 'CREDENTIALS_KEY'
+/** [[OPS494]] D6, [[CHN737]] D13: the header line when Gmail is off, in both setup front-ends. After the install, an owner sets Gmail up in the instance's own app. */
+export const gmailOffLine = (file: string, apiHost: string): string =>
+  `gmail: off (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set in ${file}): add it later on https://${apiHost}/app/accounts`
 
 export interface Gmail {
   /** Secret values by name (stdin of `secret bulk` only). */
@@ -57,8 +56,7 @@ const httpsUrl = (v: string) => {
 }
 /** `CREDENTIALS_KEY`, `CREDENTIALS_KEY_VERSION`, `GMAIL_BACKFILL_DAYS` and `ATTACHMENT_MAX_BYTES` are judged by the Worker's own parser (`parseGmailConfig`), so setup can never accept what the Worker rejects. */
 const WORKER_RULES: Record<string, string> = {
-  CREDENTIALS_KEY:
-    'must be standard-alphabet, padded base64 that decodes to exactly 32 bytes (what the Worker accepts)',
+  CREDENTIALS_KEY: CREDENTIALS_KEY_RULE,
   CREDENTIALS_KEY_VERSION: 'must be a positive integer of at most 9 digits (what the Worker accepts)',
   GMAIL_BACKFILL_DAYS: 'must be a positive integer of at most 9 digits (what the Worker accepts)',
   ATTACHMENT_MAX_BYTES: 'must be a positive integer of at most 9 digits (what the Worker accepts)',
