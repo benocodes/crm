@@ -122,8 +122,6 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
     const keys = opts.auth === 'clerk' ? loadClerkKeys(opts, { probeEnvFile: () => probe }, probe) : undefined
     const gmail = loadGmail(opts, probe)
     const instanceKeys = loadInstanceKeys(probe)
-    // The held values are masked as this reading parses them too.
-    extraMasks.push(...Object.values(instanceKeys.held))
     // `--auth better-auth`: `AUTH_SECRET` and the optional Google pair from the same file ([[OPS249]] D3, D4), judged before any step.
     const betterAuth = loadBetterAuth(opts, secrets.text, secretsPath)
 

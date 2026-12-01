@@ -325,6 +325,14 @@ for (const mode of ['upgrade', 'redeploy'] as const) {
       noLeak(w, s)
     })
 
+    it('a held value the Worker reads differently from the file-wide mask (an inline comment) is masked from a wrangler echo', async () => {
+      const { w, code } = await run(mode, sim({ failBulk: true }), {
+        text: `${SECRETS_TEXT}${CK}=${HELD[CK]} # kept\n${OSS}=${HELD[OSS]} # signs\n`,
+      })
+      expect(code, w.all()).toBe(3)
+      expect(w.all()).toContain('***')
+    })
+
     it('a failed put of a value from the file: exit 3 saying where the value is', async () => {
       const { w, code, before } = await run(mode, sim({ worker: [OSS], failBulk: true }), {
         text: SECRETS_TEXT + held(CK),
