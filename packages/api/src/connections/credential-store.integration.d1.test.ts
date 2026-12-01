@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { uuidv7 } from '@vibase/storage'
 import { openD1Engine, type Engine } from '../test/engines.js'
 import type { NewCredential } from './credential-store.js'
+import { namedInSchema } from '@vibase/storage-d1/test'
 
 // [[CORE758]] D12, D15 ([[CORE760]] groups 3 and 4): the test kit's port is the real one on a control database built from the control genesis, never a fake, and no write of it
 // leaves a `control_audit` row or a CRM event.
@@ -24,7 +25,7 @@ const inControl = async <T = Record<string, unknown>>(sql: string) =>
   ((await e.control!.prepare(sql).all()).results ?? []) as T[]
 
 describe("the kit's credential store", () => {
-  it('round-trips on the control database, under the organisation of the tenant; the CRM table stays empty', async () => {
+  it('round-trips on the control database, under the organisation of the tenant; there is no CRM table of that name', async () => {
     const connection = uuidv7()
     const made = row(connection)
     await e.credentials!.insert(made)
@@ -32,7 +33,7 @@ describe("the kit's credential store", () => {
     expect(await inControl('select id, organization_id from connection_credentials')).toEqual([
       { id: made.id, organization_id: e.organizationId },
     ])
-    expect(await e.rows('connection_credentials')).toEqual([])
+    expect(await namedInSchema(e.d1!, 'connection_credentials')).toEqual([])
     await e.credentials!.deleteAll(connection)
     expect(await e.credentials!.newest(connection)).toBeNull()
     expect(await inControl('select id from connection_credentials')).toEqual([])

@@ -402,7 +402,6 @@ describe('the sending mailbox (D10) and the refusals that stay (D11)', () => {
     await k.d1.prepare('update connections set deleted_at = null where id = ?').bind(c).run()
     expect((await k.call(owner, 'GET', `${AR}/${send.id}`)).body.sending_mailbox).toBe(MAILBOX)
     for (const child of [
-      'connection_credentials',
       'connection_watches',
       'connection_sync_state',
       'connection_sync_cursors',

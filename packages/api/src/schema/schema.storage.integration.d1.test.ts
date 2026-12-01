@@ -37,7 +37,6 @@ const HIDDEN = [
   'unit_assertion',
   'message_sources',
   'thread_sources',
-  'connection_credentials',
   'connection_watches',
   'connection_sync_state',
   'connection_sync_cursors',
@@ -82,6 +81,7 @@ describe('schema.get on the migrated D1 (D9)', () => {
     // [[CORE329]]: the control-plane tables are not CRM tables, so they are neither listed nor hidden
     for (const gone of [
       'api_keys',
+      'connection_credentials',
       'webhook_subscriptions',
       'webhook_secrets',
       'webhook_dispatch_state',

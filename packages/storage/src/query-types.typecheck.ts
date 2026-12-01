@@ -73,8 +73,8 @@ projectAs<{ id: number }>()(selectColumns(qc, 'tasks', ['id']))
 projectAs<{ id: string; title: string }>()(selectColumns(qc, 'tasks', ['id']))
 
 // secret column in a public projection
-// @ts-expect-error refresh_token_ciphertext is a secret column
-publicSelect(qc, 'connection_credentials', ['id', 'refresh_token_ciphertext'])
+// @ts-expect-error content_key is a secret column
+publicSelect(qc, 'messages', ['id', 'content_key'])
 
 // async hook where a synchronous one is required
 declare function defineHook<R extends object>(hook: SyncHook<{ title: string }, R>): void
@@ -136,3 +136,6 @@ qc.db.selectFrom('webhook_secrets')
 qc.db.selectFrom('webhook_dispatch_state')
 // @ts-expect-error webhook_deliveries lives in the control plane
 qc.db.selectFrom('webhook_deliveries')
+// [[CORE763]] P3: the connection's credential is a control-plane table too, so a query helper refuses it as a CRM table.
+// @ts-expect-error 'connection_credentials' is not a CRM Table
+selectColumns(qc, 'connection_credentials', ['id'])

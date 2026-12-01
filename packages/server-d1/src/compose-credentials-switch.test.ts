@@ -9,9 +9,10 @@ import { fakeR2Bucket } from '@vibase/api/test/objects'
 import { nodeStreams } from '@vibase/api/test/streams'
 import { makeWorkerdStepShim } from '@vibase/api/test/workerd-boundary'
 import { bootstrapD1, clerkKit, composeD1Worker, openWorkerD1, type ClerkKit, type WorkerD1 } from './test/kit.js'
+import { namedInSchema } from '@vibase/storage-d1/test'
 
 // [[CORE758]] D8-D11, [[CORE762]] group 4: through the composed Worker, over a real CRM and a real control database, a connect, a token rotation and a connection delete act on the control database's
-// `connection_credentials`; the CRM table of the same name stays empty. Google, Gmail and Clerk are faked at the `fetch` seam.
+// `connection_credentials`; the CRM database has no table of that name ([[CORE763]] P1). Google, Gmail and Clerk are faked at the `fetch` seam.
 const KEY = new Uint8Array(32).fill(7)
 const GMAIL_ENV = {
   GOOGLE_CLIENT_ID: 'fake-client-id.apps.test',
@@ -43,9 +44,9 @@ beforeEach(async () => {
 const rows = async (db: WorkerD1['d1'], sql: string) =>
   ((await db.prepare(sql).all()).results ?? []) as Array<Record<string, unknown>>
 const controlRows = () => rows(w.control, 'select * from connection_credentials order by rowid')
-const crmRows = () => rows(w.d1, 'select * from connection_credentials')
+const crmTable = () => namedInSchema(w.d1, 'connection_credentials')
 
-it('connect, a rotation in the sync run and a delete act on the control table and leave the CRM table empty', async () => {
+it('connect, a rotation in the sync run and a delete act on the control table; there is no CRM table of that name', async () => {
   const boot = await bootstrapD1(w.d1, { organizationName: 'Acme', agentName: 'bot', authOrgId: ck.issuer.issuer })
   ck.profiles.set('user_switch_owner', clerkUser({ id: 'user_switch_owner', email: 'owner@w.test', role: 'owner' }))
   const token = await mintClerkToken(ck.issuer, { sub: 'user_switch_owner', extra: { vibase_role: 'owner' } })
@@ -101,7 +102,7 @@ it('connect, a rotation in the sync run and a delete act on the control table an
   ])
   const first = google.refreshTokens.at(-1)!
   expect(await openToken(KEY, connected[0]!.sealed as string)).toBe(first)
-  expect(await crmRows()).toEqual([])
+  expect(await crmTable()).toEqual([])
 
   // A rotation, in the composed Workflow run.
   syncing = true
@@ -114,7 +115,7 @@ it('connect, a rotation in the sync run and a delete act on the control table an
   expect(rotated[0]).toMatchObject({ connection_id: connection, organization_id: boot.organizationId })
   expect(await openToken(KEY, rotated[0]!.sealed as string)).toBe(google.refreshTokens.at(-1))
   expect(google.refreshTokens.at(-1)).not.toBe(first)
-  expect(await crmRows()).toEqual([])
+  expect(await crmTable()).toEqual([])
 
   // Delete, through the composed route: another connection's row (planted, no connection behind it) stays.
   const other = uuidv7()
@@ -126,5 +127,5 @@ it('connect, a rotation in the sync run and a delete act on the control table an
     .run()
   expect((await api('DELETE', `/meta/v1/connections/${connection}`)).status).toBe(204)
   expect((await controlRows()).map((r) => r.connection_id)).toEqual([other])
-  expect(await crmRows()).toEqual([])
+  expect(await crmTable()).toEqual([])
 })

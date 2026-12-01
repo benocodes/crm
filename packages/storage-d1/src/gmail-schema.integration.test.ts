@@ -209,49 +209,8 @@ describe('gmail capture tables', () => {
         .filter((f) => f.table === 'connections')
         .map((f) => f.from)
         .sort()
-    for (const t of [
-      'connection_credentials',
-      'connection_watches',
-      'connection_sync_state',
-      'connection_sync_cursors',
-    ])
+    for (const t of ['connection_watches', 'connection_sync_state', 'connection_sync_cursors'])
       expect(await fks(t), t).toEqual(['connection_id', 'organization_id'])
-    expect(
-      await insert('connection_credentials', {
-        id: id(50),
-        ...base,
-        connection_id: id(98),
-        refresh_token_ciphertext: 'abc',
-        key_version: 1,
-      }),
-    ).toMatch(/FOREIGN KEY/)
-    expect(
-      await insert('connection_credentials', {
-        id: id(50),
-        ...base,
-        connection_id: id(12),
-        refresh_token_ciphertext: '',
-        key_version: 1,
-      }),
-    ).toMatch(/CHECK/)
-    expect(
-      await insert('connection_credentials', {
-        id: id(50),
-        ...base,
-        connection_id: id(12),
-        refresh_token_ciphertext: 'abc',
-        key_version: 0,
-      }),
-    ).toMatch(/CHECK/)
-    expect(
-      await insert('connection_credentials', {
-        id: id(50),
-        ...base,
-        connection_id: id(12),
-        refresh_token_ciphertext: 'abc',
-        key_version: 1,
-      }),
-    ).toBeNull()
     expect(
       await insert('connection_watches', {
         connection_id: id(12),
@@ -278,7 +237,6 @@ describe('gmail capture tables', () => {
       (await all<{ name: string }>(`select name from pragma_index_list('${t}') where name like 'idx_%'`))
         .map((r) => r.name)
         .sort()
-    expect(await idx('connection_credentials')).toEqual(['idx_connection_credentials_connection'])
     expect(await idx('connection_watches')).toEqual(['idx_connection_watches_address'])
   })
 })

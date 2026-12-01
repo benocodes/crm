@@ -30,6 +30,7 @@ import {
   applyControlMigrations,
   applyMigrations,
   createMigrationTracker,
+  namedInSchema,
   recordMigrations,
 } from '@vibase/storage-d1/test'
 import { MIGRATIONS, openControlDb, type D1Like } from '@vibase/storage-d1'
@@ -548,9 +549,9 @@ try {
   const returnedTo = res.headers.get('location') ?? ''
   const connectedPage = await res.text()
   const conn = (await rows('select * from connections'))[0]
-  // [[CORE758]] D9: the credential is in the control database; the CRM table of the same name stays empty.
+  // [[CORE758]] D9: the credential is in the control database; the CRM database has no table of that name ([[CORE763]] P1).
   const cred = (await controlRows('select * from connection_credentials'))[0]
-  const crmCredentials = await count('connection_credentials')
+  const crmCredentialTable = await namedInSchema(d1, 'connection_credentials')
   const refresh = google.refreshTokens.at(-1) ?? ''
   const opened = cred ? await openToken(CREDENTIALS_KEY_BYTES, String(cred.sealed)).catch(() => '') : ''
   const ownValues = (await rows('select value from identities where own = 1 order by value')).map((r) =>
@@ -571,7 +572,7 @@ try {
       String(cred?.sealed ?? '') !== '' &&
       !String(cred?.sealed).includes(refresh) &&
       cred?.connection_id === conn?.id &&
-      crmCredentials === 0 &&
+      crmCredentialTable.length === 0 &&
       opened === refresh &&
       cursor?.cursor === '777' &&
       (await count('connection_sync_state')) === 1 &&
@@ -1532,12 +1533,12 @@ try {
   )
   const credRows = ((await pControl.prepare('select sealed as c from connection_credentials').all()).results ??
     []) as Array<Record<string, unknown>>
-  const crmCredRows = await pRows('select id from connection_credentials')
+  const crmCredTable = await namedInSchema(pd1, 'connection_credentials')
   check(
     'P3 the capture pages in workerd: only the faked token host was reached, and the stored credential is not the refresh token',
     JSON.stringify(pages.hosts) === JSON.stringify(['https://oauth2.googleapis.com']) &&
       credRows.length >= 1 &&
-      crmCredRows.length === 0 &&
+      crmCredTable.length === 0 &&
       credRows.every((r) => !(pages.secrets ?? []).some((s) => String(r.c).includes(s))),
     { hosts: pages.hosts },
   )

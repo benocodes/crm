@@ -22,6 +22,7 @@ import {
   type Scan,
   type ScanStart,
 } from './sync.js'
+import { namedInSchema } from '@vibase/storage-d1/test'
 
 // [[CHN149]] / [[CHN5]] cycle 3: the capture pages (history, backfill, recovery) and the token resolver on local D1, over FakeGmail (wire forms), FakeGoogle's
 // token endpoint and a memory object store. Nothing reaches the network: the only `fetch` is FakeGoogle's, and it refuses every other origin.
@@ -491,7 +492,7 @@ describe('token resolver and refresh', () => {
     expect(opened).toMatch(/^rt-/)
     expect(opened).not.toBe(s.refreshToken)
     expect(rows[0]!.sealed).not.toContain(opened)
-    expect(await e.rows('connection_credentials')).toEqual([])
+    expect(await namedInSchema(e.d1!, 'connection_credentials')).toEqual([])
     // The next page uses the new refresh token.
     await captureHistoryPage(s.deps, s.id)
     expect(google.refreshRequests.at(-1)!.refresh_token).toBe(opened)

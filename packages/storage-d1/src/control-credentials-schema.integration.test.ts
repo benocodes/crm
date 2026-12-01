@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { D1Like } from './binding.js'
-import { openLocalD1, type LocalD1 } from './test/index.js'
+import { namedInSchema, openLocalD1, type LocalD1 } from './test/index.js'
 
 // [[CORE758]] D6, D7 ([[CORE760]] group 1): the control database's `connection_credentials` and what it refuses, on a database built from the control genesis alone. Raw inserts are the
-// permitted exception: this proves what the database refuses, which no operation reaches. The CRM database keeps its own table until [[CORE758]]'s last cycle.
+// permitted exception: this proves what the database refuses, which no operation reaches. The CRM database has no table of that name ([[CORE763]]).
 const ORG = '0190b2c4-0000-7000-8000-000000000001'
 const BY = '0190b2c4-0000-7000-8000-000000000002'
 const CONNECTION = '0190b2c4-0000-7000-8000-000000000003'
@@ -134,28 +134,10 @@ describe('the control table connection_credentials (D6, D7)', () => {
     ).toEqual(['organization_id', 'connection_id', 'created_at', 'id'])
   })
 
-  it('leaves the CRM database with its own table, unchanged', async () => {
-    expect(await columns(crm)).toEqual([
-      'id TEXT not null pk',
-      'organization_id TEXT not null',
-      'created_by TEXT not null',
-      'created_at TEXT not null',
-      'connection_id TEXT not null',
-      'refresh_token_ciphertext TEXT not null',
-      'key_version INTEGER not null',
-    ])
-    expect(
-      (await all<{ table: string }>(crm, 'select "table" from pragma_foreign_key_list(\'connection_credentials\')'))
-        .map((f) => f.table)
-        .sort(),
-    ).toEqual(['connections', 'connections', 'organizations', 'principals'])
-    expect(
-      (
-        await all<{ name: string }>(
-          crm,
-          "select name from pragma_index_info('idx_connection_credentials_connection') order by seqno",
-        )
-      ).map((c) => c.name),
-    ).toEqual(['organization_id', 'connection_id', 'created_at'])
+  it('the CRM database has neither the table nor its index; the control database has both ([[CORE763]] D14)', async () => {
+    for (const name of ['connection_credentials', 'idx_connection_credentials_connection']) {
+      expect(await namedInSchema(crm, name), `CRM ${name}`).toEqual([])
+      expect(await namedInSchema(control, name), `control ${name}`).toEqual([name])
+    }
   })
 })
