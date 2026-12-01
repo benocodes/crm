@@ -60,7 +60,7 @@ A push to your copy of the template runs the same build, and the build guards th
 
 ## Secrets are not backed up
 
-The installer generates the Worker's secrets inside the build and writes them nowhere else. There is no copy of them to download. If you lose the Worker (deleting it, or its databases), the stored credentials (connected mailboxes, webhook secrets) cannot be read again and everyone is signed out; reinstall and reconnect. Your D1 databases and R2 bucket hold the data, so keep them.
+The installer generates the Worker's secrets inside the build and writes them nowhere else, so there is no copy to download. Losing the Worker loses them: credentials Vibase sealed with them (connected mailboxes, webhook secrets) can no longer be read, and everyone is signed out. No Vibase command re-creates a Worker over the existing databases. A reinstall is a new instance with new databases, and you reconnect mailboxes there. Deleting the databases is a separate loss: it deletes the CRM data itself.
 
 ## One install per account
 
