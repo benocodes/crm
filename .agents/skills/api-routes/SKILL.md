@@ -168,7 +168,10 @@ REST (@hono/zod-openapi)   MCP tools (Workers)   CLI (later)
     client id on `env.now`, and a token whose client is gone is `401`). On the built-in provider a **first-party client's
     token is the person** (a user principal, `clientId` set, scopes = role met with the client's live list or the grantable
     ceiling; the token's own `scope` is no bound, [[CORE639]] D2, D3), every other non-CLI client stays a delegated agent,
-    and an adapter without `fetchOAuthClient` keeps the old rule. Its two writers, `revokeSubjectCredentials` ([[CORE288]]) and the repair sweep
+    and an adapter without `fetchOAuthClient` keeps the old rule. A delegated agent carries `Principal.delegated: true`
+    (the credential is a person's): a route that must refuse a person through an OAuth client (`session_required`)
+    differently from an agent in its own right (`user_required`) reads `delegated` and `clientId`, not `kind` alone
+    ([[CHN748]] 748.14, `connections/settings-endpoint.ts`). Its two writers, `revokeSubjectCredentials` ([[CORE288]]) and the repair sweep
     `runAuthSweep` ([[CORE289]]), are the only code outside the provider that names `auth_*` tables. "Only the control
     store" means the file `packages/storage-d1/src/control-store.ts`: `packages/server-d1/src/auth-machinery.test.ts`
     greps every non-test source for the table names, so a pure helper module in `storage-d1` that holds the SQL fails
