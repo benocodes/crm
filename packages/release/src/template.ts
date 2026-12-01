@@ -115,8 +115,8 @@ export function templateProblems(dir: string, rules: TemplateRules): string[] {
 }
 
 /**
- * D10, D11: copy the source to `outDir` (a stale copy removed first), pin `@vibase/server-d1` at `version`, and scan the result like the packages. The source is never written; one that breaks a rule
- * (other than the pin, which the source holds as `0.0.0`) refuses, naming it. `wrangler.jsonc` is the template's own manifest, so that file name is not a finding here.
+ * D10, D11: copy the source to `outDir` (a stale copy removed first), pin `@vibase/server-d1` at `version`, and scan the result like the packages. The source is never written. A source holding a file
+ * beyond the five, or a staged copy with a forbidden finding, refuses, naming it; the D10 rules themselves are held by the source test and `release:check`, not here. `wrangler.jsonc` is the template's own manifest, so that file name is not a finding here.
  */
 export function stageTemplate(o: {
   srcDir: string
