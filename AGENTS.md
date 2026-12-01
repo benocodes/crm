@@ -348,10 +348,11 @@ Carried over from the predecessor product, where each cost real time. Add new on
    identity bookkeeping, channel machinery tables, the `bootstrap` script, the
    execution lease columns, the D1 full-text search indexes,
    `identity_kinds` (rows seeded by the CRM genesis only), and the
-   control-plane database `CONTROL_DB` (`auth_*`, `control_deployment`, `invitations`, `control_audit`, the four `webhook_*` tables, `api_keys`, `connector_settings`).
+   control-plane database `CONTROL_DB` (`auth_*`, `control_deployment`, `invitations`, `control_audit`, the four `webhook_*` tables, `api_keys`, `connector_settings`, `connection_credentials`).
    The exact tables and columns, who may write each and the deciding spec are the table in `api-routes`
-   ("Writes that emit no event"); read it before writing to any of them. No operation may touch
-   `CONTROL_DB` (`control-boundary.test.ts`, [[CORE259]] D5). If such a write has a tenant-visible
+   ("Writes that emit no event"); read it before writing to any of them. No operation reaches
+   `CONTROL_DB` itself; it may call a port that composition builds from the control store (the Gmail settings
+   loader, the credential store) (`control-boundary.test.ts`, [[CORE259]] D5, [[CORE758]] D8). If such a write has a tenant-visible
    consequence (a membership, a connection's status), that consequence must still emit its event. Add a
    new exception through a spec decision and a row in that table, never ad hoc.
 6. **Raw bodies stay out of the database**, Postgres and D1 alike (R2 behind `ObjectStore`).

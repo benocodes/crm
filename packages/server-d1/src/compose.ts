@@ -103,6 +103,7 @@ import {
   readControlMigrations,
   webhookStore,
   apiKeyStore,
+  credentialStore,
   readMigrationState,
   runAuthSweep,
   type ControlDb,
@@ -326,8 +327,13 @@ function withBearerCors(res: Response, origin: string): Response {
  * A database `behind` the build's migration manifest answers every other route `503 migrations_pending`, ahead of the marker and
  * auth checks ([[CORE61]] D4). `deps` exists for Node tests; the Worker passes none.
  */
-export function credentialStoreFor(_env: Pick<D1WorkerEnv, 'CONTROL_DB'>, _organizationId: string): CredentialStore {
-  throw new Error('credential store not composed')
+/**
+ * [[CORE758]] D8: the connection credentials' port, over the Worker's control binding (never `DB`) and the instance's organisation, which the caller takes from its CRM binding (the deployment row).
+ * Nothing calls it yet: connect, the connection delete and the token resolver still use the CRM table.
+ */
+export function credentialStoreFor(env: Pick<D1WorkerEnv, 'CONTROL_DB'>, organizationId: string): CredentialStore {
+  if (!env.CONTROL_DB) throw new Error('the credential store needs the CONTROL_DB binding')
+  return credentialStore(openControlDb(env.CONTROL_DB), organizationId)
 }
 
 export function composeD1Worker(

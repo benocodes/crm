@@ -1385,11 +1385,14 @@ that consequence still emits its event.
 | `identity_kinds`, instance-wide reference data (no `organization_id`, no attribution) | its rows are seeded by the CRM genesis ([[CORE758]] D3) and only a migration changes them: no operation, program, script or `bootstrap` writes it and no operation reads it; test kits never empty it (`clearD1` keeps its rows) | [[CORE721]] D13 |
 | The control-plane database `CONTROL_DB` | see below | [[CORE259]] |
 
-**The control-plane database.** Its tables are deployment-scoped (no `organization_id`), emit no CRM event and
-sit outside the `updated_at` rules. Only composition, `bootstrap` (and its `owner-reset` twin),
-`vibase-server owner-reset` ([[OPS307]]), the control store and the release tooling (binding-to-directory
-mapping; tracker reads in the local `release:check` only, [[OPS260]]) may touch `CONTROL_DB`, never a program
-or an operation (`control-boundary.test.ts`, [[CORE259]] D5).
+**The control-plane database.** Its tables are deployment-scoped (one control database per deployment; the three
+secret tables, `webhook_secrets`, `connector_settings` and `connection_credentials`, each carry an
+`organization_id`, as `control_deployment`, `invitations`, `api_keys` and the other `webhook_*` tables do), emit no
+CRM event and sit outside the `updated_at` rules. The binding is named only by composition, `bootstrap` (and its
+`owner-reset` twin), `vibase-server owner-reset` ([[OPS307]]), the control store and the release tooling
+(binding-to-directory mapping; tracker reads in the local `release:check` only, [[OPS260]])
+(`control-boundary.test.ts`, [[CORE259]] D5). No program and no operation reaches `CONTROL_DB` itself; it may call a
+port that composition builds from the control store (the Gmail settings loader, the credential store; [[CORE758]] D8).
 
 - **`auth_*`**, the built-in auth provider's tables (control migration 0001, [[CORE259]]; the CRM copy from
   0018 is dropped by CRM 0019, [[OPS260]]). The `auth_` prefix is reserved and hidden from schema discovery
@@ -1462,6 +1465,16 @@ or an operation (`control-boundary.test.ts`, [[CORE259]] D5).
   which then drops the isolate's loader copy. The store never sees the key. The
   Gmail loader reads the table through `readConnectorSettings`, handed to it as a function. A connection's own status
   change still emits its event.
+- **`connection_credentials`** (control genesis, [[CORE758]] D6, D12, D13): the sealed refresh token of a connected
+  account; the newest row by `created_at`, then `id`, is the current one. Written only by the credential port's
+  functions in the control store (`insertConnectionCredential`, `rotateConnectionCredential`, one control batch;
+  `deleteOtherConnectionCredentials`, `deleteConnectionCredential`, `deleteAllConnectionCredentials`). The port is
+  `CredentialStore` (`packages/api/src/connections/credential-store.ts`), built by `credentialStoreFor` in
+  `server-d1/src/compose.ts`, which binds the instance's organisation; every statement filters on it. Its callers:
+  the OAuth callback, the token resolver and the connection delete, from [[CORE758]] cycle 3 (until then it has none,
+  `credential-store-dormant.test.ts`, and the CRM table of the same name is still the one in use). A write adds
+  **no** `control_audit` row and emits **no** CRM event: connect and delete are recorded by their CRM events. The
+  connection, organisation and creator are CRM ids held by value, no FK. The store never sees the key.
 
 ## Response shape and errors
 

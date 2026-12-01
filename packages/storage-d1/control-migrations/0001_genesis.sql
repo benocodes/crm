@@ -249,3 +249,21 @@ CREATE TABLE connector_settings (
   CONSTRAINT connector_settings_key_version CHECK ((secret = 1 AND key_version IS NOT NULL AND key_version >= 1) OR (secret = 0 AND key_version IS NULL)),
   PRIMARY KEY (connector, name)
 ) STRICT;
+
+-- Connection credentials ([[CORE758]] D6, D7): the sealed refresh token of a connected account; the newest row by (created_at, id) is the current one, and a new token is a new row. The connection, the
+-- organisation and the principal live in the CRM database, so their ids are held by value with no foreign key.
+CREATE TABLE connection_credentials (
+  id TEXT PRIMARY KEY NOT NULL
+    CONSTRAINT connection_credentials_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
+  created_at TEXT NOT NULL CONSTRAINT connection_credentials_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
+  organization_id TEXT NOT NULL
+    CONSTRAINT connection_credentials_organization_id_uuid CHECK (length(organization_id) = 36 AND organization_id NOT GLOB '*[^0-9a-f-]*' AND substr(organization_id, 9, 1) = '-' AND substr(organization_id, 14, 1) = '-' AND substr(organization_id, 19, 1) = '-' AND substr(organization_id, 24, 1) = '-'),
+  created_by TEXT NOT NULL
+    CONSTRAINT connection_credentials_created_by_uuid CHECK (length(created_by) = 36 AND created_by NOT GLOB '*[^0-9a-f-]*' AND substr(created_by, 9, 1) = '-' AND substr(created_by, 14, 1) = '-' AND substr(created_by, 19, 1) = '-' AND substr(created_by, 24, 1) = '-'),
+  connection_id TEXT NOT NULL
+    CONSTRAINT connection_credentials_connection_id_uuid CHECK (length(connection_id) = 36 AND connection_id NOT GLOB '*[^0-9a-f-]*' AND substr(connection_id, 9, 1) = '-' AND substr(connection_id, 14, 1) = '-' AND substr(connection_id, 19, 1) = '-' AND substr(connection_id, 24, 1) = '-'),
+  sealed TEXT NOT NULL CONSTRAINT connection_credentials_sealed CHECK (length(sealed) > 0),
+  key_version INTEGER NOT NULL CONSTRAINT connection_credentials_key_version CHECK (key_version >= 1)
+) STRICT;
+
+CREATE INDEX idx_connection_credentials_connection ON connection_credentials (organization_id, connection_id, created_at, id);

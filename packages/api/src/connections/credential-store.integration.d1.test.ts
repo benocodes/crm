@@ -65,13 +65,12 @@ describe('no audit row and no event (D12)', () => {
       await e.credentials!.insert(first)
       await e.credentials!.insert(second)
       // One CRM event to count against, so "unchanged" is not just "empty".
-      await e.insertTask({ id: uuidv7(), title: 'seed' })
-      await e
-        .d1!.prepare(
-          'insert into events (id, organization_id, type, resource_type, resource_id, actor_id, actor_kind, occurred_at) select ?, organization_id, ?, ?, id, created_by, ?, created_at from tasks',
-        )
-        .bind(uuidv7(), 'task.created', 'task', 'user')
-        .run()
+      await e.insert('events', {
+        type: 'task.created',
+        resource_type: 'task',
+        resource_id: uuidv7(),
+        actor_id: e.userId,
+      })
       const audit = await auditRows()
       const events = await e.events()
       expect(events).toHaveLength(1)
