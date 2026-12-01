@@ -668,6 +668,10 @@ One program, two engines: the same assertions run on Postgres and D1.
     specifier or a call (`/\bX\s*\(/`, `/import[^;]*\bX\b/`), or the sources with comments stripped. A substring grep is
     turned red by a comment naming X, and the only fix that keeps it green is rewording the comment ([[CHN428]]: a header
     comment naming `formIngressRead` failed the gate, `packages/api/src/forms/ingress-read.integration.d1.test.ts`).
+  - A **residue or no-caller grep with a glob pathspec** names whole paths, not folders: `git grep X -- 'packages/*/src'`
+    matches only a path equal to the pattern and finds nothing under `src/`, while a literal `packages/api/src` does
+    match its contents. Write `'packages/*/src/*'` (or `':(glob)packages/*/src/**'`), and check the grep finds one
+    known hit before trusting its silence ([[CORE762]]'s first production-module grep was vacuous).
     Event payloads in a transcript are written in Postgres `jsonb` key order (shorter key first, then bytewise,
     `jsonbOrder` in `d1-backend.ts`), so a regeneration does not churn when a program builds a payload in a different
     order ([[CORE69]] D21 ruling).

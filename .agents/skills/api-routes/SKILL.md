@@ -279,6 +279,11 @@ REST (@hono/zod-openapi)   MCP tools (Workers)   CLI (later)
     not the control handle, so a loader the tick calls that reads the control database (the Gmail settings loader on
     `connector_settings`) spends from the budget explicitly (`budget.spend(1)` per database-sourced `resolve()`, a cache
     hit included, since the caller cannot tell them apart). An uncounted read cost [[CHN747]] a review round (747.19).
+    A port the tick builds over the control database takes the tick's **counted** `CONTROL_DB` (`countD1`) instead, as
+    the send transport's credential store does; with no control database the port is unavailable, never absent, so
+    the execution stays queued ([[CORE762]] 762.12). The measured tests meter `CONTROL_DB` beside `DB` and pin the
+    two-database total, so a query that moves between the bindings neither drops out of the budget nor moves the
+    total (762.15).
     The per-minute tick is ONE invocation for the rail and webhook dispatch (and the [[API220]] sender). Its D1
     budget is shared: size new cron work against the rail's 45 worst case, not alone. Dispatch costs at least one
     read per eligible subscription per tick, and up to 11 with a backlog

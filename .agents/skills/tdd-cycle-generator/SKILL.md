@@ -142,6 +142,10 @@ caught (681.16). List the old rule's verbs on its subject (edit, write, regenera
 A rider of **more than ~10 existing suites to rework** (fixtures that pin a plan, a fake wrangler that must answer a
 new call) counts as one test group. [[CHN750]] (`knowledge/specs/059-CHN750-instance-keys-docs/RETRO.md`): 6 groups
 (1 matrix run on both setup front-ends) plus 23 counted fixture suites as a free rider cost ~497k tokens / 92 calls.
+A rider of **more than ~20 files** (suites, kits and scripts) counts as **two** groups: [[CORE762]]
+(`knowledge/specs/060-CORE762-credentials-switch/RETRO.md`), 6 groups (1 matrix), 5 decisions + 5 planner rules, no
+migration or E2E, with a 32-file rider counted as one group, cost ~457k tokens / 106 calls, close to CHN750; counted
+this way, both charters pass 6 groups and split at plan time.
 
 These numbers are a first calibration (2026-11-06). Each retro records the cost against them ([[retrospect]]),
 and they move when the retros say so.
