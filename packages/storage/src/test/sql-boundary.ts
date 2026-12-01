@@ -1,0 +1,380 @@
+// The SQL-boundary check (#769). Three rules keep a second storage engine cheap to add: every unit is compiled then sent as one
+// batch; the dialect is a parameter (`qc.dialect`); queries are built with Kysely's builder, not hand-written SQL. Today's debt is
+// frozen in `ALLOW` (a shrink-only list, exact in both directions); new debt fails the repo test.
+//
+// Rules (production TypeScript only: `*.test.ts(x)`, `*.suite.ts`, `*.typecheck.ts` and anything under a `/test/` segment are skipped;
+// matches inside comments are ignored):
+// - `handwritten-statement`: a whole statement written as a Kysely `sql` template (`sql\`select|insert|update|delete|with ...`, also
+//   `sql<Row>\`...`). Sub-expression fragments (`sql\`${a} collate binary\``, a scalar subquery starting with `(`) are not this rule.
+// - `sqlite-only`: a SQLite-only construct (`json_each`, `strftime(`, `insert or `, ...) in a file with no dialect branch. A branch is
+//   a comparison `dialect === 'd1'` / `!== 'd1'` / `'postgres'` that is not immediately followed by `throw`. A file whose operation is
+//   marked `d1Only`, or whose function only throws on a non-D1 dialect (`if (qc.dialect !== 'd1') throw ...`), is D1-only, not
+//   portable: it still needs an allow-list entry whose reason says so (no inference beyond that one lookahead).
+// - `direct-d1`: a call straight on a D1 handle outside the adapter (`storage-d1` is the adapter and not scanned):
+//   `x.prepare('...` / `` x.prepare(`... `` / `x.prepare(sql...` / `x.prepare(SOME_CONST` and `.batch(` on a handle. `op.prepare(env, input)`,
+//   the operation registry's own `prepare`, takes an identifier first and is not matched.
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative, sep } from 'node:path'
+
+export type SqlRule = 'handwritten-statement' | 'sqlite-only' | 'direct-d1'
+
+export interface AllowEntry {
+  /** The exact number of hits the file has: more is new debt, fewer is a stale entry. */
+  count: number
+  /** What the code is and why it is engine-specific. */
+  reason: string
+}
+export type AllowList = Readonly<Record<SqlRule, Readonly<Record<string, AllowEntry>>>>
+
+export interface SqlViolation {
+  rule: SqlRule
+  /** Relative to the packages root, `/`-separated. */
+  file: string
+  kind: 'not-allowed' | 'more-than-pinned' | 'fewer-than-pinned' | 'missing-file'
+  found: number
+  pinned: number
+}
+
+/** Directories (relative to the packages root) each rule scans. */
+export const SCOPES: Readonly<Record<SqlRule, readonly string[]>> = {
+  'handwritten-statement': ['api/src', 'storage/src', 'server-d1/src', 'auth/src'],
+  'sqlite-only': ['api/src', 'storage/src', 'server-d1/src', 'auth/src'],
+  'direct-d1': ['api/src', 'server-d1/src', 'auth/src'],
+}
+
+const HANDWRITTEN = /\bsql\s*(?:<[^`]*?>)?\s*`\s*(?:select|insert|update|delete|with)\b/gi
+
+const SQLITE_ONLY = [
+  /\bjson_each\b/gi,
+  /\bjson_extract\b/gi,
+  /\bjson_group_array\b/gi,
+  /\bjson_type\b/gi,
+  /\bjson_object\(/gi,
+  /\bstrftime\(/gi,
+  /\bunixepoch\(/gi,
+  /\bjulianday\(/gi,
+  /\bgroup_concat\(/gi,
+  /\bcollate\s+nocase\b/gi,
+  /\bglob\s+'/gi,
+  /\bpragma_/gi,
+  /\bpragma\s/gi,
+  /\bsqlite_master\b/gi,
+  /\bsqlite_schema\b/gi,
+  /\binsert\s+or\s/gi,
+]
+// A guard that only throws on a non-D1 dialect (`if (qc.dialect !== 'd1') throw ...`) is not a branch: the file is D1-only and needs an entry.
+const DIALECT_BRANCH = /\bdialect\s*[!=]==?\s*['"](?:d1|postgres)['"](?!\s*\)?\s*\{?\s*throw\b)/
+
+const DIRECT_PREPARE = /\.prepare\(\s*(?:['"`]|sql\b|[A-Z][A-Z0-9_]*\b)/g
+const DIRECT_BATCH = /\.batch\(/g
+
+const count = (text: string, re: RegExp): number => [...text.matchAll(re)].length
+
+/**
+ * The text with every comment (line, block, JSDoc) blanked to spaces, newlines kept. String, template and `${}` contexts are
+ * tracked so `'http://x'` and a `//` inside a template are not comments. Regex literals are not tracked (a quote in one ends at the line).
+ */
+export function stripComments(src: string): string {
+  let out = ''
+  // A stack of contexts: 'code' frames carry a brace depth; a `}` at depth 0 closes a `${` and returns to the template below.
+  const stack: Array<{ kind: 'code'; depth: number } | { kind: 'template' }> = [{ kind: 'code', depth: 0 }]
+  let i = 0
+  while (i < src.length) {
+    const top = stack[stack.length - 1]!
+    const c = src[i]!
+    const next = src[i + 1]
+    if (top.kind === 'template') {
+      if (c === '\\') {
+        out += src.slice(i, i + 2)
+        i += 2
+      } else if (c === '`') {
+        stack.pop()
+        out += c
+        i++
+      } else if (c === '$' && next === '{') {
+        stack.push({ kind: 'code', depth: 0 })
+        out += '${'
+        i += 2
+      } else {
+        out += c
+        i++
+      }
+      continue
+    }
+    if (c === '/' && next === '/') {
+      while (i < src.length && src[i] !== '\n') {
+        out += ' '
+        i++
+      }
+    } else if (c === '/' && next === '*') {
+      const end = src.indexOf('*/', i + 2)
+      const stop = end === -1 ? src.length : end + 2
+      for (; i < stop; i++) out += src[i] === '\n' ? '\n' : ' '
+    } else if (c === "'" || c === '"') {
+      let j = i + 1
+      while (j < src.length && src[j] !== c && src[j] !== '\n') j += src[j] === '\\' ? 2 : 1
+      out += src.slice(i, j + 1)
+      i = j + 1
+    } else if (c === '`') {
+      stack.push({ kind: 'template' })
+      out += c
+      i++
+    } else if (c === '{') {
+      top.depth++
+      out += c
+      i++
+    } else if (c === '}') {
+      if (top.depth === 0 && stack.length > 1) stack.pop()
+      else top.depth = Math.max(0, top.depth - 1)
+      out += c
+      i++
+    } else {
+      out += c
+      i++
+    }
+  }
+  return out
+}
+
+/** How many hits each rule finds in one file's source (comments ignored). */
+export function countHits(source: string): Record<SqlRule, number> {
+  const text = stripComments(source)
+  const handwritten = count(text, HANDWRITTEN)
+  const sqliteOnly = DIALECT_BRANCH.test(text) ? 0 : SQLITE_ONLY.reduce((n, re) => n + count(text, re), 0)
+  const direct = count(text, DIRECT_PREPARE) + count(text, DIRECT_BATCH)
+  return { 'handwritten-statement': handwritten, 'sqlite-only': sqliteOnly, 'direct-d1': direct }
+}
+
+function* files(dir: string): Generator<string> {
+  let entries: string[]
+  try {
+    entries = readdirSync(dir)
+  } catch {
+    return
+  }
+  for (const name of entries) {
+    if (name === 'node_modules') continue
+    const path = join(dir, name)
+    if (statSync(path).isDirectory()) yield* files(path)
+    else if (/\.(ts|tsx|mts)$/.test(name)) yield path
+  }
+}
+
+const isNonProduction = (rel: string): boolean =>
+  /\.(test|suite|typecheck)\.tsx?$/.test(rel) || rel.split('/').includes('test')
+
+const RULES = Object.keys(SCOPES) as SqlRule[]
+
+/** Every hit count per rule and file under `packagesRoot`, files with no hit left out. */
+export function scanSql(packagesRoot: string): Record<SqlRule, Record<string, number>> {
+  const out: Record<SqlRule, Record<string, number>> = {
+    'handwritten-statement': {},
+    'sqlite-only': {},
+    'direct-d1': {},
+  }
+  const cache = new Map<string, Record<SqlRule, number>>()
+  for (const rule of RULES) {
+    for (const dir of SCOPES[rule]) {
+      for (const file of files(join(packagesRoot, dir))) {
+        const rel = relative(packagesRoot, file).split(sep).join('/')
+        if (isNonProduction(rel)) continue
+        let hits = cache.get(rel)
+        if (!hits) cache.set(rel, (hits = countHits(readFileSync(file, 'utf-8'))))
+        if (hits[rule] > 0) out[rule][rel] = hits[rule]
+      }
+    }
+  }
+  return out
+}
+
+/** Compares the scan with the allow-list, exact in both directions. */
+export function checkSqlBoundary(packagesRoot: string, allow: AllowList = ALLOW): SqlViolation[] {
+  const scan = scanSql(packagesRoot)
+  const out: SqlViolation[] = []
+  for (const rule of RULES) {
+    const found = scan[rule]
+    for (const [file, n] of Object.entries(found)) {
+      const entry = allow[rule][file]
+      if (!entry) out.push({ rule, file, kind: 'not-allowed', found: n, pinned: 0 })
+      else if (n > entry.count) out.push({ rule, file, kind: 'more-than-pinned', found: n, pinned: entry.count })
+      else if (n < entry.count) out.push({ rule, file, kind: 'fewer-than-pinned', found: n, pinned: entry.count })
+    }
+    for (const [file, entry] of Object.entries(allow[rule])) {
+      if (file in found) continue
+      let exists = true
+      try {
+        statSync(join(packagesRoot, file))
+      } catch {
+        exists = false
+      }
+      out.push({ rule, file, kind: exists ? 'fewer-than-pinned' : 'missing-file', found: 0, pinned: entry.count })
+    }
+  }
+  return out
+}
+
+/** Today's debt, frozen: shrink only. Tighten an entry (or delete it) when a file improves; never raise a count or add a file. */
+export const ALLOW: AllowList = {
+  'handwritten-statement': {
+    'api/src/action-requests/operations.ts': {
+      count: 2,
+      reason:
+        'two read-only summary lookups (the send connection mailbox and a reply thread subject) as typed sql templates; portable SQL, not yet moved to the builder',
+    },
+    'api/src/channels/gmail/push.ts': {
+      count: 1,
+      reason:
+        'the push handler reads watched connections with a join over connection_watches as a sql template; plain SQL, not yet on the builder',
+    },
+    'api/src/channels/gmail/sync.ts': {
+      count: 2,
+      reason:
+        'the sync state read (connection, mailbox, cursor joins) and the held-message-ids read, both sql templates; plain SQL, not yet on the builder',
+    },
+    'api/src/channels/gmail/watch.ts': {
+      count: 1,
+      reason:
+        'the due-watches read, a connection and identity join as a sql template; plain SQL, not yet on the builder',
+    },
+    'api/src/directory/sync.ts': {
+      count: 1,
+      reason: 'the membership insert-select from a row set, written as a sql template step; not yet on the builder',
+    },
+    'api/src/events/feed.ts': {
+      count: 3,
+      reason:
+        'the stable feed page, the single-event read and the cursor sub-select over events, hand-written sql templates around the visibility predicate',
+    },
+    'api/src/forms/submission.ts': {
+      count: 5,
+      reason:
+        'the form submission programs: blocklist check (uses memberOf), the identity and contact lookup, the guarded contact name update and the tag association insert-select, all sql templates',
+    },
+    'api/src/identity/resolve.ts': {
+      count: 5,
+      reason:
+        'identity resolution: the known-identities join, the contact and identity insert-selects, the identity contact_id update and the result read, all sql templates over jsonRows sets',
+    },
+    'api/src/messaging/capture.ts': {
+      count: 12,
+      reason:
+        'message capture: the existing-message lookups and the insert-selects for threads, files, messages, attachments, interactions, participants and the source rows, as sql template steps over jsonRows sets',
+    },
+    'api/src/messaging/pipeline.ts': {
+      count: 1,
+      reason:
+        'the stored-messages lookup by external id (already uses memberOf) written as a sql template; not yet on the builder',
+    },
+    'api/src/messaging/send.ts': {
+      count: 2,
+      reason:
+        'the send connection lookup (also uses json_each, see sqlite-only) and the thread messages-with-sources read, both typed sql templates',
+    },
+    'api/src/outbox.ts': {
+      count: 1,
+      reason:
+        'the events outbox insert-select from a row set (jsonRows and bind helpers, so dialect-neutral SQL) written as one sql template',
+    },
+    'api/src/schema/operations.ts': {
+      count: 2,
+      reason:
+        'schema.get reads sqlite_schema with pragma table-valued functions as sql templates; D1 only, answers 501 elsewhere (see sqlite-only)',
+    },
+    'api/src/sync/request.ts': {
+      count: 1,
+      reason:
+        'the due-connections read (connection and sync-state join) as a sql template; plain SQL, not yet on the builder',
+    },
+    'api/src/webhooks/sender.ts': {
+      count: 1,
+      reason:
+        'the per-agent event visibility read (ids filtered through the feed predicate) as a sql template; not yet on the builder',
+    },
+    'server-d1/src/init-deployment.ts': {
+      count: 2,
+      reason:
+        'the deployment-marker read and insert as sql templates for the deployment machinery table, which is not a modelled resource and has no builder table',
+    },
+    'storage/src/assert.ts': {
+      count: 2,
+      reason:
+        'the unit assertion: an insert-select on D1 and a select on Postgres, deliberately dialect-specific escape hatches that branch on qc.dialect',
+    },
+  },
+  'sqlite-only': {
+    'api/src/action-requests/definition.ts': {
+      count: 1,
+      reason:
+        'json_extract over the request arguments in a d1Only operation (D26: 501 on other engines); no dialect branch',
+    },
+    'api/src/connections/capture-settings.ts': {
+      count: 2,
+      reason: 'json_group_array subqueries; the read only throws on a non-D1 dialect (D1 only), which is not a branch',
+    },
+    'api/src/custom/apply.ts': {
+      count: 6,
+      reason:
+        'applies custom schema to a live D1: sqlite_master and pragma_table_info introspection and group_concat duplicate probes, run on a D1 handle (see direct-d1)',
+    },
+    'api/src/custom/ddl.ts': {
+      count: 3,
+      reason:
+        'generates SQLite STRICT-table DDL with GLOB, strftime and json_type CHECK constraints; the DDL is D1 only by construction',
+    },
+    'api/src/events/feed.ts': {
+      count: 3,
+      reason:
+        'json_extract over the events before/after JSON in the visibility predicate for edges and owner-scoped types; no Postgres branch yet',
+    },
+    'api/src/forms/ingress-read.ts': {
+      count: 2,
+      reason: 'json_group_array subqueries; the read only throws on a non-D1 dialect (D1 only), which is not a branch',
+    },
+    'api/src/messaging/send.ts': {
+      count: 2,
+      reason:
+        'json_each over the connection granted_scopes JSON text in the send connection lookup; no Postgres branch yet',
+    },
+    'api/src/resources/forms.ts': {
+      count: 1,
+      reason: 'collate nocase on the form name duplicate check in a d1Only resource (501 on other engines)',
+    },
+    'api/src/schema/operations.ts': {
+      count: 5,
+      reason:
+        'sqlite_schema and pragma_* table-valued functions for schema.get; the operation throws 501 on a non-D1 dialect, which is not a branch',
+    },
+    'api/src/storage/bag-filter.ts': {
+      count: 5,
+      reason:
+        'the additional_props bag filter uses json_type, json_extract and json_each on every built-in list with no dialect branch and no d1Only mark; a Postgres branch belongs with the Postgres work',
+    },
+  },
+  'direct-d1': {
+    'api/src/custom/apply.ts': {
+      count: 2,
+      reason:
+        'applies a custom-schema plan straight on a D1 handle: prepare for the live-schema reader and one batch of the DDL statements',
+    },
+    'server-d1/src/bootstrap-d1.ts': {
+      count: 5,
+      reason:
+        'the local bootstrap script writes and reads the control rows on a D1 handle (owners check, system principal, atomicity probe); composition code outside the unit rail',
+    },
+    'server-d1/src/compose.ts': {
+      count: 2,
+      reason:
+        'the Worker composition: the first-owner check through env.DB and the health probe (select 1); not a domain operation',
+    },
+    'server-d1/src/count-d1.ts': {
+      count: 1,
+      reason:
+        'a D1 shim that counts queries against the tick budget: its batch() forwards to the real D1 batch and so must call it; it is itself the D1 handle wrapper, not a caller',
+    },
+    'server-d1/src/init-deployment.ts': {
+      count: 2,
+      reason:
+        'the deployment marker read and the atomicity probe batch, raw prepared statements on a D1 handle for a machinery table that is not a modelled resource',
+    },
+  },
+}
