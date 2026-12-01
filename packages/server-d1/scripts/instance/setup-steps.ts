@@ -49,6 +49,8 @@ import { preflight } from '../setup/steps.js'
 import type { Credentials, SetupOptions, StepName, StepResult } from '../setup/types.js'
 import type { ReleaseManifest } from '../../../release/src/manifest.js'
 import { withGeneratedConfig, withGeneratedConfigAsync } from './config.js'
+import { checkedRead, findInstalled, type Installed } from './install-guard.js'
+import { rowsOf } from './schema-file.js'
 import { childEnv, sameCommit } from './gate.js'
 import type { Secrets } from './secrets.js'
 import { deployArgs, migrateArgs, secretBulkArgs, secretListArgs } from './upgrade.js'
@@ -220,6 +222,38 @@ function readFacts(ctx: SetupCtx, fresh = false): NonNullable<SetupCtx['facts']>
   const r2 = wr(ctx, ['r2', 'bucket', 'list'])
   if (r2.status !== 0) throw new Error(`wrangler r2 bucket list failed (exit ${r2.status ?? 'none'})`)
   return (ctx.facts = { d1s: parseD1List(d1.stdout), r2s: parseR2List(r2.stdout) })
+}
+
+/**
+ * [[OPS723]] D2, D3: the install-only check over setup's own wrangler, before the question and every step; `null`: not finished. The CRM database is the one the record names, else the one
+ * `config:resources` would adopt by name; with none in the account there is nothing to read. Reads only. The lookup is not kept in `ctx.facts`: the steps read again after the question.
+ */
+export async function installedState(ctx: SetupCtx): Promise<Installed | null> {
+  let target = ctx
+  if (ctx.existing === null) {
+    const d1s = await checkedRead('the D1 database list (wrangler d1 list)', () => {
+      const r = wr(ctx, ['d1', 'list', '--json'])
+      if (r.status !== 0) throw new Error(`exit ${r.status ?? 'none'}: ${tail(ctx, r)}`)
+      return parseD1List(r.stdout)
+    })
+    if (!d1s.some((d) => d.name === ctx.opts.d1Name)) return findInstalled(null, null)
+    target = { ...ctx, facts: { d1s, r2s: [] } }
+  }
+  return findInstalled((sql) => remoteRows(target, sql), ctx.existing)
+}
+
+/** One read of the CRM database. A failure carries what D1 said (an unmigrated database names its missing table) and the end of wrangler's stderr, secrets hidden. */
+function remoteRows(ctx: SetupCtx, sql: string): unknown[] {
+  const r = wr(ctx, ['d1', 'execute', 'DB', '--remote', '--json', '--command', sql])
+  let said = ''
+  try {
+    const rows = rowsOf(r.stdout)
+    if (r.status === 0) return rows
+  } catch (e) {
+    said = e instanceof Error ? e.message : ''
+  }
+  const detail = [ctx.secrets.redact(said), ctx.secrets.redact(r.stderr.trim()).slice(-400)].filter(Boolean).join(' ')
+  throw new Error(`exit ${r.status ?? 'none'}: ${detail}`)
 }
 
 const preflightStep: Step = async (ctx) => preflight(ctx)

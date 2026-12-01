@@ -52,6 +52,7 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
                         [--dry-run] [--yes] [--only <steps>] [--settings <path>] [--secrets-file <path>] [more flags: --web-origin, --extra-origin, --org,
                         --worker-name, --d1-name, --control-d1-name, --r2-name, --clerk-publishable-key, --clerk-production, --no-dcr, --rotate-secrets,
                         --register-workers-subdomain <name> (with --workers-dev, only when the account has no subdomain)]
+      Installs, or resumes an unfinished install; refuses once there is an owner or a custom schema (it names the command for the job; it checks first, also on a dry run).
       From nothing, or from an instance deployed from source, to a migrated, bootstrapped, deployed, verified instance, with no checkout:
       preflight, config:resources (adopts existing D1 and R2 by name), clerk, config:write (writes the settings file and goes on), migrate,
       bootstrap, deploy, secrets, verify. The host, provider and owner email default to init's settings file or the instance's record (a differing flag is refused; change-host moves a host);

@@ -1,6 +1,6 @@
 // OPS496 on `vibase-server setup`: verify through the Cloudflare API (D1), the one bounded `/health` read (D2, D3), no request to the host before verify (D4) and the closing block (D5).
 // Everything runs against the setup kit's fake wrangler and fake `fetch` (its Cloudflare API answers follow decision 496.8's probed shapes), real settings and secrets files, and two real local D1s.
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { seedMembership, seedPrincipal } from '@vibase/storage-d1/test/seed'
@@ -73,7 +73,9 @@ const reads = (s: SetupWorld) =>
     .filter((p) => /^(workers\/(scripts|domains)|r2\/buckets)/.test(p))
     .slice(1)
 const hostCalls = (s: SetupWorld, path = '') => s.w.fetchUrls.filter((u) => u.startsWith(`${BASE}${path}`)).length
-const trackerReads = (s: SetupWorld) => s.w.wrangler.filter((c) => c.args.includes('execute')).length
+/** Verify's migration-tracker reads (the install-only check's own `execute` reads come before the question and are not them). */
+const trackerReads = (s: SetupWorld) =>
+  s.w.wrangler.filter((c) => c.args.some((a) => a.includes('d1_migrations'))).length
 const SETTINGS = 'workers/scripts/vault-demo/settings'
 const DOMAINS = 'workers/domains?service=vault-demo'
 const BUCKET = 'r2/buckets/vault-demo-bodies'
@@ -366,6 +368,11 @@ describe('D5: the closing block', () => {
     })
     await s.sync()
   }
+  /** [[OPS723]] D5: a record with no `control_d1` is an unfinished install even with an owner, the one way `setup` still reaches an owned instance. */
+  const dropControl = (s: SetupWorld) => {
+    const { control_d1: _dropped, ...rest } = JSON.parse(s.settings()!)
+    writeFileSync(s.w.settingsPath, JSON.stringify(rest))
+  }
   const reset = (s: SetupWorld) => {
     s.w.out.length = 0
     s.w.err.length = 0
@@ -382,6 +389,7 @@ describe('D5: the closing block', () => {
     const s = world()
     await run(s)
     await seedOwner(s)
+    dropControl(s)
     reset(s)
     expect(await run(s), s.w.all()).toBe(0)
     const out = s.w.out
@@ -416,6 +424,7 @@ describe('D5: the closing block', () => {
     const ownerAfter = world()
     await run(ownerAfter)
     await seedOwner(ownerAfter)
+    dropControl(ownerAfter)
     ownerAfter.sim.deployed = { version: '0.0.1', commit: PKG_COMMIT }
     ownerAfter.sim.failDeploy = true
     reset(ownerAfter)
@@ -424,6 +433,17 @@ describe('D5: the closing block', () => {
     const before = world({ sim: { failApply: true } })
     expect(await run(before)).toBe(3)
     expect(before.w.out.join('\n')).not.toMatch(/Claim your instance|No owner invitation/)
+  })
+
+  it('[[OPS745]]: the same instance with its control database recorded is refused: no step, no block', async () => {
+    const s = world()
+    await run(s)
+    await seedOwner(s)
+    reset(s)
+    expect(await run(s)).toBe(2)
+    expect(s.w.err.join('\n')).toContain('an owner (1 live owner membership)')
+    expect(s.w.out.join('\n')).not.toMatch(/Claim your instance|No owner invitation/)
+    expect(s.rows()).toEqual([])
   })
 
   it('none prints no owner block', async () => {

@@ -346,7 +346,8 @@ describe('refusals and failures (the matrix)', () => {
     expect(before.some((l) => l.startsWith('setup: env'))).toBe(true)
     expect(before.some((l) => l.startsWith('steps: '))).toBe(true)
     expect(s.w.out.slice(s.w.asked[0]!.out)).toEqual(['aborted: nothing was changed'])
-    expect(s.w.wrangler).toHaveLength(0)
+    // [[OPS745]]: the install-only check reads before the question: the database list, and (no database yet) nothing else.
+    expect(s.w.wrangler.map((c) => c.args.slice(0, 2).join(' '))).toEqual(['d1 list'])
     expect(s.writes()).toEqual([])
     expect(s.settings()).toBeNull()
     expect(s.sim.opened).toEqual([])
@@ -384,7 +385,7 @@ describe('refusals and failures (the matrix)', () => {
     expect(await run(s)).toBe(0)
     expect(s.w.asked).toHaveLength(1)
     expect(s.w.out).toContain('aborted: nothing was changed')
-    expect(s.w.wrangler).toHaveLength(0)
+    expect(s.w.wrangler.map((c) => c.args.slice(0, 2).join(' '))).toEqual(['d1 list'])
     expect(s.writes()).toEqual([])
   })
   it('OPS493 D1: CONFIRM_REMOTE unset is not a refusal', async () => {

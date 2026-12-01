@@ -22,14 +22,7 @@ import {
 } from './setup-kit.js'
 import { runSetup } from './setup.js'
 import { runStatus } from './status.js'
-import {
-  CONTROL_ALL,
-  CONTROL_UUID,
-  cleanup,
-  controlSettings,
-  noControlSettings,
-  UUID,
-} from './test-kit.js'
+import { CONTROL_ALL, CONTROL_UUID, cleanup, controlSettings, noControlSettings, UUID } from './test-kit.js'
 import { runRedeploy, runUpgrade } from './upgrade.js'
 
 let d1: WorkerD1
@@ -93,7 +86,11 @@ interface Case {
 const finishedWorld = (c: Case, o: Partial<SetupWorldOptions> = {}): SetupWorld =>
   world({
     controlMarker: 'org-1',
-    sim: migrated({ owners: c.owners ?? 0, crmDdl: c.ddl ?? [], ...(c.provider === 'clerk' ? { clerk: makeClerk() } : {}) }),
+    sim: migrated({
+      owners: c.owners ?? 0,
+      crmDdl: c.ddl ?? [],
+      ...(c.provider === 'clerk' ? { clerk: makeClerk() } : {}),
+    }),
     settings: controlSettings({ vars: VARS[c.provider], ...(c.schema ? { schema: c.schema } : {}) }),
     ...(c.provider === 'clerk' ? { secretsText: CLERK_SECRETS_TEXT } : {}),
     ...o,
@@ -220,7 +217,7 @@ describe('an unfinished install resumes (D1, D2, D5)', () => {
   })
 
   it('migrated, with no owner and no custom structure', async () => {
-    const s = finishedWorld({ provider: 'none' }, { sim: migrated({ marker: null }) })
+    const s = finishedWorld({ provider: 'none' }, { controlMarker: undefined, sim: migrated({ marker: null }) })
     expect(await run(s, NONE_ARGS), s.w.all()).toBe(0)
     reachedSteps(s)
   })
@@ -291,7 +288,10 @@ describe('what cannot be checked is refused (D2)', () => {
   const apiError = (note: string) => ({
     status: 1,
     stdout: JSON.stringify({
-      error: { text: 'A request to the Cloudflare API (/accounts/a/d1/database/b/query) failed.', notes: [{ text: note }] },
+      error: {
+        text: 'A request to the Cloudflare API (/accounts/a/d1/database/b/query) failed.',
+        notes: [{ text: note }],
+      },
     }),
     stderr: '',
   })
@@ -493,7 +493,7 @@ describe('D4, P2, P3: the refusal names what to run, and only what accepts the i
 
   it("init's file is no record: it says to move it aside before `link`", async () => {
     const s = world({
-      settings: { version: 1, env: 'demo', api_host: API_HOST, auth: 'none' },
+      settings: { version: 1, env: 'demo', stage: 'init', api_host: API_HOST, auth: 'none' },
       sim: { ...migrated({ owners: 1 }), d1s: [{ uuid: UUID, name: 'vb-crm-demo' }] },
     })
     const before = files(s)
@@ -502,7 +502,7 @@ describe('D4, P2, P3: the refusal names what to run, and only what accepts the i
     expect(s.w.err.join('\n')).toContain('vibase-server link --worker vb-demo --env demo')
   })
 
-  it("--settings and --secrets-file are carried onto every command, quoted for a shell", async () => {
+  it('--settings and --secrets-file are carried onto every command, quoted for a shell', async () => {
     const s = finishedWorld({ provider: 'better-auth', owners: 1 })
     expect(await run(s, ['--env', 'demo', '--settings', s.w.settingsPath, '--secrets-file', s.w.secretsPath])).toBe(2)
     const commands = s.w.err.join('\n').match(/vibase-server (status|upgrade|redeploy|change-host|owner-reset)[^\n]*/g)!

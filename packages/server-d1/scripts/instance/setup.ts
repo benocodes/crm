@@ -1,5 +1,5 @@
-// `vibase-server setup --env <name> --api-host <host> [flags]` ([[OPS210]] D17, D18, [[OPS232]] P1-P6): from an installed release package, one guarded and idempotent
-// run from nothing (or from an instance deployed from source) to a migrated, bootstrapped, deployed, verified instance. The steps are [[OPS65]]'s (D11 order) over the
+// `vibase-server setup --env <name> --api-host <host> [flags]` ([[OPS210]] D17, D18, [[OPS232]] P1-P6): from an installed release package, one guarded run, resumable
+// until the instance has an owner or a custom schema ([[OPS723]] D1), from nothing (or from an instance deployed from source) to a migrated, bootstrapped, deployed, verified instance. The steps are [[OPS65]]'s (D11 order) over the
 // settings and secrets files; `config:write` writes the settings file and the run goes on. Exit 0: done, or the dry run is complete; 2: refused before the first step;
 // 3: a step failed (named; no later step ran). Nothing here reads a repo path or the process environment.
 import { existsSync, readFileSync } from 'node:fs'
@@ -20,7 +20,8 @@ import { compareSemver, parseSemver, noReleaseJson } from './gate.js'
 import { defaultSecretsPath, loadSecrets } from './secrets.js'
 import { defaultSettingsPath, loadAnySettings } from './settings.js'
 import { parseInstanceSetupArgs } from './setup-args.js'
-import { STEPS, type SetupCtx } from './setup-steps.js'
+import { installedState, STEPS, type SetupCtx } from './setup-steps.js'
+import { installedRefusal } from './install-guard.js'
 import { InstanceRefusal, isRefusal, type InstanceDeps } from './types.js'
 
 export const EXIT_DONE = 0
@@ -158,6 +159,21 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
       wrote: false,
       extraMasks,
     }
+    // [[OPS723]] D1, D3: after every other refusal and before the question and every step (also on a dry run and whatever `--only` selects), a finished instance is refused.
+    const installed = await installedState(ctx)
+    if (installed !== null)
+      throw new InstanceRefusal(
+        installedRefusal(installed, {
+          env: opts.env,
+          provider: opts.auth,
+          apiHost: opts.apiHost,
+          worker: opts.workerName,
+          record: existing,
+          settingsPath,
+          initWritten,
+          paths: { settings: parsed.settingsPath, secretsFile: parsed.secretsPath },
+        }),
+      )
     if (live !== null && parseSemver(live) === null)
       out(`note: live version "${live}" is not a release version (a source deploy?): continuing`)
   } catch (e) {

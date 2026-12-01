@@ -34,6 +34,7 @@ import {
   type LiveSchemaFile,
   type SchemaFileRun,
 } from './schema-file.js'
+import { shellWord } from './shell-word.js'
 import { defaultSecretsPath, loadSecrets, type Secrets } from './secrets.js'
 import { createFileExclusive, defaultSettingsPath, parseSettings } from './settings.js'
 import { InstanceRefusal, isRefusal, type InstanceDeps, type InstanceSettings } from './types.js'
@@ -383,8 +384,6 @@ const newerNote = (live: string, manifest: ReleaseManifest): string | null =>
 /** D2: the secrets file `link` writes: a comment line and exactly the two Cloudflare values. */
 const secretsText = (env: string, s: Secrets): string =>
   `# Cloudflare credentials of the Vibase instance "${env}", written by vibase-server link. Mode 600: keep it private.\nCLOUDFLARE_ACCOUNT_ID=${s.CLOUDFLARE_ACCOUNT_ID}\nCLOUDFLARE_API_TOKEN=${s.CLOUDFLARE_API_TOKEN}\n`
-
-const shellWord = (v: string): string => (/^[\w@%+=:,./-]+$/.test(v) ? v : `'${v.replaceAll("'", `'\\''`)}'`)
 
 function writing(path: string, secrets: Secrets, write: () => void): void {
   try {
