@@ -177,7 +177,10 @@ describe('gmail capture tables', () => {
   })
 
   it('constrains the connection: provider google, status, scopes a JSON array, unique live account, composite identity key', async () => {
-    expect(await insert('connections', conn({ id: id(12), provider: 'microsoft' }))).toMatch(/CHECK/)
+    // [[CORE773]] D7: the provider is a key onto connection_providers
+    expect(await insert('connections', conn({ id: id(12), account_id: 'sub-3', provider: 'microsoft' }))).toMatch(
+      /FOREIGN KEY constraint failed/,
+    )
     expect(await insert('connections', conn({ id: id(12), account_id: 'sub-2', status: 'paused' }))).toMatch(/CHECK/)
     expect(await insert('connections', conn({ id: id(12), account_id: 'sub-2', granted_scopes: '{"a":1}' }))).toMatch(
       /CHECK/,

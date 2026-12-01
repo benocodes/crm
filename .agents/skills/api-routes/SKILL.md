@@ -888,6 +888,12 @@ The definition is `definePreparedResource` (next section). Rules that hold for e
     byte-identical). A restriction that needs a join (associations) is where this would need generalising.
   - `sort=id desc` is not always indexed: on `contact_files`, `company_files` and `memberships` SQLite prefers the
     partial live-row unique index and sorts in a temp B-tree (stated, [[CORE170]] C6). Read the plan, don't assume.
+  - **An `(x, seq)` index serves `ORDER BY seq` for one value of `x` only.** With `x IN (a, b)` SQLite still searches the
+    index but reads every match after the cursor and sorts it (`USE TEMP B-TREE FOR ORDER BY`), so a page over several
+    values costs the whole matching range, not the page size. `idx_events_type_seq` behaves this way for the feed's
+    `type in (...)` (webhook dispatch reads with a subscription's types), accepted because subscriptions start at the
+    latest event ([[CORE773]] D12, 773.32/773.33). A charter that claims an index "reads in order" proves it for the
+    multi-value case too.
   - A sorted-capable list's malformed `after` says `after must be a UUID (a sorted cursor needs the sort and order it
     came from)`. For an "unsorted list" or "invalid sort" example in a test, use an exempt hand-written list or
     `sort=no_such_field`, never a list that merely lacks adoption today (`knowledge/specs/012-CORE175-list-sort-rollout/RETRO.md`).
@@ -1387,7 +1393,7 @@ that consequence still emits its event.
 | Execution lease columns: `action_executions.attempts`, `next_attempt_at`, `lease_until`, `lease_token`, `dispatched_at`, `last_error_code`, and the `queued`/`claimed` status they move between | claim, dispatch stamp, retry scheduling and lease recovery, without changing `updated_at`. Creation and the final outcome of an execution, and the linked request's `executed`/`failed`, are resources: they emit `action_execution.created`, `.completed`, `.failed` and `action_request.executed`, `.failed` | [[AGT8]] D56 |
 | The D1 full-text search indexes (`<table>_search` FTS5 tables) | triggers on the base table only, never a program, an operation or a script | [[CORE194]] D5 |
 | `messages.content_sha256` reset to NULL on every row (the capture fingerprint, never exposed, [[CORE574]] P3). **The rule: any release that changes what the pipeline stores as a message's subject, sender or rendered body (a mapper change, a character rule) resets the fingerprints in a migration of that release**, so messages stored before it still match later copies (a NULL fingerprint is "existing", [[CORE574]] D6). The migration lifts the `messages_append_only` guard for this one `UPDATE` and recreates it | the release's migration only (`0029_reset_content_sha256.sql`); no program, operation or script | [[AGT588]] D5 ([[CHN193]]) |
-| `identity_kinds`, instance-wide reference data (no `organization_id`, no attribution) | its rows are seeded by the CRM genesis ([[CORE758]] D3) and only a migration changes them: no operation, program, script or `bootstrap` writes it and no operation reads it; test kits never empty it (`clearD1` keeps its rows) | [[CORE721]] D13 |
+| The CRM reference tables `identity_kinds`, `channels`, `message_kinds`, `interaction_kinds` and `connection_providers`: instance-wide reference data (no `organization_id`, no attribution) | their rows are seeded by the CRM genesis ([[CORE758]] D3) and only genesis (later, a migration) changes them: no operation, program, script or `bootstrap` writes them and no operation reads them; test kits never empty them (`clearD1` keeps their rows, from the one list `CRM_REFERENCE_TABLES` in `@vibase/storage-d1/test`, which the conventions test also reads) | [[CORE721]] D13, [[CORE773]] D11 |
 | The control-plane database `CONTROL_DB` | see below | [[CORE259]] |
 
 **The control-plane database.** Its tables are deployment-scoped (one control database per deployment; the three

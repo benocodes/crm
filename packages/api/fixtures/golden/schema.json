@@ -1984,6 +1984,32 @@
                 ]
               },
               {
+                "name": "channels",
+                "origin": "built_in",
+                "archived": false,
+                "label": "Channels",
+                "description": "The channels a conversation can arrive through: one row per channel the deployment accepts, referenced by threads.channel, messages.channel and interactions.channel. Reference data added only by migrations; no operation reads or writes it.",
+                "associable": false,
+                "resource": null,
+                "columns": [
+                  {
+                    "name": "channel",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": false,
+                    "primary_key": true,
+                    "default": null,
+                    "label": "Channel",
+                    "description": "The channel name, for example email or form.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  }
+                ],
+                "derived": [],
+                "foreign_keys": []
+              },
+              {
                 "name": "companies",
                 "origin": "built_in",
                 "archived": false,
@@ -2713,6 +2739,32 @@
                 ]
               },
               {
+                "name": "connection_providers",
+                "origin": "built_in",
+                "archived": false,
+                "label": "Connection providers",
+                "description": "The providers an account can be connected through: one row per provider the deployment accepts, referenced by connections.provider. Reference data added only by migrations; no operation reads or writes it.",
+                "associable": false,
+                "resource": null,
+                "columns": [
+                  {
+                    "name": "provider",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": false,
+                    "primary_key": true,
+                    "default": null,
+                    "label": "Provider",
+                    "description": "The provider name, for example google.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  }
+                ],
+                "derived": [],
+                "foreign_keys": []
+              },
+              {
                 "name": "connections",
                 "origin": "built_in",
                 "archived": false,
@@ -2952,7 +3004,10 @@
                     "description": "The provider of the account; google only for now.",
                     "values": ["google"],
                     "exposed": true,
-                    "references": null
+                    "references": {
+                      "table": "connection_providers",
+                      "column": "provider"
+                    }
                   },
                   {
                     "name": "account_id",
@@ -3132,6 +3187,14 @@
                     "references": {
                       "table": "identities",
                       "columns": ["organization_id", "id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["provider"],
+                    "references": {
+                      "table": "connection_providers",
+                      "columns": ["provider"]
                     },
                     "on_delete": "NO ACTION"
                   }
@@ -5558,6 +5621,32 @@
                 "foreign_keys": []
               },
               {
+                "name": "interaction_kinds",
+                "origin": "built_in",
+                "archived": false,
+                "label": "Interaction kinds",
+                "description": "The kinds of interaction on a timeline: one row per kind the deployment accepts, referenced by interactions.kind. Reference data added only by migrations; no operation reads or writes it.",
+                "associable": false,
+                "resource": null,
+                "columns": [
+                  {
+                    "name": "kind",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": false,
+                    "primary_key": true,
+                    "default": null,
+                    "label": "Kind",
+                    "description": "The kind name, for example message or reaction.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  }
+                ],
+                "derived": [],
+                "foreign_keys": []
+              },
+              {
                 "name": "interaction_participants",
                 "origin": "built_in",
                 "archived": false,
@@ -5899,7 +5988,10 @@
                     "description": "message or reaction.",
                     "values": ["message", "reaction"],
                     "exposed": true,
-                    "references": null
+                    "references": {
+                      "table": "interaction_kinds",
+                      "column": "kind"
+                    }
                   },
                   {
                     "name": "channel",
@@ -5912,7 +6004,10 @@
                     "description": "The channel it happened on: email or form.",
                     "values": ["email", "form"],
                     "exposed": true,
-                    "references": null
+                    "references": {
+                      "table": "channels",
+                      "column": "channel"
+                    }
                   },
                   {
                     "name": "direction",
@@ -6004,6 +6099,22 @@
                     "references": {
                       "table": "messages",
                       "columns": ["organization_id", "id", "thread_id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["channel"],
+                    "references": {
+                      "table": "channels",
+                      "columns": ["channel"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["kind"],
+                    "references": {
+                      "table": "interaction_kinds",
+                      "columns": ["kind"]
                     },
                     "on_delete": "NO ACTION"
                   }
@@ -6502,6 +6613,32 @@
                 ]
               },
               {
+                "name": "message_kinds",
+                "origin": "built_in",
+                "archived": false,
+                "label": "Message kinds",
+                "description": "The kinds of captured message: one row per kind the deployment accepts, referenced by messages.kind. Reference data added only by migrations; no operation reads or writes it.",
+                "associable": false,
+                "resource": null,
+                "columns": [
+                  {
+                    "name": "kind",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": false,
+                    "primary_key": true,
+                    "default": null,
+                    "label": "Kind",
+                    "description": "The kind name, for example message or reaction.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  }
+                ],
+                "derived": [],
+                "foreign_keys": []
+              },
+              {
                 "name": "messages",
                 "origin": "built_in",
                 "archived": false,
@@ -6722,7 +6859,10 @@
                     "description": "The channel the message arrived on: email or form.",
                     "values": ["email", "form"],
                     "exposed": true,
-                    "references": null
+                    "references": {
+                      "table": "channels",
+                      "column": "channel"
+                    }
                   },
                   {
                     "name": "kind",
@@ -6735,7 +6875,10 @@
                     "description": "message or reaction.",
                     "values": ["message", "reaction"],
                     "exposed": true,
-                    "references": null
+                    "references": {
+                      "table": "message_kinds",
+                      "column": "kind"
+                    }
                   },
                   {
                     "name": "external_id",
@@ -6865,6 +7008,22 @@
                     "references": {
                       "table": "threads",
                       "columns": ["organization_id", "id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["channel"],
+                    "references": {
+                      "table": "channels",
+                      "columns": ["channel"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["kind"],
+                    "references": {
+                      "table": "message_kinds",
+                      "columns": ["kind"]
                     },
                     "on_delete": "NO ACTION"
                   }
@@ -8468,7 +8627,10 @@
                     "description": "Where the conversation happens: email or form.",
                     "values": ["email", "form"],
                     "exposed": true,
-                    "references": null
+                    "references": {
+                      "table": "channels",
+                      "column": "channel"
+                    }
                   },
                   {
                     "name": "subject",
@@ -8499,6 +8661,14 @@
                     "references": {
                       "table": "principals",
                       "columns": ["id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["channel"],
+                    "references": {
+                      "table": "channels",
+                      "columns": ["channel"]
                     },
                     "on_delete": "NO ACTION"
                   }

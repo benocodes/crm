@@ -636,31 +636,39 @@ describe('the messaging slice (CORE25 C1)', () => {
       expect(composite.sort(), t).toEqual([...(want[t] ?? [])].sort())
       for (const g of groups.filter((g) => g.length > 1)) expect(g[0]!.on_delete, t).toBe('NO ACTION')
       const single = groups.filter((g) => g.length === 1).map((g) => [g[0]!.from, g[0]!.table, g[0]!.on_delete])
-      expect(single.sort(), t).toEqual([
-        ['created_by', 'principals', 'NO ACTION'],
-        ['organization_id', 'organizations', 'CASCADE'],
-      ])
+      // [[CORE773]] D7: the keys onto the vocabulary tables
+      const vocabularies: Record<string, Array<[string, string]>> = {
+        threads: [['channel', 'channels']],
+        messages: [
+          ['channel', 'channels'],
+          ['kind', 'message_kinds'],
+        ],
+        interactions: [
+          ['channel', 'channels'],
+          ['kind', 'interaction_kinds'],
+        ],
+      }
+      expect(single.sort(), t).toEqual(
+        [
+          ['created_by', 'principals', 'NO ACTION'],
+          ['organization_id', 'organizations', 'CASCADE'],
+          ...(vocabularies[t] ?? []).map(([from, table]) => [from, table, 'NO ACTION']),
+        ].sort(),
+      )
     }
   })
 
   it('has exactly the named CHECKs', async () => {
     const want: Record<string, string[]> = {
-      threads: ['threads_channel'],
+      threads: [],
       messages: [
         'messages_author', // CORE679 D8: was unnamed
-        'messages_channel',
-        'messages_kind',
         'messages_content_key',
         'messages_content_sha256', // 0028, CORE574 D6
         'messages_preview_length',
         'messages_version_positive',
       ],
-      interactions: [
-        'interactions_kind',
-        'interactions_channel',
-        'interactions_direction',
-        'interactions_kind_pointers',
-      ],
+      interactions: ['interactions_direction', 'interactions_kind_pointers'],
       files: ['files_size_nonnegative', 'files_sha256_hex'],
       interaction_participants: ['interaction_participants_role'],
       message_attachments: [
@@ -737,8 +745,9 @@ describe('the messaging slice (CORE25 C1)', () => {
         message_id: null,
       }),
     ).toContain('interactions_kind_pointers')
-    expect(await refuse('threads', thread({ channel: 'sms' }))).toContain('threads_channel')
-    expect(await refuse('messages', message(t, { kind: 'draft' }))).toContain('messages_kind')
+    // [[CORE773]] D7: the vocabularies are keys onto reference tables, so an unknown value is a foreign key refusal
+    expect(await refuse('threads', thread({ channel: 'sms' }))).toContain('FOREIGN KEY constraint failed')
+    expect(await refuse('messages', message(t, { kind: 'draft' }))).toContain('FOREIGN KEY constraint failed')
     expect(await refuse('messages', message(t, { kind: 'message', content_key: null }))).toContain(
       'messages_content_key',
     )

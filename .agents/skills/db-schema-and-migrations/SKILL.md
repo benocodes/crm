@@ -178,12 +178,17 @@ status-like columns, JSONB shapes) goes in `src/types.ts`, which re-exports the 
 
 ## Append-only tables, vocabularies and sources ([[CORE25]])
 
-- **`identities.kind` is the one vocabulary held as data** ([[CORE721]] D5): `identity_kinds` has one row per kind,
-  and the key `identities_kind_fk` refuses any other kind; a new kind is a row, never a rebuild. Its rows are schema, not
-  data (`clearD1` keeps them). The CRM genesis seeds them ([[CORE758]] D3). While genesis is open a new kind is an edit
-  of that `INSERT`, landed in the same commit that widens `IDENTITY_KINDS` so the code-to-table drift test holds on every
-  commit; once genesis is frozen again it is a numbered migration holding one `INSERT`. Every other vocabulary stays a
-  named CHECK. `identities.value` keeps CHECKs for the two standard formats only (email, E.164 phone).
+- **Open vocabularies are held as data, in the CRM reference tables** ([[CORE721]] D5, [[CORE773]] D7, D11): `identity_kinds`,
+  `channels`, `message_kinds`, `interaction_kinds`, `connection_providers`. Each is one `TEXT PRIMARY KEY NOT NULL` column named
+  as the referencing column, `STRICT`, with a named foreign key on every referencing column; a new value is a row, never a
+  rebuild. Their rows are schema, not data (`clearD1` keeps them; the list is `CRM_REFERENCE_TABLES` in
+  `@vibase/storage-d1/test`, which the conventions test also reads, so a new reference table joins it). The CRM genesis seeds
+  them ([[CORE758]] D3). While genesis is open a new value is an edit of that `INSERT`, landed in the same commit that widens
+  the code constant (`IDENTITY_KINDS`; `CHANNELS`, `MESSAGE_KINDS`, `INTERACTION_KINDS`, `CONNECTION_PROVIDERS` in
+  `@vibase/api`), so each code-to-table drift test holds on every commit; once genesis is frozen again it is a numbered
+  migration holding one `INSERT`. A vocabulary that a planned channel will not extend (`direction`, participant roles,
+  attachment types, association relations, statuses) stays a named CHECK ([[CORE773]] D9). `identities.value` keeps CHECKs
+  for the two standard formats only (email, E.164 phone). SQLite's foreign key refusal names no constraint.
 - **Append-only by grant on Postgres, by trigger on D1.** A capture table gets `SELECT, INSERT` for `vault_authenticated`
   and no `UPDATE`/`DELETE` (migration 008); D1 has no grants, so each capture table has
   `CREATE TRIGGER <table>_append_only BEFORE UPDATE ON <table> BEGIN SELECT RAISE(ABORT, 'append_only'); END;`. There is
