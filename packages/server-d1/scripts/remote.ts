@@ -94,9 +94,12 @@ export function loadRemoteEnv(envName: string, repoRoot: string = REPO_ROOT): vo
   }
 }
 
+/** The top-level Worker name of the repository's wrangler config: local-only, never an instance ([[OPS4]] D3). The Deploy-button installer refuses it too ([[OPS241]] D2). */
+export const RESERVED_WORKER_NAME = 'vb'
+
 /** The instance a remote script would touch, or a refusal. The top level (`name: vault`) is local-only ([[OPS4]] D3). */
 export function resolveTarget(config: ConfigLike, envName: string): Target {
-  if (config.name === 'vb') throw new RemoteRefusal(`unknown env ${envName}`)
+  if (config.name === RESERVED_WORKER_NAME) throw new RemoteRefusal(`unknown env ${envName}`)
   const db = config.d1_databases?.find((d) => d.binding === 'DB')
   if (!db) throw new RemoteRefusal(`env ${envName} has no DB binding`)
   if (db.database_id === PLACEHOLDER_DATABASE_ID) {

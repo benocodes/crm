@@ -75,14 +75,19 @@ export function desiredBlock(d: DesiredEnv): Json {
     ...(d.replace && d.workflowName
       ? { workflows: [{ binding: 'GMAIL_SYNC', name: d.workflowName, class_name: 'GmailSyncWorkflow' }] }
       : {}),
-    vars: Object.fromEntries(
-      Object.entries(
-        d.authVars
-          ? { ...d.authVars, CORS_ALLOWED_ORIGINS: d.corsOrigins, ...d.gmailVars }
-          : { AUTH_PROVIDER: '', CORS_ALLOWED_ORIGINS: d.corsOrigins, ...d.gmailVars },
-      ).filter(([, v]) => v !== undefined),
-    ),
+    vars: blockVars(d),
   }
+}
+
+/** The plain vars the block (and so the settings record) carries: shared with the Deploy-button installer ([[OPS241]] D3), which records what setup records. */
+export function blockVars(d: Pick<DesiredEnv, 'authVars' | 'corsOrigins' | 'gmailVars'>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(
+      d.authVars
+        ? { ...d.authVars, CORS_ALLOWED_ORIGINS: d.corsOrigins, ...d.gmailVars }
+        : { AUTH_PROVIDER: '', CORS_ALLOWED_ORIGINS: d.corsOrigins, ...d.gmailVars },
+    ).filter(([, v]) => v !== undefined),
+  ) as Record<string, string>
 }
 
 export function reconcileEnvBlock(text: string, d: DesiredEnv): ReconcileResult {

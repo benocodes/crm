@@ -9,16 +9,7 @@ import { PROCEED_PROMPT } from './prompt.js'
 import { initSettingsText, loadSettings, parseSettings } from './settings.js'
 import { runStatus } from './status.js'
 import { runRedeploy } from './upgrade.js'
-import {
-  ACCOUNT,
-  cleanup,
-  CONTROL_UUID,
-  mkTmp,
-  TOKEN,
-  UUID,
-  validSettings,
-  type WorldOptions,
-} from './test-kit.js'
+import { ACCOUNT, cleanup, CONTROL_UUID, mkTmp, TOKEN, UUID, validSettings, type WorldOptions } from './test-kit.js'
 import {
   AUTH_SECRET,
   BASE_CRONS,

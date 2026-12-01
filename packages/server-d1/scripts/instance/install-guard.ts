@@ -3,9 +3,9 @@
 // `setup:remote` does not call it ([[OPS723]] D9).
 import { OWNERS_SQL } from '@vibase/api'
 import type { AuthProvider } from '../setup/better-auth.js'
-import { readRemoteLiveSchema, type SqlReader } from './schema-file.js'
+import { readRemoteLiveSchema, rowsOf, type SqlReader } from './schema-file.js'
 import { shellWord } from './shell-word.js'
-import { InstanceRefusal, isRefusal, type InstanceSettings } from './types.js'
+import { InstanceRefusal, isRefusal, type InstanceSettings, type RunResult } from './types.js'
 
 /** What makes an install finished (D1), as found: at least one of these is non-empty. */
 export interface Installed {
@@ -25,19 +25,43 @@ const messageOf = (e: unknown): string => (e instanceof Error ? e.message : 'fai
 /** What D1 says of a database that was never migrated: there is no owner in it. */
 const UNMIGRATED = /no such table: memberships\b/i
 
-export const cannotCheck = (read: string, detail: string): InstanceRefusal =>
+/** Who the cannot-check refusal says does not run, and the permission a 401 or 403 names: `setup`'s by default, the installer's own ([[OPS241]] D4) otherwise. */
+export interface CheckWording {
+  runs: string
+  permission: string
+}
+const SETUP_WORDING: CheckWording = { runs: 'setup', permission: 'Account / D1 / Edit' }
+
+export const cannotCheck = (read: string, detail: string, w: CheckWording = SETUP_WORDING): InstanceRefusal =>
   new InstanceRefusal(
-    `cannot check whether this instance is already installed, so setup does not run (nothing was changed): ${read} failed: ${detail}\n(if Cloudflare refused it with HTTP 401 or 403, the token needs Account / D1 / Edit)`,
+    `cannot check whether this instance is already installed, so ${w.runs} does not run (nothing was changed): ${read} failed: ${detail}\n(if Cloudflare refused it with HTTP 401 or 403, the token needs ${w.permission})`,
   )
 
 /** One named read of the check: whatever fails it, other than a refusal of its own, is "cannot check" (D2). */
-export async function checkedRead<T>(read: string, run: () => T | Promise<T>): Promise<T> {
+export async function checkedRead<T>(
+  read: string,
+  run: () => T | Promise<T>,
+  wording: CheckWording = SETUP_WORDING,
+): Promise<T> {
   try {
     return await run()
   } catch (e) {
     if (isRefusal(e)) throw e
-    throw cannotCheck(read, messageOf(e))
+    throw cannotCheck(read, messageOf(e), wording)
   }
+}
+
+/** The rows of one `wrangler d1 execute --json` read, or an error carrying what D1 said (an unmigrated database names its missing table) and the end of wrangler's stderr, `redact`ed. */
+export function remoteRowsOf(r: RunResult, redact: (text: string) => string): unknown[] {
+  let said = ''
+  try {
+    const rows = rowsOf(r.stdout)
+    if (r.status === 0) return rows
+  } catch (e) {
+    said = e instanceof Error ? e.message : ''
+  }
+  const detail = [redact(said), redact(r.stderr.trim()).slice(-400)].filter(Boolean).join(' ')
+  throw new Error(`exit ${r.status ?? 'none'}: ${detail}`)
 }
 
 async function countOwners(readSql: SqlReader): Promise<number> {
@@ -57,16 +81,20 @@ async function countOwners(readSql: SqlReader): Promise<number> {
  * What makes this install finished, or `null` when it is not (D1). `readSql` reads the CRM database; `null`: there is none yet. `record` is the full settings record, `null` when there is none.
  * A record with no `control_d1` never finished its install, so its owner does not count (D5); the schema counts for every record. Throws the cannot-check refusal.
  */
-export async function findInstalled(readSql: SqlReader | null, record: GuardRecord | null): Promise<Installed | null> {
+export async function findInstalled(
+  readSql: SqlReader | null,
+  record: GuardRecord | null,
+  wording: CheckWording = SETUP_WORDING,
+): Promise<Installed | null> {
   const unfinishedRecord = record !== null && record.control_d1 === undefined
   const owners =
     readSql === null || unfinishedRecord
       ? 0
-      : await checkedRead('the owner read (DB: memberships)', () => countOwners(readSql))
+      : await checkedRead('the owner read (DB: memberships)', () => countOwners(readSql), wording)
   const live =
     readSql === null
       ? null
-      : await checkedRead('the custom schema read (DB: sqlite_master)', () => readRemoteLiveSchema(readSql))
+      : await checkedRead('the custom schema read (DB: sqlite_master)', () => readRemoteLiveSchema(readSql), wording)
   const objects = Object.keys(live?.tables ?? {})
   const fields = Object.entries(live?.builtins ?? {}).flatMap(([table, t]) =>
     t.columns.filter((c) => c.name.endsWith('__c')).map((c) => `${table}.${c.name}`),
@@ -90,7 +118,7 @@ export interface RefusalContext {
 }
 
 /** The lists are whole, never cut short: they are the names the person has to keep. */
-function found(f: Installed): string[] {
+export function foundLines(f: Installed): string[] {
   return [
     ...(f.owners > 0 ? [`an owner (${f.owners} live owner membership${f.owners === 1 ? '' : 's'})`] : []),
     ...(f.objects.length > 0 ? [`custom objects: ${f.objects.join(', ')}`] : []),
@@ -126,7 +154,7 @@ export function installedRefusal(f: Installed, c: RefusalContext): string {
   }
   return [
     'setup only installs, or resumes an unfinished install, and this instance is installed (nothing was changed). Found:',
-    ...found(f).map((l) => `  ${l}`),
+    ...foundLines(f).map((l) => `  ${l}`),
     ...first,
     'For the job at hand:',
     '  look at the instance:',
