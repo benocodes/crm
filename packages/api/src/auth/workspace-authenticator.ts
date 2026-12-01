@@ -252,7 +252,10 @@ export function createWorkspaceAuthenticator(opts: {
       consented,
       scopes: meet(consented, roleScopes),
     })
-    return agentPrincipal(delegated.agentId, meet(consented, delegated.scopes, roleScopes, grantable))
+    return {
+      ...agentPrincipal(delegated.agentId, meet(consented, delegated.scopes, roleScopes, grantable)),
+      delegated: true,
+    }
   }
 
   return {
@@ -435,7 +438,10 @@ export function createWorkspaceAuthenticator(opts: {
         consented,
         scopes: meet(consented, roleScopes),
       })
-      return agentPrincipal(delegated.agentId, meet(consented, delegated.scopes, roleScopes, grantable))
+      return {
+        ...agentPrincipal(delegated.agentId, meet(consented, delegated.scopes, roleScopes, grantable)),
+        delegated: true,
+      }
     },
   }
 }

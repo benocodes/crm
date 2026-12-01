@@ -2,9 +2,14 @@
 // instance's own env file (the Clerk keys' file, D34), with `--auth none` as well. Secrets go to the Worker by `wrangler secret bulk`, vars into the
 // env's `vars` block. Shapes are checked before any command. Nothing here ever puts a value in a message: refusals name the variable.
 import { parseEnv } from 'node:util'
-import { PUSH_PATH, isValidPushVar, parseGmailConfig } from '@vibase/api'
+import {
+  PUSH_PATH,
+  googleClientIdProblem,
+  isValidPushVar,
+  looksLikeGoogleClientId,
+  parseGmailConfig,
+} from '@vibase/api'
 import { RemoteRefusal } from '../remote.js'
-import { googleClientIdProblem, looksLikeGoogleClientId } from './better-auth.js'
 import type { EnvFileProbe, SetupOptions } from './types.js'
 
 /** Put on the Worker as secrets. `CREDENTIALS_KEY` is never replaced once present ([[CHN5]] D4 owns rotation). */

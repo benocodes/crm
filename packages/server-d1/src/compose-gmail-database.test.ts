@@ -13,7 +13,7 @@ import { AUTH_BASE, AUTH_SECRET } from './test/auth-kit.js'
 import { bootstrapD1, clerkKit, composeD1Worker, openWorkerD1, type ClerkKit, type WorkerD1 } from './test/kit.js'
 
 // [[CHN737]] D4-D6 ([[CHN747]] groups 5 and 6): the composed Worker with no Gmail variable answers from the control database's `connector_settings`, sealed under its own key; the deployment's
-// variables still win; the database pair never turns Google sign-in on; a failed read ends neither a send nor a push. Rows are seeded with raw SQL: the store's writers have no caller (P1).
+// variables still win; the database pair never turns Google sign-in on; a failed read ends neither a send nor a push. Rows are seeded with raw SQL.
 const KEY = new Uint8Array(32).fill(11)
 const INSTANCE = {
   OAUTH_STATE_SECRET: 'fake-state-secret',

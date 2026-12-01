@@ -60,7 +60,8 @@ const INSTANCE_NAMES = [
 const DATABASE_TTL_MS = 30_000
 const UNREADABLE = 'connector_settings unreadable'
 
-const deploys = (env: Record<string, string | undefined>): boolean =>
+/** [[CHN737]] D4: whether the deployment's variables are Gmail's source. */
+export const deploys = (env: Record<string, string | undefined>): boolean =>
   DEPLOYMENT_NAMES.some((name) => (env[name]?.trim() ?? '') !== '')
 
 /** The log lines of one load: the names of what is missing or malformed, never a value. Nothing configured at all is simply "off". */
@@ -110,12 +111,13 @@ export function deploymentGmailLoader(
 /**
  * The database source's answer to one read: the definition's rows, secrets opened, merged with the instance values from the environment into the named record. A row the definition does not know is
  * ignored; one that cannot be used (stored with the wrong secrecy, or sealed under another key) leaves its name out of the record and states why, among the push problems for an optional setting. With
- * no row of the definition at all the record is empty, so an instance nobody has set up logs no notice.
+ * no row of the definition at all the record is empty, so an instance nobody has set up logs no notice, unless `instanceAlways` asks for the instance values anyway.
  */
 async function fromRows(
   env: Record<string, string | undefined>,
   rows: StoredSettings,
   syncBound: boolean,
+  instanceAlways = false,
 ): Promise<GmailLoad> {
   const { key, keyVersion } = credentialsKeyOf(env)
   const record: Record<string, string | undefined> = {}
@@ -138,8 +140,23 @@ async function fromRows(
     if ('problem' in opened) refused.push(opened.problem)
     else record[setting.env] = opened.value
   }
-  if (known > 0) for (const name of INSTANCE_NAMES) if (env[name] !== undefined) record[name] = env[name]
+  if (known > 0 || instanceAlways)
+    for (const name of INSTANCE_NAMES) if (env[name] !== undefined) record[name] = env[name]
   return judge('database', record, syncBound, { problems, pushProblems })
+}
+
+/**
+ * What one source says right now, for the owner's view ([[CHN737]] D8): judged from what the caller has just read, never from a loader's kept answer, and logging no notice. For the stored settings the
+ * instance values are always merged, so an instance with no row names only what the owner can set.
+ */
+export function judgeGmailSource(
+  env: Record<string, string | undefined>,
+  source: { kind: 'deployment' } | { kind: 'database'; rows: StoredSettings },
+  options: { syncBound: boolean },
+): Promise<GmailLoad> {
+  return source.kind === 'deployment'
+    ? Promise.resolve(judge('deployment', env, options.syncBound))
+    : fromRows(env, source.rows, options.syncBound, true)
 }
 
 /**

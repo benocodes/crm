@@ -168,7 +168,10 @@ REST (@hono/zod-openapi)   MCP tools (Workers)   CLI (later)
     client id on `env.now`, and a token whose client is gone is `401`). On the built-in provider a **first-party client's
     token is the person** (a user principal, `clientId` set, scopes = role met with the client's live list or the grantable
     ceiling; the token's own `scope` is no bound, [[CORE639]] D2, D3), every other non-CLI client stays a delegated agent,
-    and an adapter without `fetchOAuthClient` keeps the old rule. Its two writers, `revokeSubjectCredentials` ([[CORE288]]) and the repair sweep
+    and an adapter without `fetchOAuthClient` keeps the old rule. A delegated agent carries `Principal.delegated: true`
+    (the credential is a person's): a route that must refuse a person through an OAuth client (`session_required`)
+    differently from an agent in its own right (`user_required`) reads `delegated` and `clientId`, not `kind` alone
+    ([[CHN748]] 748.14, `connections/settings-endpoint.ts`). Its two writers, `revokeSubjectCredentials` ([[CORE288]]) and the repair sweep
     `runAuthSweep` ([[CORE289]]), are the only code outside the provider that names `auth_*` tables. "Only the control
     store" means the file `packages/storage-d1/src/control-store.ts`: `packages/server-d1/src/auth-machinery.test.ts`
     greps every non-test source for the table names, so a pure helper module in `storage-d1` that holds the SQL fails
@@ -1451,7 +1454,9 @@ or an operation (`control-boundary.test.ts`, [[CORE259]] D5).
   (`applyConnectorSettings`, `deleteConnectorSettings`), through the port the composition hands over; each change is one
   control batch with its `connector_settings.updated` / `connector_settings.deleted` `control_audit` row (`target_type`
   `connector`, `target_id` the connector, `detail` the names set, cleared and secrets replaced, never a value) and
-  emits **no** CRM event. The writers have no caller until the owner endpoint (#748). The store never sees the key. The
+  emits **no** CRM event. Their one caller is the owner endpoint, `GET`/`PUT`/`DELETE /connector-settings/gmail`
+  (`connections/settings-endpoint.ts`, a root route over `ConnectorSettingsPort`, no operation; [[CHN737]] D7, [[CHN748]]),
+  which then drops the isolate's loader copy. The store never sees the key. The
   Gmail loader reads the table through `readConnectorSettings`, handed to it as a function. A connection's own status
   change still emits its event.
 

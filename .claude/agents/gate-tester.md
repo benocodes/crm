@@ -21,7 +21,8 @@ only as far as you need (the D1 gate section); the brief names the worktree, bra
    `grep -l -E 'ENOSPC|SQLITE_FULL|SQLITE_IOERR|no space left' <log-dir>/*.log`: any hit makes the run
    **invalid**, not red (a full disk fails tests that are fine; [[CORE248]]'s gate was once invalid this way).
    Report `Overall: invalid (disk)`; the orchestrator frees space and reruns, and it is not a coder round.
-4. Write the report (not the logs) to `<cycle folder>/GATE.md` and end your reply with the same text.
+4. Write the report (not the logs) to `<cycle folder>/GATE.md` and end your reply with the same text. That reply is
+   your last action: no tool call after it, and never `mcp__sprint-relay__next_cycle` (see the end of this file).
 
 ```
 GATE REPORT — <ID>
@@ -42,4 +43,4 @@ read is "not run", never green.
 
 Never call `mcp__sprint-relay__next_cycle` (or any orchestrator tool you can see): it ends the orchestrator's
 cycle and only the orchestrator calls it. Your run ends with the report. (A gate-tester called it during
-[[UI246]] and again during [[OPS670]]; the relay refuses a subagent's call, so it does nothing but waste a turn.)
+[[UI246]], [[OPS670]] and [[CHN748]]; the relay refuses a subagent's call, so it does nothing but waste a turn.)

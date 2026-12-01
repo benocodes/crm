@@ -14,6 +14,11 @@ import { googleCallbackHandler, type CallbackSession } from '../connections/call
 import type { GmailSyncInstances } from '../sync/request.js'
 import type { GmailLoader, GmailUse } from '../connections/gmail-loader.js'
 import { PUSH_PATH, gmailPushHandler } from '../channels/gmail/push.js'
+import {
+  GMAIL_SETTINGS_PATH,
+  gmailSettingsHandler,
+  type ConnectorSettingsRuntime,
+} from '../connections/settings-endpoint.js'
 import { createGoogleKeyCache, type GoogleKeyCache } from '../connections/google-keys.js'
 import { CLERK_WEBHOOK_PATH, clerkWebhookHandler } from '../directory/webhook.js'
 import { CALLBACK_PATH } from '../connections/operations.js'
@@ -107,6 +112,8 @@ export interface AppOptions {
   version?: string
   /** The Gmail connect surface ([[CHN5]] D9, D58). Absent: unconfigured. D1 only; the routes answer `501` on another engine. */
   gmail?: GmailAppOptions
+  /** [[CHN737]] D7: the owner's connector settings endpoint, mounted only when the composition hands this (D1). Absent or null: no such route. */
+  connectorSettings?: ConnectorSettingsRuntime | null
   /**
    * [[AGT8]] D13, D49: the execution rail of this app. `transports` are the ones the runner resolves by name; the kick after an authorisation starts the runner
    * through `start` (default: the request's `waitUntil`). Absent: nothing starts after commit and the per-minute cron is the only entry.
@@ -397,7 +404,14 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
       '*',
       cors({
         origin: (origin) => (originMatches(corsOrigins, origin) ? origin : null),
-        allowMethods: ['GET', 'POST', 'PATCH', 'DELETE'],
+        // [[CHN737]] D7: CORS as `/v1`; the settings route is the one that also takes `PUT`.
+        allowMethods: (_origin, c) => [
+          'GET',
+          'POST',
+          'PATCH',
+          'DELETE',
+          ...(options.connectorSettings && c.req.path === GMAIL_SETTINGS_PATH ? ['PUT'] : []),
+        ],
         allowHeaders: ['Authorization', 'X-Organization-Id', 'Content-Type', 'MCP-Protocol-Version'],
         exposeHeaders: ['WWW-Authenticate'],
         maxAge: 600,
@@ -459,6 +473,21 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
       return c.json(result as never, op.response.status)
     })
   }
+
+  // [[CHN737]] D7: a root route, not an operation: no OpenAPI entry, MCP tool or scope. The credential is the bearer token, authenticated as for `/v1`.
+  if (options.connectorSettings)
+    app.on(
+      ['GET', 'PUT', 'DELETE'],
+      GMAIL_SETTINGS_PATH,
+      auth,
+      gmailSettingsHandler({
+        runtime: options.connectorSettings,
+        syncBound: gmail?.instances !== undefined,
+        clock: options.clock ?? (() => new Date()),
+        newId: options.newId ?? (() => uuidv7(options.clock?.() ?? new Date())),
+        randomBytes: options.randomBytes ?? ((n) => crypto.getRandomValues(new Uint8Array(n))),
+      }),
+    )
 
   // [[API106]] D1, D12: root machinery, not an operation. GET and DELETE answer 405 without a credential (there is no stream or session).
   app.post(

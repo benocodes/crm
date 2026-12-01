@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { GMAIL_DEFINITION, openSecret, sealSetting } from './connector-settings.js'
+import {
+  GMAIL_CHECKS,
+  GMAIL_DEFINITION,
+  checkGmailSettings,
+  looksLikeGoogleClientId,
+  openSecret,
+  sealSetting,
+} from './connector-settings.js'
 import { createGmailLoader } from './gmail-loader.js'
 import { openToken } from './credentials.js'
 
@@ -101,5 +108,62 @@ describe('sealing (D3)', () => {
     }).load()
     expect(answer.config).toMatchObject({ clientSecret: SECRET, keyVersion: 2 })
     expect(answer.problems).toEqual([])
+  })
+})
+
+// [[CHN737]] D2's "Check" column, one function per setting (737.45, [[CHN748]] group 2). A message names the setting and never holds the value.
+describe('Gmail’s checks (D2)', () => {
+  const GOOD = {
+    client_id: 'abc.apps.googleusercontent.com',
+    client_secret: 'GOCSPX-fine',
+    topic_name: 'projects/p/topics/t',
+    push_subscription: 'projects/p/subscriptions/s',
+    push_service_account: 'push@p.iam.gserviceaccount.com',
+  }
+
+  it('has one check per defined setting, and each accepts a good value', () => {
+    expect(Object.keys(GMAIL_CHECKS)).toEqual(GMAIL_DEFINITION.settings.map((s) => s.name))
+    for (const [name, value] of Object.entries(GOOD)) expect(GMAIL_CHECKS[name]!(value), name).toBeNull()
+  })
+
+  it.each([
+    ['client_id', 'SUBMITTED-id', 'client_id: does not end in .apps.googleusercontent.com'],
+    ['client_secret', '', 'client_secret: must not be empty'],
+    ['client_secret', 'SUBMITTED.apps.googleusercontent.com', 'client_secret: looks like a client ID'],
+    ['topic_name', 'SUBMITTED', 'topic_name: must look like projects/<project>/topics/<topic>'],
+    [
+      'push_subscription',
+      'projects/p/topics/t',
+      'push_subscription: must look like projects/<project>/subscriptions/<subscription>',
+    ],
+    ['push_service_account', 'SUBMITTED', 'push_service_account: must be an email address'],
+  ])('%s refuses a bad value, naming the setting and not the value', (name, value, message) => {
+    const out = GMAIL_CHECKS[name]!(value)
+    expect(out).toContain(message)
+    if (value) expect(out).not.toContain(value)
+  })
+
+  it('a whole write: required settings, a kept secret, and the push trio all or none', () => {
+    const settings = { client_id: GOOD.client_id }
+    expect(checkGmailSettings(GOOD, { secretStored: false })).toEqual([])
+    expect(checkGmailSettings(settings, { secretStored: true })).toEqual([])
+    expect(checkGmailSettings({}, { secretStored: false }).map((p) => p.setting)).toEqual([
+      'client_id',
+      'client_secret',
+    ])
+    const partial = checkGmailSettings(
+      { ...settings, push_subscription: GOOD.push_subscription },
+      { secretStored: true },
+    )
+    expect(partial.map((p) => p.setting)).toEqual(['topic_name', 'push_service_account'])
+    for (const p of partial)
+      expect(p.message).toBe(`${p.setting}: the three push settings go together: set all of them or none`)
+  })
+
+  it('the client id rule setup shares', () => {
+    expect([looksLikeGoogleClientId(' x.apps.googleusercontent.com '), looksLikeGoogleClientId('x')]).toEqual([
+      true,
+      false,
+    ])
   })
 })

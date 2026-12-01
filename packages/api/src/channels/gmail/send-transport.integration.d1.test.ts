@@ -27,6 +27,7 @@ let posts = 0,
   badConfirmation = false,
   rewritten = false
 let expectedRef = 'fixed@example.test'
+let refreshError = 'invalid_grant'
 let refreshInvalid = false,
   badSuccess = false,
   refreshHold: (() => Promise<void>) | undefined,
@@ -39,7 +40,7 @@ const f: typeof fetch = async (input, init) => {
     refreshes++
     if (refreshHold) await refreshHold()
     if (refreshInvalid)
-      return Response.json({ error: 'invalid_grant', error_description: 'PROVIDER_SECRET_CANARY' }, { status: 400 })
+      return Response.json({ error: refreshError, error_description: 'PROVIDER_SECRET_CANARY' }, { status: 400 })
     return Response.json({ access_token: 'fake-access-token' })
   }
   if (url.pathname.endsWith('/messages/send')) {
@@ -115,6 +116,7 @@ beforeAll(async () => {
 afterAll(() => k.close())
 beforeEach(async () => {
   await k.reset()
+  refreshError = 'invalid_grant'
   owner = k.owner.id
   posts = kicks = refreshes = searches = empty = failStatus = 0
   accepted = lose = ambiguous = badConfirmation = rewritten = false
@@ -241,11 +243,16 @@ it('missing body and revoked connection fail before any POST, missing credential
   expect(posts).toBe(0)
 })
 
-it.each(['invalid_grant', 'unreadable', 'key_version', 'inactive', 'grant'] as const)(
+it.each(['invalid_grant', 'unauthorized_client', 'unreadable', 'key_version', 'inactive', 'grant'] as const)(
   'pre-POST credential/connection failure %s is definite and safe, including owner reauth attribution',
   async (fault) => {
     const c = await call()
-    if (fault === 'invalid_grant') refreshInvalid = true
+    // [[CHN748]] P6: a changed client's refusal is the same verdict.
+    const verdict = fault === 'invalid_grant' || fault === 'unauthorized_client'
+    if (verdict) {
+      refreshInvalid = true
+      refreshError = fault
+    }
     if (fault === 'unreadable')
       await k.d1.prepare("update connection_credentials set refresh_token_ciphertext='unreadable'").run()
     if (fault === 'key_version') await k.d1.prepare('update connection_credentials set key_version=99').run()
@@ -257,7 +264,7 @@ it.each(['invalid_grant', 'unreadable', 'key_version', 'inactive', 'grant'] as c
     })
     expect(posts).toBe(0)
     expect(kicks).toBe(0)
-    if (fault === 'invalid_grant') {
+    if (verdict) {
       expect((await k.rows('connections'))[0].status).toBe('reauth_required')
       const event = (await k.events('connection.updated')).at(-1)!
       expect(event.actor_id).toBe(owner)
