@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { uuidv7 } from '@vibase/storage'
 import { credentialStoreFor } from './compose.js'
 import { openWorkerPair, type WorkerPair } from './test/kit.js'
+import { namedInSchema } from '@vibase/storage-d1/test'
 
 // [[CORE758]] D8, D15 ([[CORE760]] group 3): the port composition builds from the Worker's bindings writes the control database, never the CRM database beside it.
 let w: WorkerPair
@@ -17,7 +18,7 @@ const rowsOf = async (d1: WorkerPair['d1']) =>
 const env = () => ({ DB: w.d1, CONTROL_DB: w.control })
 
 describe('the composed credential store', () => {
-  it('round-trips insert, newest and deleteAll on the control database; the CRM table stays empty', async () => {
+  it('round-trips insert, newest and deleteAll on the control database; there is no CRM table of that name', async () => {
     const store = credentialStoreFor(env(), ORG)
     const connection = uuidv7()
     const id = uuidv7()
@@ -31,7 +32,7 @@ describe('the composed credential store', () => {
     })
     expect(await store.newest(connection)).toEqual({ id, sealed: 'sealed-text', keyVersion: 3 })
     expect(await rowsOf(w.control)).toMatchObject([{ id, organization_id: ORG, connection_id: connection }])
-    expect(await rowsOf(w.d1)).toEqual([])
+    expect(await namedInSchema(w.d1, 'connection_credentials')).toEqual([])
     await store.deleteAll(connection)
     expect(await store.newest(connection)).toBeNull()
     expect(await rowsOf(w.control)).toEqual([])

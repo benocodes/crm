@@ -53,30 +53,23 @@ definePreparedResource({
   record: z.object({ id: z.uuid(), bogus: z.string() }),
 })
 
-// secret record column: the secret-column directive on `connection_credentials` below (the control-plane `api_keys` is no CRM table, [[CORE329]]; its grammar is checked in section 1 and 5 of the administration cases)
-export const okCredentials = definePreparedResource({
-  surface: 'meta',
-  name: 'connection_credentials',
-  eventName: 'channel_credential',
-  table: 'connection_credentials',
-  record: z.object({ id: z.uuid(), key_version: z.number() }),
+// secret record column: the secret-column directive on `messages` below (the control-plane `api_keys` is no CRM table, [[CORE329]]; its grammar is checked in section 1 and 5 of the administration cases)
+export const okSecretSibling = definePreparedResource({
+  surface: 'api',
+  name: 'messages',
+  eventName: 'message',
+  table: 'messages',
+  record: z.object({ id: z.uuid(), version: z.number() }),
 })
 
-// CHN140 D41: the credential's ciphertext is a secret column. Removing `connection_credentials` from SecretColumns makes the directive below unused: a typecheck failure.
+// [[CORE763]] P3: the object key is a secret column. Removing `messages` from SecretColumns makes the directive below unused: a typecheck failure.
 definePreparedResource({
-  surface: 'meta',
-  name: 'connection_credentials',
-  eventName: 'channel_credential',
-  table: 'connection_credentials',
-  // @ts-expect-error refresh_token_ciphertext is a secret column
-  record: z.object({ id: z.uuid(), refresh_token_ciphertext: z.string() }),
-})
-export const okCredentialShape = definePreparedResource({
-  surface: 'meta',
-  name: 'connection_credentials',
-  eventName: 'channel_credential',
-  table: 'connection_credentials',
-  record: z.object({ id: z.uuid(), key_version: z.number() }),
+  surface: 'api',
+  name: 'messages',
+  eventName: 'message',
+  table: 'messages',
+  // @ts-expect-error content_key is a secret column
+  record: z.object({ id: z.uuid(), content_key: z.string() }),
 })
 
 // record value incompatible with the column

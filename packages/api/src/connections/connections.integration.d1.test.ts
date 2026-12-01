@@ -305,20 +305,15 @@ describe('secrecy (D41)', () => {
       (await call('GET', '/meta/v1/schema', ['schema:read'])).text,
     ]
     for (const text of texts) {
-      expect(text).not.toMatch(/refresh_token_ciphertext|\bsealed\b/)
+      expect(text).not.toMatch(/\bsealed\b/)
       expect(text).not.toContain('SENTINEL-CIPHERTEXT')
     }
   })
 
-  it('the four machinery tables are hidden from schema discovery; connections is listed with described columns', async () => {
+  it('the three machinery tables are hidden from schema discovery; connections is listed with described columns', async () => {
     const schema = (await call('GET', '/meta/v1/schema', ['schema:read'])).body
     const names = (schema.tables as Array<{ name: string }>).map((t) => t.name)
-    for (const hidden of [
-      'connection_credentials',
-      'connection_watches',
-      'connection_sync_state',
-      'connection_sync_cursors',
-    ])
+    for (const hidden of ['connection_watches', 'connection_sync_state', 'connection_sync_cursors'])
       expect(names, hidden).not.toContain(hidden)
     expect(names).toContain('connections')
     const table = (

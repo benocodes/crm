@@ -2,5 +2,5 @@
 // and the Worker compares names only. The hash is checked against the files by `migrations-manifest.test.ts` (D5); genesis is
 // open ([[CORE758]], ruling 758.2) and its hash is also pinned by `genesis-pin.test.ts`. Add a new file here in the same change that creates it.
 export const MIGRATIONS: readonly { readonly name: string; readonly sha256: string }[] = [
-  { name: '0001_genesis.sql', sha256: '17b2089d8976fc5e2558f7c1ed66ac78f2be4c7d64ffadf072f7aa0202a2801b' },
+  { name: '0001_genesis.sql', sha256: '5c533ab8bc4726483b577841631b9ab3513ca74d1439c96290746f0a6685ebce' },
 ]

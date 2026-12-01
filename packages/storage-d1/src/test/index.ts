@@ -34,6 +34,12 @@ export function splitStatements(sqlText: string): string[] {
   return out
 }
 
+/** The tables and indexes of that name in `d1`: `[]` where the database has none ([[CORE763]] P1: a CRM database has no `connection_credentials`). */
+export async function namedInSchema(d1: D1Like, name: string): Promise<string[]> {
+  const { results } = await d1.prepare('select name from sqlite_master where name = ?').bind(name).all()
+  return ((results ?? []) as { name: string }[]).map((r) => r.name)
+}
+
 /** Applies every `NNNN_*.sql` file, in order, the way `wrangler d1 migrations apply` would. */
 export async function applyMigrations(d1: D1Like, dir = MIGRATIONS_DIR): Promise<string[]> {
   const files = readdirSync(dir)
@@ -153,7 +159,6 @@ export async function clearD1(d1: D1Like): Promise<void> {
     'message_sources',
     'thread_sources',
     'forms',
-    'connection_credentials',
     'connection_watches',
     'connection_sync_state',
     'connection_sync_cursors',

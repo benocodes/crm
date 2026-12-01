@@ -16,6 +16,7 @@ import { openToken } from './credentials.js'
 import type { CredentialStore } from './credential-store.js'
 import { GMAIL_READONLY, GMAIL_SEND } from './google.js'
 import { signState } from './state.js'
+import { namedInSchema } from '@vibase/storage-d1/test'
 
 // CHN140 D3, D4, D9, D10, D31, D55-D57: the connect flow end to end on a local D1 binding: authorize, Google's consent (faked), the
 // callback and the one unit it runs. Every Google call goes to FakeGoogle; nothing reaches the network.
@@ -229,7 +230,7 @@ describe('connect, happy path (one unit, acting as the user)', () => {
       'sales@example.test:true:null',
     ])
     expect(idents.find((i) => i.id === c.identity_id)!.value).toBe('ann@example.test')
-    // The credential, in the control database: the stored text is not the token, and opens to it under the key. The CRM table is not written.
+    // The credential, in the control database: the stored text is not the token, and opens to it under the key. The CRM database has no table of that name ([[CORE763]] P1).
     const stored = await creds()
     expect(stored).toHaveLength(1)
     expect(stored[0]).toMatchObject({
@@ -242,7 +243,7 @@ describe('connect, happy path (one unit, acting as the user)', () => {
     expect(google.refreshTokens.at(-1)).toBeDefined()
     expect(stored[0]!.sealed).not.toContain(google.refreshTokens.at(-1))
     expect(await openToken(KEY_BYTES, stored[0]!.sealed as string)).toBe(google.refreshTokens.at(-1))
-    expect(await rows('connection_credentials')).toEqual([])
+    expect(await namedInSchema(e.d1!, 'connection_credentials')).toEqual([])
     // The cursor holds the profile's history id; the state row exists and is blank; nothing watches (D55).
     expect(await rows('connection_sync_cursors')).toEqual([
       expect.objectContaining({
@@ -391,7 +392,7 @@ describe('reconnect (D31, D56)', () => {
     expect(stored[0]!.id).not.toBe(firstCred.id)
     expect(stored[0]).toMatchObject({ connection_id: first.id, created_by: e.user2Id })
     expect(await openToken(KEY_BYTES, stored[0]!.sealed as string)).toBe(google.refreshTokens.at(-1))
-    expect(await rows('connection_credentials')).toEqual([])
+    expect(await namedInSchema(e.d1!, 'connection_credentials')).toEqual([])
     expect((await events()).filter((x) => x.type === 'connection.updated')).toEqual([
       expect.objectContaining({ resource_id: first.id, actor_id: e.user2Id }),
     ])
@@ -419,12 +420,7 @@ describe('reconnect (D31, D56)', () => {
 })
 
 describe('connect writes the credential first, in the control database (CORE758 D9)', () => {
-  const CRM_TABLES = [
-    ...CONNECTION_TABLES,
-    'connection_capture_labels',
-    'connection_blocked_senders',
-    'connection_credentials',
-  ]
+  const CRM_TABLES = [...CONNECTION_TABLES, 'connection_capture_labels', 'connection_blocked_senders']
   /** The whole of what a connect may touch, in both databases: every row, not only counts. */
   const state = async () => ({
     crm: Object.fromEntries(await Promise.all(CRM_TABLES.map(async (t) => [t, await rows(t)]))),
@@ -450,7 +446,7 @@ describe('connect writes the credential first, in the control database (CORE758 
   })
   const BOB: FakeAccount = { sub: 'sub-bob', email: 'bob@example.test', historyId: '42' }
 
-  it('new connect: one connection with its events and machinery rows, one credential naming it; the CRM table is empty', async () => {
+  it('new connect: one connection with its events and machinery rows, one credential naming it; there is no CRM table of that name', async () => {
     expect((await connect()).status).toBe(200)
     const c = (await rows('connections'))[0]!
     expect(await creds()).toEqual([expect.objectContaining({ connection_id: c.id })])
@@ -461,7 +457,7 @@ describe('connect writes the credential first, in the control database (CORE758 
     ])
     expect(await rows('connection_sync_cursors')).toHaveLength(1)
     expect(await rows('connection_sync_state')).toHaveLength(1)
-    expect(await rows('connection_credentials')).toEqual([])
+    expect(await namedInSchema(e.d1!, 'connection_credentials')).toEqual([])
   })
 
   it("reconnect: the connection is updated and only the new credential stays; another connection's is untouched", async () => {
@@ -477,7 +473,7 @@ describe('connect writes the credential first, in the control database (CORE758 
     const annCred = after.find((r) => r.connection_id === ann!.id)!
     expect(await openToken(KEY_BYTES, annCred.sealed as string)).toBe(google.refreshTokens.at(-1))
     expect((await events()).filter((x) => x.type === 'connection.updated')).toHaveLength(1)
-    expect(await rows('connection_credentials')).toEqual([])
+    expect(await namedInSchema(e.d1!, 'connection_credentials')).toEqual([])
   })
 
   it.each([
@@ -615,7 +611,7 @@ describe('connect writes the credential first, in the control database (CORE758 
     expect(lines.filter((l) => l.includes('credential'))).toEqual([
       '[gmail] old credentials not removed after reconnect',
     ])
-    expect(await rows('connection_credentials')).toEqual([])
+    expect(await namedInSchema(e.d1!, 'connection_credentials')).toEqual([])
   })
 })
 

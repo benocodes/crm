@@ -7,7 +7,7 @@ import { gmailFixture } from '@vibase/api/test/gmail-fixtures'
 import { fakeR2Bucket } from '@vibase/api/test/objects'
 import { rig, SERVER } from '../../cli/src/test/harness.js'
 import { mintOAuthToken } from '@vibase/api/test/clerk'
-import { createMigrationTracker, recordMigrations } from '@vibase/storage-d1/test'
+import { createMigrationTracker, namedInSchema, recordMigrations } from '@vibase/storage-d1/test'
 import { MIGRATIONS } from '@vibase/storage-d1'
 import { mintClerkToken } from '@vibase/api/test/clerk'
 import {
@@ -626,7 +626,7 @@ it('production cap includes dispatch plus immediate terminal reconciliation, wit
   expect(mail.sendRequests).toHaveLength(3)
 })
 
-it('a send reads and rotates the credential in the control database; the CRM table stays empty', async () => {
+it('a send reads and rotates the credential in the control database; there is no CRM table of that name', async () => {
   const stored = async () =>
     (await w.control.prepare('select id, connection_id from connection_credentials').all()).results as any[]
   const before = await stored()
@@ -638,7 +638,7 @@ it('a send reads and rotates the credential in the control database; the CRM tab
   expect(after).toHaveLength(1)
   expect(after[0].connection_id).toBe(connection)
   expect(after[0].id).not.toBe(before[0].id)
-  expect(await sql('select * from connection_credentials')).toEqual([])
+  expect(await namedInSchema(w.d1, 'connection_credentials')).toEqual([])
 })
 
 it('a tick without a control database leaves the execution queued and calls neither Google nor Gmail', async () => {
