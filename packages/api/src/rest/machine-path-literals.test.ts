@@ -15,6 +15,14 @@ const DEFINITIONS = [
   /export const CLERK_WEBHOOK_PATH = '\/inbound\/clerk'/,
   /export const GMAIL_SETTINGS_PATH = '\/connector-settings\/gmail'/,
 ]
+// The workspace app's bundle holds no `@vibase/api` module (server-d1's `build-app.test.ts`), so it defines its own copy, in this one file
+// only; server-d1's `src/app/session/api.test.ts` holds it equal to the constant ([[CHN749]]).
+const APP_COPIES = [
+  {
+    file: 'packages/server-d1/src/app/session/api.ts',
+    line: /^export const APP_GMAIL_SETTINGS_PATH = '\/connector-settings\/gmail'$/,
+  },
+]
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -59,7 +67,10 @@ describe('machine-endpoint paths in non-test source (API503 D2)', () => {
       readFileSync(f, 'utf8')
         .split('\n')
         .flatMap((l, i) =>
-          !isComment(l) && NEW.some((n) => l.includes(n)) && !DEFINITIONS.some((d) => d.test(l))
+          !isComment(l) &&
+          NEW.some((n) => l.includes(n)) &&
+          !DEFINITIONS.some((d) => d.test(l)) &&
+          !APP_COPIES.some((c) => c.file === relative(ROOT, f) && c.line.test(l))
             ? [`${relative(ROOT, f)}:${i + 1}: ${l.trim().slice(0, 100)}`]
             : [],
         ),

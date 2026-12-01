@@ -1,8 +1,8 @@
 // [[UI30]] D8: the three calls the page makes. A fresh token from Clerk per request, sent only as `Authorization: Bearer`.
 import type { AgentRecord, ConnectionRecord, FormRecord, GmailSaveBody, GmailSettingsView, Me } from './types.js'
 
-/** [[CHN737]] D7: the owner's Gmail settings, a root route outside `/v1`. */
-const GMAIL_SETTINGS = '/connector-settings/gmail'
+/** [[CHN737]] D7: the owner's Gmail settings, a root route outside `/v1`. The app's copy of `@vibase/api`'s `GMAIL_SETTINGS_PATH` (the browser bundle never imports `@vibase/api`); `api.test.ts` holds the two equal. */
+export const APP_GMAIL_SETTINGS_PATH = '/connector-settings/gmail'
 
 export interface ApiResult<T> {
   status: number
@@ -171,9 +171,12 @@ export function createApi(deps: { origin: string; getToken(): Promise<string | n
     syncConnection: (id) =>
       call<{ requested_at: string }>('POST', `/meta/v1/connections/${encodeURIComponent(id)}/sync`),
     deleteConnection: (id) => call<null>('DELETE', `/meta/v1/connections/${encodeURIComponent(id)}`),
-    gmailSettings: () => call<GmailSettingsView>('GET', GMAIL_SETTINGS),
-    saveGmailSettings: (body) => call<GmailSettingsView>('PUT', GMAIL_SETTINGS, body),
+    gmailSettings: () => call<GmailSettingsView>('GET', APP_GMAIL_SETTINGS_PATH),
+    saveGmailSettings: (body) => call<GmailSettingsView>('PUT', APP_GMAIL_SETTINGS_PATH, body),
     removeGmailSettings: (confirmReconnect) =>
-      call<GmailSettingsView>('DELETE', `${GMAIL_SETTINGS}${confirmReconnect ? '?confirm_reconnect=true' : ''}`),
+      call<GmailSettingsView>(
+        'DELETE',
+        `${APP_GMAIL_SETTINGS_PATH}${confirmReconnect ? '?confirm_reconnect=true' : ''}`,
+      ),
   }
 }

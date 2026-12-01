@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createApi } from './api.js'
+import { GMAIL_SETTINGS_PATH } from '@vibase/api'
+import { APP_GMAIL_SETTINGS_PATH, createApi } from './api.js'
 
 // [[UI30]] D8: the three calls the page makes, nothing else, with a fresh token each and an `Authorization: Bearer` header.
 
@@ -222,6 +223,10 @@ describe('the Connected accounts calls', () => {
 // [[CHN749]] group 3 and 4: the three connector-settings calls, and a refusal's own fields.
 describe('createApi: the Gmail settings calls', () => {
   const view = { connector: 'gmail', source: 'database' }
+
+  it("the app's copy of the route is @vibase/api's constant", () => {
+    expect(APP_GMAIL_SETTINGS_PATH).toBe(GMAIL_SETTINGS_PATH)
+  })
   const seen = (calls: Call[]) =>
     calls.map((c) => [
       c.init.method,
