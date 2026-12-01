@@ -6,13 +6,14 @@
 // matches inside comments are ignored):
 // - `handwritten-statement`: a whole statement written as a Kysely `sql` template (`sql\`select|insert|update|delete|with ...`, also
 //   `sql<Row>\`...`). Sub-expression fragments (`sql\`${a} collate binary\``, a scalar subquery starting with `(`) are not this rule.
+//   A plain string or untagged template that starts with a statement (`'select id from t'`) counts too.
 // - `sqlite-only`: a SQLite-only construct (`json_each`, `strftime(`, `insert or `, ...) in a file with no dialect branch. A branch is
 //   a comparison `dialect === 'd1'` / `!== 'd1'` / `'postgres'` that is not immediately followed by `throw`. A file whose operation is
 //   marked `d1Only`, or whose function only throws on a non-D1 dialect (`if (qc.dialect !== 'd1') throw ...`), is D1-only, not
 //   portable: it still needs an allow-list entry whose reason says so (no inference beyond that one lookahead).
 // - `direct-d1`: a call straight on a D1 handle outside the adapter (`storage-d1` is the adapter and not scanned):
-//   `x.prepare('...` / `` x.prepare(`... `` / `x.prepare(sql...` / `x.prepare(SOME_CONST` and `.batch(` on a handle. `op.prepare(env, input)`,
-//   the operation registry's own `prepare`, takes an identifier first and is not matched.
+//   every `.prepare(` and `.batch(`. The operation registry's own `prepare` takes the prepared env first (`op.prepare(env, input)`,
+//   `op.prepare({ ...env, ... }, input)`) and is the one form not matched.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 
@@ -43,6 +44,10 @@ export const SCOPES: Readonly<Record<SqlRule, readonly string[]>> = {
 }
 
 const HANDWRITTEN = /\bsql\s*(?:<[^`]*?>)?\s*`\s*(?:select|insert|update|delete|with)\b/gi
+// The same statement as a plain string or template (no `sql` tag): `'select id from t'`, `\`insert into t ...\``. The lookbehind leaves the
+// tagged form to HANDWRITTEN; `select` needs a `from` on its line (or is `select 1`) so prose such as 'Select a stage' is not a hit.
+const HANDWRITTEN_STRING =
+  /(?<![\w>])['"`]\s*(?:select\s+1\b|select\s[^\n]*?\bfrom\b|insert\s+into\s|update\s+\w+\s+set\s|delete\s+from\s|with\s+\w+\s+as\s*\()/gi
 
 const SQLITE_ONLY = [
   /\bjson_each\b/gi,
@@ -65,7 +70,8 @@ const SQLITE_ONLY = [
 // A guard that only throws on a non-D1 dialect (`if (qc.dialect !== 'd1') throw ...`) is not a branch: the file is D1-only and needs an entry.
 const DIALECT_BRANCH = /\bdialect\s*[!=]==?\s*['"](?:d1|postgres)['"](?!\s*\)?\s*\{?\s*throw\b)/
 
-const DIRECT_PREPARE = /\.prepare\(\s*(?:['"`]|sql\b|[A-Z][A-Z0-9_]*\b)/g
+// Every `.prepare(` except the operation registry's own, whose first argument is the prepared env (`op.prepare(env, ...)`, `op.prepare({ ...env, ... }, ...)`).
+const DIRECT_PREPARE = /\.prepare\(\s*(?!env\b|\{\s*\.\.\.env\b)/g
 const DIRECT_BATCH = /\.batch\(/g
 
 const count = (text: string, re: RegExp): number => [...text.matchAll(re)].length
@@ -139,7 +145,7 @@ export function stripComments(src: string): string {
 /** How many hits each rule finds in one file's source (comments ignored). */
 export function countHits(source: string): Record<SqlRule, number> {
   const text = stripComments(source)
-  const handwritten = count(text, HANDWRITTEN)
+  const handwritten = count(text, HANDWRITTEN) + count(text, HANDWRITTEN_STRING)
   const sqliteOnly = DIALECT_BRANCH.test(text) ? 0 : SQLITE_ONLY.reduce((n, re) => n + count(text, re), 0)
   const direct = count(text, DIRECT_PREPARE) + count(text, DIRECT_BATCH)
   return { 'handwritten-statement': handwritten, 'sqlite-only': sqliteOnly, 'direct-d1': direct }
@@ -221,6 +227,11 @@ export const ALLOW: AllowList = {
       reason:
         'two read-only summary lookups (the send connection mailbox and a reply thread subject) as typed sql templates; portable SQL, not yet moved to the builder',
     },
+    'api/src/custom/apply.ts': {
+      count: 6,
+      reason:
+        'plain-string SQL for the custom-schema apply: four live-schema reads over sqlite_master and pragma_table_info and two duplicate probes, run on a D1 handle (see sqlite-only, direct-d1)',
+    },
     'api/src/channels/gmail/push.ts': {
       count: 1,
       reason:
@@ -239,6 +250,11 @@ export const ALLOW: AllowList = {
     'api/src/directory/sync.ts': {
       count: 1,
       reason: 'the membership insert-select from a row set, written as a sql template step; not yet on the builder',
+    },
+    'api/src/directory/owners.ts': {
+      count: 1,
+      reason:
+        'OWNERS_SQL, the live-owner count as a plain string shared by the Worker composition and the bootstrap script, which run it on a D1 handle',
     },
     'api/src/events/feed.ts': {
       count: 3,
@@ -290,10 +306,25 @@ export const ALLOW: AllowList = {
       reason:
         'the per-agent event visibility read (ids filtered through the feed predicate) as a sql template; not yet on the builder',
     },
-    'server-d1/src/init-deployment.ts': {
-      count: 2,
+    'server-d1/src/bootstrap-d1.ts': {
+      count: 3,
       reason:
-        'the deployment-marker read and insert as sql templates for the deployment machinery table, which is not a modelled resource and has no builder table',
+        'the local bootstrap script: the system-principal and organisation lookups and the atomicity probe select, plain strings run on a D1 handle (see direct-d1)',
+    },
+    'server-d1/src/compose.ts': {
+      count: 3,
+      reason:
+        'the Worker composition: the system-principal and organisation id lookups and the health probe (SELECT 1), plain strings run on env.DB (see direct-d1)',
+    },
+    'server-d1/src/init-deployment.ts': {
+      count: 4,
+      reason:
+        'the deployment-marker read and insert, each written twice (a sql template and a plain string for the raw D1 path); the deployment table is machinery, not a modelled resource',
+    },
+    'storage/src/program.ts': {
+      count: 1,
+      reason:
+        'the bounded-set wrapper: the runtime wraps an already compiled read in select * from (...) limit ? to enforce the set cap; text over compiled SQL, the same on both dialects',
     },
     'storage/src/assert.ts': {
       count: 2,
@@ -352,9 +383,9 @@ export const ALLOW: AllowList = {
   },
   'direct-d1': {
     'api/src/custom/apply.ts': {
-      count: 2,
+      count: 4,
       reason:
-        'applies a custom-schema plan straight on a D1 handle: prepare for the live-schema reader and one batch of the DDL statements',
+        'applies a custom-schema plan straight on a D1 handle: prepare for the live-schema reader and the duplicate probes, and one batch of prepared DDL statements',
     },
     'server-d1/src/bootstrap-d1.ts': {
       count: 5,
@@ -362,14 +393,14 @@ export const ALLOW: AllowList = {
         'the local bootstrap script writes and reads the control rows on a D1 handle (owners check, system principal, atomicity probe); composition code outside the unit rail',
     },
     'server-d1/src/compose.ts': {
-      count: 2,
+      count: 3,
       reason:
-        'the Worker composition: the first-owner check through env.DB and the health probe (select 1); not a domain operation',
+        'the Worker composition: the first-owner check and the id lookups through env.DB, and the health probe (select 1); not a domain operation',
     },
     'server-d1/src/count-d1.ts': {
-      count: 1,
+      count: 2,
       reason:
-        'a D1 shim that counts queries against the tick budget: its batch() forwards to the real D1 batch and so must call it; it is itself the D1 handle wrapper, not a caller',
+        'a D1 shim that counts queries against the tick budget: its prepare() and batch() forward to the real D1 handle and so must call it; it is itself the D1 handle wrapper, not a caller',
     },
     'server-d1/src/init-deployment.ts': {
       count: 2,

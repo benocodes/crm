@@ -49,6 +49,20 @@ describe('sql boundary (#769)', () => {
       'handwritten-statement',
       3,
     ],
+    [
+      'a plain-string select',
+      'api/src/a.ts',
+      "export const Q = 'select id from t where a = ?'",
+      'handwritten-statement',
+      1,
+    ],
+    [
+      'an untagged template insert and a select 1',
+      'server-d1/src/a.ts',
+      'const a = `insert into t (a) values (?)`; const b = "SELECT 1"',
+      'handwritten-statement',
+      2,
+    ],
     ['json_each', 'api/src/a.ts', 'const q = "select value from json_each(?)"', 'sqlite-only', 1],
     [
       'strftime and unixepoch',
@@ -82,6 +96,13 @@ describe('sql boundary (#769)', () => {
       2,
     ],
     ['a prepare with the sql parameter', 'auth/src/a.ts', 'await d1.prepare(sql).all()', 'direct-d1', 1],
+    [
+      'a prepare with a lowercase variable',
+      'server-d1/src/a.ts',
+      'await env.DB.prepare(query).first()',
+      'direct-d1',
+      1,
+    ],
     ['a batch on a handle', 'api/src/a.ts', 'await d1.batch(statements)', 'direct-d1', 1],
   ])('%s fires its rule', (_name, file, text, rule, n) => {
     const fired = checkSqlBoundary(sandbox({ [file]: text }), NONE).filter((v) => v.rule === rule)
@@ -117,7 +138,14 @@ describe('sql boundary (#769)', () => {
     ],
     [
       'the operation registry prepare',
-      { 'api/src/a.ts': 'const p = op.prepare(env, input, ctx); target.prepare(env, input)' },
+      {
+        'api/src/a.ts':
+          'const p = op.prepare(env, input, ctx); target.prepare(env, input); op.prepare({ ...env, scopes }, input)',
+      },
+    ],
+    [
+      'prose that starts with a statement word',
+      { 'api/src/a.ts': "const m = 'Select a stage'; const n = 'update the record'; const o = 'with care'" },
     ],
     ['a comment after code on the same line', { 'api/src/a.ts': 'const a = 1 // sql`select 1`' }],
     ['a // inside a string is not a comment start', { 'api/src/a.ts': "const u = 'http://x'; const b = 2" }],
