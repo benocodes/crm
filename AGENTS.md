@@ -127,7 +127,7 @@ Next Action) and tells the user before any of these, and never works around one:
 - **production:** a deploy, a migration, a secret or a provider (Clerk) change on a deployed environment,
   except what **Environments** below grants on the agents' own instances;
 - **public announcements:** releases, posts, emails or messages to people outside the repo;
-- **irreversible data changes:** dropping any database other than Vibase's own test databases,
+- **irreversible data changes:** dropping any database other than Vibase's own test databases and `smoked1`'s (Environments),
   force-pushing, deleting branches the sprint didn't create.
 
 It also stops when the fix loop exhausts its two coder rounds, when an agent is blocked on something no other
@@ -158,7 +158,7 @@ another dated paragraph.
 
 | Environment | What it is | Agents may | Keys |
 |---|---|---|---|
-| `smoked1` | the agents' own single-organisation D1 instance, owned and run by agents: `--env smoked1`, `api.smoked1.vibase.ai`, Worker `vb-smoked1` on Better Auth ([[OPS251]]; the old `vault-smoked1` resources await the user's deletion) | deploy, migrate, set secrets, create its `vb-` resources, hold the owner seat and add test data, as listed below | `.env.smoked1` (main checkout) |
+| `smoked1` | the agents' own single-organisation D1 instance, owned and run by agents: `--env smoked1`, `api.smoked1.vibase.ai`, Worker `vb-smoked1` on Better Auth ([[OPS251]]; the old `vault-smoked1` resources await the user's deletion) | deploy, migrate, set secrets, create its `vb-` resources, drop and recreate its own `vb-` databases to reinstall it from scratch, hold the owner seat and add test data, as listed below | `.env.smoked1` (main checkout) |
 | Clerk dev instance | the Clerk *development* instance (`sk_test_`/`pk_test_`, `CLERK_JWT_KEY`, `CLERK_FRONTEND_API_URL`) | configure it and create and delete test users, for tests and E2E, as listed below | `.env.dev` |
 | `hq` | the Vibase team's production instance: `--env hq`, Worker `vault-hq`, `api.hq.vibase.ai` | nothing: every deploy, migration or Clerk change is a hard stop | `.env.hq`, never sourced or printed |
 | `hq-staging` | a later staging copy of `hq`: `--env hq-staging`, `api.hq-staging.vibase.ai` | nothing, as for `hq` | `.env.hq-staging`, never sourced or printed |
@@ -175,6 +175,7 @@ scripts.
 - create its resources under the `vb-` naming (databases `vb-crm-smoked1` and `vb-control-smoked1`, the Worker
   `vb-smoked1`, and its queues, workflows and buckets named `vb-<kind>-smoked1`), apply the control-plane
   migrations to them, and move `smoked1` onto them (the rename and the Better Auth cutover, [[OPS250]]);
+- drop and recreate its own `vb-` databases to reinstall it from scratch;
 - set Worker secrets on whichever Worker serves it (`wrangler secret put --env smoked1`, or the guarded setup
   scripts), for example `AUTH_GOOGLE_CLIENT_ID` and `AUTH_GOOGLE_CLIENT_SECRET`, and generate, set or
   regenerate its own `AUTH_SECRET` (Better Auth, [[CORE243]]; regenerating signs everyone out of `smoked1`);
@@ -189,7 +190,7 @@ a source: the user copies a value into `.env.smoked1` first.
 Still hard stops on `smoked1`, until the user confirms each: deleting the old `vault-smoked1` resources, DNS
 and custom-domain changes, and creating any resource not listed above.
 
-(User rulings: 2026-10-28, 2026-11-13, 2026-11-14, 2026-11-16, 2026-11-30; [[OPS250]], [[CORE259]], [[OPS262]], [[CORE294]], [[OPS210]], [[CORE721]] 721.53.)
+(User rulings: 2026-10-28, 2026-11-13, 2026-11-14, 2026-11-16, 2026-11-30, 2026-12-01; [[CORE758]] 758.6, [[OPS250]], [[CORE259]], [[OPS262]], [[CORE294]], [[OPS210]], [[CORE721]] 721.53.)
 
 **Clerk dev instance.** It is the agents' own for tests and E2E: they may configure it (session-token claims
 such as `vibase_role`, OAuth applications, device grant, dynamic client registration) and create and delete
@@ -291,7 +292,7 @@ in-place edits ([[CORE29]] retro).
   `vb-<env>`, `vb-crm-<env>`, `vb-bodies-<env>` for a new instance and take an existing instance's names from its
   record (settings file, or `wrangler.jsonc`'s env block), refusing a differing name flag ([[OPS276]]).
 - UUIDv7 primary keys (`uuid_generate_v7()`), never v4.
-- Migrations: forward-only; D1 starts at `0001_genesis.sql` per database, frozen at the first public release (`genesis-freeze.test.ts`), every change a new numbered file.
+- Migrations: forward-only; D1 starts at `0001_genesis.sql` per database. Genesis is open (758.2): while there are no users a schema change edits `0001_genesis.sql` in place, with no numbered migration; `genesis-pin.test.ts` pins its hash, the edit re-pins it and adds a changeset; every instance is reinstalled, never upgraded, across a genesis change. The freeze ([[OPS681]]) returns by user ruling once there are users.
 - Commits: Conventional Commits (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`, ...). Branches:
   `<type>/<issue#>-<slug>`.
 - Work in a git **worktree** per cycle; never switch branches in the main checkout.
@@ -346,7 +347,7 @@ Carried over from the predecessor product, where each cost real time. Add new on
    Writes that skip events are allowed only when they are not resources and a spec decision names them:
    identity bookkeeping, channel machinery tables, the `bootstrap` script, the
    execution lease columns, the D1 full-text search indexes,
-   `identity_kinds` (migrations only), and the
+   `identity_kinds` (rows seeded by the CRM genesis only), and the
    control-plane database `CONTROL_DB` (`auth_*`, `control_deployment`, `invitations`, `control_audit`, the four `webhook_*` tables, `api_keys`, `connector_settings`).
    The exact tables and columns, who may write each and the deciding spec are the table in `api-routes`
    ("Writes that emit no event"); read it before writing to any of them. No operation may touch

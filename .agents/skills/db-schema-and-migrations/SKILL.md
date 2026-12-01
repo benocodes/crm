@@ -179,12 +179,11 @@ status-like columns, JSONB shapes) goes in `src/types.ts`, which re-exports the 
 ## Append-only tables, vocabularies and sources ([[CORE25]])
 
 - **`identities.kind` is the one vocabulary held as data** ([[CORE721]] D5): `identity_kinds` has one row per kind,
-  added only by numbered migrations, and the key `identities_kind_fk` refuses any other kind; a new kind is an `INSERT`,
-  never a rebuild. Its rows are schema, not data (`clearD1` keeps them). `0002_identity_kinds.sql` seeds the first eight
-  (#729 folded the unreleased `0003` into it). Once it is in a release, the next kind is a new numbered migration holding
-  one `INSERT`, landed in the same commit that widens `IDENTITY_KINDS` so the code-to-table drift test holds on every
-  commit. Every other vocabulary stays a named CHECK.
-  `identities.value` keeps CHECKs for the two standard formats only (email, E.164 phone).
+  and the key `identities_kind_fk` refuses any other kind; a new kind is a row, never a rebuild. Its rows are schema, not
+  data (`clearD1` keeps them). The CRM genesis seeds them ([[CORE758]] D3). While genesis is open a new kind is an edit
+  of that `INSERT`, landed in the same commit that widens `IDENTITY_KINDS` so the code-to-table drift test holds on every
+  commit; once genesis is frozen again it is a numbered migration holding one `INSERT`. Every other vocabulary stays a
+  named CHECK. `identities.value` keeps CHECKs for the two standard formats only (email, E.164 phone).
 - **Append-only by grant on Postgres, by trigger on D1.** A capture table gets `SELECT, INSERT` for `vault_authenticated`
   and no `UPDATE`/`DELETE` (migration 008); D1 has no grants, so each capture table has
   `CREATE TRIGGER <table>_append_only BEFORE UPDATE ON <table> BEGIN SELECT RAISE(ABORT, 'append_only'); END;`. There is
@@ -215,8 +214,9 @@ status-like columns, JSONB shapes) goes in `src/types.ts`, which re-exports the 
   `idx_<t>_organization_id_id` (C5, never a table-level `UNIQUE (organization_id, id)`) before the children are
   written: their composite FKs depend on it. Test it over data with child rows present and
   `PRAGMA foreign_key_check` empty after (the `identities` rebuild, `identities-unattached-schema.integration.test.ts`,
-  [[CORE408]]). `0002_identity_kinds.sql` ([[CORE721]]) is the current worked example, with a first-statement
-  `unit_assertion` guard that refuses the whole migration when an existing row would fail a new CHECK.
+  [[CORE408]]). [[CORE721]]'s rebuild, with a first-statement `unit_assertion` guard that refuses the whole migration
+  when an existing row would fail a new CHECK, is the worked example: it is now folded into genesis ([[CORE758]]) and
+  its file is in git at `c5f83682`.
 - **A rebuild's test compares each re-created index and trigger by its `sqlite_master.sql`, not by its name.** If the test
   compares names only, a re-created index with a wrong column list still passes ([[CHN421]]'s first review). For an
   independent check before review, apply `0001..N-1` to a scratch file with the `sqlite3` CLI, dump `sqlite_master` for
@@ -377,15 +377,13 @@ expectations in the same change (it turned the gate red at both [[CORE679]] and 
 `packages/db` is the Postgres package. D1's schema lives in the open `@vibase/storage-d1`, as
 `packages/storage-d1/migrations/NNNN_<name>.sql`: forward-only and wrangler-compatible. The chain starts at
 `0001_genesis.sql` ([[CORE678]]): the whole schema as the 31 earlier files left it, generated from their catalogue,
-and the control chain starts the same way at `control-migrations/0001_genesis.sql`. **Genesis was edited in place during milestone AA
-(decision 678.2); since the first public release it is frozen ([[OPS681]]): both genesis files are immutable like every
-committed migration, `genesis-freeze.test.ts` in `@vibase/storage-d1` pins their sha256 apart from the manifest, and
-every change appends a numbered file (`0002_<name>.sql`).** **A numbered migration is frozen from its first remote
-apply (`smoked1` counts), not only from a release:** wrangler tracks applied files by name, so an edited file never
-re-runs where the old one is recorded, and that database silently keeps the old schema. Rewriting an applied but
-unreleased file needs a user ruling and a revert of every database that applied it ([[CORE729]]: ruling 729.4 folded
-`0003` into `0002`, and `smoked1`'s CRM database was restored with Time Travel to before the old `0002`, then
-re-migrated). Each cycle that migrates a resource appends a file. Local tests apply the files to disposable Miniflare bindings
+and the control chain starts the same way at `control-migrations/0001_genesis.sql`. **Genesis is open (758.2): while there are no users a schema change edits `0001_genesis.sql` in place, with no numbered migration; `genesis-pin.test.ts` pins its hash, the edit re-pins it and adds a changeset; every instance is reinstalled, never upgraded, across a genesis change. The freeze ([[OPS681]]) returns by user ruling once there are users.** (Genesis was
+also edited in place during milestone AA, decision 678.2.) **When there are numbered migrations again, each is frozen
+from its first remote apply (`smoked1` counts), not only from a release:** wrangler tracks applied files by name, so an
+edited file never re-runs where the old one is recorded, and that database silently keeps the old schema. Rewriting an
+applied but unreleased file needs a user ruling and a revert of every database that applied it ([[CORE729]]: ruling
+729.4 folded `0003` into `0002`, and `smoked1`'s CRM database was restored with Time Travel to before the old `0002`,
+then re-migrated). Local tests apply the files to disposable Miniflare bindings
 (`@vibase/storage-d1/test`); never point tooling at a remote database id. **History (no longer applies to genesis): an in-place genesis rename was proven by one
 diff:** apply the rename map (old to new for every table, column, constraint and index) to `main`'s genesis and compare
 it with the branch genesis byte for byte; an empty diff shows nothing else moved. Plain substring replacement is enough
@@ -417,8 +415,8 @@ script in its cycle folder (`genesis-rename-map.pl`, `check-genesis.sh`).
   companies, deals and tasks a column also changes the table's declaration (`packages/api/src/declarations/`):
   `drift.integration.d1.test.ts` fails on a column, type, nullability, foreign key or unique index the declaration
   does not state, in both directions ([[CORE554]]).
-- **Each implementation cycle adds one numbered file** (genesis covers companies,
-  contacts, identities and the rest). Copy every constraint the Postgres table has: composite intra-org FKs, partial unique indexes,
+- **A schema change edits genesis while it is open** (above); once it is frozen, each implementation cycle adds one
+  numbered file. Copy every constraint the Postgres table has: composite intra-org FKs, partial unique indexes,
   owner and tombstone CHECKs, the email CHECK `value = lower(value) AND value NOT GLOB '*[^ -~]*'`. Add the new
   tables to `clearD1`'s delete `order` (children first) in the same step, even a table no code writes yet: the miss
   stays silent until a child holds rows, then rest-order deletes hit the FK (`forms` and its child tables, added only
@@ -426,7 +424,9 @@ script in its cycle folder (`genesis-rename-map.pl`, `check-genesis.sh`).
 - **Add every new file to the manifest in the same change** ([[CORE61]] D2, D5). `MIGRATIONS` in
   `packages/storage-d1/src/migrations-manifest.ts` lists `{ name, sha256 }` in file order, and
   `migrations-manifest.test.ts` hashes the real files. It fails on an unlisted file, an entry with no file, a
-  changed byte or a wrong order. **A committed D1 migration file is immutable**: fix a mistake with a new file. Genesis is no exception: `genesis-freeze.test.ts` fails on an edited genesis even when its manifest hash is updated with it ([[OPS681]]).
+  changed byte or a wrong order. **A committed numbered migration is immutable**: fix a mistake with a new file.
+  Genesis is open (758.2): while there are no users a schema change edits `0001_genesis.sql` in place, with no numbered migration; `genesis-pin.test.ts` pins its hash, the edit re-pins it and adds a changeset; every instance is reinstalled, never upgraded, across a genesis change. The freeze ([[OPS681]]) returns by user ruling once there are users. `genesis-pin.test.ts` in `@vibase/storage-d1` holds the two hashes apart from the manifests, so it fails
+  on an edited genesis even when the manifest hash is updated with it.
   The Worker refuses work (`503 migrations_pending`) until wrangler's `d1_migrations` holds every name in the
   manifest, so an instance is migrated **before** the Worker is deployed to it (`ship-branch`).
   A new file also goes into the recorded wrangler output `packages/server-d1/scripts/fixtures/d1-execute-migrations.json`
@@ -468,7 +468,7 @@ script in its cycle folder (`genesis-rename-map.pl`, `check-genesis.sh`).
   them or of a table they reference `ON DELETE CASCADE`; no `__c` name in any migration.
   `packages/api/src/custom/migration-rule.test.ts` enforces it; a migration that truly needs a rebuild builds D10's
   schema-aware rebuild helper first (not built yet, 555.9).
-- **`unit_assertion`** (in 0002) is machinery, not a resource: an always-empty table whose named CHECK
+- **`unit_assertion`** (in genesis) is machinery, not a resource: an always-empty table whose named CHECK
   `unit_assertion_holds` lets `assertStep` abort a D1 batch. The D1 runtime classifies that one constraint as
   drift, so never reuse the name.
 
@@ -487,7 +487,7 @@ tracker inside its own database. No foreign key or trigger crosses them; they li
 - **A new control table moves the control pins:** its manifest entry and `control-migrations-manifest.test.ts`,
   the table list in `control-schema.integration.test.ts`, a per-table fixture in
   `control-conventions-refusals.integration.test.ts`, and the "Writes that emit no event" row in `api-routes` plus
-  `AGENTS.md` invariant 5's list ([[CHN747]], `0002_connector_settings.sql`).
+  `AGENTS.md` invariant 5's list ([[CHN747]], the `connector_settings` table).
 - **A CHECK that evaluates to NULL passes** (SQLite and Postgres alike). `(secret = 1 AND key_version >= 1) OR …`
   accepts `secret = 1` with a NULL `key_version`; spell out `key_version IS NOT NULL` in any clause meant to require
   a value, and give it a refusal test with the NULL ([[CHN747]] M15, 747.18).
@@ -496,7 +496,7 @@ tracker inside its own database. No foreign key or trigger crosses them; they li
   `openLocalD1(..., { control })` (`@vibase/storage-d1/test`); locally, `wrangler d1 migrations apply CONTROL_DB --local`.
 - **Control genesis begins with Better Auth's DDL** (`pnpm -C packages/auth schema:generate` prints it and writes nothing) and
   `packages/auth/src/schema.test.ts` compares the head of the file with it, then `CONTROL_DEPLOYMENT_DDL`; that test splits on
-  `;`, so a header comment must contain none. Genesis is frozen ([[OPS681]]): a Better Auth DDL change goes into a new control migration, and `schema.test.ts` is then reworked to compare against the migrated schema, not the genesis head.
+  `;`, so a header comment must contain none. While genesis is open, a Better Auth DDL change edits the head of control genesis. Genesis is open (758.2): while there are no users a schema change edits `0001_genesis.sql` in place, with no numbered migration; `genesis-pin.test.ts` pins its hash, the edit re-pins it and adds a changeset; every instance is reinstalled, never upgraded, across a genesis change. The freeze ([[OPS681]]) returns by user ruling once there are users.
 - **Tooling maps each database by its `binding`, never by position** ([[OPS260]]): `DB` → `migrations/`,
   `CONTROL_DB` → `control-migrations/`, each with its own `database_id` and `migrations_dir`
   (`packages/release/src/check-config.ts`). `db:migrate:remote` applies control first and stops on its failure;
