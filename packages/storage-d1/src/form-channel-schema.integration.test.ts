@@ -243,11 +243,13 @@ describe('the channel and source-key constraints', () => {
     await agent(FORM)
     await agent(FORM2)
     expect(await insert('threads', t(50, 'form'))).toBeNull()
-    expect(await insert('threads', t(51, 'sms'))).toMatch(/threads_channel/)
+    expect(await insert('threads', t(51, 'sms'))).toMatch(/FOREIGN KEY constraint failed/)
     expect(await insert('messages', msg(52, { thread_id: id(50), channel: 'form' }))).toBeNull()
-    expect(await insert('messages', msg(53, { thread_id: id(50), channel: 'sms' }))).toMatch(/messages_channel/)
+    expect(await insert('messages', msg(53, { thread_id: id(50), channel: 'sms' }))).toMatch(
+      /FOREIGN KEY constraint failed/,
+    )
     expect(await insert('interactions', i(54, 'form', id(50), id(52)))).toBeNull()
-    expect(await insert('interactions', i(55, 'sms', id(50), id(52)))).toMatch(/interactions_channel/)
+    expect(await insert('interactions', i(55, 'sms', id(50), id(52)))).toMatch(/FOREIGN KEY constraint failed/)
   })
 
   it.each([

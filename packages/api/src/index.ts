@@ -1,5 +1,6 @@
 export * from './errors.js'
 export * from './scopes.js'
+export * from './vocabularies.js'
 export * from './outbox.js'
 export * from './resources/define.js'
 export * from './resources/notes.js'
