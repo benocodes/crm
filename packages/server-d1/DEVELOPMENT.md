@@ -139,6 +139,7 @@ Read the plan first: `--dry-run` only reads and needs no `CONFIRM_REMOTE`; a rea
 database and the R2 bucket, configures Clerk, writes `env.<name>` into `wrangler.jsonc` (comments kept; a differing value you
 already have is a `fail`, never overwritten) and **stops**: review and commit the file, then run the same command again to
 migrate, bootstrap, deploy, put the secrets and verify. Re-running a finished setup changes nothing.
+`setup:remote` is the team's operator tool and keeps its re-runs and `--change-host` (OPS723 D9); `vibase-server setup` installs, or resumes an unfinished install, and refuses once there is an owner or a custom schema.
 
 **`--auth better-auth` (the default for a new instance)** needs no Clerk and no account beyond Cloudflare: the Worker's own
 sign-in, OAuth consent and device login. Setup writes `AUTH_PROVIDER` and `PUBLIC_BASE_URL` into `env.<name>.vars`, generates

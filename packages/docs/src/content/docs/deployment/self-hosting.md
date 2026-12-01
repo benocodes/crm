@@ -64,7 +64,9 @@ Keep this file: later commands read the secrets from it, and a regenerated `AUTH
 vibase-server setup --env mycompany
 ```
 
-Setup prints its plan and asks `proceed? [Y/n]`. Then it creates the Cloudflare resources, migrates both databases, bootstraps the workspace, deploys the Worker, sets its secrets and verifies the result. Add `--dry-run` to read the plan without changing anything. If a step fails, setup names it and stops: fix the problem and run the same command again. Existing matching configuration is kept.
+Setup prints its plan and asks `proceed? [Y/n]`. Then it creates the Cloudflare resources, migrates both databases, bootstraps the workspace, deploys the Worker, sets its secrets and verifies the result. Add `--dry-run` to read the plan without changing anything. If a step fails, setup names it and stops: fix the problem and run the same command again, because setup installs a new instance or resumes an unfinished install. Existing matching configuration is kept.
+
+Setup refuses, changing nothing, once there is an owner or a custom schema, and names the command for the job instead: `status` to look, `upgrade` or `redeploy --schema` to deploy, `change-host` to move to another host, `owner-reset` for a lost owner login, the owner's **Connected accounts** page (`/app/accounts`) for Gmail (on `--auth none` Gmail is set at install only), and the API or `vibase` for agents and keys.
 
 A new instance gets these resources: the Worker `vb-<name>`, the D1 databases `vb-crm-<name>` and `vb-control-<name>`, and the R2 bucket `vb-bodies-<name>`.
 
@@ -85,9 +87,9 @@ Now [sign in with the CLI](/getting-started/quickstart/), then [invite your agen
 
 | Symptom | What to check |
 | --- | --- |
-| Setup stops at a named step | Fix the reported problem and run the same command again. |
+| Setup stops at a named step | Fix the reported problem and run the same command again: setup resumes an unfinished install. |
 | `status` says `cannot resolve <host> from this machine (DNS)`, or verify says `not reachable yet` | The host has no DNS answer on this machine yet. Wait a few minutes or flush the DNS cache, then run `status`. |
-| Verify fails with `500` on `/.well-known/vibase` | The Worker has no `AUTH_SECRET` yet or it has not reached every edge: run the same command again. |
+| Verify fails with `500` on `/.well-known/vibase` | The Worker has no `AUTH_SECRET` yet or it has not reached every edge: run the same command again, as setup resumes an unfinished install. |
 | The program refuses the secrets file | Make it readable by you only: `chmod 600 <file>`. |
 | You lost the owner invitation link | While the instance has no owner, [claim it in the browser](/deployment/claim/). See also [recover the owner](/deployment/recover-owner/). |
 

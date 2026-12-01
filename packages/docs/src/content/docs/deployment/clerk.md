@@ -3,7 +3,7 @@ title: Use Clerk instead of Better Auth
 description: Set up an instance whose sign-in, OAuth consent and device login come from your own Clerk application.
 ---
 
-Clerk is an optional alternative to the built-in sign-in. Every setup command on this page carries `--auth clerk`; without it a new instance uses Better Auth. An instance keeps the provider it was set up with: changing it later is a migration, not a setup rerun.
+Clerk is an optional alternative to the built-in sign-in. Every setup command on this page carries `--auth clerk`; without it a new instance uses Better Auth. An instance keeps the provider it was set up with: changing it later is a migration, not something setup does again.
 
 Clerk does its sign-in work outside your Worker, so it runs on the Cloudflare Workers Free plan; Better Auth is designed for Workers Paid.
 
@@ -72,7 +72,7 @@ Setup prints a Clerk checklist. Review these settings:
 | `Vibase CLI` OAuth application | Setup creates or updates a public client with consent, device authorization, the declared Vibase scopes, and `offline_access` for refresh tokens. |
 | First owner | Setup invites the owner email or sets the owner role on an existing user that has no role. It refuses to overwrite an existing role. |
 
-Rows marked `manual` still need your attention. A dry run can report a scope catalog as unverified; a real run checks whether Clerk accepts the declared scopes. If that check fails, add the scope entries printed in the report and rerun.
+Rows marked `manual` still need your attention. A dry run can report a scope catalog as unverified; a real run checks whether Clerk accepts the declared scopes. If that check fails, add the scope entries printed in the report and run the same command again; this works before the first owner signs in, while setup still resumes an unfinished install. A customer Clerk instance has no command for the scope catalog after an upgrade: setup refuses once there is an owner, so add new scope entries from the Clerk dashboard by hand.
 
 The CLI client ID is written to `AUTH_CLI_CLIENT_ID` in the instance configuration. You do not need to copy a client secret into the CLI. See Clerk's [device authorization guide](https://clerk.com/docs/guides/configure/auth-strategies/oauth/device-authorization-grant) for provider-side prerequisites.
 
@@ -84,9 +84,9 @@ After addressing the checklist, run the same command without `--dry-run`:
 vibase-server setup --env mycompany --auth clerk --api-host crm.mycompany.com --owner-email owner@example.com
 ```
 
-Setup creates or adopts the Cloudflare resources, configures Clerk, writes the settings file, migrates the database, bootstraps the owner, deploys the Worker, sets its secrets and verifies it. It stops at the first failed step and names it; rerun the same command after correcting the problem. Existing matching configuration is retained.
+Setup creates or adopts the Cloudflare resources, configures Clerk, writes the settings file, migrates the database, bootstraps the owner, deploys the Worker, sets its secrets and verifies it. It stops at the first failed step and names it; run the same command again after correcting the problem: setup installs or resumes an unfinished install, and refuses once there is an owner or a custom schema. Existing matching configuration is retained.
 
-A new instance's resources are named `vb-<env>` (Worker), `vb-crm-<env>` (D1), `vb-control-<env>` (the control-plane D1 database) and `vb-bodies-<env>` (R2). Setup creates the control database for every instance, migrates it before the CRM database, and pairs the two with a marker written after the CRM deployment row. A rerun takes the names recorded in the settings file and refuses a name flag that differs from them; an instance recorded without a control database gets one added on its next run. To adopt resources created under other names, such as an older `vault-<env>` instance with no settings file, pass `--worker-name`, `--d1-name`, `--control-d1-name` and `--r2-name` on the first run.
+A new instance's resources are named `vb-<env>` (Worker), `vb-crm-<env>` (D1), `vb-control-<env>` (the control-plane D1 database) and `vb-bodies-<env>` (R2). Setup creates the control database for every instance, migrates it before the CRM database, and pairs the two with a marker written after the CRM deployment row. A resumed install takes the names recorded in the settings file and refuses a name flag that differs from them; an instance recorded without a control database gets one added when you run setup. To adopt resources created under other names, such as an older `vault-<env>` instance with no settings file, pass `--worker-name`, `--d1-name`, `--control-d1-name` and `--r2-name` on the first run.
 
 Check the deployment:
 

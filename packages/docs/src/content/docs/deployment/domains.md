@@ -27,7 +27,7 @@ Everything else is as in [Deploy Vibase](/deployment/self-hosting/): the same st
 
 ## Move to a custom domain
 
-A workers.dev instance moves to a domain of your own with `vibase-server change-host`, which names the new host. Look first with `--dry-run`: it prints what the move breaks and what it would do, and changes nothing.
+A workers.dev instance moves to a domain of your own with `vibase-server change-host`, which names the new host. `setup` moves no host: it installs, and refuses a host that differs from the record. Look first with `--dry-run`: it prints what the move breaks and what it would do, and changes nothing.
 
 ```bash
 vibase-server change-host --env mycompany --api-host crm.mycompany.com --dry-run

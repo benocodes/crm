@@ -546,10 +546,13 @@ describe('OPS757: setup installs only, in the docs', () => {
     ['self-hosting', SELF],
     ['manual-setup', () => page('deployment/manual-setup')],
     ['the server README template', README],
-  ])('%s: setup installs or resumes an unfinished install, and refuses once there is an owner or a custom schema', (_n, md) => {
-    expect(md()).toMatch(/installs[^.]*unfinished install/)
-    expect(md()).toMatch(/refuses[^.]*owner or a custom schema/)
-  })
+  ])(
+    '%s: setup installs or resumes an unfinished install, and refuses once there is an owner or a custom schema',
+    (_n, md) => {
+      expect(md()).toMatch(/installs[^.]*unfinished install/)
+      expect(md()).toMatch(/refuses[^.]*owner or a custom schema/)
+    },
+  )
   it('no doc line or sentence gives vibase-server setup the --change-host flag; change-host is the command', () => {
     for (const { name, md } of everything())
       for (const m of md.matchAll(/vibase-server setup[^\n`]*--change-host/g)) expect.fail(`${name}: ${m[0]}`)
@@ -563,7 +566,11 @@ describe('OPS757: setup installs only, in the docs', () => {
     for (const { name, md } of everything()) {
       if (name === 'deployment/from-source') continue // setup:remote's own re-runs (D9)
       for (const l of md.split('\n'))
-        if (/re-?run|run (the same command|setup|it) again|run setup\b[^.]*\balso\b|also run setup/i.test(l) && /setup/i.test(l) && !/resum|unfinished|stops at|stopped at|named step|fails?\b/i.test(l))
+        if (
+          /re-?run|run (the same command|setup|it) again|run setup\b[^.]*\balso\b|also run setup/i.test(l) &&
+          /setup/i.test(l) &&
+          !/accepts a re-run only before|resum|unfinished|stops at|stopped at|named step|fails?\b/i.test(l)
+        )
           offenders.push(`${name}: ${l.slice(0, 120)}`)
     }
     expect(offenders).toEqual([])

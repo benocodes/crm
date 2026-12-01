@@ -4,7 +4,14 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { openWorkerD1, type WorkerD1 } from '../../src/test/kit.js'
 import { gmailOffLine } from '../setup/gmail.js'
-import { ALL_MIGRATIONS, NONE_ARGS, setupWorld, type SetupWorld, type Sim } from './setup-kit.js'
+import {
+  ALL_MIGRATIONS,
+  NONE_ARGS,
+  setupWorld,
+  type SetupWorld,
+  type SetupWorldOptions,
+  type Sim,
+} from './setup-kit.js'
 import { runSetup } from './setup.js'
 import { CONTROL_ALL, CONTROL_UUID, cleanup, noControlSettings, UUID } from './test-kit.js'
 
@@ -26,7 +33,7 @@ describe('group 1: gmailOffLine per front-end and provider (745.7, supersedes 75
   ] as const)('%s, --auth %s', (frontEnd, auth, line) => {
     expect(gmailOffLine(FILE, { auth, apiHost: HOST }, frontEnd)).toBe(line)
   })
-  it('the default front-end is setup:remote, so the shared caller keeps main\'s line byte for byte', () => {
+  it("the default front-end is setup:remote, so the shared caller keeps main's line byte for byte", () => {
     expect(gmailOffLine(FILE, { auth: 'none', apiHost: HOST })).toBe(`${OFF}add them and re-run setup`)
   })
 })
@@ -54,7 +61,7 @@ const migrated = (over: Partial<Sim> = {}): Partial<Sim> => ({
   deployed: { version: '0.1.0', commit: 'abc1234' },
   ...over,
 })
-const world = (o: Parameters<typeof setupWorld>[0] = {}): SetupWorld =>
+const world = (o: Partial<SetupWorldOptions> = {}): SetupWorld =>
   setupWorld({ d1, terminal: true, answers: ['y', 'y', 'y', 'y'], ...o })
 const SCHEMA_PATH = '/srv/crm/vibase.schema.json'
 

@@ -1106,7 +1106,7 @@ const verifyStep: Step = async (ctx) => {
     : `${url} not reachable yet from this machine (API checks passed; discovery not checked)`
   const hint = ctx.keyWritten
     ? `agents use the operator key in ${ctx.secretsPath} (${ctx.opts.keyEnv}) as a Bearer token`
-    : 'no operator key was created in this run; create agents and keys through agents.create and api_keys.create on /meta/v1 (re-run with --operator-agent and --key-env only while the organisation does not exist yet)'
+    : 'no operator key was created in this run; create agents and keys through agents.create and api_keys.create on /meta/v1'
   if (ctx.opts.auth === 'better-auth') {
     // The settings file holds variables only, never a `send_email` binding, so email is never recorded here and the statement always prints (OPS306 D5).
     return result(
