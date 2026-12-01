@@ -533,3 +533,58 @@ describe('the schema-file samples in the docs parse', () => {
       expect(() => parseSchemaFile(s), s).not.toThrow()
   })
 })
+
+// [[OPS757]] ([[OPS723]] D11, P3, P4): the docs say `vibase-server setup` installs, or resumes an unfinished install, and refuses once there is an owner or a custom schema; every job a re-run once did names its own command.
+describe('OPS757: setup installs only, in the docs', () => {
+  const README = () => read('../../../release/templates/server-d1-README.md')
+  const SELF = () => page('deployment/self-hosting')
+  const everything = (): { name: string; md: string }[] => [
+    ...[...PAGES, 'guides/webhooks', 'guides/schema'].map((p) => ({ name: p, md: page(p) })),
+    { name: 'server README template', md: README() },
+  ]
+  it.each([
+    ['self-hosting', SELF],
+    ['manual-setup', () => page('deployment/manual-setup')],
+    ['the server README template', README],
+  ])('%s: setup installs or resumes an unfinished install, and refuses once there is an owner or a custom schema', (_n, md) => {
+    expect(md()).toMatch(/installs[^.]*unfinished install/)
+    expect(md()).toMatch(/refuses[^.]*owner or a custom schema/)
+  })
+  it('no doc line or sentence gives vibase-server setup the --change-host flag; change-host is the command', () => {
+    for (const { name, md } of everything())
+      for (const m of md.matchAll(/vibase-server setup[^\n`]*--change-host/g)) expect.fail(`${name}: ${m[0]}`)
+    expect(page('deployment/domains')).toMatch(/vibase-server change-host --env mycompany --api-host/)
+  })
+  it('mutation: a changed line given the refused flag is an offender (the scan sees it)', () => {
+    expect('vibase-server setup --env a --api-host b --change-host').toMatch(/vibase-server setup[^\n`]*--change-host/)
+  })
+  it('no vibase-server page tells a reader to re-run setup, run it again or rerun it (the install and resume pages say what resumes)', () => {
+    const offenders: string[] = []
+    for (const { name, md } of everything()) {
+      if (name === 'deployment/from-source') continue // setup:remote's own re-runs (D9)
+      for (const l of md.split('\n'))
+        if (/re-?run|run (the same command|setup|it) again|run setup\b[^.]*\balso\b|also run setup/i.test(l) && /setup/i.test(l) && !/resum|unfinished|stops at|stopped at|named step|fails?\b/i.test(l))
+          offenders.push(`${name}: ${l.slice(0, 120)}`)
+    }
+    expect(offenders).toEqual([])
+  })
+  it('the webhooks page does not send a Clerk instance to setup: a customer Clerk instance has no command for the scope catalog (P3)', () => {
+    const md = page('guides/webhooks')
+    expect(md).not.toMatch(/also run setup/)
+    expect(md).toMatch(/Clerk[^.]*no command[^.]*scope catalog/)
+  })
+  it('sign-in-and-email: Gmail on --auth none is set at install only, the owner sets it in /app/accounts otherwise, and no step tells a later setup to put values back (P4)', () => {
+    const md = page('deployment/sign-in-and-email')
+    expect(md).toMatch(/--auth none[^.]*at install only/)
+    expect(md).not.toMatch(/a later `setup`/)
+    expect(md).toMatch(/\/app\/accounts/)
+  })
+  it('the clerk page: a failed scope check at install is resumed by the same command only before an owner signs in, and the catalog after an upgrade has no command', () => {
+    const md = page('deployment/clerk')
+    expect(md).toMatch(/before (the first owner signs in|an owner)/)
+    expect(md).toMatch(/no command[^.]*scope catalog/)
+  })
+  it('the upgrade page names how the webhook scopes reach a Clerk catalog: it does not (no command)', () => {
+    expect(page('deployment/upgrade')).not.toMatch(/run setup/i)
+  })
+})

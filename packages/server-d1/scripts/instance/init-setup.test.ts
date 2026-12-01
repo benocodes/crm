@@ -46,9 +46,9 @@ const fillCloudflare = (t: string) =>
     .replace('CLOUDFLARE_API_TOKEN=\n', `CLOUDFLARE_API_TOKEN=${TOKEN}\n`)
 const GOOGLE_OFF =
   /gmail: off \(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set in .*demo\.env\): add it later on https:\/\/api\.demo\.invalid\/app\/accounts/
-/** `--auth none` has no signed-in owner, so its line keeps the re-run (750.16). */
+/** `--auth none` has no signed-in owner: Gmail is set at install only (745.7). */
 const GOOGLE_OFF_NONE =
-  /gmail: off \(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set in .*demo\.env\): add them and re-run setup/
+  /gmail: off \(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set in .*demo\.env\): Gmail on --auth none is set at install only; setup accepts a re-run only before there is an owner or a custom schema/
 
 describe('round trip: the file init wrote, read by setup', () => {
   // setup runs with the words of the command init printed, so a flag the command lacks shows here.

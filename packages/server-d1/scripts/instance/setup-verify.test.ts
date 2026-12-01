@@ -204,6 +204,9 @@ describe('2. the next steps on better-auth (D8)', () => {
       NO_EMAIL_STATEMENT,
     ])
     expect(l[5]).toMatch(/^no operator key was created in this run/)
+    // [[OPS757]] D10: the hint names the API for the job, and tells no one to re-run setup (a run that reaches here has bootstrapped, so --operator-agent no longer applies).
+    expect(l[5]).toContain('agents.create and api_keys.create on /meta/v1')
+    expect(l[5]).not.toMatch(/re-run|--operator-agent/)
   })
 
   it('GH442 item 5: the invitation URL appears once, in the closing Claim block after "setup: done", never in a step row', async () => {
