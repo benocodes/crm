@@ -30,6 +30,11 @@ export async function generate(resource: string, scenarios: readonly GoldenScena
   }
 }
 
+/** Whether the committed fixture text still holds what the generator writes. `undefined`: no committed file. */
+export function isCurrent(committed: string | undefined, generated: string): boolean {
+  return committed === generated
+}
+
 const target = (file: string) => fileURLToPath(new URL(`../fixtures/golden/${file}`, import.meta.url))
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const mode = process.argv[2]
@@ -50,7 +55,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       } catch {
         committed = undefined
       }
-      if (committed !== text) {
+      if (!isCurrent(committed, text)) {
         console.error(
           `golden fixture ${f.file} is stale: run \`pnpm -C packages/api golden:generate\` and commit the diff`,
         )
