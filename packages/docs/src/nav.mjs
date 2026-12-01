@@ -48,6 +48,7 @@ export const sections = [
     label: 'Deploy',
     items: [
       { label: 'Deploy Vibase', slug: 'deployment/self-hosting' },
+      { label: 'Install with the Deploy to Cloudflare button', slug: 'deployment/deploy-button' },
       { label: 'Claim your instance', slug: 'deployment/claim' },
       { label: 'Upgrade, redeploy and roll back', slug: 'deployment/upgrade' },
     ],

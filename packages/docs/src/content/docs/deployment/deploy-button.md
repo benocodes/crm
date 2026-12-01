@@ -1,0 +1,67 @@
+---
+title: Install with the Deploy to Cloudflare button
+description: Install Vibase into your Cloudflare account from a button, with no terminal, then claim it in the browser.
+---
+
+The Deploy to Cloudflare button installs Vibase without a terminal: it copies a template repository into your GitHub account, creates the Cloudflare resources, builds and deploys the Worker. You then claim the instance in the browser. For the command-line install, see [Deploy Vibase](/deployment/self-hosting/).
+
+:::note
+The public template repository is not published yet. The button below carries a placeholder, `TEMPLATE_REPO`, in its address; it works once the repository is named.
+:::
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/TEMPLATE_REPO)
+
+## Before you start
+
+- **A Cloudflare account with a workers.dev subdomain.** The instance is served from `https://<worker>.<your-subdomain>.workers.dev`. If the account has none, the build refuses and says so. See [workers.dev and custom domains](/deployment/domains/).
+- **The Workers Paid plan is recommended.** Password hashing can exceed the Free plan's 10 ms CPU limit on a cold start; this has not been measured on Cloudflare.
+- **A GitHub account**, which the button uses to create your copy of the template.
+
+You fill in nothing: the template asks for no settings, no keys and no email address.
+
+## What the button does
+
+The button creates two D1 databases (your CRM data, and sign-in and access data) and an R2 bucket for message bodies and files, then starts the template's first build. The template's `deploy` script runs `vibase-server button-install`, which:
+
+1. migrates both databases;
+2. bootstraps the workspace, with no owner (you claim it next);
+3. deploys the Worker;
+4. creates the secrets the Worker needs (`AUTH_SECRET`, `CREDENTIALS_KEY`, `OAUTH_STATE_SECRET`) if they are absent;
+5. verifies the instance.
+
+The build log ends with the instance's host and the address `https://<host>/app/setup`. A step that fails is named and stops the build; fix the cause and push or retry, and each step resumes where it stopped.
+
+## Claim the instance
+
+Open `https://<host>/app/setup` and [claim the instance](/deployment/claim/). Until you do, anyone who can reach the address can claim it, so do it as soon as the build finishes.
+
+## Add Gmail
+
+Gmail is off until Vibase has a Google OAuth client. Sign in as the owner, open **Connected accounts** (`https://<host>/app/accounts`) and set it up there, then connect a mailbox. See [Gmail](/deployment/sign-in-and-email/#gmail). After the claim, Gmail is set in the app, not in the repository.
+
+## Link the CLI, then disconnect the repository
+
+The template repository only installs. To upgrade, add custom objects or recover the owner, link the CLI to the instance:
+
+```bash
+npm install -g @vibase/server-d1@<version>
+vibase-server link --worker vibase --dry-run
+vibase-server link --worker vibase
+```
+
+Use your Worker's name as the Cloudflare dashboard lists it (the template's is `vibase`, or the name of your repository copy). Then disconnect the repository (Workers & Pages > your Worker > Settings > Builds > Disconnect) and deploy from then on with `vibase-server upgrade`. See [connect the CLI to an existing instance](/deployment/link/).
+
+## Later pushes
+
+A push to your copy of the template runs the same build, and the build guards the instance:
+
+- A push that changes nothing the build depends on (the same Vibase package version, the installer's variables untouched) resumes. Its deploy step is skipped because the live Worker is already this build, so a variable you edited in the dashboard that the installer does not set survives.
+- A push that changes the pinned Vibase version fails the build and deploys nothing. So does a push after one of the installer's variables (`AUTH_PROVIDER`, `PUBLIC_BASE_URL` and the rest of the set it records) was edited in the dashboard, after the CLI upgraded or changed the Worker, or after the claim. The build exits with status 2 and says that the repository only installs and how to continue: disconnect the repository, link the CLI and upgrade with `vibase-server upgrade`.
+
+## Secrets are not backed up
+
+The installer generates the Worker's secrets inside the build and writes them nowhere else, so there is no copy to download. Losing the Worker loses them: credentials Vibase sealed with them (connected mailboxes, webhook secrets) can no longer be read, and everyone is signed out. No Vibase command re-creates a Worker over the existing databases. A reinstall is a new instance with new databases, and you reconnect mailboxes there. Deleting the databases is a separate loss: it deletes the CRM data itself.
+
+## One install per account
+
+Use the button once per Cloudflare account. To run another instance in the same account, use the command-line install, [Deploy Vibase](/deployment/self-hosting/).

@@ -65,7 +65,17 @@ const stripEnv = (l: string) => l.replace(/^(?:[A-Z_][A-Z0-9_]*=\S+\s+)+/, '')
 const flagsOf = (words: string[]) =>
   words.filter((w) => w.startsWith('--') && w.length > 2).map((w) => w.split('=')[0]!)
 
-const SERVER_COMMANDS = ['init', 'status', 'upgrade', 'redeploy', 'setup', 'owner-reset', 'link', 'change-host']
+const SERVER_COMMANDS = [
+  'init',
+  'status',
+  'upgrade',
+  'redeploy',
+  'setup',
+  'owner-reset',
+  'link',
+  'change-host',
+  'button-install',
+]
 const probes = new Map<string, Promise<boolean>>()
 /** Does the shipped program accept this flag for this command? Asked of its own parser: the flag alone, and only "Unknown option" counts as no. */
 function accepts(command: string, flag: string): Promise<boolean> {
@@ -238,9 +248,13 @@ describe('the docs name only what the programs have (D20, P4)', () => {
     for (const w of ['vibase_role', 'device', 'dynamic client registration'])
       expect(page('deployment/clerk').toLowerCase()).toContain(w.toLowerCase())
   })
-  it('names where versions are listed and has no Deploy to Cloudflare section (P5)', () => {
-    for (const p of PAGES) expect(page(p), p).not.toMatch(/Deploy to Cloudflare/i)
+  it('names where versions are listed (the P5 ban on "Deploy to Cloudflare" is retired by OPS241 D12: the button exists)', () => {
     expect(page('getting-started/quickstart')).toMatch(/Releases page/)
+  })
+
+  it('every deployment page is in the sidebar (src/nav.mjs), so llms.txt lists it too', () => {
+    const nav = read('../../../docs/src/nav.mjs')
+    for (const p of DEPLOYMENT) expect(nav, p).toContain(`slug: '${p}'`)
   })
 
   describe('mutations (the check must see a wrong line)', () => {
@@ -249,6 +263,13 @@ describe('the docs name only what the programs have (D20, P4)', () => {
       const bad = s().replace('--secrets-file', '--secret-file')
       expect(bad).not.toEqual(s())
       expect((await pageProblems(bad, 'manual-setup')).join('\n')).toMatch(/does not accept --secret-file/)
+    })
+    it('button-install is a vibase-server command: its flags are probed against the parser, a misspelled one is reported', async () => {
+      const ok =
+        '## Install\n\n```bash\nvibase-server button-install --dry-run\nvibase-server button-install --config ./wrangler.jsonc\n```\n'
+      expect(await pageProblems(ok, 'x')).toEqual([])
+      const bad = '## Install\n\n```bash\nvibase-server button-install --dryrun\n```\n'
+      expect((await pageProblems(bad, 'x')).join('\n')).toMatch(/does not accept --dryrun/)
     })
     it('an unknown subcommand, a pinned version, a tarball of another name and a repo script outside "From source" are reported', async () => {
       const lines =

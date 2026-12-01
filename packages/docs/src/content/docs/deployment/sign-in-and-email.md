@@ -13,6 +13,8 @@ Gmail is off until Vibase has a Google OAuth client. The client is a *Web applic
 
 **Set it up in the app.** Sign in as the owner and open **Connected accounts** (`https://<your host>/app/accounts`). Under **Set up Gmail**, enter the client ID and client secret, and the three push values if you want live push. The page shows the redirect URI to add at Google. A change takes effect within a minute, with no deploy. Then connect a mailbox on the same page. This needs a signed-in owner, so an `--auth none` instance sets Gmail through the deployment instead.
 
+An instance installed with the [Deploy to Cloudflare button](/deployment/deploy-button/) has no Google client at install: use the app, as above.
+
 **Set it up at install.** If the secrets file holds the Google client when you run `vibase-server setup`, setup puts the values on the Worker. The deployment then sets Gmail: the app shows the values read-only, and what the app saved earlier is ignored.
 
 **Move from the deployment to the app.** There is no command for this. The deployment sets Gmail while any of `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GMAIL_TOPIC_NAME`, `GMAIL_PUSH_SUBSCRIPTION` or `GMAIL_PUSH_SERVICE_ACCOUNT` is set on the Worker, so clear all five:

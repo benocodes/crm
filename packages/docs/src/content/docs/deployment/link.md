@@ -7,7 +7,7 @@ description: Rebuild the settings and secrets files for an instance that is alre
 
 - the files are lost;
 - you are working on a new machine; or
-- a connected Git repository deploys the instance, so no files were ever written on your machine, and you want to upgrade it or add custom objects.
+- a connected Git repository deploys the instance (for example one installed with the [Deploy to Cloudflare button](/deployment/deploy-button/)), so no files were ever written on your machine, and you want to upgrade it or add custom objects.
 
 It changes nothing on Cloudflare or in either database.
 

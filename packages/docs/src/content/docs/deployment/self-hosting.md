@@ -5,6 +5,8 @@ description: "Deploy your own Vibase instance to Cloudflare with an interactive 
 
 Each Vibase workspace runs in its owner's Cloudflare account: a Worker, two D1 databases (one for your CRM data, one for sign-in and access data) and an R2 bucket for message bodies and files. Sign-in, OAuth consent and CLI device login are built in, so you need no account beyond Cloudflare. This page is the shortest path from nothing to a running instance. Other situations (no domain, upgrades, Google sign-in, recovering the owner, Clerk) have their own pages, linked at the end.
 
+Prefer no terminal? [Install with the Deploy to Cloudflare button](/deployment/deploy-button/).
+
 If an instance already exists and you only want to use it, see [using Vibase](/getting-started/quickstart/).
 
 ## Before you start
