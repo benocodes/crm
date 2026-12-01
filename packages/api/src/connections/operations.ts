@@ -21,6 +21,7 @@ import { stopWatch } from '../channels/gmail/watch.js'
 import { ApiError } from '../errors.js'
 import type { TenantOperation } from '../registry.js'
 import type { GmailConfig } from './config.js'
+import type { CredentialStore } from './credential-store.js'
 import type { GmailUse } from './gmail-loader.js'
 import { GOOGLE_ENDPOINTS, buildAuthorizeUrl, type GoogleEndpoints } from './google.js'
 import { pkceChallenge, pkceVerifier, signState } from './state.js'
@@ -336,78 +337,89 @@ export function connectionOperations(runtime: ConnectionsRuntime | null): Tenant
 }
 
 /**
- * `connections.delete` with the stop of its watch ([[CHN5]] D91). The generated operation stays as it is; this adds two reads before its unit (the watch row and the
- * newest credential's ciphertext, which the unit deletes) and an `after` stage that calls `users.stop` once the unit has committed. Only while push is on. A failure
- * of the stop is logged by `stopWatch` and never changes the 204. Whether push is on is asked by each delete ([[CHN737]] D5).
+ * `connections.delete` beyond its CRM unit. The generated operation stays as it is; this adds what happens around it. Before the unit, only while push is on: the watch row and the connection's newest
+ * credential (asked by each delete, [[CHN737]] D5). In the `after` stage, once the unit has committed: `users.stop` with that credential ([[CHN5]] D91), then every credential of the connection is
+ * deleted from the control database ([[CORE758]] D10), whether Gmail is configured or push is on ([[CORE762]] P1). A failure of either is logged, never skips the other and never changes the 204 (P2).
+ * `credentials` is null in a composition with no control store: there is nothing to delete and no credential to stop a watch with.
  */
-export function withWatchStop(op: TenantOperation, runtime: ConnectionsRuntime | null): TenantOperation {
-  if (!runtime) return op
+export function withDeleteCleanup(
+  op: TenantOperation,
+  runtime: ConnectionsRuntime | null,
+  credentials: CredentialStore | null,
+): TenantOperation {
+  if (!credentials) return op
   // The configuration travels from `prepare` to `after` with the stop: one delete is one use of one load ([[CHN737]] P1).
   type Stop = { config: GmailConfig; connectionId: string; ciphertext: string; keyVersion: number }
+  type Deleted = { connectionId: string; stop: Stop | null }
+  /** The credential the stop will use, read before the unit. A read that fails costs the stop only (P2). */
+  const credentialFor = async (id: string) => {
+    try {
+      return await credentials.newest(id)
+    } catch (err) {
+      console.warn(
+        `[watch] stop failed for deleted connection ${id}: error=${err instanceof Error ? err.name : 'error'}`,
+      )
+      return null
+    }
+  }
   return {
     ...op,
     prepare: async (env, input, ctx) => {
       const inner = (await op.prepare(env, input, ctx)) as PreparedOperation<unknown>
-      const { config, push } = await runtime.load()
-      if (!config || !push) return inner
+      const use = await runtime?.load()
       const id = String((input.params as { id: string }).id).toLowerCase()
       const org = env.organizationId
-      return defineOperation<{ stop: Stop | null }>({
+      const config = use?.push ? use.config : null
+      const credential = config ? await credentialFor(id) : null
+      const stop: Stop | null =
+        config && credential
+          ? { config, connectionId: id, ciphertext: credential.sealed, keyVersion: credential.keyVersion }
+          : null
+      return defineOperation<Deleted>({
         name: inner.name,
         mutates: true,
         reads: (qc) => ({
           ...inner.reads(qc),
-          'stop:watch': readMaybe(
-            qc.db
-              .selectFrom('connection_watches')
-              .select('connection_watches.connection_id')
-              .where('connection_watches.connection_id', '=', id)
-              .where('connection_watches.organization_id', '=', org),
-          ),
-          'stop:credential': readMaybe(
-            qc.db
-              .selectFrom('connection_credentials')
-              .select(['connection_credentials.refresh_token_ciphertext', 'connection_credentials.key_version'])
-              .where('connection_credentials.connection_id', '=', id)
-              .where('connection_credentials.organization_id', '=', org)
-              .orderBy('connection_credentials.created_at', 'desc')
-              .orderBy('connection_credentials.id', 'desc')
-              .limit(1),
-          ),
+          ...(stop
+            ? {
+                'stop:watch': readMaybe(
+                  qc.db
+                    .selectFrom('connection_watches')
+                    .select('connection_watches.connection_id')
+                    .where('connection_watches.connection_id', '=', id)
+                    .where('connection_watches.organization_id', '=', org),
+                ),
+              }
+            : {}),
         }),
         build: (found, qc) => {
           const built = inner.build(found, qc)
-          const watch = found.maybe('stop:watch')
-          const credential = found.maybe('stop:credential')
+          const watched = stop !== null && Boolean(found.maybe('stop:watch'))
           return {
             ...built,
             decode: (rows, f) => {
               built.decode(rows, f)
-              return {
-                stop:
-                  watch && credential
-                    ? {
-                        config,
-                        connectionId: id,
-                        ciphertext: String(credential.refresh_token_ciphertext),
-                        keyVersion: Number(credential.key_version),
-                      }
-                    : null,
-              }
+              return { connectionId: id, stop: watched ? stop : null }
             },
           }
         },
       })
     },
+    // Runs only once the unit has committed: a delete that failed or drifted leaves every credential and the watch.
     after: async (value) => {
-      const stop = (value as { stop: Stop | null } | undefined)?.stop
+      const { connectionId, stop } = value as Deleted
       if (stop)
         await stopWatch({
           ...stop,
-          ...(runtime.endpoints ? { endpoints: runtime.endpoints } : {}),
-          ...(runtime.fetch ? { fetch: runtime.fetch } : {}),
-          ...(runtime.gmailBaseUrl ? { gmailBaseUrl: runtime.gmailBaseUrl } : {}),
+          ...(runtime?.endpoints ? { endpoints: runtime.endpoints } : {}),
+          ...(runtime?.fetch ? { fetch: runtime.fetch } : {}),
+          ...(runtime?.gmailBaseUrl ? { gmailBaseUrl: runtime.gmailBaseUrl } : {}),
         })
+      try {
+        await credentials.deleteAll(connectionId)
+      } catch {
+        console.error('[connections] credentials not deleted after a connection delete')
+      }
       return undefined
     },
   }

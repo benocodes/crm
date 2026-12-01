@@ -4,7 +4,7 @@ import { SCOPE_POLICY } from '../../auth/roles.js'
 import { parseGmailConfig, parsePushConfig } from '../../connections/config.js'
 import { fixedGmailLoader } from '../../test/gmail-loader.js'
 import { createApp } from '../../rest/app.js'
-import { openD1Engine, type Engine } from '../../test/engines.js'
+import { controlCredentials, openD1Engine, type Engine } from '../../test/engines.js'
 import { FAKE_ENDPOINTS, FAKE_GMAIL_BASE, FakeGoogle, type FakeAccount } from '../../test/google.js'
 import { FakeGmail } from '../../test/gmail.js'
 import { seedGmailConnection } from '../../test/gmail-sync.js'
@@ -62,8 +62,10 @@ const buildApp = (env: Record<string, string | undefined> = { ...ENV, ...PUSH_EN
     userAuthenticator: fakeUserAuthenticator(),
     clock: () => now,
     newId: () => uuidv7(now),
+    credentials: e.credentials,
     gmail: {
       session: { mode: 'state-only' },
+      credentials: e.credentials!,
       ...fixedGmailLoader({ config, push }),
       instances,
       endpoints: FAKE_ENDPOINTS,
@@ -174,6 +176,7 @@ describe('renewal (D89, D90)', () => {
   }
   const deps = (over: Partial<WatchDeps> = {}): WatchDeps => ({
     binding: e.binding,
+    credentials: e.credentials!,
     organizationId: e.organizationId,
     clock: () => now,
     newId: () => uuidv7(now),
@@ -354,7 +357,7 @@ describe('stop on delete (D91)', () => {
     expect(google.isAccessToken(google.stopRequests[0]!.token)).toBe(true)
     expect(google.refreshRequests.at(-1)!.refresh_token).toBe(refresh)
     expect(await e.rows('connection_watches')).toEqual([])
-    expect(await e.rows('connection_credentials')).toEqual([])
+    expect(await controlCredentials(e)).toEqual([])
     expect(await eventTypes()).toContain('connection.deleted')
   })
   it('a failing stop leaves the delete response and its rows unchanged', async () => {
@@ -367,7 +370,7 @@ describe('stop on delete (D91)', () => {
     expect((await e.rows('connections'))[0]).toMatchObject({ id })
     expect((await e.rows('connections'))[0]!.deleted_at).not.toBeNull()
     expect(await e.rows('connection_watches')).toEqual([])
-    expect(await e.rows('connection_credentials')).toEqual([])
+    expect(await controlCredentials(e)).toEqual([])
   })
   it('a refresh that fails (the grant was revoked) is logged and the delete still answers 204', async () => {
     const app = buildApp()

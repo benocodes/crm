@@ -11,8 +11,8 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { schemaFileTextModule } from './schema-file-text-plugin.js'
 import { Miniflare } from 'miniflare'
-import { execute, uuidv7 } from '@vibase/storage'
-import { d1Binding, MIGRATIONS, openControlDb, type D1Like } from '@vibase/storage-d1'
+import { uuidv7 } from '@vibase/storage'
+import { credentialStore, d1Binding, MIGRATIONS, openControlDb, type D1Like } from '@vibase/storage-d1'
 import {
   MIGRATIONS_DIR,
   applyControlMigrations,
@@ -25,7 +25,7 @@ import { ScopeSet, createVibaseRegistry, defaultGrantScopes, grantableScopes } f
 import { BA_BASE, baIssuer, mintBaToken } from '@vibase/api/test/better-auth'
 import { FakeGmail } from '@vibase/api/test/gmail'
 import { gmailFixture } from '@vibase/api/test/gmail-fixtures'
-import { connectOperation } from '../../api/src/connections/connect.js'
+import { connectMailbox } from '../../api/src/connections/connect-mailbox.js'
 import { captureMessages } from '../../api/src/messaging/pipeline.js'
 import { GmailChannel } from '../../api/src/channels/gmail/channel.js'
 import { r2ObjectStore } from '../../api/src/objects/store.js'
@@ -191,7 +191,6 @@ try {
   )
 
   // A Gmail connection (no network: capture runs in this process).
-  const tenant = { kind: 'tenant' as const, actorId: owner, organizationId: org }
   const env = {
     actor: { id: owner, kind: 'user' as const },
     organizationId: org,
@@ -202,23 +201,16 @@ try {
   }
   const binding = d1Binding(d1, { organizationId: org, authProvider: 'better-auth', authOrgId: 'metadata-scope-e2e' })
   const connection = (
-    await execute(
-      binding,
-      tenant,
-      connectOperation(env, {
-        google_sub: 'meta-e2e-mailbox',
-        mailbox: MAILBOX,
-        own_addresses: [MAILBOX],
-        granted_scopes: [
-          'https://www.googleapis.com/auth/gmail.readonly',
-          'https://www.googleapis.com/auth/gmail.send',
-        ],
-        ciphertext: 'not-a-real-ciphertext',
-        key_version: 1,
-        cursor: '1000',
-      }),
-    )
-  ).value.connection_id as string
+    await connectMailbox({ binding, credentials: credentialStore(openControlDb(control), org) }, env, {
+      google_sub: 'meta-e2e-mailbox',
+      mailbox: MAILBOX,
+      own_addresses: [MAILBOX],
+      granted_scopes: ['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.send'],
+      sealed: 'not-a-real-ciphertext',
+      key_version: 1,
+      cursor: '1000',
+    })
+  ).connection_id
 
   // Agents seeded with the stored scopes an older release would have stored. C is stored with messages:read while its subscription is made (the subscription check needs the read scope) and narrowed to events:read after.
   const declared = createVibaseRegistry().declaredScopes()

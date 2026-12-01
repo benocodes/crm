@@ -3,6 +3,7 @@
 import { sql } from 'kysely'
 import { defineOperation, execute, readSet, step, unit, type Step, type StorageBinding } from '@vibase/storage'
 import type { GmailConfig } from '../../connections/config.js'
+import type { CredentialStore } from '../../connections/credential-store.js'
 import {
   GoogleRefreshError,
   refreshAccessToken,
@@ -19,6 +20,7 @@ export type WatchFailureClass = 'reauth_required' | 'throttled' | 'misconfigured
 
 export interface WatchDeps {
   binding: StorageBinding
+  credentials: CredentialStore
   organizationId: string
   clock: () => Date
   newId: () => string
@@ -176,8 +178,8 @@ export async function renewWatches(d: WatchDeps): Promise<RenewResult> {
 }
 
 /**
- * `users.stop` for a deleted connection ([[CHN5]] D91): best effort, after the delete's unit committed. The access token is refreshed from the deleted credential's
- * ciphertext, held in memory (the row is gone); the credential is not rotated. Never throws.
+ * `users.stop` for a deleted connection ([[CHN5]] D91): best effort, after the delete's unit committed. The access token is refreshed from the deleted connection's
+ * sealed credential, read before the unit and held in memory; the credential is not rotated. Never throws.
  */
 export async function stopWatch(d: {
   config: Pick<GmailConfig, 'clientId' | 'clientSecret' | 'credentialsKey' | 'keyVersion'>

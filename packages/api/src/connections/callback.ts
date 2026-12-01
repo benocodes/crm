@@ -10,7 +10,8 @@ import { watchAtConnect } from '../channels/gmail/watch.js'
 import { normalizeIdentityValue } from '../identity/normalize.js'
 import { ScopeSet } from '../scopes.js'
 import type { PreparedEnv } from '../storage/definition.js'
-import { connectOperation } from './connect.js'
+import { connectMailbox } from './connect-mailbox.js'
+import type { CredentialStore } from './credential-store.js'
 import type { GmailUse } from './gmail-loader.js'
 import { sealToken } from './credentials.js'
 import type { GoogleKeyCache } from './google-keys.js'
@@ -66,6 +67,8 @@ export type CallbackSession =
 export interface CallbackDeps {
   /** [[CORE572]] P2: required, so a composition that forgets it does not compile. */
   session: CallbackSession
+  /** [[CORE758]] D8: where the connection's sealed refresh token goes, in the control database. */
+  credentials: CredentialStore
   /** [[CHN737]] D5: asked once per request. A null `config`: unconfigured, the route answers 404 ([[CHN5]] D58). A set `push` ([[CHN5]] D87): the callback registers the watch. */
   load: () => Promise<GmailUse>
   endpoints: GoogleEndpoints
@@ -123,10 +126,14 @@ export function userSubjectOperation(userId: string): PreparedOperation<string |
   })
 }
 
+/** The callback's answer where there is no Gmail surface: unconfigured, so no route ([[CHN5]] D58). */
+export const noCallbackRoute = (c: Context): Response =>
+  c.json({ error: { code: 'not_found', message: 'no such route' } }, 404)
+
 export function googleCallbackHandler(deps: CallbackDeps): (c: Context) => Promise<Response> {
   return async (c) => {
     const { config, push } = await deps.load()
-    if (!config) return c.json({ error: { code: 'not_found', message: 'no such route' } }, 404)
+    if (!config) return noCallbackRoute(c)
     const storage = deps.storage(c)
     if (storage.kind !== 'd1')
       return c.json(
@@ -277,7 +284,7 @@ export function googleCallbackHandler(deps: CallbackDeps): (c: Context) => Promi
       else console.warn(`[gmail] watch not registered at connect (${w.klass}, ${w.detail}); the cron will retry`)
     }
 
-    // One unit, acting as the user (D9, D21): the connection, the credential, the cursor, the state row, the own identities and the events.
+    // Acting as the user ([[CHN5]] D9, D21): the credential in the control database first, then one CRM unit with the connection, the cursor, the state row, the own identities and the events ([[CORE758]] D9).
     const env: PreparedEnv = {
       actor: { id: claims.user_id, kind: 'user' },
       organizationId,
@@ -287,23 +294,17 @@ export function googleCallbackHandler(deps: CallbackDeps): (c: Context) => Promi
       randomBytes: deps.randomBytes ?? ((n) => crypto.getRandomValues(new Uint8Array(n))),
     }
     try {
-      const ciphertext = await sealToken(config.credentialsKey, tokens.refreshToken, env.randomBytes(12))
-      const result = (
-        await execute(
-          binding,
-          { kind: 'tenant', actorId: claims.user_id, organizationId },
-          connectOperation(env, {
-            google_sub: identity.sub,
-            mailbox,
-            own_addresses: [...own],
-            granted_scopes: tokens.scopes,
-            ciphertext,
-            key_version: config.keyVersion,
-            cursor: profile.historyId,
-            ...(watchExpiresAt ? { watch_expires_at: watchExpiresAt } : {}),
-          }),
-        )
-      ).value
+      const sealed = await sealToken(config.credentialsKey, tokens.refreshToken, env.randomBytes(12))
+      const result = await connectMailbox({ binding, credentials: deps.credentials }, env, {
+        google_sub: identity.sub,
+        mailbox,
+        own_addresses: [...own],
+        granted_scopes: tokens.scopes,
+        sealed,
+        key_version: config.keyVersion,
+        cursor: profile.historyId,
+        ...(watchExpiresAt ? { watch_expires_at: watchExpiresAt } : {}),
+      })
       // After the unit has committed (D9): a request before it could name a connection that never existed. A failure here never undoes the connect; the cron serves it.
       if (deps.instances) {
         try {

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
-import { execute, uuidv7 } from '@vibase/storage'
+import { uuidv7 } from '@vibase/storage'
 import { openActionKit, type ActionKit } from '../../test/action-kit.js'
-import { connectOperation } from '../../connections/connect.js'
+import { connectMailbox } from '../../connections/connect-mailbox.js'
 import { sealToken } from '../../connections/credentials.js'
 import { ScopeSet } from '../../scopes.js'
 import { memoryObjectStore } from '../../objects/store.js'
@@ -80,6 +80,7 @@ const f: typeof fetch = async (input, init) => {
 }
 const deps = (): GmailTransportDeps => ({
   binding: k.binding,
+  credentials: k.credentials,
   organizationId: k.organizationId,
   objects,
   config: { clientId: 'fake-client', clientSecret: 'fake-secret', credentialsKey: key, keyVersion: 1 },
@@ -134,23 +135,16 @@ beforeEach(async () => {
     randomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)),
   }
   connection = (
-    await execute(
-      k.binding,
-      { kind: 'tenant', actorId: owner, organizationId: k.organizationId },
-      connectOperation(env, {
-        google_sub: 'transport-owner',
-        mailbox: 'owner@example.test',
-        own_addresses: ['owner@example.test'],
-        granted_scopes: [
-          'https://www.googleapis.com/auth/gmail.readonly',
-          'https://www.googleapis.com/auth/gmail.send',
-        ],
-        ciphertext: await sealToken(key, 'fake-refresh-token', crypto.getRandomValues(new Uint8Array(12))),
-        key_version: 1,
-        cursor: '1000',
-      }),
-    )
-  ).value.connection_id
+    await connectMailbox({ binding: k.binding, credentials: k.credentials }, env, {
+      google_sub: 'transport-owner',
+      mailbox: 'owner@example.test',
+      own_addresses: ['owner@example.test'],
+      granted_scopes: ['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.send'],
+      sealed: await sealToken(key, 'fake-refresh-token', crypto.getRandomValues(new Uint8Array(12))),
+      key_version: 1,
+      cursor: '1000',
+    })
+  ).connection_id
 })
 it('dispatch confirms exact RFC id/SENT before sync; result uses external id rather than provider id, under one signal', async () => {
   const c = await call(),
@@ -238,7 +232,7 @@ it('missing body and revoked connection fail before any POST, missing credential
   expect(await gmailTransport(deps()).dispatch(c)).toEqual({ kind: 'not_sent', code: 'provider_rejected' })
   expect(posts).toBe(0)
   const good = await call()
-  await k.d1.prepare('delete from connection_credentials where connection_id=?').bind(connection).run()
+  await k.control.prepare('delete from connection_credentials where connection_id=?').bind(connection).run()
   expect(await gmailTransport(deps()).dispatch(good)).toEqual({ kind: 'not_sent', code: 'reauth_required' })
   expect(posts).toBe(0)
 })
@@ -253,9 +247,8 @@ it.each(['invalid_grant', 'unauthorized_client', 'unreadable', 'key_version', 'i
       refreshInvalid = true
       refreshError = fault
     }
-    if (fault === 'unreadable')
-      await k.d1.prepare("update connection_credentials set refresh_token_ciphertext='unreadable'").run()
-    if (fault === 'key_version') await k.d1.prepare('update connection_credentials set key_version=99').run()
+    if (fault === 'unreadable') await k.control.prepare("update connection_credentials set sealed='unreadable'").run()
+    if (fault === 'key_version') await k.control.prepare('update connection_credentials set key_version=99').run()
     if (fault === 'inactive') await k.d1.prepare("update connections set status='suspended'").run()
     if (fault === 'grant') await k.d1.prepare("update connections set granted_scopes='[]'").run()
     expect(await gmailTransport(deps()).dispatch(c)).toEqual({

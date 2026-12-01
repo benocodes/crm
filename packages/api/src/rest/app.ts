@@ -10,7 +10,8 @@ import type { Principal, UserAuthenticator } from '../auth/types.js'
 import { createUserAuthenticator } from '../auth/user-authenticator.js'
 import { createProfileCache, createWorkspaceAuthenticator, workspaceRole } from '../auth/workspace-authenticator.js'
 import { SCOPE_POLICY, type Role, type ScopePolicy } from '../auth/roles.js'
-import { googleCallbackHandler, type CallbackSession } from '../connections/callback.js'
+import { googleCallbackHandler, noCallbackRoute, type CallbackSession } from '../connections/callback.js'
+import type { CredentialStore } from '../connections/credential-store.js'
 import type { GmailSyncInstances } from '../sync/request.js'
 import type { GmailLoader, GmailUse } from '../connections/gmail-loader.js'
 import { PUSH_PATH, gmailPushHandler } from '../channels/gmail/push.js'
@@ -60,6 +61,8 @@ import { documentOperation, honoPath, registerSecurityScheme } from './openapi.j
 export interface GmailAppOptions extends GmailLoader {
   /** [[CORE572]] P2: how the callback binds the browser to the person who started the connect, named by the composition from the auth provider; `createApp` refuses a Gmail surface without it. */
   session: CallbackSession
+  /** [[CORE758]] D8: the credential store the callback writes to ([[CORE762]] P3). `connections.delete` gets it by `AppOptions.credentials`, not from here. */
+  credentials: CredentialStore
   /** Google's endpoints; default the real ones. Injected in tests and the workerd smoke. */
   endpoints?: GoogleEndpoints
   /** The `fetch` every Google and Gmail call uses; default the global one. */
@@ -112,6 +115,8 @@ export interface AppOptions {
   version?: string
   /** The Gmail connect surface ([[CHN5]] D9, D58). Absent: unconfigured. D1 only; the routes answer `501` on another engine. */
   gmail?: GmailAppOptions
+  /** [[CORE762]] P1: the credential store of the registry's `connections.delete`, with or without a Gmail surface. Absent or null: no control store, and the delete leaves credentials alone. Ignored when `registry` is given. */
+  credentials?: CredentialStore | null
   /** [[CHN737]] D7: the owner's connector settings endpoint, mounted only when the composition hands this (D1). Absent or null: no such route. */
   connectorSettings?: ConnectorSettingsRuntime | null
   /**
@@ -358,6 +363,7 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
       operations: options.extraOperations,
       ...(options.definitions ? { definitions: options.definitions } : {}),
       ...(options.extend ? { extend: options.extend } : {}),
+      ...(options.credentials ? { credentials: options.credentials } : {}),
       ...(options.invitations ? { invitations: options.invitations } : {}),
       ...(options.oauthClients ? { oauthClients: options.oauthClients } : {}),
       ...(options.members ? { members: options.members } : {}),
@@ -510,33 +516,35 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
   const googleFetch: typeof fetch = gmail?.fetch ?? ((input, init) => fetch(input, init))
   const googleKeys: GoogleKeyCache =
     gmail?.keys ?? createGoogleKeyCache({ fetch: googleFetch, now: options.clock ?? (() => new Date()) })
-  app.get(
-    CALLBACK_PATH,
-    googleCallbackHandler({
-      session: gmailSession,
-      load: gmailUse,
-      endpoints: gmail?.endpoints ?? GOOGLE_ENDPOINTS,
-      keys: googleKeys,
-      fetch: googleFetch,
-      ...(gmail?.gmailBaseUrl ? { gmailBaseUrl: gmail.gmailBaseUrl } : {}),
-      ...(gmail?.defaultReturnPath ? { defaultReturnPath: gmail.defaultReturnPath } : {}),
-      roleOf:
-        gmail?.roleOf ??
-        (profiles
-          ? async (subject) => {
-              const profile = await profiles.profileOf(subject, (options.clock ?? (() => new Date()))().getTime())
-              return profile ? workspaceRole(profile.role) : null
-            }
-          : null),
-      policy: gmail?.policy ?? SCOPE_POLICY,
-      ...(gmail?.instances ? { instances: gmail.instances } : {}),
-      declaredScopes: registry.declaredScopes(),
-      storage: options.storage,
-      clock: options.clock,
-      newId: options.newId,
-      randomBytes: options.randomBytes,
-    }),
-  )
+  // Without a Gmail surface there is no credential store to hand the handler ([[CORE762]] P3), and nothing it could do.
+  const callback = !gmail
+    ? noCallbackRoute
+    : googleCallbackHandler({
+        session: gmailSession,
+        credentials: gmail.credentials,
+        load: gmailUse,
+        endpoints: gmail?.endpoints ?? GOOGLE_ENDPOINTS,
+        keys: googleKeys,
+        fetch: googleFetch,
+        ...(gmail?.gmailBaseUrl ? { gmailBaseUrl: gmail.gmailBaseUrl } : {}),
+        ...(gmail?.defaultReturnPath ? { defaultReturnPath: gmail.defaultReturnPath } : {}),
+        roleOf:
+          gmail?.roleOf ??
+          (profiles
+            ? async (subject) => {
+                const profile = await profiles.profileOf(subject, (options.clock ?? (() => new Date()))().getTime())
+                return profile ? workspaceRole(profile.role) : null
+              }
+            : null),
+        policy: gmail?.policy ?? SCOPE_POLICY,
+        ...(gmail?.instances ? { instances: gmail.instances } : {}),
+        declaredScopes: registry.declaredScopes(),
+        storage: options.storage,
+        clock: options.clock,
+        newId: options.newId,
+        randomBytes: options.randomBytes,
+      })
+  app.get(CALLBACK_PATH, callback)
 
   // [[CHN5]] D15, D87: Pub/Sub's push. A plain route at the root: its credential is the OIDC bearer token, checked first.
   app.post(

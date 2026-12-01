@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { execute, uuidv7 } from '@vibase/storage'
+import { uuidv7 } from '@vibase/storage'
 import { ScopeSet, TickBudget, sealSetting, sealToken } from '@vibase/api'
 import { FakeGmail } from '@vibase/api/test/gmail'
 import { FAKE_GOOGLE_ORIGIN, FakeGoogle } from '@vibase/api/test/google'
@@ -7,10 +7,11 @@ import { fakeR2Bucket } from '@vibase/api/test/objects'
 import { nodeStreams } from '@vibase/api/test/streams'
 import { clerkUser, mintClerkToken } from '@vibase/api/test/clerk'
 import { d1Binding, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
-import { connectOperation } from '../../api/src/connections/connect.js'
+import { connectMailbox } from '../../api/src/connections/connect-mailbox.js'
 import type { D1WorkerEnv } from './compose.js'
 import { AUTH_BASE, AUTH_SECRET } from './test/auth-kit.js'
 import { bootstrapD1, clerkKit, composeD1Worker, openWorkerD1, type ClerkKit, type WorkerD1 } from './test/kit.js'
+import { credentialStoreFor } from './compose.js'
 
 // [[CHN737]] D4-D6 ([[CHN747]] groups 5 and 6): the composed Worker with no Gmail variable answers from the control database's `connector_settings`, sealed under its own key; the deployment's
 // variables still win; the database pair never turns Google sign-in on; a failed read ends neither a send nor a push. Rows are seeded with raw SQL.
@@ -165,33 +166,34 @@ beforeEach(async () => {
   owner = (await call('GET', '/meta/v1/me')).body.principal.id
   const now = new Date()
   connection = (
-    await execute(
-      d1Binding(w.d1, { organizationId: org, authProvider: 'clerk', authOrgId: ck.issuer.issuer }),
-      { kind: 'tenant', actorId: owner, organizationId: org },
-      connectOperation(
-        {
-          actor: { id: owner, kind: 'user' },
-          organizationId: org,
-          scopes: ScopeSet.parse([]),
-          now,
-          newId: () => uuidv7(now),
-          randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
-        },
-        {
-          google_sub: 'db-owner',
-          mailbox: 'owner@vibase.test',
-          own_addresses: ['owner@vibase.test'],
-          granted_scopes: [
-            'https://www.googleapis.com/auth/gmail.readonly',
-            'https://www.googleapis.com/auth/gmail.send',
-          ],
-          ciphertext: await sealToken(KEY, google.issueRefreshToken(), crypto.getRandomValues(new Uint8Array(12))),
-          key_version: 1,
-          cursor: '1000',
-        },
-      ),
+    await connectMailbox(
+      {
+        binding: d1Binding(w.d1, { organizationId: org, authProvider: 'clerk', authOrgId: ck.issuer.issuer }),
+        credentials: credentialStoreFor({ CONTROL_DB: w.control }, org),
+      },
+
+      {
+        actor: { id: owner, kind: 'user' },
+        organizationId: org,
+        scopes: ScopeSet.parse([]),
+        now,
+        newId: () => uuidv7(now),
+        randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
+      },
+      {
+        google_sub: 'db-owner',
+        mailbox: 'owner@vibase.test',
+        own_addresses: ['owner@vibase.test'],
+        granted_scopes: [
+          'https://www.googleapis.com/auth/gmail.readonly',
+          'https://www.googleapis.com/auth/gmail.send',
+        ],
+        sealed: await sealToken(KEY, google.issueRefreshToken(), crypto.getRandomValues(new Uint8Array(12))),
+        key_version: 1,
+        cursor: '1000',
+      },
     )
-  ).value.connection_id
+  ).connection_id
 })
 
 const authorize = () => call('POST', '/meta/v1/connections/authorize', { provider: 'google' })

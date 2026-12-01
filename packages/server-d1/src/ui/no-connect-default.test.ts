@@ -80,7 +80,7 @@ describe('the /connect matcher (UI479 group 1)', () => {
     ['`${BASE}/connect`', 1],
     ['an old /connect link', 1],
     ['(/connect)', 1],
-    ["import { connectOperation } from '../../api/src/connections/connect.js'", 0],
+    ["import type { ConnectInput } from '../../api/src/connections/connect.js'", 0],
     ["from './connect.js'", 0],
     ['https://h/connect.js', 0],
     ['/connections', 0],

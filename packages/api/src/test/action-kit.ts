@@ -3,7 +3,8 @@
 // reads and its commit batch (a concurrent writer, deterministic).
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import { uuidv7 } from '@vibase/storage'
-import { d1Binding, type D1Like } from '@vibase/storage-d1'
+import { credentialStore, d1Binding, openControlDb, type D1Like } from '@vibase/storage-d1'
+import type { CredentialStore } from '../connections/credential-store.js'
 import { clearD1, openLocalD1, type LocalD1 } from '@vibase/storage-d1/test'
 import { seedAgent, seedDeployment, seedMembership, seedPrincipal } from '@vibase/storage-d1/test/seed'
 import { createVibaseRegistry } from '../operations.js'
@@ -22,6 +23,10 @@ export type Res = { status: number; body: any }
 export interface ActionKit {
   app: OpenAPIHono<AppEnv>
   d1: D1Like
+  /** The control-plane database beside it, where the connections' credentials are ([[CORE758]] D15). */
+  control: D1Like
+  /** The real credential store on `control`, bound to the deployment's organisation. Rebuilt by `reset`. */
+  credentials: CredentialStore
   /** The binding the app (and a runner) uses; its D1 is the intercepted one. */
   binding: D1Binding
   registry: Registry
@@ -54,14 +59,16 @@ export async function openActionKit(
     objects?: AppOptions['objects']
   } = {},
 ): Promise<ActionKit> {
-  const local: LocalD1 = await openLocalD1(['ACTION'])
+  const local: LocalD1 = await openLocalD1(['ACTION', 'CONTROL'], { control: ['CONTROL'] })
   const raw = local.bindings.ACTION!
+  const control = local.bindings.CONTROL!
   const pending: { hook: (() => Promise<void>) | null } = { hook: null }
   const d1 = interceptD1(raw, pending)
   const registry = opts.registry ?? createVibaseRegistry()
   let clock = opts.now ?? new Date('2026-11-06T10:00:00.000Z')
   const kit = {
     binding: undefined as unknown as D1Binding,
+    credentials: undefined as unknown as CredentialStore,
     organizationId: '',
     owner: { id: '', kind: 'user', scopes: ALL_DECLARED } as Actor,
     app: undefined as unknown as OpenAPIHono<AppEnv>,
@@ -72,6 +79,10 @@ export async function openActionKit(
       return kit.app
     },
     d1: raw,
+    control,
+    get credentials() {
+      return kit.credentials
+    },
     get binding() {
       return kit.binding
     },
@@ -134,6 +145,7 @@ export async function openActionKit(
     now: () => clock,
     async reset() {
       await clearD1(raw)
+      await clearD1(control)
       pending.hook = null
       known.clear()
       const ids = { organizationId: uuidv7(), userId: uuidv7() }
@@ -148,8 +160,10 @@ export async function openActionKit(
         authOrgId: 'org_action',
       })
       kit.binding = binding
+      kit.credentials = credentialStore(openControlDb(control), ids.organizationId)
       kit.app = createApp({
         registry,
+        credentials: kit.credentials,
         userAuthenticator: fakeUserAuthenticator(),
         storage: () => binding,
         clock: () => clock,

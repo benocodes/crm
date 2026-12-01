@@ -39,6 +39,7 @@ beforeAll(async () => {
     authAdapter: clerk.adapter,
     newId: () => uuidv7(),
     gmail: {
+      credentials: e.credentials!,
       session: { mode: 'state-only' },
       ...fixedGmailLoader({ config, push }),
       fetch: jwksFetch([key]).fetch,
