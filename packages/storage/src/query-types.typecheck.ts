@@ -136,6 +136,6 @@ qc.db.selectFrom('webhook_secrets')
 qc.db.selectFrom('webhook_dispatch_state')
 // @ts-expect-error webhook_deliveries lives in the control plane
 qc.db.selectFrom('webhook_deliveries')
-// [[CORE763]] P3: the connection's credential is a control-plane table too, so a query helper refuses it as a CRM table.
+// [[CORE763]] P3: the connection's credential is a control-plane table too, so a query helper refuses it as a CRM table. No column is named, so only the table can be the error.
 // @ts-expect-error 'connection_credentials' is not a CRM Table
-selectColumns(qc, 'connection_credentials', ['id'])
+selectColumns(qc, 'connection_credentials', [])
