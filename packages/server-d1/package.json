@@ -44,7 +44,8 @@
     "e2e:auth-migration": "playwright test --config playwright.auth-migration.config.ts auth-migration.e2e.ts",
     "e2e:approvals-app": "playwright test --config playwright.approvals-app.config.ts approvals-app.e2e.ts",
     "e2e:browser-app": "playwright test --config playwright.browser-app.config.ts browser-app.e2e.ts",
-    "e2e:claim": "playwright test --config playwright.claim.config.ts claim.e2e.ts"
+    "e2e:claim": "playwright test --config playwright.claim.config.ts claim.e2e.ts",
+    "e2e:connector-settings": "playwright test --config playwright.connector-settings.config.ts connector-settings.e2e.ts"
   },
   "dependencies": {
     "@vibase/api": "workspace:*",
