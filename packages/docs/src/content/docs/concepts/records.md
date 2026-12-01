@@ -22,9 +22,9 @@ Conversation resources capture the communication around those records. See [conv
 
 ## Relationships
 
-Some relationships are explicit fields. A contact's `company_id` identifies its primary company, and a task's `assignee_id` identifies who is responsible.
+Some relationships are explicit fields. A contact's `company_id` identifies its primary company, a deal's `company_id` its main company (the customer), and a task's `assignee_id` identifies who is responsible. Contacts, companies and deals can name an `owner_id`, the user or agent responsible for the record; it grants no access.
 
-**Associations** connect supported records without adding a field to either one. A note can relate to a contact and a company; a deal can relate to a company, several contacts, and follow-up tasks. The current association relation is `related_to`, and allowed endpoint types depend on the resource.
+**Associations** connect supported records without adding a field to either one. A note can relate to a contact and a company; a deal can relate to further companies, several contacts, and follow-up tasks. The current association relation is `related_to`, and allowed endpoint types depend on the resource.
 
 References and associations serve different purposes. Use the contact's primary-company field for its primary employer and associations for additional context. Use the API's declared filters to retrieve records by their links.
 

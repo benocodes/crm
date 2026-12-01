@@ -298,7 +298,7 @@ function refuseHold(h: CascadeHold, found: Found, parent: { name?: unknown }): v
 }
 
 /**
- * `companies.delete`: soft-deletes the company, unlinks its live contacts (`company_id = null`, one `contact.updated` each) then soft-deletes its file links (`company_file.deleted`), each in id order. The delete operations of the four
+ * `companies.delete`: soft-deletes the company, unlinks its live contacts (`company_id = null`, one `contact.updated` each) and its live deals (one `deal.updated` each, [[CORE773]] D4), then soft-deletes its file links (`company_file.deleted`), each in id order. The delete operations of the four
  * built-ins take the set whose definitions render their events ([[CORE559]] P2): the definitions' own overrides pass theirs; the default is the set with no `extend`.
  */
 export function deleteCompanyOperation(
@@ -311,6 +311,7 @@ export function deleteCompanyOperation(
       parent: b.companies,
       children: [
         { child: b.contacts, column: 'company_id', kind: 'unlink' },
+        { child: b.deals, column: 'company_id', kind: 'unlink' },
         { child: companyFiles, column: 'company_id', kind: 'tombstone' },
       ],
     },

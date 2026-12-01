@@ -139,7 +139,7 @@ describe('filters agree with the list, for every resource (CORE201 D11)', () => 
       tableOf(doc, 'deals')
         .resource.filters.filter((f: any) => f.custom)
         .map((f: any) => f.name),
-    ).toEqual(['status', 'tag_id', 'tag', 'company_id', 'contact_id', 'additional_props'])
+    ).toEqual(['status', 'tag_id', 'tag', 'linked_company_id', 'contact_id', 'additional_props'])
     const contacts = tableOf(doc, 'contacts')
       .resource.filters.filter((f: any) => f.custom)
       .map((f: any) => f.name)

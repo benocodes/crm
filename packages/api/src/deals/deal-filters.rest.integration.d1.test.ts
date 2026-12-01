@@ -323,6 +323,7 @@ describe('surfaces (D9)', () => {
       ['currency', 'text', true],
       ['expected_close_date', 'text', true],
       ['owner_id', 'uuid', true],
+      ['company_id', 'uuid', true],
       ['closed_at', 'timestamp', true],
       ['created_by', 'uuid', false],
       ['created_at', 'timestamp', false],
@@ -339,7 +340,8 @@ describe('surfaces (D9)', () => {
     }
     expect(params.amount_minor.schema.description ?? params.amount_minor.description).toContain('currency=eq.USD')
     expect(params.organization_id).toBeUndefined()
-    for (const custom of ['tag_id', 'company_id', 'contact_id']) expect(params[custom].schema.format).toBe('uuid')
+    for (const custom of ['tag_id', 'linked_company_id', 'contact_id'])
+      expect(params[custom].schema.format).toBe('uuid')
     expect(params.tag.schema.type).toBe('string')
     expect(params.status.schema.enum).toEqual(['open', 'won', 'lost'])
   })

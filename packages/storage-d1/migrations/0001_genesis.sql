@@ -75,6 +75,7 @@ CREATE TABLE companies (
   name TEXT NOT NULL CONSTRAINT companies_name_length CHECK (length(name) BETWEEN 1 AND 500),
   domain TEXT CONSTRAINT companies_domain CHECK (domain IS NULL OR (domain = lower(domain) AND domain NOT GLOB '*[^ -~]*'))
     CONSTRAINT companies_domain_length CHECK (domain IS NULL OR (length(domain) <= 253)),
+  owner_id TEXT REFERENCES principals (id),
   additional_props TEXT NOT NULL DEFAULT '{}' CONSTRAINT companies_additional_props CHECK (json_valid(additional_props) AND json_type(additional_props) = 'object')
 ) STRICT;
 
@@ -82,6 +83,8 @@ CREATE UNIQUE INDEX idx_companies_organization_id_id ON companies (organization_
 
 CREATE UNIQUE INDEX idx_companies_domain_unique ON companies (organization_id, domain)
   WHERE deleted_at IS NULL AND domain IS NOT NULL;
+
+CREATE INDEX idx_companies_organization_id_owner_id ON companies (organization_id, owner_id);
 
 CREATE TABLE contacts (
   id TEXT PRIMARY KEY NOT NULL
@@ -94,6 +97,7 @@ CREATE TABLE contacts (
   name TEXT CONSTRAINT contacts_name_length CHECK (name IS NULL OR (length(name) BETWEEN 1 AND 500)),
   company_id TEXT,
   merged_into_id TEXT,
+  owner_id TEXT REFERENCES principals (id),
   additional_props TEXT NOT NULL DEFAULT '{}' CONSTRAINT contacts_additional_props CHECK (json_valid(additional_props) AND json_type(additional_props) = 'object'),
   CONSTRAINT contacts_merged_is_deleted CHECK (merged_into_id IS NULL OR deleted_at IS NOT NULL),
   CONSTRAINT contacts_not_merged_into_self CHECK (merged_into_id <> id),
@@ -104,6 +108,8 @@ CREATE TABLE contacts (
 CREATE UNIQUE INDEX idx_contacts_organization_id_id ON contacts (organization_id, id);
 
 CREATE INDEX idx_contacts_organization_id_company_id ON contacts (organization_id, company_id);
+
+CREATE INDEX idx_contacts_organization_id_owner_id ON contacts (organization_id, owner_id);
 
 CREATE TABLE unit_assertion (
   ok INTEGER NOT NULL,
@@ -371,12 +377,14 @@ CREATE TABLE deals (
   currency TEXT CONSTRAINT deals_currency CHECK (currency IS NULL OR (length(currency) = 3 AND currency NOT GLOB '*[^A-Z]*')),
   expected_close_date TEXT CONSTRAINT deals_expected_close_date CHECK (expected_close_date IS NULL OR date(expected_close_date) = expected_close_date),
   owner_id TEXT REFERENCES principals (id),
+  company_id TEXT,
   closed_at TEXT CONSTRAINT deals_closed_at_timestamp CHECK (closed_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', closed_at) = closed_at, 0))),
   created_by TEXT NOT NULL REFERENCES principals (id),
   deleted_at TEXT CONSTRAINT deals_deleted_at_timestamp CHECK (deleted_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', deleted_at) = deleted_at, 0))),
   additional_props TEXT NOT NULL DEFAULT '{}' CONSTRAINT deals_additional_props CHECK (json_valid(additional_props) AND json_type(additional_props) = 'object'),
   CONSTRAINT deals_amount_needs_currency CHECK (amount_minor IS NULL OR currency IS NOT NULL),
-  CONSTRAINT deals_stage_fk FOREIGN KEY (pipeline_id, stage_id) REFERENCES pipeline_stages (pipeline_id, id)
+  CONSTRAINT deals_stage_fk FOREIGN KEY (pipeline_id, stage_id) REFERENCES pipeline_stages (pipeline_id, id),
+  CONSTRAINT deals_company_fk FOREIGN KEY (organization_id, company_id) REFERENCES companies (organization_id, id)
 ) STRICT;
 
 CREATE UNIQUE INDEX idx_deals_organization_id_id ON deals (organization_id, id);
@@ -386,6 +394,8 @@ CREATE INDEX idx_deals_organization_id_pipeline_id ON deals (organization_id, pi
 CREATE INDEX idx_deals_organization_id_stage_id ON deals (organization_id, stage_id);
 
 CREATE INDEX idx_deals_organization_id_owner_id ON deals (organization_id, owner_id);
+
+CREATE INDEX idx_deals_organization_id_company_id ON deals (organization_id, company_id);
 
 CREATE TABLE connection_watches (
   connection_id TEXT PRIMARY KEY NOT NULL,

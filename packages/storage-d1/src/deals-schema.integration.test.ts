@@ -140,6 +140,8 @@ describe('deals, pipelines and stages', () => {
       await d1.prepare('select "table" as t from pragma_foreign_key_list(\'deals\') order by 1').all()
     ).results!.map((r) => (r as { t: string }).t)
     expect(fks).toEqual([
+      'companies',
+      'companies',
       'organizations',
       'pipeline_stages',
       'pipeline_stages',

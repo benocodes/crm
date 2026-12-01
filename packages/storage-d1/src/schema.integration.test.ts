@@ -329,13 +329,18 @@ describe('the identity model slice (CORE36 C3)', () => {
       Object.values(await fks(table))
         .map((g) => g.join('+'))
         .sort()
-    expect(await flat('companies')).toEqual(['created_by->principals.id', 'organization_id->organizations.id'])
+    expect(await flat('companies')).toEqual([
+      'created_by->principals.id',
+      'organization_id->organizations.id',
+      'owner_id->principals.id',
+    ])
     expect(await flat('contacts')).toEqual(
       [
         'created_by->principals.id',
         'organization_id->contacts.organization_id+merged_into_id->contacts.id',
         'organization_id->companies.organization_id+company_id->companies.id',
         'organization_id->organizations.id',
+        'owner_id->principals.id',
       ].sort(),
     )
     expect(await flat('identities')).toEqual(

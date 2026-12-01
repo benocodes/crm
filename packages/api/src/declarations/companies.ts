@@ -7,7 +7,7 @@ export const companiesDeclaration = {
   table: 'companies',
   label: 'Companies',
   description:
-    'An organisation the workspace deals with. Contacts point at their primary company; further links are associations.',
+    'An organisation the workspace deals with. Contacts point at their primary company and deals at their main company; further links are associations.',
   fields: {
     ...IDENTITY_FIELDS,
     name: {
@@ -25,6 +25,13 @@ export const companiesDeclaration = {
       maxLength: 253,
       description: 'Its web or email domain, lowercase; unique among live companies.',
       filter: { schema: z.string().max(253), normalize: (v) => normalizeDomain(v as string) },
+    },
+    owner_id: {
+      kind: 'reference',
+      target: 'principals',
+      nullable: true,
+      description: 'Optional: the user or agent responsible for the company.',
+      filter: { schema: z.uuid() },
     },
     ...BOOKKEEPING_FIELDS,
   },

@@ -240,6 +240,7 @@ describe('deal validation (D7, D9)', () => {
       'additional_props',
       'amount_minor',
       'closed_at',
+      'company_id',
       'created_at',
       'created_by',
       'currency',

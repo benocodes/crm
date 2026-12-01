@@ -742,7 +742,9 @@ The definition is `definePreparedResource` (next section). Rules that hold for e
     `no-column-filters`; a hand-written list needs a `FILTER_EXEMPT_LISTS` entry (`associations`, `users`); every list ×
     column filter whose `eq` plan at the default order does not search the list table through an index constraining that
     column needs a `STATED_FILTER_COSTS` entry, exact both ways (`missing-cost`, `obsolete-cost`, `unknown-cost`). Adding a
-    record field to a generic resource adds a column filter, so it usually adds a stated entry. Reuse the reason constants
+    record field to a generic resource adds a column filter, so it usually adds a stated entry. The list holds column filters
+    only: custom filters (deals' association filter `linked_company_id`) are never in it, so renaming one moves no entry
+    ([[CORE775]] 775.5). Reuse the reason constants
     (`COLUMN`, `MAIL`, `SMALL`, `EXECUTION`) and helpers (`kept`, `behind`, `partial`); a reason that names an index is a
     claim about the catalog, so check it against every index of the table, partial ones included, before writing it: the
     contract does not check reason text yet (#205), and [[CORE201]] spent two review rounds on false ones. An index meant
@@ -1064,7 +1066,9 @@ interactive transaction, no `withContext` and no `executor` marker.
   (`400 invalid_reference`) and the commit guard use one predicate: id, plus `organization_id` when the
   target has it, plus `deleted_at IS NULL` when `live`. A create becomes `INSERT … SELECT … WHERE EXISTS`, an
   update gets an extra `WHERE EXISTS`; on D1 a vanished reference makes the write a no-op and the gated event
-  and result turn it into drift.
+  and result turn it into drift (`409 conflict`, not `400`: a target soft-deleted between plan and commit, [[CORE775]]
+  775.6). For a non-live entry the database's own foreign key also answers `400 invalid_reference`, so dropping the entry
+  changes nothing a REST test sees: pin the `references` entries on the definitions (`declarations/builtin.test.ts`).
 - **`conflicts`** (extension 5): refusals decided from extra plan reads, such as a company domain or an
   identity address that is already taken. It returns `{ read, refuse(row | null) }` pairs. It is synchronous
   and DB-free, it gets the prepared (normalised) values, and it runs after the reference checks. The partial

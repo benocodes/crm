@@ -1217,6 +1217,7 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "max": "query",
       "group_by": "query",
       "domain": "query",
+      "owner_id": "query",
       "tag_id": "query",
       "tag": "query",
       "additional_props": "query",
@@ -1244,6 +1245,16 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
           "is",
           "like",
           "ilike"
+        ],
+        "max": 4
+      },
+      "owner_id": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in",
+          "is"
         ],
         "max": 4
       },
@@ -1321,6 +1332,7 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
     "fields": {
       "name": "body",
       "domain": "body",
+      "owner_id": "body",
       "additional_props": "body"
     },
     "body": true,
@@ -1367,6 +1379,7 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "after": "query",
       "limit": "query",
       "domain": "query",
+      "owner_id": "query",
       "tag_id": "query",
       "tag": "query",
       "additional_props": "query",
@@ -1396,6 +1409,16 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
           "is",
           "like",
           "ilike"
+        ],
+        "max": 4
+      },
+      "owner_id": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in",
+          "is"
         ],
         "max": 4
       },
@@ -1481,6 +1504,7 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "id": "path",
       "name": "body",
       "domain": "body",
+      "owner_id": "body",
       "additional_props": "body"
     },
     "body": true,
@@ -2014,6 +2038,7 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "max": "query",
       "group_by": "query",
       "company_id": "query",
+      "owner_id": "query",
       "tag_id": "query",
       "tag": "query",
       "contacted_since": "query",
@@ -2038,6 +2063,16 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
     "proposable": false,
     "filters": {
       "company_id": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in",
+          "is"
+        ],
+        "max": 4
+      },
+      "owner_id": {
         "kind": "uuid",
         "operators": [
           "eq",
@@ -2164,6 +2199,7 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
     "fields": {
       "name": "body",
       "company_id": "body",
+      "owner_id": "body",
       "additional_props": "body",
       "tier__c": "body",
       "referral_source__c": "body"
@@ -2212,6 +2248,7 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "after": "query",
       "limit": "query",
       "company_id": "query",
+      "owner_id": "query",
       "tag_id": "query",
       "tag": "query",
       "contacted_since": "query",
@@ -2238,6 +2275,16 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
     "proposable": false,
     "filters": {
       "company_id": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in",
+          "is"
+        ],
+        "max": 4
+      },
+      "owner_id": {
         "kind": "uuid",
         "operators": [
           "eq",
@@ -2387,6 +2434,7 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "id": "path",
       "name": "body",
       "company_id": "body",
+      "owner_id": "body",
       "additional_props": "body",
       "tier__c": "body",
       "referral_source__c": "body"
@@ -2413,10 +2461,11 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "owner_id": "query",
       "created_by": "query",
       "currency": "query",
+      "company_id": "query",
       "status": "query",
       "tag_id": "query",
       "tag": "query",
-      "company_id": "query",
+      "linked_company_id": "query",
       "contact_id": "query",
       "additional_props": "query",
       "id": "query",
@@ -2482,6 +2531,16 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
           "is",
           "like",
           "ilike"
+        ],
+        "max": 4
+      },
+      "company_id": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in",
+          "is"
         ],
         "max": 4
       },
@@ -2599,6 +2658,7 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "currency": "body",
       "expected_close_date": "body",
       "owner_id": "body",
+      "company_id": "body",
       "additional_props": "body",
       "stage_id": "body"
     },
@@ -2650,10 +2710,11 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "owner_id": "query",
       "created_by": "query",
       "currency": "query",
+      "company_id": "query",
       "status": "query",
       "tag_id": "query",
       "tag": "query",
-      "company_id": "query",
+      "linked_company_id": "query",
       "contact_id": "query",
       "additional_props": "query",
       "id": "query",
@@ -2721,6 +2782,16 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
           "is",
           "like",
           "ilike"
+        ],
+        "max": 4
+      },
+      "company_id": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in",
+          "is"
         ],
         "max": 4
       },
@@ -2859,6 +2930,7 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "currency": "body",
       "expected_close_date": "body",
       "owner_id": "body",
+      "company_id": "body",
       "additional_props": "body"
     },
     "body": true,

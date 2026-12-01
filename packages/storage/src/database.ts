@@ -87,6 +87,7 @@ export interface CompaniesTable {
   deleted_at: NullableTimestamp
   name: string
   domain: string | null
+  owner_id: string | null
   additional_props: AdditionalPropsColumn
 }
 export interface ContactsTable {
@@ -99,6 +100,7 @@ export interface ContactsTable {
   name: string | null
   company_id: string | null
   merged_into_id: string | null
+  owner_id: string | null
   additional_props: AdditionalPropsColumn
 }
 /** The kinds `identities.kind` holds, one per row of `identity_kinds`; `@vibase/api`'s `IDENTITY_KINDS` is the list in code, pinned equal by its `address-kind.typecheck.ts`. */
@@ -291,6 +293,7 @@ export interface DealsTable {
   currency: string | null
   expected_close_date: string | null
   owner_id: string | null
+  company_id: string | null
   closed_at: NullableTimestamp
   created_by: string
   deleted_at: NullableTimestamp
@@ -671,6 +674,7 @@ export const COLUMN_KINDS = {
     deleted_at: 'timestamp',
     name: 'text',
     domain: 'text',
+    owner_id: 'uuid',
     additional_props: 'json',
   },
   contacts: {
@@ -683,6 +687,7 @@ export const COLUMN_KINDS = {
     name: 'text',
     company_id: 'uuid',
     merged_into_id: 'uuid',
+    owner_id: 'uuid',
     additional_props: 'json',
   },
   identity_kinds: { kind: 'text' },
@@ -859,6 +864,7 @@ export const COLUMN_KINDS = {
     currency: 'text',
     expected_close_date: 'text',
     owner_id: 'uuid',
+    company_id: 'uuid',
     closed_at: 'timestamp',
     created_by: 'uuid',
     deleted_at: 'timestamp',

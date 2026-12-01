@@ -72,6 +72,10 @@ evidence kind; this skill is how the coder proves it, and `execute-cycle` is the
   changes nothing a test can see. Run the mutation, record it green in `RESULT.md` with that reason, and point to the
   sibling site whose mutation does turn red. Do not build a test that cannot fail. A reviewer accepts the record. A
   site whose mutation stays green **without** such a reason is still unproven.
+- **Two layers giving the same answer hide each other.** When a check and a backstop refuse with the same code (a
+  `references` entry and D1's foreign key both answer `400 invalid_reference`), removing the check stays green at the
+  boundary. Pin the check where it is declared (the definition's `references`) and run the mutation against that pin
+  ([[CORE775]] M4, M5).
 - **A "this is gone" test is red only if it is committed before the removal.** When the red commit also `git rm`s the
   file, the test never fails on its own; prove it instead by restoring the file from `main` and seeing it turn red
   ([[UI448]]: restoring `src/test/subset.ts` turned `the old Preact subset scan is gone` red). Likewise a "something
@@ -973,6 +977,8 @@ writes there any more", including suites nobody remembered to touch ([[CORE337]]
 **D1 harness.** Each test organisation gets its own disposable binding (in-memory Miniflare), never two
 organisations in one D1. A foreign organisation's identity must be refused, not filtered: test the refusal,
 and test that a second organisation fails on a foreign key ([[CORE35]] D18).
+A D1 database cannot hold a row of another organisation at all (`organizations.id` references the `deployment`
+singleton), so on D1 an obligation's "unknown or foreign id" case is an id with no row ([[CORE775]]).
 
 - **A cross-tenant test needs a REAL second organisation** with an explicit `organization_id` threaded
   through every fixture on the other side. Two "different" users that land in one default org prove nothing;

@@ -10,7 +10,7 @@ Search before you create, so records are not duplicated: identities_resolve find
 
 Link records with associations (associations_create), and record where a fact came from as a note linked to the record it is about. Lists are tags (tags_list, tags_create); a record joins a list through associations_create.
 
-A deal sits in one pipeline stage (pipelines_list, pipeline_stages_list), changes stage with deals_move_stage, and links to its companies and contacts with associations_create.
+A deal sits in one pipeline stage (pipelines_list, pipeline_stages_list), changes stage with deals_move_stage, names its main company in company_id, and links further companies and contacts with associations_create.
 
 Lists page: pass the next_cursor of one answer as after in the next call.
 
