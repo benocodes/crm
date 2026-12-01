@@ -6,7 +6,6 @@ import { CONTROL_MIGRATIONS } from './control-migrations-manifest.js'
 import { readMigrationState } from './migration-state.js'
 import {
   CONTROL_MIGRATIONS_DIR,
-  applyControlMigrations,
   createMigrationTracker,
   openLocalD1,
   recordMigrations,
@@ -14,20 +13,22 @@ import {
   type LocalD1,
 } from './test/index.js'
 
-// [[CHN737]] D1 ([[CHN747]] group 1): what `connector_settings` refuses, and 0001 to 0002 over a database with rows. Raw inserts are the permitted exception: this proves what the
-// database refuses, which no operation reaches.
+// [[CHN737]] D1 ([[CHN747]] group 1): what `connector_settings` refuses, on a database built from the control genesis alone ([[CORE758]] D1, D3). Raw inserts are the permitted exception:
+// this proves what the database refuses, which no operation reaches.
 const ORG = '0190b2c4-0000-7000-8000-000000000001'
 const OWNER = '0190b2c4-0000-7000-8000-000000000002'
 const AT = '2026-12-01T09:00:00.000Z'
 // 36 characters, lower-case hex and dashes only, with a dash out of place.
 const MISPLACED = '0190b2c40-000-7000-8000-000000000001'
-const NEW = '0002_connector_settings.sql'
+const GENESIS = '0001_genesis.sql'
 
 let local: LocalD1
 let d1: D1Like
 beforeAll(async () => {
-  local = await openLocalD1(['CONTROL'], { control: ['CONTROL'] })
+  local = await openLocalD1(['CONTROL'], { migrate: false })
   d1 = local.bindings.CONTROL!
+  const genesis = splitStatements(readFileSync(join(CONTROL_MIGRATIONS_DIR, GENESIS), 'utf-8'))
+  await d1.batch(genesis.map((s) => d1.prepare(s)))
 })
 afterAll(() => local.dispose())
 
@@ -58,6 +59,18 @@ const plain = (over: Record<string, unknown> = {}) => ({
 })
 const sealed = (over: Record<string, unknown> = {}) =>
   plain({ value: 'sealed-text', secret: 1, key_version: 1, ...over })
+
+describe('the control manifest is the genesis alone', () => {
+  it('has exactly one entry, and the database built from it is current and holds connector_settings', async () => {
+    const chain = CONTROL_MIGRATIONS.map((m) => m.name)
+    expect(chain).toEqual([GENESIS])
+    await createMigrationTracker(d1)
+    await recordMigrations(d1, chain)
+    expect(await readMigrationState(d1, chain)).toMatchObject({ status: 'current' })
+    const found = await d1.prepare("select name from sqlite_master where name = 'connector_settings'").all()
+    expect(found.results).toEqual([{ name: 'connector_settings' }])
+  })
+})
 
 describe('connector_settings refuses what D1 refuses', () => {
   it('accepts a valid plain row and a valid sealed row', async () => {
@@ -115,88 +128,5 @@ describe('connector_settings refuses what D1 refuses', () => {
     expect(await insert(d1, 'connector_settings', plain({ name: 'changes' }))).toBeNull()
     await d1.prepare("update connector_settings set value = 'w' where name = 'changes'").run()
     await d1.prepare("delete from connector_settings where name = 'changes'").run()
-  })
-})
-
-describe('0002 over a database at 0001 with rows', () => {
-  let old: LocalD1
-  let db: D1Like
-  beforeAll(async () => {
-    old = await openLocalD1(['CONTROL'], { migrate: false })
-    db = old.bindings.CONTROL!
-    const genesis = splitStatements(readFileSync(join(CONTROL_MIGRATIONS_DIR, '0001_genesis.sql'), 'utf-8'))
-    await db.batch(genesis.map((s) => db.prepare(s)))
-    await createMigrationTracker(db)
-    await recordMigrations(db, ['0001_genesis.sql'])
-  })
-  afterAll(() => old.dispose())
-
-  it('migrates to 0002 with the invitation and webhook rows intact, and the manifest lists it', async () => {
-    const id = (i: number) => `0190b2c4-0000-7000-8000-${String(i).padStart(12, '0')}`
-    expect(
-      await insert(db, 'invitations', {
-        id: id(10),
-        organization_id: ORG,
-        email: 'a@example.com',
-        role: 'member',
-        token_hash: 'h'.repeat(64),
-        expires_at: AT,
-        created_by: OWNER,
-        created_at: AT,
-      }),
-    ).toBeNull()
-    expect(
-      await insert(db, 'webhook_subscriptions', {
-        id: id(11),
-        created_at: AT,
-        updated_at: AT,
-        organization_id: ORG,
-        created_by: OWNER,
-        agent_id: id(12),
-        url: 'https://example.com/h',
-        event_types: '["contact.created"]',
-        status: 'active',
-      }),
-    ).toBeNull()
-    expect(
-      await insert(db, 'webhook_secrets', {
-        id: id(13),
-        created_at: AT,
-        organization_id: ORG,
-        created_by: OWNER,
-        subscription_id: id(11),
-        sealed: 's',
-        key_version: 1,
-      }),
-    ).toBeNull()
-    const rows = async () => ({
-      invitations: (await db.prepare('select * from invitations').all()).results,
-      subscriptions: (await db.prepare('select * from webhook_subscriptions').all()).results,
-      secrets: (await db.prepare('select * from webhook_secrets').all()).results,
-    })
-    const before = await rows()
-
-    const after0002 = splitStatements(readFileSync(join(CONTROL_MIGRATIONS_DIR, NEW), 'utf-8'))
-    await db.batch(after0002.map((s) => db.prepare(s)))
-    await recordMigrations(db, [NEW])
-
-    expect(await rows()).toEqual(before)
-    expect(CONTROL_MIGRATIONS.map((m) => m.name)).toEqual(['0001_genesis.sql', NEW])
-    expect(
-      await readMigrationState(
-        db,
-        CONTROL_MIGRATIONS.map((m) => m.name),
-      ),
-    ).toMatchObject({ status: 'current' })
-    expect(await insert(db, 'connector_settings', plain())).toBeNull()
-  })
-
-  it('the harness applies both, in order', async () => {
-    const fresh = await openLocalD1(['CONTROL'], { migrate: false })
-    try {
-      expect(await applyControlMigrations(fresh.bindings.CONTROL!)).toEqual(['0001_genesis.sql', NEW])
-    } finally {
-      await fresh.dispose()
-    }
   })
 })
