@@ -21,6 +21,12 @@ export interface RecordedAuth {
 /** Looks an instance up by `--env`: `null` is a new instance (no record). */
 export type RecordLookup = (env: string) => RecordedAuth | null
 
+/** [[OPS249]] D2: the variables `better-auth` records and nothing else of its own (`setup` and the Deploy-button installer, [[OPS241]] D3, share this). */
+export const betterAuthVars = (apiHost: string): { AUTH_PROVIDER: string; PUBLIC_BASE_URL: string } => ({
+  AUTH_PROVIDER: 'better-auth',
+  PUBLIC_BASE_URL: `https://${apiHost}`,
+})
+
 /** The provider a recorded `vars` block runs: `AUTH_PROVIDER` absent or empty is `none` (the `smoked1` shape); any other unknown value is refused, naming it. */
 export function providerFromVars(vars: unknown, where: string): AuthProvider {
   const v = typeof vars === 'object' && vars !== null ? (vars as Record<string, unknown>).AUTH_PROVIDER : undefined

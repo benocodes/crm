@@ -14,6 +14,7 @@ import {
   GOOGLE_SECRET_NAMES,
   authSecretKept,
   authSecretState,
+  betterAuthVars,
   newAuthSecret,
   type BetterAuthInputs,
 } from '../setup/better-auth.js'
@@ -49,8 +50,7 @@ import { preflight } from '../setup/steps.js'
 import type { Credentials, SetupOptions, StepName, StepResult } from '../setup/types.js'
 import type { ReleaseManifest } from '../../../release/src/manifest.js'
 import { withGeneratedConfig, withGeneratedConfigAsync } from './config.js'
-import { checkedRead, findInstalled, type Installed } from './install-guard.js'
-import { rowsOf } from './schema-file.js'
+import { checkedRead, findInstalled, remoteRowsOf, type Installed } from './install-guard.js'
 import { childEnv, sameCommit } from './gate.js'
 import type { Secrets } from './secrets.js'
 import { deployArgs, migrateArgs, secretBulkArgs, secretListArgs } from './upgrade.js'
@@ -157,9 +157,7 @@ export function desiredSettings(ctx: SetupCtx): InstanceSettings {
     corsOrigins: CORS(opts),
     ...(ctx.gmail ? { gmailVars: ctx.gmail.vars } : {}),
     // [[OPS249]] D2: `better-auth` writes `AUTH_PROVIDER` and `PUBLIC_BASE_URL` and nothing else.
-    ...(opts.auth === 'better-auth'
-      ? { authVars: { AUTH_PROVIDER: 'better-auth', PUBLIC_BASE_URL: `https://${opts.apiHost}` } }
-      : {}),
+    ...(opts.auth === 'better-auth' ? { authVars: betterAuthVars(opts.apiHost) } : {}),
     ...(clerk
       ? {
           authVars: {
@@ -244,16 +242,7 @@ export async function installedState(ctx: SetupCtx): Promise<Installed | null> {
 
 /** One read of the CRM database. A failure carries what D1 said (an unmigrated database names its missing table) and the end of wrangler's stderr, secrets hidden. */
 function remoteRows(ctx: SetupCtx, sql: string): unknown[] {
-  const r = wr(ctx, ['d1', 'execute', 'DB', '--remote', '--json', '--command', sql])
-  let said = ''
-  try {
-    const rows = rowsOf(r.stdout)
-    if (r.status === 0) return rows
-  } catch (e) {
-    said = e instanceof Error ? e.message : ''
-  }
-  const detail = [ctx.secrets.redact(said), ctx.secrets.redact(r.stderr.trim()).slice(-400)].filter(Boolean).join(' ')
-  throw new Error(`exit ${r.status ?? 'none'}: ${detail}`)
+  return remoteRowsOf(wr(ctx, ['d1', 'execute', 'DB', '--remote', '--json', '--command', sql]), ctx.secrets.redact)
 }
 
 const preflightStep: Step = async (ctx) => preflight(ctx)

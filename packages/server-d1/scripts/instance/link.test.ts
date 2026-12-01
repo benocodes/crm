@@ -9,180 +9,25 @@ import { PROCEED_PROMPT } from './prompt.js'
 import { initSettingsText, loadSettings, parseSettings } from './settings.js'
 import { runStatus } from './status.js'
 import { runRedeploy } from './upgrade.js'
+import { ACCOUNT, cleanup, CONTROL_UUID, mkTmp, TOKEN, UUID, validSettings, type WorldOptions } from './test-kit.js'
 import {
-  ACCOUNT,
-  bindingOf,
-  captureHealthBody,
-  cleanup,
-  instanceKeysListed,
-  CONTROL_ALL,
-  CONTROL_UUID,
-  makeWorld,
-  mkTmp,
-  PKG_COMMIT,
-  TOKEN,
-  trackerJson,
-  UUID,
-  validSettings,
-  type World,
-  type WorldOptions,
-} from './test-kit.js'
-import type { RunResult } from './types.js'
+  AUTH_SECRET,
+  BASE_CRONS,
+  bindingsWith,
+  CREDENTIALS_KEY,
+  HEALTH,
+  json,
+  loadHealth,
+  ORG,
+  plain,
+  world,
+  type LinkWorld,
+  type Sim,
+} from './link-kit.js'
 import { sha256 } from './schema-file-kit.js'
 
 afterEach(cleanup)
-let HEALTH: Record<string, any>
-beforeAll(async () => {
-  HEALTH = await captureHealthBody()
-}, 60_000)
-
-const ORG = '01a222c7-a1ae-7367-874a-d20da57a01a6'
-const AUTH_SECRET = 'file-auth-secret-VALUE-0000000000000000'
-const CREDENTIALS_KEY = 'file-credentials-key-VALUE-000000000000'
-const BASE_CRONS = ['*/15 * * * *', '* * * * *']
-
-type Binding = Record<string, unknown>
-interface Sim {
-  /** `null`: no such script (code 10007). */
-  bindings: Binding[] | null
-  dbNames: Record<string, string>
-  domains: string[]
-  workersDev: boolean
-  accountSubdomain: string | null
-  routes: Record<string, unknown>[]
-  crons: string[]
-  /** HTTP status by API path fragment, answered instead of the read. */
-  apiStatus: { match: string; status: number }[]
-  /** Every Cloudflare API read throws this. */
-  apiThrows?: string
-  /** `undefined`: the captured health body at the package's version. */
-  health?: () => Response
-  healthOver: Record<string, unknown>
-  crmMarker: Record<string, unknown> | null | 'no-table'
-  controlMarker: Record<string, unknown> | null | 'no-table'
-  markerFails?: boolean
-}
-
-const plain = (name: string, text: string): Binding => ({ type: 'plain_text', name, text })
-const secret = (name: string): Binding => ({ type: 'secret_text', name })
-const DEFAULT_BINDINGS = (): Binding[] => [
-  { type: 'd1', name: 'DB', id: UUID, database_id: UUID },
-  { type: 'd1', name: 'CONTROL_DB', database_id: CONTROL_UUID },
-  { type: 'r2_bucket', name: 'BODIES', bucket_name: 'recorded-bodies' },
-  { type: 'workflow', name: 'GMAIL_SYNC', workflow_name: 'recorded-sync', class_name: 'GmailSyncWorkflow' },
-  { type: 'assets', name: 'ASSETS' },
-  { type: 'ratelimit', name: 'FORM_LIMITER' },
-  plain('AUTH_PROVIDER', 'better-auth'),
-  plain('PUBLIC_BASE_URL', 'https://api.demo.invalid'),
-  plain('CORS_ALLOWED_ORIGINS', ''),
-  plain('GMAIL_TOPIC_NAME', '   '),
-  plain('VERSION', '0.1.0'),
-  plain('COMMIT', PKG_COMMIT),
-  secret('AUTH_SECRET'),
-  secret('CREDENTIALS_KEY'),
-]
-
-const sim = (over: Partial<Sim> = {}): Sim => ({
-  bindings: DEFAULT_BINDINGS(),
-  dbNames: { [UUID]: 'recorded-crm', [CONTROL_UUID]: 'recorded-control' },
-  domains: ['api.demo.invalid'],
-  workersDev: false,
-  accountSubdomain: 'acme',
-  routes: [],
-  crons: [...BASE_CRONS],
-  apiStatus: [],
-  healthOver: {},
-  crmMarker: { organization_id: ORG, auth_provider: 'better-auth', auth_org_id: 'demo', organizations: 1 },
-  controlMarker: { organization_id: ORG },
-  ...over,
-})
-
-/** The default bindings without the named ones, plus `add`. */
-const bindingsWith = (without: string[], add: Binding[] = []): Binding[] => [
-  ...DEFAULT_BINDINGS().filter((b) => !without.includes(b.name as string)),
-  ...add,
-]
-
-const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
-const ok = (result: unknown) => json(200, { success: true, errors: [], result })
-
-function apiAnswer(s: Sim, path: string): Response {
-  const forced = s.apiStatus.find((f) => path.includes(f.match))
-  if (forced) return json(forced.status, { success: false, errors: [{ code: 10000, message: 'Authentication error' }] })
-  if (path === 'workers/scripts/vb-demo/settings')
-    return s.bindings === null
-      ? json(404, { success: false, errors: [{ code: 10007, message: 'This Worker does not exist' }] })
-      : ok({ bindings: s.bindings })
-  if (/^workers\/scripts\/[^/]+\/settings$/.test(path))
-    return json(404, { success: false, errors: [{ code: 10007, message: 'This Worker does not exist' }] })
-  const db = /^d1\/database\/(.+)$/.exec(path)
-  if (db) return ok({ uuid: db[1], name: s.dbNames[db[1]!] })
-  if (path === 'workers/domains?service=vb-demo') return ok(s.domains.map((hostname) => ({ hostname })))
-  if (path === 'workers/scripts/vb-demo/subdomain') return ok({ enabled: s.workersDev })
-  if (path === 'workers/subdomain')
-    return s.accountSubdomain === null ? json(404, { success: false }) : ok({ subdomain: s.accountSubdomain })
-  if (path === 'workers/scripts/vb-demo/routes') return ok(s.routes)
-  if (path === 'workers/scripts/vb-demo/schedules') return ok({ schedules: s.crons.map((cron) => ({ cron })) })
-  return json(500, { success: false, errors: [{ code: 1, message: `unexpected API path ${path}` }] })
-}
-
-const markerJson = (row: Record<string, unknown> | null | 'no-table'): string =>
-  row === 'no-table'
-    ? JSON.stringify({ error: { text: 'query failed', notes: [{ text: 'no such table: deployment: SQLITE_ERROR' }] } })
-    : JSON.stringify([{ results: row === null ? [] : [row], success: true, meta: {} }])
-
-interface LinkWorld extends World {
-  sim: Sim
-  /** `<tmp>/vibase/instances`: where the default paths are. */
-  instances: string
-  defaultSettings: string
-  defaultSecrets: string
-}
-
-function world(over: Partial<Sim> = {}, o: WorldOptions = {}): LinkWorld {
-  const s = sim(over)
-  const w = makeWorld({
-    settings: null,
-    secretsMode: null,
-    processEnv: { CLOUDFLARE_ACCOUNT_ID: ACCOUNT, CLOUDFLARE_API_TOKEN: TOKEN },
-    ...o,
-    fetch: (url) => {
-      if (url.startsWith('https://api.cloudflare.com/')) {
-        if (s.apiThrows) throw new TypeError(s.apiThrows)
-        return apiAnswer(s, url.replace(/^.*\/accounts\/[^/]+\//, ''))
-      }
-      if (new URL(url).pathname === '/health')
-        return s.health ? s.health() : json(200, { ...HEALTH, version: '0.1.0', ...s.healthOver })
-      return json(401, { error: { code: 'unauthorized', message: 'unauthorized' } })
-    },
-    runner: (args): RunResult => {
-      const listed = instanceKeysListed(args)
-      if (listed) return listed
-      const sql = args[args.indexOf('--command') + 1]
-      if (sql === 'select name from d1_migrations')
-        return {
-          status: 0,
-          stdout: trackerJson(bindingOf(args) === 'CONTROL_DB' ? CONTROL_ALL : ['0001_a.sql', '0002_b.sql']),
-          stderr: '',
-        }
-      if (s.markerFails)
-        return { status: 1, stdout: 'not json', stderr: `Authentication error [code: 10000] token ${TOKEN}` }
-      if (bindingOf(args) === 'DB' && sql === MARKER_SQL)
-        return { status: 0, stdout: markerJson(s.crmMarker), stderr: '' }
-      if (bindingOf(args) === 'CONTROL_DB' && sql === CONTROL_MARKER_SQL)
-        return { status: 0, stdout: markerJson(s.controlMarker), stderr: '' }
-      return { status: 1, stdout: '', stderr: 'unexpected wrangler call' }
-    },
-  })
-  const instances = join(w.config, 'vibase', 'instances')
-  return Object.assign(w, {
-    sim: s,
-    instances,
-    defaultSettings: join(instances, 'demo.json'),
-    defaultSecrets: join(instances, 'demo.env'),
-  })
-}
+beforeAll(loadHealth, 60_000)
 
 /** The two invariants of every `link` run. */
 function invariants(w: LinkWorld, from: { fetch: number; wrangler: number }) {
