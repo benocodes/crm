@@ -5,6 +5,7 @@
 // wrangler, and runs the installed Worker and assets in workerd (Miniflare 4, the repo's test harness). Nothing is published; no Cloudflare call or credential is involved.
 import { spawnSync } from 'node:child_process'
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -32,6 +33,7 @@ import {
 import { checkConfig } from '../src/check-config.js'
 import { serverHelpProblems } from '../src/help-assertions.js'
 import type { ReleaseManifest } from '../src/manifest.js'
+import { assertStagedTemplate, stagedTemplateDir, templateProblems } from '../src/template.js'
 import { readMigrationState, type D1Like } from '@vibase/storage-d1'
 import { CHECK_USAGE, CheckUsageError, cleanEnv, resolveCheckArgs, sh, verifyBesideSums } from '../src/check-lib.js'
 import { checkSdkTarball } from '../src/sdk-check.js'
@@ -109,6 +111,16 @@ export async function checkRelease(
 
     // 2b. the SDK tarball and its install, runtime and types ([[OPS709]] D7).
     checkSdkTarball({ tarball: sdkTarball, root, version, databaseIds, log })
+
+    // 2c. [[OPS784]] P3: the staged Deploy button template beside the server tarball, under the source's rules with the pin equal to the version.
+    const templateDir = stagedTemplateDir(serverTarball)
+    assertStagedTemplate(templateDir, version, {
+      baseConfigText: readFileSync(join(REPO, 'packages', 'server-d1', 'wrangler.jsonc'), 'utf8'),
+      emptySchemaFile: EMPTY_SCHEMA_FILE,
+    })
+    log(
+      `template ok: ${templateDir} holds the five files, @vibase/server-d1 pinned at ${version}, scripts.deploy is vibase-server button-install`,
+    )
 
     // 3. the client, installed alone: nothing but @vibase/cli lands, and `vibase instance` only points at the server package.
     const clientInstall = empty(root, 'install-cli')
@@ -344,6 +356,41 @@ export async function checkRelease(
         `npm exec --package <server tarball> -- vibase-server --version printed ${JSON.stringify(exec.trim())}, expected ${serverVersion}`,
       )
     log(`npm exec --package <server tarball> -- vibase-server --version: ${exec.trim()}`)
+
+    // 5b. [[OPS784]] P3: the staged template installs outside the repo and its `deploy` script runs the installed `vibase-server button-install` (D1's premise: a package script runs a dependency's bin).
+    // npm rewrites the pin to the tarball; the Cloudflare variables are unset, so the installer refuses at its first check: exit 2.
+    const templateInstall = empty(root, 'install-template')
+    cpSync(templateDir, templateInstall, { recursive: true })
+    sh(
+      'npm',
+      ['install', '--prefer-offline', '--no-audit', '--no-fund', '--no-progress', serverTarball],
+      templateInstall,
+    )
+    const templateMain = join(templateInstall, 'node_modules', '@vibase', 'server-d1', 'worker', 'worker.js')
+    if (!existsSync(templateMain))
+      throw new ReleaseRefusal(
+        `the template's main (node_modules/@vibase/server-d1/worker/worker.js) does not resolve after the install`,
+      )
+    const installedBase = readFileSync(
+      join(templateInstall, 'node_modules', '@vibase', 'server-d1', 'wrangler.base.jsonc'),
+      'utf8',
+    )
+    const bindingProblems = templateProblems(templateDir, {
+      pin: version,
+      baseConfigText: installedBase,
+      emptySchemaFile: EMPTY_SCHEMA_FILE,
+    })
+    if (bindingProblems.length > 0)
+      throw new ReleaseRefusal(`the template does not match the installed base config: ${bindingProblems.join('; ')}`)
+    const deploy = spawnSync('npm', ['run', 'deploy'], { cwd: templateInstall, env: cleanEnv(), encoding: 'utf8' })
+    const expectedDeploy = 'set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in the environment'
+    if (deploy.status !== 2 || !deploy.stderr.includes(expectedDeploy))
+      throw new ReleaseRefusal(
+        `\`npm run deploy\` in the installed template did not refuse at the missing Cloudflare variables (exit ${deploy.status}): ${deploy.stderr.trim()}`,
+      )
+    log(
+      `template install: main resolves, binding names equal the installed base config; \`npm run deploy\` without the Cloudflare variables exits 2 with "${expectedDeploy}"`,
+    )
 
     // 6. every D23 (a) `exports` entry, resolved by Node from the consumer directory the server was installed into.
     const resolved = assertExportsResolve(install)

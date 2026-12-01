@@ -1,0 +1,27 @@
+{
+  "name": "vibase",
+  "private": true,
+  "description": "Vibase on Cloudflare: the Deploy to Cloudflare template. The deploy script installs the instance.",
+  "scripts": {
+    "deploy": "vibase-server button-install"
+  },
+  "dependencies": {
+    "@vibase/server-d1": "0.0.0"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "cloudflare": {
+    "bindings": {
+      "DB": {
+        "description": "The D1 database that holds your CRM data."
+      },
+      "CONTROL_DB": {
+        "description": "The D1 database that holds sign-in and instance settings."
+      },
+      "BODIES": {
+        "description": "The R2 bucket that holds message bodies and files."
+      }
+    }
+  }
+}
