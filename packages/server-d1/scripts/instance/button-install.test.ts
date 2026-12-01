@@ -1,7 +1,7 @@
 // [[OPS241]] cycle 1: the Deploy button's installer, its front half and dormant. The reads (the clone's config, the account's subdomain, the databases, the live Worker), every refusal before a write, the
 // install-only guard and the in-memory record. Every case runs against the setup kit's fake wrangler and fake Cloudflare API and a real local pair of D1s; the command is not registered in `main.ts`.
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { openWorkerPair, type WorkerPair } from '../../src/test/kit.js'
@@ -261,12 +261,12 @@ const ROWS: Row[] = [
   {
     name: 'a Worker read refused with 401',
     world: () => ({ sim: { apiStatus: [{ match: '/settings', status: 401 }] } }),
-    needle: /cannot check[^]*HTTP 401[^]*Workers Scripts/,
+    needle: /cannot check[\s\S]*HTTP 401[\s\S]*Workers Scripts/,
   },
   {
     name: 'a Worker read refused with 403',
     world: () => ({ sim: { apiStatus: [{ match: '/settings', status: 403 }] } }),
-    needle: /cannot check[^]*HTTP 403[^]*Workers Scripts/,
+    needle: /cannot check[\s\S]*HTTP 403[\s\S]*Workers Scripts/,
   },
   {
     name: 'a database read that fails',
@@ -276,7 +276,7 @@ const ROWS: Row[] = [
           ? { status: 1, stdout: '', stderr: 'Authentication error [code: 10000] (HTTP 403)' }
           : undefined,
     }),
-    needle: /cannot check[^]*DB: memberships[^]*HTTP 401 or 403/,
+    needle: /cannot check[\s\S]*DB: memberships[\s\S]*HTTP 401 or 403/,
   },
 ]
 
@@ -284,11 +284,9 @@ describe('1. every refusal before a write (matrix: with and without --dry-run)',
   for (const dry of [true, false])
     describe(dry ? 'with --dry-run' : 'without it', () => {
       it.each(ROWS)('$name: exit 2, the program named, nothing written, no secret printed', async (row) => {
-        let s!: SetupWorld
         // `world` of a row may need the package manifest, which only a world has: a first world answers for it.
         const first = world()
-        const opts = row.world?.(() => first) ?? {}
-        s = world(opts)
+        const s = world(row.world?.(() => first) ?? {})
         const clone = mkClone(row.clone)
         const read = watch(s, clone)
         const before = read()

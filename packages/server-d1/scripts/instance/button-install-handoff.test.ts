@@ -199,7 +199,7 @@ describe('4. the refusal hands off (OPS241 D5)', () => {
     const other = installerWorld({ AUTH_PROVIDER: 'better-auth', PUBLIC_BASE_URL: `https://${HOST}` })
     other.sim.deployed = { version: '9.9.9', commit: 'deadbee' }
     await runButtonInstall(['--config', clone(), '--dry-run'], other.w.deps)
-    expect(other.w.err.join('\n')).toMatch(/9\.9\.9[^]*deadbee/)
+    expect(other.w.err.join('\n')).toMatch(/9\.9\.9[\s\S]*deadbee/)
 
     const vars = installerWorld({ AUTH_PROVIDER: 'none', PUBLIC_BASE_URL: 'https://secret-looking.example' })
     await runButtonInstall(['--config', clone(), '--dry-run'], vars.w.deps)
