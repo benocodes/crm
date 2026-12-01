@@ -127,7 +127,7 @@ Next Action) and tells the user before any of these, and never works around one:
 - **production:** a deploy, a migration, a secret or a provider (Clerk) change on a deployed environment,
   except what **Environments** below grants on the agents' own instances;
 - **public announcements:** releases, posts, emails or messages to people outside the repo;
-- **irreversible data changes:** dropping any database other than Vibase's own test databases and `smoked1`'s (Environments),
+- **irreversible data changes:** dropping any database other than Vibase's own test databases and `smoked1`'s `vb-` databases (Environments),
   force-pushing, deleting branches the sprint didn't create.
 
 It also stops when the fix loop exhausts its two coder rounds, when an agent is blocked on something no other
@@ -158,7 +158,7 @@ another dated paragraph.
 
 | Environment | What it is | Agents may | Keys |
 |---|---|---|---|
-| `smoked1` | the agents' own single-organisation D1 instance, owned and run by agents: `--env smoked1`, `api.smoked1.vibase.ai`, Worker `vb-smoked1` on Better Auth ([[OPS251]]; the old `vault-smoked1` resources await the user's deletion) | deploy, migrate, set secrets, create its `vb-` resources, drop and recreate its own `vb-` databases to reinstall it from scratch, hold the owner seat and add test data, as listed below | `.env.smoked1` (main checkout) |
+| `smoked1` | the agents' own single-organisation D1 instance, owned and run by agents: `--env smoked1`, `api.smoked1.vibase.ai`, Worker `vb-smoked1` on Better Auth ([[OPS251]]; the old `vault-smoked1` resources await the user's deletion) | deploy, migrate, set secrets, create its `vb-` resources, hold the owner seat and add test data, as listed below | `.env.smoked1` (main checkout) |
 | Clerk dev instance | the Clerk *development* instance (`sk_test_`/`pk_test_`, `CLERK_JWT_KEY`, `CLERK_FRONTEND_API_URL`) | configure it and create and delete test users, for tests and E2E, as listed below | `.env.dev` |
 | `hq` | the Vibase team's production instance: `--env hq`, Worker `vault-hq`, `api.hq.vibase.ai` | nothing: every deploy, migration or Clerk change is a hard stop | `.env.hq`, never sourced or printed |
 | `hq-staging` | a later staging copy of `hq`: `--env hq-staging`, `api.hq-staging.vibase.ai` | nothing, as for `hq` | `.env.hq-staging`, never sourced or printed |
@@ -292,7 +292,7 @@ in-place edits ([[CORE29]] retro).
   `vb-<env>`, `vb-crm-<env>`, `vb-bodies-<env>` for a new instance and take an existing instance's names from its
   record (settings file, or `wrangler.jsonc`'s env block), refusing a differing name flag ([[OPS276]]).
 - UUIDv7 primary keys (`uuid_generate_v7()`), never v4.
-- Migrations: forward-only; D1 starts at `0001_genesis.sql` per database. Genesis is open (758.2): while there are no users a schema change edits `0001_genesis.sql` in place, with no numbered migration; `genesis-pin.test.ts` pins its hash, the edit re-pins it and adds a changeset; every instance is reinstalled, never upgraded, across a genesis change. The freeze ([[OPS681]]) returns by user ruling once there are users.
+- Migrations: forward-only, one `0001_genesis.sql` per D1 database. Genesis is open while there are no users (758.2): a schema change edits it in place, re-pins `genesis-pin.test.ts` and adds a reinstall changeset; instances are reinstalled, never upgraded, across it. Detail: `db-schema-and-migrations`.
 - Commits: Conventional Commits (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`, ...). Branches:
   `<type>/<issue#>-<slug>`.
 - Work in a git **worktree** per cycle; never switch branches in the main checkout.

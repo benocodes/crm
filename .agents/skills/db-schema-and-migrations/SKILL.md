@@ -425,8 +425,9 @@ script in its cycle folder (`genesis-rename-map.pl`, `check-genesis.sh`).
   `packages/storage-d1/src/migrations-manifest.ts` lists `{ name, sha256 }` in file order, and
   `migrations-manifest.test.ts` hashes the real files. It fails on an unlisted file, an entry with no file, a
   changed byte or a wrong order. **A committed numbered migration is immutable**: fix a mistake with a new file.
-  Genesis is open (758.2): while there are no users a schema change edits `0001_genesis.sql` in place, with no numbered migration; `genesis-pin.test.ts` pins its hash, the edit re-pins it and adds a changeset; every instance is reinstalled, never upgraded, across a genesis change. The freeze ([[OPS681]]) returns by user ruling once there are users. `genesis-pin.test.ts` in `@vibase/storage-d1` holds the two hashes apart from the manifests, so it fails
-  on an edited genesis even when the manifest hash is updated with it.
+  Genesis is the exception while it is open (the rule above, [[CORE758]] D5): `genesis-pin.test.ts` in
+  `@vibase/storage-d1` holds the two hashes apart from the manifests, so it fails on an edited genesis even when the
+  manifest hash is updated with it, and its message says to re-pin and add the reinstall changeset.
   The Worker refuses work (`503 migrations_pending`) until wrangler's `d1_migrations` holds every name in the
   manifest, so an instance is migrated **before** the Worker is deployed to it (`ship-branch`).
   A new file also goes into the recorded wrangler output `packages/server-d1/scripts/fixtures/d1-execute-migrations.json`
@@ -496,7 +497,7 @@ tracker inside its own database. No foreign key or trigger crosses them; they li
   `openLocalD1(..., { control })` (`@vibase/storage-d1/test`); locally, `wrangler d1 migrations apply CONTROL_DB --local`.
 - **Control genesis begins with Better Auth's DDL** (`pnpm -C packages/auth schema:generate` prints it and writes nothing) and
   `packages/auth/src/schema.test.ts` compares the head of the file with it, then `CONTROL_DEPLOYMENT_DDL`; that test splits on
-  `;`, so a header comment must contain none. While genesis is open, a Better Auth DDL change edits the head of control genesis. Genesis is open (758.2): while there are no users a schema change edits `0001_genesis.sql` in place, with no numbered migration; `genesis-pin.test.ts` pins its hash, the edit re-pins it and adds a changeset; every instance is reinstalled, never upgraded, across a genesis change. The freeze ([[OPS681]]) returns by user ruling once there are users.
+  `;`, so a header comment must contain none. While genesis is open (the rule under "D1 migrations" above), a Better Auth DDL change edits the head of control genesis.
 - **Tooling maps each database by its `binding`, never by position** ([[OPS260]]): `DB` → `migrations/`,
   `CONTROL_DB` → `control-migrations/`, each with its own `database_id` and `migrations_dir`
   (`packages/release/src/check-config.ts`). `db:migrate:remote` applies control first and stops on its failure;
