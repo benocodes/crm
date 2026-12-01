@@ -390,6 +390,12 @@ it with the branch genesis byte for byte; an empty diff shows nothing else moved
 only when each old name occurs nowhere else in the file (check first). The conventions test's `check_named` rule ties a
 CHECK's name to its table's prefix, so a constraint left on the old prefix turns it red. [[CORE686]] kept the map and
 script in its cycle folder (`genesis-rename-map.pl`, `check-genesis.sh`).
+**Folding a numbered file into genesis is proven by one catalogue comparison, run before the old file is deleted:**
+build A from the old chain (`git archive <base>`) and B from the new genesis alone, then compare sorted
+`sqlite_master` rows and per-table `table_xinfo`, `foreign_key_list`, `index_list` (by name, without `seq`, which
+follows creation order) and `index_xinfo`, plus any seeded rows; show one absence mutation per database reported as a
+difference. The script is `genesis-equivalence.test.ts` in [[CORE758]]'s folder. A removed migration also makes any
+unreleased changeset that says to apply it false: grep `.changeset/` in the same change.
 
 - **Tenancy is the database** (spec D18). A singleton `deployment` row fixes the organisation id,
   `organizations.id` references it, and every tenant table's `organization_id` references
@@ -440,6 +446,9 @@ script in its cycle folder (`genesis-rename-map.pl`, `check-genesis.sh`).
   list that enumerates its columns before the gate finds them.
   Tests that count migrations derive the count from the manifest (`EXPECTED.length`, `EXPECTED.slice(0, -1)`),
   never a literal, so the next migration does not break them ([[CORE62]]).
+  With one file per database, `slice(0, -1)` is an empty tracker, and those tests pass only because
+  `readMigrationState` is a set difference that reads an empty tracker as `behind`, not `unknown`; keep it so
+  ([[CORE758]] cycle 1, mutation M5 turned seven tests red).
 - **`d1_migrations` is wrangler's table, never Vibase's.** The local harness doesn't create it, so its
   status is `unknown` and nothing is gated. Tests that need `current`, `behind` or `ahead` create it with
   `createMigrationTracker` and fill it with `recordMigrations`/`forgetMigrations` (`@vibase/storage-d1/test`).
