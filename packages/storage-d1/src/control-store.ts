@@ -1684,6 +1684,14 @@ export async function deleteConnectorSettings(c: ControlDb, a: ConnectorSettings
   ])
 }
 
+// ---- Connection credentials ([[CORE758]] D8). Stub. ----
+export const credentialStore = (_c: ControlDb, _organizationId: string) => {
+  const no = async (..._a: any[]): Promise<never> => {
+    throw new Error('credential store not implemented')
+  }
+  return { newest: no, insert: no, rotate: no, deleteOthers: no, deleteById: no, deleteAll: no }
+}
+
 // ---- The first-party OAuth client store ([[CORE623]] D4, D5, D6, D9): create, list, get, update and delete over `auth_oauth_clients` and `auth_oauth_client_resources`, with hand-written SQL in the encodings
 // Better Auth itself writes (JSON arrays as text, booleans as 0/1, ISO-8601 text), proven against the real library's authorize, token and refresh. Every change is ONE control batch with its
 // `oauth_client.*` `control_audit` row ([[CORE259]] D12), and a guarded change that matches no first-party row writes nothing, audit row included.

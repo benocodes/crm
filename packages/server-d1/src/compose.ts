@@ -46,6 +46,7 @@ import {
   type ApiKeyControlRuntime,
   type ApprovalBound,
   type ConnectorSettingsRuntime,
+  type CredentialStore,
   type AuditRuntime,
   type AuthAdapter,
   type InvitationsRuntime,
@@ -325,6 +326,10 @@ function withBearerCors(res: Response, origin: string): Response {
  * A database `behind` the build's migration manifest answers every other route `503 migrations_pending`, ahead of the marker and
  * auth checks ([[CORE61]] D4). `deps` exists for Node tests; the Worker passes none.
  */
+export function credentialStoreFor(_env: Pick<D1WorkerEnv, 'CONTROL_DB'>, _organizationId: string): CredentialStore {
+  throw new Error('credential store not composed')
+}
+
 export function composeD1Worker(
   env: D1WorkerEnv,
   deps: {

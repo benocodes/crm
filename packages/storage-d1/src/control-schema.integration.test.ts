@@ -49,7 +49,7 @@ describe('control genesis on an empty database', () => {
     expect(CONTROL_MIGRATIONS_DIR).toMatch(/storage-d1\/control-migrations$/)
   })
 
-  it('creates the 14 auth tables, control_deployment (0002, CORE245) invitations and control_audit, (0004, CORE327) the four webhook tables, (0005, CORE328) api_keys, (CHN747) connector_settings, and no CRM table', async () => {
+  it('creates the 14 auth tables, control_deployment (0002, CORE245) invitations and control_audit, (0004, CORE327) the four webhook tables, (0005, CORE328) api_keys, (CHN747) connector_settings, (CORE758) connection_credentials, and no CRM table', async () => {
     const names = (await tables(control)).filter((n) => n !== 'd1_migrations')
     expect(names).toContain('control_deployment')
     expect(names).toEqual(expect.arrayContaining(['invitations', 'control_audit']))
@@ -57,7 +57,8 @@ describe('control genesis on an empty database', () => {
     expect(names.filter((n) => n.startsWith('webhook_'))).toHaveLength(4)
     expect(names).toContain('api_keys')
     expect(names).toContain('connector_settings')
-    expect(names).toHaveLength(23)
+    expect(names).toContain('connection_credentials')
+    expect(names).toHaveLength(24)
     for (const crmTable of ['deployment', 'organizations', 'principals', 'events'])
       expect(names).not.toContain(crmTable)
   })
