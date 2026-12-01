@@ -320,14 +320,6 @@ function withBearerCors(res: Response, origin: string): Response {
 }
 
 /**
- * The composition of the open D1 Worker ([[CORE38]] P5), built once per isolate. The deployment marker drives the storage
- * binding (a missing `deployment` table counts as absent): while it is absent every route but `/health` and the two OpenAPI documents is `503 not_initialised`, and an absent marker is
- * never cached, so a bootstrap run after an earlier 503 is picked up by the next request. A bad auth or CORS configuration
- * fails closed: every non-health request is `500 internal`, logged once with the variable's name and never its value.
- * A database `behind` the build's migration manifest answers every other route `503 migrations_pending`, ahead of the marker and
- * auth checks ([[CORE61]] D4). `deps` exists for Node tests; the Worker passes none.
- */
-/**
  * [[CORE758]] D8: the connection credentials' port, over the Worker's control binding (never `DB`) and the instance's organisation, which the caller takes from its CRM binding (the deployment row).
  * Nothing calls it yet: connect, the connection delete and the token resolver still use the CRM table.
  */
@@ -336,6 +328,14 @@ export function credentialStoreFor(env: Pick<D1WorkerEnv, 'CONTROL_DB'>, organiz
   return credentialStore(openControlDb(env.CONTROL_DB), organizationId)
 }
 
+/**
+ * The composition of the open D1 Worker ([[CORE38]] P5), built once per isolate. The deployment marker drives the storage
+ * binding (a missing `deployment` table counts as absent): while it is absent every route but `/health` and the two OpenAPI documents is `503 not_initialised`, and an absent marker is
+ * never cached, so a bootstrap run after an earlier 503 is picked up by the next request. A bad auth or CORS configuration
+ * fails closed: every non-health request is `500 internal`, logged once with the variable's name and never its value.
+ * A database `behind` the build's migration manifest answers every other route `503 migrations_pending`, ahead of the marker and
+ * auth checks ([[CORE61]] D4). `deps` exists for Node tests; the Worker passes none.
+ */
 export function composeD1Worker(
   env: D1WorkerEnv,
   deps: {
