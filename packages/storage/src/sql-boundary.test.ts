@@ -44,7 +44,7 @@ describe('sql boundary (#769)', () => {
     ],
     [
       'an update and a delete and a with',
-      'server-d1/src/a.ts',
+      'auth/src/a.ts',
       'sql`update t set a = 1`; sql`delete from t`; sql`with x as (select 1) select * from x`',
       'handwritten-statement',
       3,
@@ -58,7 +58,7 @@ describe('sql boundary (#769)', () => {
     ],
     [
       'an untagged template insert and a select 1',
-      'server-d1/src/a.ts',
+      'auth/src/a.ts',
       'const a = `insert into t (a) values (?)`; const b = "SELECT 1"',
       'handwritten-statement',
       2,
@@ -72,7 +72,7 @@ describe('sql boundary (#769)', () => {
       2,
     ],
     ['insert or replace', 'auth/src/a.ts', 'const q = "insert or replace into t values (1)"', 'sqlite-only', 1],
-    ['collate nocase and glob', 'server-d1/src/a.ts', "const q = `a collate nocase and b GLOB 'x*'`", 'sqlite-only', 2],
+    ['collate nocase and glob', 'auth/src/a.ts', "const q = `a collate nocase and b GLOB 'x*'`", 'sqlite-only', 2],
     [
       'a pragma and sqlite_master',
       'api/src/a.ts',
@@ -90,19 +90,13 @@ describe('sql boundary (#769)', () => {
     ['a prepare with a literal', 'api/src/a.ts', "await d1.prepare('select 1').first()", 'direct-d1', 1],
     [
       'a prepare with a template and with a constant',
-      'server-d1/src/a.ts',
+      'auth/src/a.ts',
       'db.prepare(`select 1`); db.prepare(OWNERS_SQL)',
       'direct-d1',
       2,
     ],
     ['a prepare with the sql parameter', 'auth/src/a.ts', 'await d1.prepare(sql).all()', 'direct-d1', 1],
-    [
-      'a prepare with a lowercase variable',
-      'server-d1/src/a.ts',
-      'await env.DB.prepare(query).first()',
-      'direct-d1',
-      1,
-    ],
+    ['a prepare with a lowercase variable', 'auth/src/a.ts', 'await env.DB.prepare(query).first()', 'direct-d1', 1],
     ['a batch on a handle', 'api/src/a.ts', 'await d1.batch(statements)', 'direct-d1', 1],
   ])('%s fires its rule', (_name, file, text, rule, n) => {
     const fired = checkSqlBoundary(sandbox({ [file]: text }), NONE).filter((v) => v.rule === rule)
@@ -159,6 +153,10 @@ describe('sql boundary (#769)', () => {
     ],
     ['a /test/ directory', { 'api/src/test/helper.ts': 'sql`select 1`; d1.batch(x)' }],
     ['direct-d1 in storage-d1, which is the adapter', { 'storage-d1/src/a.ts': "d1.prepare('x'); d1.batch(y)" }],
+    [
+      'anything in server-d1, the D1 composition',
+      { 'server-d1/src/a.ts': "sql`select 1`; d1.prepare('select 1 from t'); d1.batch(y); const q = 'json_each'" },
+    ],
     ['a package outside the scope', { 'ui/src/a.ts': 'sql`select 1`' }],
     [
       'a file with a dialect branch using json_each',

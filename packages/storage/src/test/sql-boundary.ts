@@ -11,7 +11,7 @@
 //   a comparison `dialect === 'd1'` / `!== 'd1'` / `'postgres'` that is not immediately followed by `throw`. A file whose operation is
 //   marked `d1Only`, or whose function only throws on a non-D1 dialect (`if (qc.dialect !== 'd1') throw ...`), is D1-only, not
 //   portable: it still needs an allow-list entry whose reason says so (no inference beyond that one lookahead).
-// - `direct-d1`: a call straight on a D1 handle outside the adapter (`storage-d1` is the adapter and not scanned):
+// - `direct-d1`: a call straight on a D1 handle in shared code (the D1 packages `storage-d1` and `server-d1` are not scanned by any rule):
 //   every `.prepare(` and `.batch(`. The operation registry's own `prepare` takes the prepared env first (`op.prepare(env, input)`,
 //   `op.prepare({ ...env, ... }, input)`) and is the one form not matched.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -36,11 +36,15 @@ export interface SqlViolation {
   pinned: number
 }
 
-/** Directories (relative to the packages root) each rule scans. */
+/**
+ * Directories (relative to the packages root) each rule scans: the code every engine shares. The engine's own packages are out of
+ * scope by design: `storage-d1` is the D1 adapter and `server-d1` the D1 composition, where D1 calls and SQLite SQL belong; a second
+ * engine brings its own pair (`storage-postgres`, `server-postgres`).
+ */
 export const SCOPES: Readonly<Record<SqlRule, readonly string[]>> = {
-  'handwritten-statement': ['api/src', 'storage/src', 'server-d1/src', 'auth/src'],
-  'sqlite-only': ['api/src', 'storage/src', 'server-d1/src', 'auth/src'],
-  'direct-d1': ['api/src', 'server-d1/src', 'auth/src'],
+  'handwritten-statement': ['api/src', 'storage/src', 'auth/src'],
+  'sqlite-only': ['api/src', 'storage/src', 'auth/src'],
+  'direct-d1': ['api/src', 'auth/src'],
 }
 
 const HANDWRITTEN = /\bsql\s*(?:<[^`]*?>)?\s*`\s*(?:select|insert|update|delete|with)\b/gi
@@ -306,21 +310,6 @@ export const ALLOW: AllowList = {
       reason:
         'the per-agent event visibility read (ids filtered through the feed predicate) as a sql template; not yet on the builder',
     },
-    'server-d1/src/bootstrap-d1.ts': {
-      count: 3,
-      reason:
-        'the local bootstrap script: the system-principal and organisation lookups and the atomicity probe select, plain strings run on a D1 handle (see direct-d1)',
-    },
-    'server-d1/src/compose.ts': {
-      count: 3,
-      reason:
-        'the Worker composition: the system-principal and organisation id lookups and the health probe (SELECT 1), plain strings run on env.DB (see direct-d1)',
-    },
-    'server-d1/src/init-deployment.ts': {
-      count: 4,
-      reason:
-        'the deployment-marker read and insert, each written twice (a sql template and a plain string for the raw D1 path); the deployment table is machinery, not a modelled resource',
-    },
     'storage/src/program.ts': {
       count: 1,
       reason:
@@ -386,26 +375,6 @@ export const ALLOW: AllowList = {
       count: 4,
       reason:
         'applies a custom-schema plan straight on a D1 handle: prepare for the live-schema reader and the duplicate probes, and one batch of prepared DDL statements',
-    },
-    'server-d1/src/bootstrap-d1.ts': {
-      count: 5,
-      reason:
-        'the local bootstrap script writes and reads the control rows on a D1 handle (owners check, system principal, atomicity probe); composition code outside the unit rail',
-    },
-    'server-d1/src/compose.ts': {
-      count: 3,
-      reason:
-        'the Worker composition: the first-owner check and the id lookups through env.DB, and the health probe (select 1); not a domain operation',
-    },
-    'server-d1/src/count-d1.ts': {
-      count: 2,
-      reason:
-        'a D1 shim that counts queries against the tick budget: its prepare() and batch() forward to the real D1 handle and so must call it; it is itself the D1 handle wrapper, not a caller',
-    },
-    'server-d1/src/init-deployment.ts': {
-      count: 2,
-      reason:
-        'the deployment marker read and the atomicity probe batch, raw prepared statements on a D1 handle for a machinery table that is not a modelled resource',
     },
   },
 }
