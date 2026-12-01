@@ -385,7 +385,7 @@ describe('against the D1 app', () => {
     expect(res.stdout).toContain('create')
   })
 
-  it('a cache written before deals.list took company_id: --company-id refreshes once and filters, never sends the list unfiltered ([[CORE136]])', async () => {
+  it('a cache written before deals.list took linked_company_id: --linked-company-id refreshes once and filters, never sends the list unfiltered ([[CORE136]])', async () => {
     const r = await session()
     const json = async (argv: string[]) => JSON.parse((await ok(r, argv)).stdout)
     const p = await json(['pipelines', 'create', '--name', 'Sales'])
@@ -413,11 +413,13 @@ describe('against the D1 app', () => {
     const file = join(r.cacheDir, readdirSync(r.cacheDir).find((f) => f.startsWith('discovery-'))!)
     const cache = JSON.parse(readFileSync(file, 'utf8'))
     const list = cache.ops.find((o: any) => o.id === 'deals.list')
-    expect(list.parameters.map((x: any) => x.name)).toContain('company_id') // the fresh document has it
-    list.parameters = list.parameters.filter((x: any) => !['company_id', 'contact_id', 'tag_id'].includes(x.name))
+    expect(list.parameters.map((x: any) => x.name)).toContain('linked_company_id') // the fresh document has it
+    list.parameters = list.parameters.filter(
+      (x: any) => !['linked_company_id', 'contact_id', 'tag_id'].includes(x.name),
+    )
     writeFileSync(file, JSON.stringify(cache))
     const before = r.seen.length
-    const res = await r.run(['deals', 'list', '--company-id', co.id])
+    const res = await r.run(['deals', 'list', '--linked-company-id', co.id])
     expect(res.stderr).not.toMatch(/TypeError/)
     if (res.code === 0) {
       expect(JSON.parse(res.stdout).data.map((d: any) => d.id)).toEqual([linked.id])
@@ -425,11 +427,11 @@ describe('against the D1 app', () => {
         r.seen
           .slice(before)
           .filter((s) => s.url.includes('/api/v1/deals?'))
-          .every((s) => s.url.includes('company_id=')),
+          .every((s) => s.url.includes('linked_company_id=')),
       ).toBe(true)
     } else {
       expect(res.code).toBe(2)
-      expect(res.stderr).toContain('company-id')
+      expect(res.stderr).toContain('linked-company-id')
       expect(r.seen.slice(before).filter((s) => s.url.includes('/api/v1/deals?'))).toEqual([])
     }
     expect(res.code).toBe(0) // the chosen behaviour (decision): one refresh, then the filter

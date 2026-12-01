@@ -109,7 +109,7 @@ export interface paths {
         };
         /**
          * Count companies, and sum, average or take the minimum or maximum of their fields
-         * @description Counts the live companies that match the filters, which are exactly the filters of companies.list (no after, limit, sort or order), and optionally sums, averages or takes the minimum or maximum of fields. The answer is { count, sum?, avg?, min?, max?, currency?, groups? }: count always, and each function you ask for as an object keyed by field. Nulls are ignored, a function with no values is null, sum is refused above 9007199254740991 (the largest exact integer), avg is not rounded, min and max return the value as the record shows it. At most 10 field terms in all. With group_by (up to 2 of name, domain, created_by) the answer is { count, groups: [{ key, count, sum?, avg?, min?, max?, currency? }] }: count is every matching row, and each group is the answer the call would give with the key added as filters, ordered by the group fields with the null group last; more than 200 groups is refused, never truncated. Cost: reads every live company that matches the filters, with no page limit; a filter schema.get marks `indexed` narrows that read through an index; any other filter, or none, reads every live company of the workspace. With group_by the same rows are read and sorted by the group fields (no index).
+         * @description Counts the live companies that match the filters, which are exactly the filters of companies.list (no after, limit, sort or order), and optionally sums, averages or takes the minimum or maximum of fields. The answer is { count, sum?, avg?, min?, max?, currency?, groups? }: count always, and each function you ask for as an object keyed by field. Nulls are ignored, a function with no values is null, sum is refused above 9007199254740991 (the largest exact integer), avg is not rounded, min and max return the value as the record shows it. At most 10 field terms in all. With group_by (up to 2 of name, domain, owner_id, created_by) the answer is { count, groups: [{ key, count, sum?, avg?, min?, max?, currency? }] }: count is every matching row, and each group is the answer the call would give with the key added as filters, ordered by the group fields with the null group last; more than 200 groups is refused, never truncated. Cost: reads every live company that matches the filters, with no page limit; a filter schema.get marks `indexed` narrows that read through an index; any other filter, or none, reads every live company of the workspace. With group_by the same rows are read and sorted by the group fields (no index).
          */
         get: operations["companies.aggregate"];
         put?: never;
@@ -151,7 +151,10 @@ export interface paths {
         get: operations["companies.get"];
         put?: never;
         post?: never;
-        /** Delete a company */
+        /**
+         * Delete a company
+         * @description Soft-deletes the company. It unlinks the company's live contacts and deals (company_id becomes null, one contact.updated or deal.updated each) and deletes its file links and associations.
+         */
         delete: operations["companies.delete"];
         options?: never;
         head?: never;
@@ -186,7 +189,7 @@ export interface paths {
         };
         /**
          * Count contacts, and sum, average or take the minimum or maximum of their fields
-         * @description Counts the live contacts that match the filters, which are exactly the filters of contacts.list (no after, limit, sort or order), and optionally sums, averages or takes the minimum or maximum of fields. The answer is { count, sum?, avg?, min?, max?, currency?, groups? }: count always, and each function you ask for as an object keyed by field. Nulls are ignored, a function with no values is null, sum is refused above 9007199254740991 (the largest exact integer), avg is not rounded, min and max return the value as the record shows it. At most 10 field terms in all. With group_by (up to 2 of name, company_id, merged_into_id, created_by) the answer is { count, groups: [{ key, count, sum?, avg?, min?, max?, currency? }] }: count is every matching row, and each group is the answer the call would give with the key added as filters, ordered by the group fields with the null group last; more than 200 groups is refused, never truncated. Cost: reads every live contact that matches the filters, with no page limit; a filter schema.get marks `indexed` narrows that read through an index; any other filter, or none, reads every live contact of the workspace. With group_by the same rows are read and sorted by the group fields (no index).
+         * @description Counts the live contacts that match the filters, which are exactly the filters of contacts.list (no after, limit, sort or order), and optionally sums, averages or takes the minimum or maximum of fields. The answer is { count, sum?, avg?, min?, max?, currency?, groups? }: count always, and each function you ask for as an object keyed by field. Nulls are ignored, a function with no values is null, sum is refused above 9007199254740991 (the largest exact integer), avg is not rounded, min and max return the value as the record shows it. At most 10 field terms in all. With group_by (up to 2 of name, company_id, owner_id, merged_into_id, created_by) the answer is { count, groups: [{ key, count, sum?, avg?, min?, max?, currency? }] }: count is every matching row, and each group is the answer the call would give with the key added as filters, ordered by the group fields with the null group last; more than 200 groups is refused, never truncated. Cost: reads every live contact that matches the filters, with no page limit; a filter schema.get marks `indexed` narrows that read through an index; any other filter, or none, reads every live contact of the workspace. With group_by the same rows are read and sorted by the group fields (no index).
          */
         get: operations["contacts.aggregate"];
         put?: never;
@@ -383,7 +386,7 @@ export interface paths {
         };
         /**
          * Count deals, and sum, average or take the minimum or maximum of their fields
-         * @description Counts the live deals that match the filters, which are exactly the filters of deals.list (no after, limit, sort or order), and optionally sums, averages or takes the minimum or maximum of fields. The answer is { count, sum?, avg?, min?, max?, currency?, groups? }: count always, and each function you ask for as an object keyed by field. Nulls are ignored, a function with no values is null, sum is refused above 9007199254740991 (the largest exact integer), avg is not rounded, min and max return the value as the record shows it. At most 10 field terms in all. With group_by (up to 2 of name, pipeline_id, stage_id, amount_minor, currency, expected_close_date, owner_id, created_by) the answer is { count, groups: [{ key, count, sum?, avg?, min?, max?, currency? }] }: count is every matching row, and each group is the answer the call would give with the key added as filters, ordered by the group fields with the null group last; more than 200 groups is refused, never truncated. amount_minor is money in the minor units of each deal's currency: sum, avg, min or max of it is refused (400) when the matching amounts are in more than one currency, naming them (add currency=eq.<code> to aggregate one); otherwise the answer carries currency: { amount_minor: "<code>" } (null when there are no amounts). count is never refused. With group_by the rule is judged in each group, so group_by=currency gives one total per currency. Cost: reads every live deal that matches the filters, with no page limit; a filter schema.get marks `indexed` narrows that read through an index; any other filter, or none, reads every live deal of the workspace. With group_by the same rows are read and sorted by the group fields (no index).
+         * @description Counts the live deals that match the filters, which are exactly the filters of deals.list (no after, limit, sort or order), and optionally sums, averages or takes the minimum or maximum of fields. The answer is { count, sum?, avg?, min?, max?, currency?, groups? }: count always, and each function you ask for as an object keyed by field. Nulls are ignored, a function with no values is null, sum is refused above 9007199254740991 (the largest exact integer), avg is not rounded, min and max return the value as the record shows it. At most 10 field terms in all. With group_by (up to 2 of name, pipeline_id, stage_id, amount_minor, currency, expected_close_date, owner_id, company_id, created_by) the answer is { count, groups: [{ key, count, sum?, avg?, min?, max?, currency? }] }: count is every matching row, and each group is the answer the call would give with the key added as filters, ordered by the group fields with the null group last; more than 200 groups is refused, never truncated. amount_minor is money in the minor units of each deal's currency: sum, avg, min or max of it is refused (400) when the matching amounts are in more than one currency, naming them (add currency=eq.<code> to aggregate one); otherwise the answer carries currency: { amount_minor: "<code>" } (null when there are no amounts). count is never refused. With group_by the rule is judged in each group, so group_by=currency gives one total per currency. Cost: reads every live deal that matches the filters, with no page limit; a filter schema.get marks `indexed` narrows that read through an index; any other filter, or none, reads every live deal of the workspace. With group_by the same rows are read and sorted by the group fields (no index).
          */
         get: operations["deals.aggregate"];
         put?: never;
@@ -1398,6 +1401,8 @@ export interface operations {
                 limit?: number;
                 /** @description Filter by domain (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: domain=ilike.*acme*. A range is two conditions: domain=gte.a&domain=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send domain=eq.<value> for a literal. */
                 domain?: string | string[];
+                /** @description Filter by owner_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: owner_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send owner_id=eq.<value> for a literal. */
+                owner_id?: string | string[];
                 /** @description Only rows linked to this tag (an association). Needs tags:read and associations:read. */
                 tag_id?: string;
                 /** @description Only rows linked to the live tag with exactly this name (trimmed, case-sensitive: unlike tags?name=, which folds ASCII case). An unknown name gives an empty page. Needs tags:read and associations:read. */
@@ -1439,6 +1444,8 @@ export interface operations {
                             organization_id: string;
                             name: string;
                             domain: string | null;
+                            /** Format: uuid */
+                            owner_id: string | null;
                             /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
                             additional_props: {
                                 [key: string]: string | number | boolean;
@@ -1467,6 +1474,8 @@ export interface operations {
                 "application/json": {
                     name: string;
                     domain?: string | null;
+                    /** Format: uuid */
+                    owner_id?: string | null;
                     /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
                     additional_props?: {
                         [key: string]: unknown;
@@ -1488,6 +1497,8 @@ export interface operations {
                         organization_id: string;
                         name: string;
                         domain: string | null;
+                        /** Format: uuid */
+                        owner_id: string | null;
                         /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
                         additional_props: {
                             [key: string]: string | number | boolean;
@@ -1508,10 +1519,12 @@ export interface operations {
                 min?: string;
                 /** @description Maximum of fields, comma-separated: name, domain, created_at, updated_at. The answer has max as an object keyed by field. Nulls are ignored; no values gives null. */
                 max?: string;
-                /** @description Group the answer by up to 2 fields, comma-separated: name, domain, created_by. The answer is { count, groups } with one entry per group (key, count and each function you ask for), ordered by the group fields with the null group last. More than 200 groups is refused. A function over a money field is judged in each group. */
+                /** @description Group the answer by up to 2 fields, comma-separated: name, domain, owner_id, created_by. The answer is { count, groups } with one entry per group (key, count and each function you ask for), ordered by the group fields with the null group last. More than 200 groups is refused. A function over a money field is judged in each group. */
                 group_by?: string;
                 /** @description Filter by domain (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: domain=ilike.*acme*. A range is two conditions: domain=gte.a&domain=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send domain=eq.<value> for a literal. */
                 domain?: string | string[];
+                /** @description Filter by owner_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: owner_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send owner_id=eq.<value> for a literal. */
+                owner_id?: string | string[];
                 /** @description Only rows linked to this tag (an association). Needs tags:read and associations:read. */
                 tag_id?: string;
                 /** @description Only rows linked to the live tag with exactly this name (trimmed, case-sensitive: unlike tags?name=, which folds ASCII case). An unknown name gives an empty page. Needs tags:read and associations:read. */
@@ -1647,6 +1660,8 @@ export interface operations {
                         organization_id: string;
                         name: string;
                         domain: string | null;
+                        /** Format: uuid */
+                        owner_id: string | null;
                         /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
                         additional_props: {
                             [key: string]: string | number | boolean;
@@ -1707,6 +1722,8 @@ export interface operations {
                 "application/json": {
                     name?: string;
                     domain?: string | null;
+                    /** Format: uuid */
+                    owner_id?: string | null;
                     /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
                     additional_props?: {
                         [key: string]: unknown;
@@ -1728,6 +1745,8 @@ export interface operations {
                         organization_id: string;
                         name: string;
                         domain: string | null;
+                        /** Format: uuid */
+                        owner_id: string | null;
                         /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
                         additional_props: {
                             [key: string]: string | number | boolean;
@@ -1749,6 +1768,8 @@ export interface operations {
                 limit?: number;
                 /** @description Filter by company_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: company_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send company_id=eq.<value> for a literal. */
                 company_id?: string | string[];
+                /** @description Filter by owner_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: owner_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send owner_id=eq.<value> for a literal. */
+                owner_id?: string | string[];
                 /** @description Only rows linked to this tag (an association). Needs tags:read and associations:read. */
                 tag_id?: string;
                 /** @description Only rows linked to the live tag with exactly this name (trimmed, case-sensitive: unlike tags?name=, which folds ASCII case). An unknown name gives an empty page. Needs tags:read and associations:read. */
@@ -1806,6 +1827,8 @@ export interface operations {
                             /** Format: uuid */
                             company_id: string | null;
                             /** Format: uuid */
+                            owner_id: string | null;
+                            /** Format: uuid */
                             merged_into_id: string | null;
                             /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
                             additional_props: {
@@ -1840,6 +1863,8 @@ export interface operations {
                     name?: string | null;
                     /** Format: uuid */
                     company_id?: string | null;
+                    /** Format: uuid */
+                    owner_id?: string | null;
                     /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
                     additional_props?: {
                         [key: string]: unknown;
@@ -1862,6 +1887,8 @@ export interface operations {
                         name: string | null;
                         /** Format: uuid */
                         company_id: string | null;
+                        /** Format: uuid */
+                        owner_id: string | null;
                         /** Format: uuid */
                         merged_into_id: string | null;
                         /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
@@ -1888,10 +1915,12 @@ export interface operations {
                 min?: string;
                 /** @description Maximum of fields, comma-separated: name, created_at, updated_at. The answer has max as an object keyed by field. Nulls are ignored; no values gives null. */
                 max?: string;
-                /** @description Group the answer by up to 2 fields, comma-separated: name, company_id, merged_into_id, created_by. The answer is { count, groups } with one entry per group (key, count and each function you ask for), ordered by the group fields with the null group last. More than 200 groups is refused. A function over a money field is judged in each group. */
+                /** @description Group the answer by up to 2 fields, comma-separated: name, company_id, owner_id, merged_into_id, created_by. The answer is { count, groups } with one entry per group (key, count and each function you ask for), ordered by the group fields with the null group last. More than 200 groups is refused. A function over a money field is judged in each group. */
                 group_by?: string;
                 /** @description Filter by company_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: company_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send company_id=eq.<value> for a literal. */
                 company_id?: string | string[];
+                /** @description Filter by owner_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: owner_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send owner_id=eq.<value> for a literal. */
+                owner_id?: string | string[];
                 /** @description Only rows linked to this tag (an association). Needs tags:read and associations:read. */
                 tag_id?: string;
                 /** @description Only rows linked to the live tag with exactly this name (trimmed, case-sensitive: unlike tags?name=, which folds ASCII case). An unknown name gives an empty page. Needs tags:read and associations:read. */
@@ -2043,6 +2072,8 @@ export interface operations {
                         /** Format: uuid */
                         company_id: string | null;
                         /** Format: uuid */
+                        owner_id: string | null;
+                        /** Format: uuid */
                         merged_into_id: string | null;
                         /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
                         additional_props: {
@@ -2109,6 +2140,8 @@ export interface operations {
                     name?: string | null;
                     /** Format: uuid */
                     company_id?: string | null;
+                    /** Format: uuid */
+                    owner_id?: string | null;
                     /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
                     additional_props?: {
                         [key: string]: unknown;
@@ -2131,6 +2164,8 @@ export interface operations {
                         name: string | null;
                         /** Format: uuid */
                         company_id: string | null;
+                        /** Format: uuid */
+                        owner_id: string | null;
                         /** Format: uuid */
                         merged_into_id: string | null;
                         /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
@@ -2781,14 +2816,16 @@ export interface operations {
                 created_by?: string | string[];
                 /** @description Filter by currency (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: currency=ilike.*acme*. A range is two conditions: currency=gte.a&currency=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send currency=eq.<value> for a literal. */
                 currency?: string | string[];
+                /** @description Filter by company_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: company_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send company_id=eq.<value> for a literal. */
+                company_id?: string | string[];
                 /** @description Only deals whose stage is of this kind: open, won or lost. */
                 status?: "open" | "won" | "lost";
                 /** @description Only deals linked to this tag. */
                 tag_id?: string;
                 /** @description Only rows linked to the live tag with exactly this name (trimmed, case-sensitive: unlike tags?name=, which folds ASCII case). An unknown name gives an empty page. Needs tags:read and associations:read. */
                 tag?: string;
-                /** @description Only deals linked to this company (an association). */
-                company_id?: string;
+                /** @description Only deals linked to this company by an association; the main company is the company_id filter. */
+                linked_company_id?: string;
                 /** @description Only deals linked to this contact (an association). */
                 contact_id?: string;
                 /** @description Filter by one key of additional_props: additional_props=<key>.<condition>, once per request. Conditions: eq (or a bare value), neq, in, is.null, not.is.null. Example: additional_props=employees.eq.40. A stored string matches by its text and a stored number or boolean by its JSON literal (employees.eq.40 matches 40 and "40", verified.eq.true matches true and "true"), case-sensitively. An absent key matches only is.null: eq, neq and in never match it. Reads every live row of the organisation, whatever the index. Other operators and not. forms are refused; list the keys in use with the property_keys read. */
@@ -2845,6 +2882,8 @@ export interface operations {
                             expected_close_date: string | null;
                             /** Format: uuid */
                             owner_id: string | null;
+                            /** Format: uuid */
+                            company_id: string | null;
                             closed_at: string | null;
                             /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
                             additional_props: {
@@ -2884,6 +2923,8 @@ export interface operations {
                     expected_close_date?: string | null;
                     /** Format: uuid */
                     owner_id?: string | null;
+                    /** Format: uuid */
+                    company_id?: string | null;
                     /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
                     additional_props?: {
                         [key: string]: unknown;
@@ -2920,6 +2961,8 @@ export interface operations {
                         expected_close_date: string | null;
                         /** Format: uuid */
                         owner_id: string | null;
+                        /** Format: uuid */
+                        company_id: string | null;
                         closed_at: string | null;
                         /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
                         additional_props: {
@@ -2945,7 +2988,7 @@ export interface operations {
                 min?: string;
                 /** @description Maximum of fields, comma-separated: name, amount_minor, currency, expected_close_date, closed_at, created_at, updated_at. The answer has max as an object keyed by field. Nulls are ignored; no values gives null. */
                 max?: string;
-                /** @description Group the answer by up to 2 fields, comma-separated: name, pipeline_id, stage_id, amount_minor, currency, expected_close_date, owner_id, created_by. The answer is { count, groups } with one entry per group (key, count and each function you ask for), ordered by the group fields with the null group last. More than 200 groups is refused. A function over a money field is judged in each group. */
+                /** @description Group the answer by up to 2 fields, comma-separated: name, pipeline_id, stage_id, amount_minor, currency, expected_close_date, owner_id, company_id, created_by. The answer is { count, groups } with one entry per group (key, count and each function you ask for), ordered by the group fields with the null group last. More than 200 groups is refused. A function over a money field is judged in each group. */
                 group_by?: string;
                 /** @description Filter by pipeline_id (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: pipeline_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send pipeline_id=eq.<value> for a literal. */
                 pipeline_id?: string | string[];
@@ -2957,14 +3000,16 @@ export interface operations {
                 created_by?: string | string[];
                 /** @description Filter by currency (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: currency=ilike.*acme*. A range is two conditions: currency=gte.a&currency=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send currency=eq.<value> for a literal. */
                 currency?: string | string[];
+                /** @description Filter by company_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: company_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send company_id=eq.<value> for a literal. */
+                company_id?: string | string[];
                 /** @description Only deals whose stage is of this kind: open, won or lost. */
                 status?: "open" | "won" | "lost";
                 /** @description Only deals linked to this tag. */
                 tag_id?: string;
                 /** @description Only rows linked to the live tag with exactly this name (trimmed, case-sensitive: unlike tags?name=, which folds ASCII case). An unknown name gives an empty page. Needs tags:read and associations:read. */
                 tag?: string;
-                /** @description Only deals linked to this company (an association). */
-                company_id?: string;
+                /** @description Only deals linked to this company by an association; the main company is the company_id filter. */
+                linked_company_id?: string;
                 /** @description Only deals linked to this contact (an association). */
                 contact_id?: string;
                 /** @description Filter by one key of additional_props: additional_props=<key>.<condition>, once per request. Conditions: eq (or a bare value), neq, in, is.null, not.is.null. Example: additional_props=employees.eq.40. A stored string matches by its text and a stored number or boolean by its JSON literal (employees.eq.40 matches 40 and "40", verified.eq.true matches true and "true"), case-sensitively. An absent key matches only is.null: eq, neq and in never match it. Reads every live row of the organisation, whatever the index. Other operators and not. forms are refused; list the keys in use with the property_keys read. */
@@ -3115,6 +3160,8 @@ export interface operations {
                         expected_close_date: string | null;
                         /** Format: uuid */
                         owner_id: string | null;
+                        /** Format: uuid */
+                        company_id: string | null;
                         closed_at: string | null;
                         /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
                         additional_props: {
@@ -3186,6 +3233,8 @@ export interface operations {
                     expected_close_date?: string | null;
                     /** Format: uuid */
                     owner_id?: string | null;
+                    /** Format: uuid */
+                    company_id?: string | null;
                     /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
                     additional_props?: {
                         [key: string]: unknown;
@@ -3220,6 +3269,8 @@ export interface operations {
                         expected_close_date: string | null;
                         /** Format: uuid */
                         owner_id: string | null;
+                        /** Format: uuid */
+                        company_id: string | null;
                         closed_at: string | null;
                         /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
                         additional_props: {
@@ -3278,6 +3329,8 @@ export interface operations {
                         expected_close_date: string | null;
                         /** Format: uuid */
                         owner_id: string | null;
+                        /** Format: uuid */
+                        company_id: string | null;
                         closed_at: string | null;
                         /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
                         additional_props: {
@@ -4318,6 +4371,8 @@ export interface operations {
                                 /** Format: uuid */
                                 company_id: string | null;
                                 /** Format: uuid */
+                                owner_id: string | null;
+                                /** Format: uuid */
                                 merged_into_id: string | null;
                                 /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
                                 additional_props: {
@@ -4371,6 +4426,8 @@ export interface operations {
                         name: string | null;
                         /** Format: uuid */
                         company_id: string | null;
+                        /** Format: uuid */
+                        owner_id: string | null;
                         /** Format: uuid */
                         merged_into_id: string | null;
                         /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
@@ -9195,9 +9252,9 @@ export type BuiltInOperations = {
   'companies.aggregate': {
     namespace: 'companies'
     method: 'aggregate'
-    args: WithFilters<ArgsOf<ApiDocument.operations['companies.aggregate']>, { 'domain': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    args: WithFilters<ArgsOf<ApiDocument.operations['companies.aggregate']>, { 'domain': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
     result: ResultOf<ApiDocument.operations['companies.aggregate'], 200>
-    aggregate: { fields: { sum: never; avg: never; min: 'name' | 'domain' | 'created_at' | 'updated_at'; max: 'name' | 'domain' | 'created_at' | 'updated_at'; group_by: 'name' | 'domain' | 'created_by' }; kinds: { 'name': 'text'; 'domain': 'text'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'created_by': 'uuid' }; money: {  } }
+    aggregate: { fields: { sum: never; avg: never; min: 'name' | 'domain' | 'created_at' | 'updated_at'; max: 'name' | 'domain' | 'created_at' | 'updated_at'; group_by: 'name' | 'domain' | 'owner_id' | 'created_by' }; kinds: { 'name': 'text'; 'domain': 'text'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'owner_id': 'uuid'; 'created_by': 'uuid' }; money: {  } }
     proposable: false
     paginated: false
   }
@@ -9228,7 +9285,7 @@ export type BuiltInOperations = {
   'companies.list': {
     namespace: 'companies'
     method: 'list'
-    args: WithFilters<ArgsOf<ApiDocument.operations['companies.list']>, { 'domain': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    args: WithFilters<ArgsOf<ApiDocument.operations['companies.list']>, { 'domain': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
     result: ResultOf<ApiDocument.operations['companies.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['companies.list'], 200>>
     proposable: false
@@ -9368,9 +9425,9 @@ export type BuiltInOperations = {
   'contacts.aggregate': {
     namespace: 'contacts'
     method: 'aggregate'
-    args: WithFilters<ArgsOf<ApiDocument.operations['contacts.aggregate']>, { 'company_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'merged_into_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    args: WithFilters<ArgsOf<ApiDocument.operations['contacts.aggregate']>, { 'company_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'merged_into_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
     result: ResultOf<ApiDocument.operations['contacts.aggregate'], 200>
-    aggregate: { fields: { sum: never; avg: never; min: 'name' | 'created_at' | 'updated_at'; max: 'name' | 'created_at' | 'updated_at'; group_by: 'name' | 'company_id' | 'merged_into_id' | 'created_by' }; kinds: { 'name': 'text'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'company_id': 'uuid'; 'merged_into_id': 'uuid'; 'created_by': 'uuid' }; money: {  } }
+    aggregate: { fields: { sum: never; avg: never; min: 'name' | 'created_at' | 'updated_at'; max: 'name' | 'created_at' | 'updated_at'; group_by: 'name' | 'company_id' | 'owner_id' | 'merged_into_id' | 'created_by' }; kinds: { 'name': 'text'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'company_id': 'uuid'; 'owner_id': 'uuid'; 'merged_into_id': 'uuid'; 'created_by': 'uuid' }; money: {  } }
     proposable: false
     paginated: false
   }
@@ -9401,7 +9458,7 @@ export type BuiltInOperations = {
   'contacts.list': {
     namespace: 'contacts'
     method: 'list'
-    args: WithFilters<ArgsOf<ApiDocument.operations['contacts.list']>, { 'company_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'merged_into_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    args: WithFilters<ArgsOf<ApiDocument.operations['contacts.list']>, { 'company_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'merged_into_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
     result: ResultOf<ApiDocument.operations['contacts.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['contacts.list'], 200>>
     proposable: false
@@ -9434,9 +9491,9 @@ export type BuiltInOperations = {
   'deals.aggregate': {
     namespace: 'deals'
     method: 'aggregate'
-    args: WithFilters<ArgsOf<ApiDocument.operations['deals.aggregate']>, { 'pipeline_id': ['uuid', 'eq' | 'neq' | 'in']; 'stage_id': ['uuid', 'eq' | 'neq' | 'in']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'currency': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'amount_minor': ['integer', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'expected_close_date': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'closed_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    args: WithFilters<ArgsOf<ApiDocument.operations['deals.aggregate']>, { 'pipeline_id': ['uuid', 'eq' | 'neq' | 'in']; 'stage_id': ['uuid', 'eq' | 'neq' | 'in']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'currency': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'company_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'amount_minor': ['integer', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'expected_close_date': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'closed_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
     result: ResultOf<ApiDocument.operations['deals.aggregate'], 200>
-    aggregate: { fields: { sum: 'amount_minor'; avg: 'amount_minor'; min: 'name' | 'amount_minor' | 'currency' | 'expected_close_date' | 'closed_at' | 'created_at' | 'updated_at'; max: 'name' | 'amount_minor' | 'currency' | 'expected_close_date' | 'closed_at' | 'created_at' | 'updated_at'; group_by: 'name' | 'pipeline_id' | 'stage_id' | 'amount_minor' | 'currency' | 'expected_close_date' | 'owner_id' | 'created_by' }; kinds: { 'amount_minor': 'integer'; 'name': 'text'; 'currency': 'text'; 'expected_close_date': 'text'; 'closed_at': 'timestamp'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'pipeline_id': 'uuid'; 'stage_id': 'uuid'; 'owner_id': 'uuid'; 'created_by': 'uuid' }; money: { 'amount_minor': 'currency' } }
+    aggregate: { fields: { sum: 'amount_minor'; avg: 'amount_minor'; min: 'name' | 'amount_minor' | 'currency' | 'expected_close_date' | 'closed_at' | 'created_at' | 'updated_at'; max: 'name' | 'amount_minor' | 'currency' | 'expected_close_date' | 'closed_at' | 'created_at' | 'updated_at'; group_by: 'name' | 'pipeline_id' | 'stage_id' | 'amount_minor' | 'currency' | 'expected_close_date' | 'owner_id' | 'company_id' | 'created_by' }; kinds: { 'amount_minor': 'integer'; 'name': 'text'; 'currency': 'text'; 'expected_close_date': 'text'; 'closed_at': 'timestamp'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'pipeline_id': 'uuid'; 'stage_id': 'uuid'; 'owner_id': 'uuid'; 'company_id': 'uuid'; 'created_by': 'uuid' }; money: { 'amount_minor': 'currency' } }
     proposable: false
     paginated: false
   }
@@ -9467,7 +9524,7 @@ export type BuiltInOperations = {
   'deals.list': {
     namespace: 'deals'
     method: 'list'
-    args: WithFilters<ArgsOf<ApiDocument.operations['deals.list']>, { 'pipeline_id': ['uuid', 'eq' | 'neq' | 'in']; 'stage_id': ['uuid', 'eq' | 'neq' | 'in']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'currency': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'amount_minor': ['integer', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'expected_close_date': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'closed_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    args: WithFilters<ArgsOf<ApiDocument.operations['deals.list']>, { 'pipeline_id': ['uuid', 'eq' | 'neq' | 'in']; 'stage_id': ['uuid', 'eq' | 'neq' | 'in']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'currency': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'company_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'amount_minor': ['integer', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'expected_close_date': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'closed_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
     result: ResultOf<ApiDocument.operations['deals.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['deals.list'], 200>>
     proposable: false

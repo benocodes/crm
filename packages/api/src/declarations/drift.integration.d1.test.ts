@@ -68,7 +68,7 @@ describe('the declarations equal the migrations (both directions)', () => {
   it('the live tables are the real ones: columns exist and a unique index and foreign keys were read', () => {
     expect(live.companies!.uniqueColumns).toEqual(['domain'])
     expect(live.deals!.foreignKeys.map((k) => k.column).sort()).toEqual(
-      ['created_by', 'organization_id', 'owner_id', 'pipeline_id', 'stage_id'].sort(),
+      ['company_id', 'created_by', 'organization_id', 'owner_id', 'pipeline_id', 'stage_id'].sort(),
     )
     expect(live.contacts!.columns.map((c) => c.name)).toContain('merged_into_id')
   })

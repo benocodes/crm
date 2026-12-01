@@ -34,6 +34,7 @@ export type DealRecord = {
   currency: string | null
   expected_close_date: string | null
   owner_id: string | null
+  company_id: string | null
   closed_at: string | null
   additional_props: Bag
   created_by: string
@@ -99,10 +100,18 @@ export function defineDeals(ext: ExtensionFields | undefined, builtIns: () => Bu
               status: statusFilter,
               tag_id: linkedToFilter('deals', 'tags', 'Only deals linked to this tag.'),
               tag: tagNameFilter('deals'),
-              company_id: linkedToFilter('deals', 'companies', 'Only deals linked to this company (an association).'),
+              linked_company_id: linkedToFilter(
+                'deals',
+                'companies',
+                'Only deals linked to this company by an association; the main company is the company_id filter.',
+              ),
               contact_id: linkedToFilter('deals', 'contacts', 'Only deals linked to this contact (an association).'),
             },
-            references: { stage_id: { table: 'pipeline_stages', live: true }, owner_id: { table: 'principals' } },
+            references: {
+              stage_id: { table: 'pipeline_stages', live: true },
+              owner_id: { table: 'principals' },
+              company_id: { table: 'companies', live: true },
+            },
             prepare: ({ values, meta }) => {
               // Pure parts of the amount rule; a patch that sets only one of the pair is judged against the stored row in `conflicts`.
               if (meta.op === 'create' && values.amount_minor != null && values.currency == null) throw needsCurrency()

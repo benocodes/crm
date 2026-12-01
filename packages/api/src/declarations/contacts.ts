@@ -24,6 +24,13 @@ export const contactsDeclaration = {
       description: "The contact's primary company; further affiliations are associations.",
       filter: { schema: z.uuid() },
     },
+    owner_id: {
+      kind: 'reference',
+      target: 'principals',
+      nullable: true,
+      description: 'Optional: the user or agent responsible for the contact.',
+      filter: { schema: z.uuid() },
+    },
     merged_into_id: {
       kind: 'reference',
       target: 'contacts',

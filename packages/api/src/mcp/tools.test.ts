@@ -273,7 +273,8 @@ describe('instructions (D18)', () => {
   it('mention only tools that exist, and mention the ones the spec lists', () => {
     const mentioned = [...INSTRUCTIONS.matchAll(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g)]
       .map((m) => m[0])
-      .filter((w) => w !== 'next_cursor')
+      // Not tools: a list's cursor, and the deal's `company_id` column, which the deal sentence names ([[CORE773]] D15).
+      .filter((w) => w !== 'next_cursor' && w !== 'company_id')
     for (const name of ['me_get', 'schema_get', 'identities_resolve', 'companies_list'])
       expect(mentioned).toContain(name)
     for (const m of mentioned) expect(names, m).toContain(m)

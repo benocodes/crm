@@ -145,6 +145,7 @@ describe('the main company is a live company (CORE773 D1)', () => {
     expect(await k.rows('deals')).toHaveLength(1)
   })
 
+  // The generic commit-time reference guard answers 409 conflict, as for every reference.
   it('a company deleted between the plan and the commit is refused too: no deal points at it', async () => {
     const co = await company('Racing')
     k.beforeCommit(async () => {
@@ -154,7 +155,7 @@ describe('the main company is a live company (CORE773 D1)', () => {
         .run()
     })
     const r = await call('POST', '/api/v1/deals', { name: 'D', stage_id: stageId, company_id: co.id })
-    expect([r.status, r.body?.error?.code]).toEqual([400, 'invalid_reference'])
+    expect([r.status, r.body?.error?.code]).toEqual([409, 'conflict'])
     expect(await k.rows('deals')).toEqual([])
   })
 })

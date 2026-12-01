@@ -403,6 +403,7 @@ describe('withColumnFilters and its load checks (D6)', () => {
     expect(Object.keys(wrapped.columnFilters).sort()).toEqual([
       'amount_minor',
       'closed_at',
+      'company_id',
       'created_at',
       'created_by',
       'currency',

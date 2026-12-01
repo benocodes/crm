@@ -1216,6 +1216,7 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "max": "query",
       "group_by": "query",
       "domain": "query",
+      "owner_id": "query",
       "tag_id": "query",
       "tag": "query",
       "additional_props": "query",
@@ -1243,6 +1244,16 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
           "is",
           "like",
           "ilike"
+        ],
+        "max": 4
+      },
+      "owner_id": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in",
+          "is"
         ],
         "max": 4
       },
@@ -1320,6 +1331,7 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
     "fields": {
       "name": "body",
       "domain": "body",
+      "owner_id": "body",
       "additional_props": "body"
     },
     "body": true,
@@ -1366,6 +1378,7 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "after": "query",
       "limit": "query",
       "domain": "query",
+      "owner_id": "query",
       "tag_id": "query",
       "tag": "query",
       "additional_props": "query",
@@ -1395,6 +1408,16 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
           "is",
           "like",
           "ilike"
+        ],
+        "max": 4
+      },
+      "owner_id": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in",
+          "is"
         ],
         "max": 4
       },
@@ -1480,6 +1503,7 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "id": "path",
       "name": "body",
       "domain": "body",
+      "owner_id": "body",
       "additional_props": "body"
     },
     "body": true,
@@ -2013,6 +2037,7 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "max": "query",
       "group_by": "query",
       "company_id": "query",
+      "owner_id": "query",
       "tag_id": "query",
       "tag": "query",
       "contacted_since": "query",
@@ -2035,6 +2060,16 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
     "proposable": false,
     "filters": {
       "company_id": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in",
+          "is"
+        ],
+        "max": 4
+      },
+      "owner_id": {
         "kind": "uuid",
         "operators": [
           "eq",
@@ -2129,6 +2164,7 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
     "fields": {
       "name": "body",
       "company_id": "body",
+      "owner_id": "body",
       "additional_props": "body"
     },
     "body": true,
@@ -2175,6 +2211,7 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "after": "query",
       "limit": "query",
       "company_id": "query",
+      "owner_id": "query",
       "tag_id": "query",
       "tag": "query",
       "contacted_since": "query",
@@ -2199,6 +2236,16 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
     "proposable": false,
     "filters": {
       "company_id": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in",
+          "is"
+        ],
+        "max": 4
+      },
+      "owner_id": {
         "kind": "uuid",
         "operators": [
           "eq",
@@ -2316,6 +2363,7 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "id": "path",
       "name": "body",
       "company_id": "body",
+      "owner_id": "body",
       "additional_props": "body"
     },
     "body": true,
@@ -2340,10 +2388,11 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "owner_id": "query",
       "created_by": "query",
       "currency": "query",
+      "company_id": "query",
       "status": "query",
       "tag_id": "query",
       "tag": "query",
-      "company_id": "query",
+      "linked_company_id": "query",
       "contact_id": "query",
       "additional_props": "query",
       "id": "query",
@@ -2409,6 +2458,16 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
           "is",
           "like",
           "ilike"
+        ],
+        "max": 4
+      },
+      "company_id": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in",
+          "is"
         ],
         "max": 4
       },
@@ -2526,6 +2585,7 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "currency": "body",
       "expected_close_date": "body",
       "owner_id": "body",
+      "company_id": "body",
       "additional_props": "body",
       "stage_id": "body"
     },
@@ -2577,10 +2637,11 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "owner_id": "query",
       "created_by": "query",
       "currency": "query",
+      "company_id": "query",
       "status": "query",
       "tag_id": "query",
       "tag": "query",
-      "company_id": "query",
+      "linked_company_id": "query",
       "contact_id": "query",
       "additional_props": "query",
       "id": "query",
@@ -2648,6 +2709,16 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
           "is",
           "like",
           "ilike"
+        ],
+        "max": 4
+      },
+      "company_id": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in",
+          "is"
         ],
         "max": 4
       },
@@ -2786,6 +2857,7 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "currency": "body",
       "expected_close_date": "body",
       "owner_id": "body",
+      "company_id": "body",
       "additional_props": "body"
     },
     "body": true,

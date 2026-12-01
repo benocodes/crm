@@ -38,6 +38,7 @@ describe('what a declaration derives', () => {
       'organization_id',
       'name',
       'company_id',
+      'owner_id',
       'merged_into_id',
       'additional_props',
       'created_by',
@@ -57,6 +58,7 @@ describe('what a declaration derives', () => {
       'currency',
       'expected_close_date',
       'owner_id',
+      'company_id',
       'closed_at',
       'additional_props',
       'created_by',
@@ -66,8 +68,8 @@ describe('what a declaration derives', () => {
     expect(keys(recordSchema(tasksDeclaration))).not.toContain('deleted_at')
   })
   it('create takes the normal fields and the bag, and a deal also its stage; update takes the normal fields only, all optional', () => {
-    expect(keys(createSchema(contactsDeclaration))).toEqual(['name', 'company_id', 'additional_props'])
-    expect(keys(createSchema(companiesDeclaration))).toEqual(['name', 'domain', 'additional_props'])
+    expect(keys(createSchema(contactsDeclaration))).toEqual(['name', 'company_id', 'owner_id', 'additional_props'])
+    expect(keys(createSchema(companiesDeclaration))).toEqual(['name', 'domain', 'owner_id', 'additional_props'])
     expect(keys(createSchema(tasksDeclaration))).toEqual([
       'title',
       'description',
@@ -82,6 +84,7 @@ describe('what a declaration derives', () => {
       'currency',
       'expected_close_date',
       'owner_id',
+      'company_id',
       'additional_props',
       'stage_id',
     ])
@@ -91,6 +94,7 @@ describe('what a declaration derives', () => {
       'currency',
       'expected_close_date',
       'owner_id',
+      'company_id',
       'additional_props',
     ])
     expect(updateSchema(tasksDeclaration).safeParse({}).success).toBe(true)
@@ -110,9 +114,16 @@ describe('what a declaration derives', () => {
     }
   })
   it('the resource definitions carry what the declarations derive: filters in order, sorts, the update refusals, the notes', () => {
-    expect(Object.keys(deals.filters ?? {})).toEqual(['pipeline_id', 'stage_id', 'owner_id', 'created_by', 'currency'])
-    expect(Object.keys(contacts.filters ?? {})).toEqual(['company_id'])
-    expect(Object.keys(companies.filters ?? {})).toEqual(['domain'])
+    expect(Object.keys(deals.filters ?? {})).toEqual([
+      'pipeline_id',
+      'stage_id',
+      'owner_id',
+      'created_by',
+      'currency',
+      'company_id',
+    ])
+    expect(Object.keys(contacts.filters ?? {})).toEqual(['company_id', 'owner_id'])
+    expect(Object.keys(companies.filters ?? {})).toEqual(['domain', 'owner_id'])
     expect(Object.keys(tasks.filters ?? {})).toEqual(['status', 'assignee_id'])
     expect(Object.keys(filterOptions(dealsDeclaration))).toEqual(Object.keys(deals.filters ?? {}))
     expect(contacts.sorts).toEqual(['id', 'created_at', 'updated_at', ...contactsDeclaration.sorts])
