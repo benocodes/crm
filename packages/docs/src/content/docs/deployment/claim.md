@@ -24,4 +24,6 @@ The instance has no owner until you create the account, so the claim stays open 
 - **Someone else claimed it first**, and you did not: reinstall the instance.
 - **You lose access later:** whoever holds the instance's Cloudflare credentials can run `owner-reset`. See [Recover the owner](/deployment/recover-owner/).
 
+An instance installed with the [Deploy to Cloudflare button](/deployment/deploy-button/) is claimed here: its build log ends with the `/app/setup` address.
+
 The claim page exists only with Better Auth. It is not served with Clerk or with `--auth none`.
