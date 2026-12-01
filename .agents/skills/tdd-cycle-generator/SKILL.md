@@ -139,6 +139,10 @@ caught (681.16). List the old rule's verbs on its subject (edit, write, regenera
 (read the declaration's filters, sorts and `group_by` at plan time): a rename adds no capability, and CORE680's
 "sort on `description` works" named a sort tasks never had.
 
+A rider of **more than ~10 existing suites to rework** (fixtures that pin a plan, a fake wrangler that must answer a
+new call) counts as one test group. [[CHN750]] (`knowledge/specs/059-CHN750-instance-keys-docs/RETRO.md`): 6 groups
+(1 matrix run on both setup front-ends) plus 23 counted fixture suites as a free rider cost ~497k tokens / 92 calls.
+
 These numbers are a first calibration (2026-11-06). Each retro records the cost against them ([[retrospect]]),
 and they move when the retros say so.
 

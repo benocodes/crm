@@ -217,6 +217,9 @@ Use these headings in order. Skip ones that don't apply — an empty section is 
    read from. [[CORE733]] D1 said `/app/home` sends a visitor without a session to `/app/sign-in`; it shows a "Sign in"
    button instead (`packages/server-d1/src/app/state.ts`), the next cycle's E2E was written on the claim, and the coder
    stopped mid-cycle for a ruling (742.13).
+   **A decision that sends a person to an owner-only page (`/app/...`) says what an `--auth none` instance does
+   instead:** it has no signed-in owner. [[CHN737]] D13 pointed every install's Gmail off line at `/app/accounts`;
+   review amended it for `--auth none` (750.16).
    **A flag means what it records, not what its first consumer does with it.** Do not refuse a true value because no
    code reads it for that subject yet: the refusal is extra code, a test and an error path, and it blocks real data.
    [[CORE721]] D9 refused `own: true` on profile identities because capture, `own`'s only reader, never reads profile
