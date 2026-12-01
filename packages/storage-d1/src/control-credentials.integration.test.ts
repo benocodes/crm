@@ -85,14 +85,23 @@ describe('newest', () => {
     expect(await store().newest(CONN)).toEqual({ id: uid(100), sealed: 'sealed-100', keyVersion: 2 })
   })
 
-  it('breaks a tie on created_at by the greater id', async () => {
+  // Both ways: the index ends in `id`, so a backwards scan of it hands ties over in id order even from a query with no tie-break. Without the index only the query's own order is left.
+  it.each(['with the index', 'without the index'])('breaks a tie on created_at by the greater id, %s', async (way) => {
     await seedAll(
       { id: uid(200), at: T2 },
       { id: uid(300), at: T2 },
       { id: uid(100), at: T2 },
       { id: uid(400), at: T1 },
     )
-    expect((await store().newest(CONN))?.id).toBe(uid(300))
+    const index = (await d1
+      .prepare("select sql from sqlite_master where name = 'idx_connection_credentials_connection'")
+      .first()) as { sql: string }
+    if (way === 'without the index') await d1.prepare('drop index idx_connection_credentials_connection').run()
+    try {
+      expect((await store().newest(CONN))?.id).toBe(uid(300))
+    } finally {
+      if (way === 'without the index') await d1.prepare(index.sql).run()
+    }
   })
 
   it('is null for a connection with no row', async () => {
