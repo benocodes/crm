@@ -660,6 +660,15 @@ CREATE TABLE blocked_senders (
 
 CREATE UNIQUE INDEX idx_blocked_senders_live ON blocked_senders (organization_id, kind, value) WHERE deleted_at IS NULL;
 
+-- Instance-wide reference data ([[CORE721]] D13): no organisation or attribution columns. These rows are the only data genesis holds
+-- ([[CORE758]] D3): a new identity kind is a row here, shipped with the code that normalises it.
+CREATE TABLE identity_kinds (
+  kind TEXT PRIMARY KEY NOT NULL
+) STRICT;
+
+INSERT INTO identity_kinds (kind) VALUES
+  ('email'), ('phone'), ('linkedin'), ('x'), ('github'), ('instagram'), ('facebook'), ('tiktok');
+
 CREATE TABLE identities (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT identities_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
@@ -672,10 +681,11 @@ CREATE TABLE identities (
   value TEXT NOT NULL,
   contact_id TEXT,
   own INTEGER NOT NULL DEFAULT 0 CONSTRAINT identities_own CHECK (own IN (0, 1)),
-  CONSTRAINT identities_kind CHECK (kind IN ('email', 'phone')),
   CONSTRAINT identities_own_has_no_contact CHECK (own = 0 OR contact_id IS NULL),
   CONSTRAINT identities_email_ascii_lower CHECK (kind <> 'email' OR (value = lower(value) AND value NOT GLOB '*[^ -~]*')),
-  CONSTRAINT identities_contact_fk FOREIGN KEY (organization_id, contact_id) REFERENCES contacts (organization_id, id)
+  CONSTRAINT identities_phone_e164 CHECK (kind <> 'phone' OR (value GLOB '+[1-9]*' AND substr(value, 2) NOT GLOB '*[^0-9]*' AND length(value) BETWEEN 8 AND 16)),
+  CONSTRAINT identities_contact_fk FOREIGN KEY (organization_id, contact_id) REFERENCES contacts (organization_id, id),
+  CONSTRAINT identities_kind_fk FOREIGN KEY (kind) REFERENCES identity_kinds (kind)
 ) STRICT;
 
 CREATE UNIQUE INDEX idx_identities_organization_id_id ON identities (organization_id, id);

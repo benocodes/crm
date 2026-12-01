@@ -44,7 +44,7 @@ afterEach(() => {
 describe('migrations manifest (D5)', () => {
   it('matches the real migrations/ directory', () => {
     expect(manifestProblems(MIGRATIONS, MIGRATIONS_DIR)).toEqual([])
-    expect(MIGRATIONS.map((e) => e.name)).toEqual(['0001_genesis.sql', '0002_identity_kinds.sql'])
+    expect(MIGRATIONS.map((e) => e.name)).toEqual(['0001_genesis.sql'])
   })
   it('catches one edited byte', () => {
     const dir = copyOfTree()
@@ -67,7 +67,12 @@ describe('migrations manifest (D5)', () => {
     expect(manifestProblems(MIGRATIONS, dir)).toEqual(['manifest entry without a file: 0001_genesis.sql'])
   })
   it('catches a swapped order', () => {
-    const swapped = [MIGRATIONS[1]!, MIGRATIONS[0]!, ...MIGRATIONS.slice(2)]
-    expect(manifestProblems(swapped, copyOfTree())).toEqual(['order differs from the sorted file names'])
+    // the shipped chain is one entry (genesis), so a second, synthetic file gives the order something to differ in
+    const dir = copyOfTree()
+    const text = 'select 1;'
+    writeFileSync(join(dir, '0002_synthetic.sql'), text)
+    const second = { name: '0002_synthetic.sql', sha256: createHash('sha256').update(text).digest('hex') }
+    expect(manifestProblems([...MIGRATIONS, second], dir)).toEqual([])
+    expect(manifestProblems([second, ...MIGRATIONS], dir)).toEqual(['order differs from the sorted file names'])
   })
 })

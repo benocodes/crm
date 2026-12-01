@@ -231,6 +231,10 @@ Use these headings in order. Skip ones that don't apply — an empty section is 
    bundle does ([[CORE69]]: `chat@4.43.0`'s only entry imports `crypto` and `async_hooks`, which cost a blocked
    coder run and a mid-cycle ruling). If it fails, decide in the spec: vendor the functions, import it type-only,
    or amend [[CORE38]] for `nodejs_compat`.
+   **A rule the spec changes is written once, in the skill that owns the topic; `AGENTS.md` and other skills get a
+   one-line rule and a pointer.** Do not prescribe the same paragraph verbatim in several places. [[CORE758]] D5 put
+   its genesis rule in `AGENTS.md` and three places of one skill, pushing `AGENTS.md` further past its word budget; the
+   retro cut it back to one copy.
 4. **Package structure** — which packages change or are created.
 5. **Relationship to other specs** — dependencies and interactions. Reference by ID.
 6. **Non-goals** — explicit scope exclusions. Make them precise.

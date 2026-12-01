@@ -7,4 +7,4 @@ Public profile identities. `identities` now takes six more kinds: `linkedin`, `x
 
 **Clients that switch on an identity's `kind` must handle six new values.** The `kind` type in the SDK is wider.
 
-Migration `0002_identity_kinds.sql` holds these kinds; this release has no other migration for them. After a profile identity exists, do not roll the Worker back to an earlier release: it cannot read one.
+The six kinds are rows of the `identity_kinds` table. After a profile identity exists, do not roll the Worker back to an earlier release: it cannot read one.

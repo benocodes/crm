@@ -3,9 +3,6 @@
     "results": [
       {
         "name": "0001_genesis.sql"
-      },
-      {
-        "name": "0002_identity_kinds.sql"
       }
     ],
     "success": true,

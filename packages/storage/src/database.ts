@@ -115,7 +115,7 @@ export interface IdentitiesTable {
   contact_id: string | null
   own: BooleanColumn
 }
-/** Instance-wide reference data ([[CORE721]] D13): the identity kinds `identities.kind` references. Only numbered migrations write it; no operation reads it. */
+/** Instance-wide reference data ([[CORE721]] D13): the identity kinds `identities.kind` references. Only the CRM genesis writes it ([[CORE758]] D3); no operation reads it. */
 export interface IdentityKindsTable {
   kind: string
 }
