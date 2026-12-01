@@ -7,7 +7,7 @@ import { dirname } from 'node:path'
 import { OWNERS_SQL } from '@vibase/api'
 import { uuidv7, execute } from '@vibase/storage'
 import { d1Binding, openControlDb, writeControlMarker } from '@vibase/storage-d1'
-import { bootstrapD1, probeBatchAtomicity } from '../../src/bootstrap-d1.js'
+import { bootstrapD1 } from '../../src/bootstrap-d1.js'
 import { initDeploymentOperation } from '../../src/init-deployment.js'
 import { PLACEHOLDER_DATABASE_ID, formatMigrationDiff, statusOf } from '../remote.js'
 import {
@@ -35,6 +35,7 @@ import {
   type MarkerRow,
 } from '../setup/commands.js'
 import type { Gmail } from '../setup/gmail.js'
+import { atomicityProblem, markerProblem } from '../setup/marker-checks.js'
 import {
   assigned,
   backupLine,
@@ -579,8 +580,8 @@ async function betterAuthBootstrap(
       try {
         if (!controlD1) return result('bootstrap', 'fail', 'the control database is not bound in the instance proxy')
         const link = { organizationId: marker?.organizationId ?? uuidv7(), ...want }
-        if (marker === null && (await probeBatchAtomicity(d1, link)) === 'not-atomic')
-          return result('bootstrap', 'fail', 'atomicity probe failed (a failed batch left a row): stopping')
+        const unsafe = await atomicityProblem(d1, link, marker)
+        if (unsafe !== null) return result('bootstrap', 'fail', unsafe)
         const r = await bootstrapD1(
           d1,
           {
@@ -661,20 +662,8 @@ const bootstrap: Step = async (ctx) => {
     return opts.dryRun
       ? result('bootstrap', 'blocked', 'the control database is not migrated yet')
       : result('bootstrap', 'fail', 'the control database is not migrated: run migrate first')
-  if (control && (marker === null || control.organizationId !== marker.organizationId)) {
-    return result(
-      'bootstrap',
-      'fail',
-      `the control database is already paired with organization ${control.organizationId}, not ${marker === null ? 'this deployment' : marker.organizationId}: it belongs to another deployment`,
-    )
-  }
-  if (marker !== null && (marker.authProvider !== want.authProvider || marker.authOrgId !== want.authOrgId)) {
-    return result(
-      'bootstrap',
-      'fail',
-      `the database is marked ${marker.authProvider}:${marker.authOrgId}, not ${want.authProvider}:${want.authOrgId}: it belongs to another deployment`,
-    )
-  }
+  const problem = markerProblem(want, marker, control)
+  if (problem !== null) return result('bootstrap', 'fail', problem)
   if (opts.auth === 'better-auth') return betterAuthBootstrap(ctx, want, marker, control)
   if (marker !== null) {
     // A Clerk bootstrap always makes the organisation (CORE64 D11); `none` without the operator flags is the marker alone.
@@ -754,10 +743,8 @@ const bootstrap: Step = async (ctx) => {
           return result('bootstrap', 'fail', 'the control database is not bound in the instance proxy')
         const controlDb = hasControl ? openControlDb(controlD1!) : undefined
         const link = { organizationId: marker?.organizationId ?? uuidv7(), ...want }
-        if (marker === null) {
-          if ((await probeBatchAtomicity(d1, link)) === 'not-atomic')
-            return result('bootstrap', 'fail', 'atomicity probe failed (a failed batch left a row): stopping')
-        }
+        const unsafe = await atomicityProblem(d1, link, marker)
+        if (unsafe !== null) return result('bootstrap', 'fail', unsafe)
         if (!clerk && !operator) {
           await execute(
             d1Binding(d1, link),

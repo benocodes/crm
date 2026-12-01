@@ -35,6 +35,10 @@ export const SERVER_HELP_NEEDLES: ReadonlyArray<{ name: string; pattern: RegExp 
     name: 'owner-reset --env <name> ... [--dry-run] [--yes]',
     pattern: /vibase-server owner-reset --env <name> \[--email <owner>\] \[--dry-run\] \[--yes\]/,
   },
+  {
+    name: 'button-install [--config <path>] [--dry-run]',
+    pattern: /vibase-server button-install \[--config <path>\] \[--dry-run\]/,
+  },
   { name: 'the shared proceed? [Y/n] line', pattern: /proceed\? \[Y\/n\]/ },
 ]
 

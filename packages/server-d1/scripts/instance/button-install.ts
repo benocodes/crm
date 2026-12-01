@@ -1,5 +1,5 @@
-// `vibase-server button-install [--config <path>] [--dry-run]` ([[OPS241]] D1 to D5, D9): the Deploy to Cloudflare button's installer, its front half. It reads the button's clone and the account, builds `setup`'s settings
-// record in memory, runs the install-only guard and either refuses (exit 2, nothing written) or prints its plan. DORMANT: `main.ts` does not dispatch it and there is no real-run entry; the steps that write are OPS783's.
+// `vibase-server button-install [--config <path>] [--dry-run]` ([[OPS241]] D1 to D9): the Deploy to Cloudflare button's installer. It reads the button's clone and the account, builds `setup`'s settings
+// record in memory, runs the install-only guard and either refuses (exit 2, nothing written), prints its plan (`--dry-run`) or runs the steps ([[OPS783]]): migrate, bootstrap, deploy, secrets, verify, each resumable.
 // Credentials come only from the environment, nothing is asked and no file is written (the generated config of a read is deleted after it). Output holds names and outcomes only, never a secret value.
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -15,6 +15,7 @@ import { readSubdomain, WORKERS_DEV_SUFFIX } from '../setup/host.js'
 import { workflowName } from '../setup/names.js'
 import type { Credentials } from '../setup/types.js'
 import { readWorkerSettings, type WorkerSettings } from './cf-api.js'
+import { runSteps } from './button-install-steps.js'
 import { withGeneratedConfig } from './config.js'
 import { childEnv, noReleaseJson } from './gate.js'
 import {
@@ -27,10 +28,12 @@ import {
 } from './install-guard.js'
 import { isFile, loadSchemaFile, type SqlReader } from './schema-file.js'
 import { loadSecrets, type Secrets } from './secrets.js'
+import { row } from './setup.js'
 import { InstanceRefusal, isRefusal, type InstanceDeps, type InstanceSettings } from './types.js'
 
 const EXIT_DONE = 0
 const EXIT_REFUSED = 2
+const EXIT_FAILED = 3
 const PROGRAM = 'vibase-server button-install'
 const USAGE = `usage: ${PROGRAM} [--config <path>] [--dry-run]`
 /** A Worker's name is the env: the shape every env has ([[OPS241]] D3). */
@@ -146,7 +149,7 @@ function checkSchemaFile(config: string): void {
   }
   if (isFile(run))
     throw new InstanceRefusal(
-      `${path} declares custom objects or fields: custom-schema templates are not supported yet (the Deploy button installs with an empty schema): empty or delete vibase.schema.json in the repository and push again; a custom schema can be applied with the vibase-server CLI once the instance is linked)`,
+      `${path} declares custom objects or fields: custom-schema templates are not supported yet (the Deploy button installs with an empty schema): empty or delete vibase.schema.json in the repository and push again; a custom schema can be applied with the vibase-server CLI once the instance is linked`,
     )
 }
 
@@ -292,25 +295,46 @@ export function planLines(p: Preflight, dryRun: boolean): string[] {
       : "  deploy     this package's Worker and assets, through the generated config",
     '  secrets    generate the absent AUTH_SECRET, CREDENTIALS_KEY and OAUTH_STATE_SECRET on the Worker, and nowhere else',
     `  verify     /health and /auth/claim at https://${record.api_host}`,
-    dryRun
-      ? 'dry run: nothing was written'
-      : 'nothing was written: the steps that write are not part of this build yet',
+    ...(dryRun ? ['dry run: nothing was written'] : []),
   ]
 }
 
-/** Dormant: the command's front half. Exit 0: the plan was printed; 2: refused, nothing written. */
+/**
+ * The command. Exit 0: done (or the dry run's plan was printed); 2: refused before any write; 3: a step failed (named, no later step run). Everything printed is masked first: the token, the
+ * account id and every value generated in this run (names and outcomes only are ever meant to reach it, D9).
+ */
 export async function runButtonInstall(argv: string[], deps: InstanceDeps): Promise<number> {
+  const masks: string[] = []
   const token = deps.env.CLOUDFLARE_API_TOKEN
-  // A refusal is built from names; a Cloudflare error body could still echo a value, so the token is masked here too.
-  const redact = (t: string): string => (token && token.length >= 4 ? t.split(token).join('***') : t)
+  const account = deps.env.CLOUDFLARE_ACCOUNT_ID
+  // A refusal is built from names; a Cloudflare error body could still echo a value, so the credentials are masked here too.
+  const redact = (t: string): string =>
+    [token, account, ...masks].reduce<string>((s, v) => (v && v.length >= 4 ? s.split(v).join('***') : s), t)
+  const say = (l: string) => deps.out(redact(l))
+  let p: Preflight
+  let args: ButtonArgs
   try {
-    const args = parseButtonArgs(argv)
-    const p = await preflight(args, deps)
-    for (const line of planLines(p, args.dryRun)) deps.out(line)
-    return EXIT_DONE
+    args = parseButtonArgs(argv)
+    p = await preflight(args, deps)
   } catch (e) {
     if (!isRefusal(e)) throw e
     deps.err(`${PROGRAM}: ${redact((e as Error).message)}`)
     return EXIT_REFUSED
   }
+  for (const line of planLines(p, args.dryRun)) say(line)
+  if (args.dryRun) return EXIT_DONE
+  const run = await runSteps(p, deps, say, masks, row)
+  if (run.failed !== null) {
+    deps.err(`${PROGRAM}: ${run.failed.step} failed: ${redact(run.failed.detail)}`)
+    return EXIT_FAILED
+  }
+  const host = p.record.api_host
+  say(`${PROGRAM}: done`)
+  say(`host: ${host}`)
+  say(
+    run.claimable === true
+      ? `claim: https://${host}/app/setup`
+      : `this instance already has an owner: sign in at https://${host}/app/home`,
+  )
+  return EXIT_DONE
 }

@@ -11,6 +11,7 @@ import { runStatus, EXIT_REFUSED } from './status.js'
 import { runInit } from './init.js'
 import { runLink } from './link.js'
 import { runSetup } from './setup.js'
+import { runButtonInstall } from './button-install.js'
 import { runChangeHost } from './change-host.js'
 import { runRedeploy, runUpgrade } from './upgrade.js'
 import { runOwnerReset } from './owner-reset.js'
@@ -59,6 +60,11 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
       a new instance without init's file needs --api-host or --workers-dev. Clerk keys, Gmail values and the Cloudflare credentials come from the secrets file; an operator key
       is appended to it as --key-env. Refuses a live instance that is newer than
       this package. Exit 0: done, or the dry run is complete; 2: refused before the first step; 3: a step failed (it is named; no later step ran).
+
+  vibase-server button-install [--config <path>] [--dry-run]
+      The Deploy to Cloudflare button's deploy command: installs a new instance from the button's clone, with no prompt and no file written (Cloudflare credentials from the environment).
+      Migrates, bootstraps with no owner (the claim page at /app/setup invites one), deploys this package's Worker and puts the secrets the Worker lacks; run again to resume. It only installs.
+      Exit 0: done, or the dry run's plan; 2: refused before any write (an owner or a custom schema exists, or another build is live); 3: a step failed (named; no later step ran).
 
   vibase-server change-host --env <name> --api-host <host> [--dry-run] [--yes] [--settings <path>] [--secrets-file <path>]
       Moves a deployed instance to another custom domain (from workers.dev too): redeploys the live build and live schema on it, then verifies it.
@@ -211,6 +217,7 @@ export async function runInstance(
   if (command === 'upgrade') return runUpgrade(rest, { ...realDeps(io, packageDir), ...overrides })
   if (command === 'redeploy') return runRedeploy(rest, { ...realDeps(io, packageDir), ...overrides })
   if (command === 'setup') return runSetup(rest, { ...realDeps(io, packageDir), ...overrides })
+  if (command === 'button-install') return runButtonInstall(rest, { ...realDeps(io, packageDir), ...overrides })
   if (command === 'change-host') return runChangeHost(rest, { ...realDeps(io, packageDir), ...overrides })
   if (command === 'owner-reset') return runOwnerReset(rest, { ...realDeps(io, packageDir), ...overrides })
   io.stderr(`vibase-server: unknown command "${command}"\n${INSTANCE_HELP}`)
