@@ -11,7 +11,8 @@ import {
   type StorageBinding,
   type StorageIdentity,
 } from '@vibase/storage'
-import { d1Binding, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
+import { credentialStore, d1Binding, openControlDb, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
+import type { CredentialStore } from '../connections/credential-store.js'
 import { clearD1, openLocalD1, type LocalD1 } from '@vibase/storage-d1/test'
 import { seedAgent as seedD1Agent, seedDeployment, seedMembership, seedPrincipal } from '@vibase/storage-d1/test/seed'
 import { execute } from '@vibase/storage'
@@ -37,6 +38,10 @@ export interface Engine {
   app?: Kysely<Database>
   owner?: Kysely<Database>
   d1?: D1Like
+  /** D1 only: the control-plane database, migrated from the control genesis and emptied by `reset` ([[CORE758]] D15). */
+  control?: D1Like
+  /** D1 only: the real credential store on `control`, bound to this tenant's organisation as composition binds it to the instance's. Rebuilt by `reset`. */
+  credentials?: CredentialStore
   reset(): Promise<void>
   close(): Promise<void>
   /** A unit environment for the tenant's user (or the agent) with an injected clock and a fresh id source. */
@@ -201,8 +206,9 @@ export function interceptD1(real: D1Like, pending: { hook: (() => Promise<void>)
 }
 
 async function openD1(opts: { maxSetSize?: number; maxCascadeSetSize?: number }): Promise<Engine> {
-  const local: LocalD1 = await openLocalD1(['ENGINE'])
+  const local: LocalD1 = await openLocalD1(['ENGINE', 'CONTROL'], { control: ['CONTROL'] })
   const d1 = local.bindings.ENGINE!
+  const control = local.bindings.CONTROL!
   const pending: { hook: (() => Promise<void>) | null } = { hook: null }
   const e: Engine = {
     name: 'd1',
@@ -213,8 +219,10 @@ async function openD1(opts: { maxSetSize?: number; maxCascadeSetSize?: number })
     agentId: '',
     ...LINK,
     d1,
+    control,
     async reset() {
       await clearD1(d1)
+      await clearD1(control)
       const ids = { organizationId: uuidv7(), userId: uuidv7(), user2Id: uuidv7(), agentId: uuidv7() }
       await seedDeployment(d1, {
         organizationId: ids.organizationId,
@@ -228,6 +236,7 @@ async function openD1(opts: { maxSetSize?: number; maxCascadeSetSize?: number })
       await seedD1Agent(d1, { id: ids.agentId, organizationId: ids.organizationId, createdBy: ids.userId })
       pending.hook = null
       Object.assign(e, ids, {
+        credentials: credentialStore(openControlDb(control), ids.organizationId),
         binding: d1Binding(interceptD1(d1, pending), {
           organizationId: ids.organizationId,
           authProvider: LINK.authProvider,
@@ -301,6 +310,11 @@ async function openD1(opts: { maxSetSize?: number; maxCascadeSetSize?: number })
     },
   }
   return e
+}
+
+/** The control database's credential rows in write order, as stored (D1 engine only). */
+export async function controlCredentials(e: Engine): Promise<RawRow[]> {
+  return (await e.control!.prepare('select * from connection_credentials order by rowid').all()).results as RawRow[]
 }
 
 export function shared(self: () => Engine): Pick<Engine, 'env' | 'run' | 'runAs'> {

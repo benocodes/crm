@@ -162,6 +162,7 @@ export {
 export { CONTROL_MIGRATIONS } from './control-migrations-manifest.js'
 export {
   applyConnectorSettings,
+  credentialStore,
   deleteConnectorSettings,
   readConnectorSettings,
   type ConnectorSettingRecord,

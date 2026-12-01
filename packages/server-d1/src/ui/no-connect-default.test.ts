@@ -80,7 +80,7 @@ describe('the /connect matcher (UI479 group 1)', () => {
     ['`${BASE}/connect`', 1],
     ['an old /connect link', 1],
     ['(/connect)', 1],
-    ["import { connectOperation } from '../../api/src/connections/connect.js'", 0],
+    ["import type { ConnectInput } from '../../api/src/connections/connect.js'", 0],
     ["from './connect.js'", 0],
     ['https://h/connect.js', 0],
     ['/connections', 0],
@@ -119,8 +119,8 @@ describe("no source names '/connect' as a path outside the allow-list (UI476, UI
   })
 })
 
-// [[UI479]] P3 (479.3, group 2): no skill or AGENTS.md cites an artefact UI476 deleted.
-describe('no skill or AGENTS.md cites a deleted /connect artefact (UI479)', () => {
+// [[UI479]] P3 (479.3, group 2): AGENTS.md cites no artefact UI476 deleted. The skills are outside the repo (#776).
+describe('AGENTS.md cites no deleted /connect artefact (UI479)', () => {
   const DEAD = [
     'src/connect/',
     'connect-serving',
@@ -143,10 +143,7 @@ describe('no skill or AGENTS.md cites a deleted /connect artefact (UI479)', () =
   ])('the e2e:connect matcher: %s -> %s', (text, cited) => {
     expect(cites(text, 'e2e:connect')).toBe(cited)
   })
-  const docs = [...walk(join(REPO, '.agents/skills')).filter((f) => f.endsWith('.md')), join(REPO, 'AGENTS.md')]
-  it('the scan sees the skills', () => {
-    expect(docs.length).toBeGreaterThan(10)
-  })
+  const docs = [join(REPO, 'AGENTS.md')]
   it.each(DEAD)('nothing cites %s', (dead) => {
     const hits = docs.filter((f) => cites(readFileSync(f, 'utf8'), dead)).map((f) => relative(REPO, f))
     expect(hits).toEqual([])

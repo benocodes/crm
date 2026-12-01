@@ -265,8 +265,6 @@ describe('the docs name only what the programs have (D20, P4)', () => {
 
 // [[OPS306]] obligation 6 (D13, cycle 1's part): the install docs describe Better Auth as the default path and say what the program says.
 const read = (url: string) => readFileSync(fileURLToPath(new URL(url, import.meta.url)), 'utf8')
-// The release and remote command lines moved from AGENTS.md to the ship-branch skill's command reference (#332).
-const COMMANDS = () => read('../../../../.agents/skills/ship-branch/SKILL.md')
 // The docs' own caveat (Deploy Vibase, Before you start): said in the docs' words, not a program constant.
 const FREE_PLAN = ["exceed the Free plan's 10 ms CPU limit", 'has not been measured on Cloudflare']
 const has = (md: string, text: string) =>
@@ -330,20 +328,6 @@ describe('the docs agree with the program on Better Auth (OPS306 D13)', () => {
         d.name,
       ).toEqual([])
   })
-  it('the ship-branch command reference lists the owner-reset command line', () => {
-    const line = COMMANDS()
-      .split('\n')
-      .find((l) => l.includes('bootstrap -- --remote --env <name> --owner-reset'))
-    expect(line).toBeDefined()
-    expect(line).toContain('vibase-server owner-reset --env <name>')
-  })
-  it('the ship-branch command reference: setup:remote takes [--auth better-auth|clerk|none] and says better-auth is the default for a new instance', () => {
-    const line = COMMANDS()
-      .split('\n')
-      .find((l) => l.includes('setup:remote -- --env <name>'))!
-    expect(line).toContain('[--auth better-auth|clerk|none]')
-    expect(line).toMatch(/`?better-auth`? is the default for a new instance/)
-  })
   it('mutation: a docs page that quotes an edited statement is not the constant (the check sees the edit)', () => {
     const edited = NO_EMAIL_STATEMENT.replace('no self-service password reset', 'self-service password reset')
     expect(has(s(), edited)).toBe(false)
@@ -366,12 +350,6 @@ describe('the docs and help agree with the program on workers.dev (OPS308 D13)',
     expect(body).toMatch(/vibase-server change-host --env \S+ --api-host \S+/)
     for (const w of ['sign in again', 'vibase login', 'reconnect', 'redirect URI']) expect(has(body, w), w).toBe(true)
     expect(body.length).toBeGreaterThan(0)
-  })
-  it("the ship-branch command reference's setup:remote line takes the host flag pair", () => {
-    const line = COMMANDS()
-      .split('\n')
-      .find((l) => l.includes('setup:remote -- --env <name>'))!
-    expect(line).toContain(USAGE)
   })
   it("both usage lines and the setup:remote header name the pair; release:check's help assertion requires it and sees an edited line", () => {
     expect(INSTANCE_HELP).toContain(`vibase-server setup --env <name> ${SERVER_USAGE}`)
@@ -424,15 +402,6 @@ describe('OPS493 D6, D7: vibase-server lines carry no CONFIRM_REMOTE; the :remot
     expect(md).not.toMatch(/CONFIRM_REMOTE/)
     expect(md).toMatch(/proceed\? \[Y\/n\]/)
     expect(md).toMatch(/--yes/)
-  })
-  it("ship-branch's Command reference: its vibase-server lines have no CONFIRM_REMOTE and tell agents to pass --yes", () => {
-    const md = read('../../../../.agents/skills/ship-branch/SKILL.md')
-    const lines = md
-      .split('\n')
-      .filter((l) => /^npx @vibase\/server-d1@<version> (upgrade|redeploy|setup|owner-reset)/.test(l))
-    expect(lines.length).toBeGreaterThan(1)
-    for (const l of lines) expect(l).not.toMatch(/CONFIRM_REMOTE/)
-    expect(md).toMatch(/agents pass `--yes`/i)
   })
   it('mutation: a vibase-server line with CONFIRM_REMOTE=1 is an offender', () => {
     expect(offenders('CONFIRM_REMOTE=1 npx @vibase/server-d1@<version> setup --env x')).toHaveLength(1)

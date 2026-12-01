@@ -1,11 +1,13 @@
 // Golden fixtures on the D1 path ([[CORE69]] D19, [[CORE72]]). `generate` runs every recorded scenario through the D1 app (Miniflare, no
 // database URL) and writes deterministic JSON into fixtures/golden; `check` regenerates and exits non-zero when a committed fixture
-// differs. D1 is the oracle (AGENTS.md "Engines"): the Postgres replay only checks that the parked engine still agrees.
+// holds different data (layout is ignored). D1 is the oracle (AGENTS.md "Engines"): the Postgres replay only checks that the
+// parked engine still agrees.
 //
 //   pnpm -C packages/api golden:generate
 //   pnpm -C packages/api golden:check
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 import { d1GoldenBackend } from '../src/test/golden/d1-backend.js'
 import { FIXTURES, NAMED_DIFFERENCES } from '../src/test/golden/fixtures.js'
 import { fixtureText, runScenario } from '../src/test/golden/runner.js'
@@ -30,6 +32,22 @@ export async function generate(resource: string, scenarios: readonly GoldenScena
   }
 }
 
+/**
+ * Whether the committed fixture still holds the data the generator writes. Parsed JSON is compared, not text: Biome lays out the
+ * committed files differently from the generator (#778). Object key order is not data; array order is. A missing (`undefined`) or
+ * unparsable committed file is not current.
+ */
+export function isCurrent(committed: string | undefined, generated: string): boolean {
+  if (committed === undefined) return false
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(committed)
+  } catch {
+    return false
+  }
+  return isDeepStrictEqual(parsed, JSON.parse(generated))
+}
+
 const target = (file: string) => fileURLToPath(new URL(`../fixtures/golden/${file}`, import.meta.url))
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const mode = process.argv[2]
@@ -50,7 +68,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       } catch {
         committed = undefined
       }
-      if (committed !== text) {
+      if (!isCurrent(committed, text)) {
         console.error(
           `golden fixture ${f.file} is stale: run \`pnpm -C packages/api golden:generate\` and commit the diff`,
         )

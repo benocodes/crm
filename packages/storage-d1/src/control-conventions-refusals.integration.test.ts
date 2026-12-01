@@ -103,6 +103,15 @@ const rows: Record<string, () => Record<string, unknown> | Promise<Record<string
     updated_at: AT,
     updated_by: uid(2),
   }),
+  connection_credentials: () => ({
+    id: next(),
+    created_at: AT,
+    organization_id: uid(1),
+    created_by: uid(2),
+    connection_id: uid(4),
+    sealed: 's',
+    key_version: 1,
+  }),
   api_keys: () => ({
     id: next(),
     created_at: AT,
@@ -125,6 +134,7 @@ const CHECKED: Record<string, string[]> = {
   webhook_deliveries: ['id', 'organization_id', 'created_by', 'event_id'],
   api_keys: ['id', 'organization_id', 'agent_id', 'created_by'],
   connector_settings: ['organization_id', 'updated_by'],
+  connection_credentials: ['id', 'organization_id', 'created_by', 'connection_id'],
 }
 
 describe('the control database refuses a misplaced dash in every id column (P3)', () => {

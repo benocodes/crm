@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { uuidv7 } from '@vibase/storage'
 import { IDENTITY_REFERENCES } from '../identity/merge.js'
 import { SCOPE_DESCRIPTIONS, SCOPE_POLICY, isAgentGrantable } from '../auth/roles.js'
 import { createVibaseRegistry } from '../operations.js'
 import { createApp } from '../rest/app.js'
 import { captureMessage, runCapture } from '../test/capture-kit.js'
-import { openD1Engine, type Engine } from '../test/engines.js'
+import { controlCredentials, openD1Engine, type Engine } from '../test/engines.js'
 import { SEED_AT } from '../test/insert.js'
 import { coldStorage } from '../test/storage.js'
 import { fakeUserAuthenticator, mintTestUserToken } from '../test/user-auth.js'
@@ -22,7 +23,7 @@ afterAll(async () => {
 })
 beforeEach(async () => {
   await e.reset()
-  app = createApp({ storage: () => e.binding, userAuthenticator: fakeUserAuthenticator() })
+  app = createApp({ storage: () => e.binding, credentials: e.credentials, userAuthenticator: fakeUserAuthenticator() })
 })
 
 const call = async (
@@ -67,10 +68,13 @@ async function seedConnection(over: Record<string, unknown> = {}) {
   })
 }
 async function seedMachinery(connectionId: string, opts: { synced?: string; errorCode?: string } = {}) {
-  await e.insert('connection_credentials', {
-    connection_id: connectionId,
-    refresh_token_ciphertext: 'c2VhbGVk-SENTINEL-CIPHERTEXT',
-    key_version: 1,
+  await e.credentials!.insert({
+    id: uuidv7(),
+    connectionId,
+    sealed: 'c2VhbGVk-SENTINEL-CIPHERTEXT',
+    keyVersion: 1,
+    createdBy: e.userId,
+    createdAt: SEED_AT,
   })
   await e.insert('connection_watches', {
     connection_id: connectionId,
@@ -178,13 +182,9 @@ describe('connections.delete (D26, D56)', () => {
     expect(await e.rows('message_sources')).toHaveLength(1)
     const res = await call('DELETE', `/meta/v1/connections/${c.id}`, ['connections:write'])
     expect(res.status).toBe(204)
-    for (const t of [
-      'connection_credentials',
-      'connection_watches',
-      'connection_sync_state',
-      'connection_sync_cursors',
-    ])
+    for (const t of ['connection_watches', 'connection_sync_state', 'connection_sync_cursors'])
       expect(await e.rows(t), t).toEqual([])
+    expect(await controlCredentials(e)).toEqual([])
     expect((await e.rows('connections'))[0]).toMatchObject({ id: c.id, deleted_at: expect.any(String) })
     expect(await e.rows('message_sources')).toHaveLength(1)
     expect(await e.rows('thread_sources')).toHaveLength(1)
@@ -200,16 +200,12 @@ describe('connections.delete (D26, D56)', () => {
     await seedMachinery(a.id as string)
     await seedMachinery(b.id as string)
     expect((await call('DELETE', `/meta/v1/connections/${a.id}`, ['connections:write'])).status).toBe(204)
-    for (const t of [
-      'connection_credentials',
-      'connection_watches',
-      'connection_sync_state',
-      'connection_sync_cursors',
-    ])
+    for (const t of ['connection_watches', 'connection_sync_state', 'connection_sync_cursors'])
       expect(
         (await e.rows(t)).map((r) => r.connection_id),
         t,
       ).toEqual([b.id])
+    expect((await controlCredentials(e)).map((r) => r.connection_id)).toEqual([b.id])
   })
 
   it('refuses without connections:write (an agent with read only), and deleting twice is 404', async () => {
@@ -254,6 +250,7 @@ describe('scopes (D20)', () => {
       userAuthenticator: fakeUserAuthenticator(),
       gmail: {
         session: { mode: 'state-only' },
+        credentials: e.credentials!,
         ...fixedGmailLoader({
           config: parseGmailConfig({
             GOOGLE_CLIENT_ID: 'id',
@@ -308,20 +305,15 @@ describe('secrecy (D41)', () => {
       (await call('GET', '/meta/v1/schema', ['schema:read'])).text,
     ]
     for (const text of texts) {
-      expect(text).not.toMatch(/refresh_token_ciphertext/)
+      expect(text).not.toMatch(/\bsealed\b/)
       expect(text).not.toContain('SENTINEL-CIPHERTEXT')
     }
   })
 
-  it('the four machinery tables are hidden from schema discovery; connections is listed with described columns', async () => {
+  it('the three machinery tables are hidden from schema discovery; connections is listed with described columns', async () => {
     const schema = (await call('GET', '/meta/v1/schema', ['schema:read'])).body
     const names = (schema.tables as Array<{ name: string }>).map((t) => t.name)
-    for (const hidden of [
-      'connection_credentials',
-      'connection_watches',
-      'connection_sync_state',
-      'connection_sync_cursors',
-    ])
+    for (const hidden of ['connection_watches', 'connection_sync_state', 'connection_sync_cursors'])
       expect(names, hidden).not.toContain(hidden)
     expect(names).toContain('connections')
     const table = (
@@ -344,6 +336,7 @@ describe('Postgres compiles only (D29): the connection operations and the callba
       userAuthenticator: fakeUserAuthenticator(),
       gmail: {
         session: { mode: 'state-only' },
+        credentials: e.credentials!,
         ...fixedGmailLoader({
           config: parseGmailConfig({
             GOOGLE_CLIENT_ID: 'id',

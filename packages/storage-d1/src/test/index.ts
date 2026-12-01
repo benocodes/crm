@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Miniflare } from 'miniflare'
 import type { D1Like } from '../binding.js'
+import { CRM_REFERENCE_TABLES } from './reference-tables.js'
 import { createRequestTransport, harnessScript, registerTransport, resolveTransport } from './request-transport.js'
 
 export const MIGRATIONS_DIR = fileURLToPath(new URL('../../migrations', import.meta.url))
@@ -32,6 +33,12 @@ export function splitStatements(sqlText: string): string[] {
   }
   flush()
   return out
+}
+
+/** The tables and indexes of that name in `d1`: `[]` where the database has none ([[CORE763]] P1: a CRM database has no `connection_credentials`). */
+export async function namedInSchema(d1: D1Like, name: string): Promise<string[]> {
+  const { results } = await d1.prepare('select name from sqlite_master where name = ?').bind(name).all()
+  return ((results ?? []) as { name: string }[]).map((r) => r.name)
 }
 
 /** Applies every `NNNN_*.sql` file, in order, the way `wrangler d1 migrations apply` would. */
@@ -124,7 +131,7 @@ export async function openLocalD1(
   }
 }
 
-/** Empties every table the migrations created (children first) and keeps the schema, `d1_migrations` and the reference rows of `identity_kinds`. */
+/** Empties every table the migrations created (children first) and keeps the schema, `d1_migrations` and the rows of the `CRM_REFERENCE_TABLES`. */
 export async function clearD1(d1: D1Like): Promise<void> {
   const { results } = await d1
     .prepare(
@@ -153,7 +160,6 @@ export async function clearD1(d1: D1Like): Promise<void> {
     'message_sources',
     'thread_sources',
     'forms',
-    'connection_credentials',
     'connection_watches',
     'connection_sync_state',
     'connection_sync_cursors',
@@ -184,8 +190,8 @@ export async function clearD1(d1: D1Like): Promise<void> {
   ]
   // wrangler's own tracker is migration state, not data ([[CORE61]] D10): emptying it would flip a gated database to `behind`.
   tables.delete('d1_migrations')
-  // [[CORE721]] D13: `identity_kinds` is reference data the migrations seed (schema, not data); every identity insert needs its rows.
-  tables.delete('identity_kinds')
+  // The reference rows are data every identity, message and connection insert needs ([[CORE721]] D13, [[CORE773]] D11).
+  for (const reference of CRM_REFERENCE_TABLES) tables.delete(reference)
   const known = order.filter((t) => tables.has(t))
   const rest = [...tables].filter((t) => !order.includes(t))
   const statements = [...rest, ...known].map((t) => d1.prepare(`DELETE FROM "${t}"`))
@@ -225,3 +231,4 @@ export async function forgetMigrations(d1: D1Like, names: readonly string[]): Pr
 }
 
 export * from './conventions.js'
+export * from './reference-tables.js'

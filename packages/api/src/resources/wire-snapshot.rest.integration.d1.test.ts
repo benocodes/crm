@@ -14,7 +14,7 @@ import { fakeUserAuthenticator } from '../test/user-auth.js'
 // [[CORE554]] P7 (decision 554.7): the wire of contacts, companies, deals and tasks did not change when their definitions became declarations.
 // `fixtures/wire-core554/` was captured on `main` at f4c13a2, before the first edit (`WIRE_SNAPSHOT=write pnpm -C packages/api test <this file>`
 // rewrites them: only ever on a base that is meant to be the new truth). The parts: the two OpenAPI documents, the MCP tool list, the `schema.get`
-// document, the golden generator's text for every fixture (generator output, not `golden:check`, which is stale on main, #323), and the error
+// document, the golden generator's text for every fixture (generator output, not the committed files), and the error
 // bodies of a fixed set of refused inputs per resource. Ids in the error bodies are masked.
 const DIR = fileURLToPath(new URL('../../fixtures/wire-core554/', import.meta.url))
 const WRITE = process.env.WIRE_SNAPSHOT === 'write'

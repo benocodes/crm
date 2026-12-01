@@ -12,7 +12,7 @@ export const dealsDeclaration = {
   table: 'deals',
   label: 'Deals',
   description:
-    'A potential sale (also called an opportunity): a name, an optional amount and expected close date, an owner, sitting in one stage of one pipeline. Change the stage with deals.move_stage; link companies and contacts through associations.',
+    'A potential sale (also called an opportunity): a name, an optional amount and expected close date, an owner and a main company (company_id), sitting in one stage of one pipeline. Change the stage with deals.move_stage; link further companies and contacts through associations.',
   fields: {
     ...IDENTITY_FIELDS,
     name: {
@@ -80,6 +80,14 @@ export const dealsDeclaration = {
       description: 'Optional: the user or agent responsible for the deal.',
       filter: { schema: z.uuid() },
     },
+    company_id: {
+      kind: 'reference',
+      target: 'companies',
+      nullable: true,
+      label: 'Main company',
+      description: "The deal's main company (the customer); further companies are associations.",
+      filter: { schema: z.uuid() },
+    },
     closed_at: {
       kind: 'timestamp',
       nullable: true,
@@ -91,5 +99,5 @@ export const dealsDeclaration = {
     created_by: { ...BOOKKEEPING_FIELDS.created_by, filter: { schema: z.uuid() } },
   },
   sorts: ['name'],
-  filterOrder: ['pipeline_id', 'stage_id', 'owner_id', 'created_by', 'currency'],
+  filterOrder: ['pipeline_id', 'stage_id', 'owner_id', 'created_by', 'currency', 'company_id'],
 } satisfies BuiltInDeclaration<'deals'>

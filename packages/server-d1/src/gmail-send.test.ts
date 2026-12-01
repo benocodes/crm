@@ -1,13 +1,13 @@
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
-import { execute, uuidv7 } from '@vibase/storage'
-import { sealToken, ScopeSet, r2ObjectStore } from '@vibase/api'
-import { connectOperation } from '../../api/src/connections/connect.js'
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { uuidv7 } from '@vibase/storage'
+import { sealToken, ScopeSet, TickBudget, r2ObjectStore } from '@vibase/api'
+import { connectMailbox } from '../../api/src/connections/connect-mailbox.js'
 import { FakeGmail } from '@vibase/api/test/gmail'
 import { gmailFixture } from '@vibase/api/test/gmail-fixtures'
 import { fakeR2Bucket } from '@vibase/api/test/objects'
 import { rig, SERVER } from '../../cli/src/test/harness.js'
 import { mintOAuthToken } from '@vibase/api/test/clerk'
-import { createMigrationTracker, recordMigrations } from '@vibase/storage-d1/test'
+import { createMigrationTracker, namedInSchema, recordMigrations } from '@vibase/storage-d1/test'
 import { MIGRATIONS } from '@vibase/storage-d1'
 import { mintClerkToken } from '@vibase/api/test/clerk'
 import {
@@ -22,6 +22,7 @@ import {
 import { d1Binding } from '@vibase/storage-d1'
 import { runGmailSync } from '@vibase/api/test/gmail-sync'
 import { nodeStreams } from '@vibase/api/test/streams'
+import { credentialStoreFor } from './compose.js'
 
 let w: WorkerD1, ck: ClerkKit, connection: string, owner: string, org: string, token: string
 let spoilFirstConfirmation = false
@@ -143,23 +144,16 @@ beforeEach(async () => {
     randomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)),
   }
   connection = (
-    await execute(
-      binding,
-      { kind: 'tenant', actorId: owner, organizationId: org },
-      connectOperation(e, {
-        google_sub: 'send-worker-owner',
-        mailbox: 'owner@vibase.test',
-        own_addresses: ['owner@vibase.test'],
-        granted_scopes: [
-          'https://www.googleapis.com/auth/gmail.readonly',
-          'https://www.googleapis.com/auth/gmail.send',
-        ],
-        ciphertext: await sealToken(key, 'fake-refresh', crypto.getRandomValues(new Uint8Array(12))),
-        key_version: 1,
-        cursor: '1000',
-      }),
-    )
-  ).value.connection_id
+    await connectMailbox({ binding: binding, credentials: credentialStoreFor({ CONTROL_DB: w.control }, org) }, e, {
+      google_sub: 'send-worker-owner',
+      mailbox: 'owner@vibase.test',
+      own_addresses: ['owner@vibase.test'],
+      granted_scopes: ['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.send'],
+      sealed: await sealToken(key, 'fake-refresh', crypto.getRandomValues(new Uint8Array(12))),
+      key_version: 1,
+      cursor: '1000',
+    })
+  ).connection_id
 })
 it('the real Worker waitUntil and cron both resolve Gmail, without history writes by the sender', async () => {
   const wk = worker()
@@ -200,6 +194,7 @@ it('production tick caps real Gmail work at two and the next tick serves the rem
   const captured = await runGmailSync(
     {
       binding,
+      credentials: credentialStoreFor({ CONTROL_DB: w.control }, org),
       organizationId: org,
       objects: r2ObjectStore(bucket),
       streams: nodeStreams(),
@@ -254,7 +249,10 @@ it('production tick caps real Gmail work at two and the next tick serves the rem
   const getBefore = bucket.gets.length
   meter.start()
   controlMeter.start()
+  const spend = vi.spyOn(TickBudget.prototype, 'spend')
   await cold.scheduled({ cron: '* * * * *' })
+  const spent = spend.mock.calls.reduce((n, [k]) => n + (k ?? 1), 0)
+  spend.mockRestore()
   const crm = meter.take()
   const m = { ...crm, queries: crm.queries + controlMeter.take().queries }
   const external = fetches + starts + (bucket.gets.length - getBefore)
@@ -266,6 +264,8 @@ it('production tick caps real Gmail work at two and the next tick serves the rem
     external: 10,
     total: 37,
   }) // API220: 22 + the webhook sender's one claim read (no subscription here, so no write and no fetch); CORE337: + the tick's cold control gate (migration state, deployment, marker) and the dispatcher's control read
+  // [[CORE337]] P2: the credential reads and rotations, now control queries, are spent from the tick's budget like the rest.
+  expect(spent).toBe(m.queries + external)
   expect(m.maxParameters).toBeLessThanOrEqual(100)
   expect(m.maxStatementBytes).toBeLessThanOrEqual(100000)
   expect((await sql("select count(*) as n from action_requests where status='expired'"))[0].n).toBe(100)
@@ -279,23 +279,29 @@ it('real Worker direct/approved cold paths count D1, object put/get, Gmail, refr
     w.d1,
     MIGRATIONS.map((m) => m.name),
   )
+  // [[CORE758]] D11: the credential read and its rotation are control queries, so both databases are metered (each is a D1 subrequest of the invocation).
   const m = meterD1(w.d1),
-    wk = worker(m.d1)
+    cm = meterD1(w.control),
+    metered = () => composeD1Worker({ ...env(m.d1), CONTROL_DB: cm.d1 }, { fetch: f, clock: () => now }),
+    wk = metered()
   m.start()
+  cm.start()
   fetches = starts = 0
   let io = bucket.gets.length + bucket.calls.length
   const r = await direct(wk, 77)
   expect(r.status).toBe(202)
   let measured = m.take(),
+    control = cm.take().queries,
     external = fetches + starts + bucket.gets.length + bucket.calls.length - io
   console.log(
-    'MEASURE ' + JSON.stringify({ key: 'gmail-direct', ...measured, external, total: measured.queries + external }),
+    'MEASURE ' +
+      JSON.stringify({ key: 'gmail-direct', ...measured, control, external, total: measured.queries + external }),
   )
-  expect(measured.queries + external).toBeLessThanOrEqual(50)
+  expect(measured.queries + control + external).toBeLessThanOrEqual(50)
   expect({ queries: measured.queries, external, total: measured.queries + external }).toEqual({
-    queries: 16, // +1 for the control gate's deployment read, once per isolate ([[CORE326]] P1); was 15
+    queries: 14, // +1 for the control gate's deployment read, once per isolate ([[CORE326]] P1); -2, the credential read and rotation, now control queries ([[CORE762]]); was 15
     external: 5,
-    total: 21,
+    total: 19,
   })
   const pending = await req(wk, 'POST', '/api/v1/action-requests', {
     operation: 'messages.send',
@@ -309,22 +315,25 @@ it('real Worker direct/approved cold paths count D1, object put/get, Gmail, refr
     reason: 'review',
   })
   expect(pending.status).toBe(201)
-  const cold = worker(m.d1)
+  const cold = metered()
   m.start()
+  cm.start()
   fetches = starts = 0
   io = bucket.gets.length + bucket.calls.length
   const a = await req(cold, 'POST', `/api/v1/action-requests/${pending.body.id}/approve`, {})
   expect(a.status).toBe(200)
   measured = m.take()
+  control = cm.take().queries
   external = fetches + starts + bucket.gets.length + bucket.calls.length - io
   console.log(
-    'MEASURE ' + JSON.stringify({ key: 'gmail-approved', ...measured, external, total: measured.queries + external }),
+    'MEASURE ' +
+      JSON.stringify({ key: 'gmail-approved', ...measured, control, external, total: measured.queries + external }),
   )
-  expect(measured.queries + external).toBeLessThanOrEqual(50)
+  expect(measured.queries + control + external).toBeLessThanOrEqual(50)
   expect({ queries: measured.queries, external, total: measured.queries + external }).toEqual({
-    queries: 14, // +1 for the control gate's deployment read ([[CORE326]] P1); was 13
+    queries: 13, // +1 for the control gate's deployment read ([[CORE326]] P1); -1, the credential read, now a control query ([[CORE762]]: this refresh returns the stored token, so nothing rotates); was 13
     external: 6,
-    total: 20,
+    total: 19,
   })
   expect(mail.sendRequests).toHaveLength(2)
 })
@@ -402,15 +411,18 @@ it('cold scheduled reconciliation counts real refresh/search/confirmation and ne
   const r = await direct(wk, 91)
   expect(r.status).toBe(202)
   expect(mail.sendRequests).toHaveLength(1)
-  const m = meterD1(w.d1)
+  const m = meterD1(w.d1),
+    cm = meterD1(w.control)
   for (const seconds of [31, 61]) {
     now = new Date(now.getTime() + seconds * 1000)
-    const cold = worker(m.d1)
+    const cold = composeD1Worker({ ...env(m.d1), CONTROL_DB: cm.d1 }, { fetch: f, clock: () => now })
     fetches = starts = 0
     const io = bucket.gets.length + bucket.calls.length
     m.start()
+    cm.start()
     await cold.scheduled({ cron: '* * * * *' })
-    const measured = m.take()
+    const crm = m.take()
+    const measured = { ...crm, queries: crm.queries + cm.take().queries }
     const external = fetches + starts + bucket.gets.length + bucket.calls.length - io
     console.log(
       'MEASURE ' +
@@ -439,6 +451,7 @@ it('API220 D24: the Gmail rail worst case plus a webhook backlog stays within 50
   const captured = await runGmailSync(
     {
       binding,
+      credentials: credentialStoreFor({ CONTROL_DB: w.control }, org),
       organizationId: org,
       objects: r2ObjectStore(bucket),
       streams: nodeStreams(),
@@ -503,12 +516,15 @@ it('API220 D24: the Gmail rail worst case plus a webhook backlog stays within 50
     })
   now = new Date(now.getTime() + 2000)
   const meter = meterD1(w.d1),
-    cold = worker(meter.d1)
+    controlMeter = meterD1(w.control),
+    cold = composeD1Worker({ ...env(meter.d1), CONTROL_DB: controlMeter.d1 }, { fetch: f, clock: () => now })
   fetches = starts = 0
   const getBefore = bucket.gets.length
   meter.start()
+  controlMeter.start()
   await cold.scheduled({ cron: '* * * * *' })
-  const m = meter.take()
+  const crm = meter.take()
+  const m = { ...crm, queries: crm.queries + controlMeter.take().queries }
   const external = fetches + starts + (bucket.gets.length - getBefore)
   console.log(
     'MEASURE ' + JSON.stringify({ key: 'gmail-rail-plus-webhooks', ...m, external, total: m.queries + external }),
@@ -534,6 +550,7 @@ it('production cap includes dispatch plus immediate terminal reconciliation, wit
   await runGmailSync(
     {
       binding,
+      credentials: credentialStoreFor({ CONTROL_DB: w.control }, org),
       organizationId: org,
       objects: r2ObjectStore(bucket),
       streams: nodeStreams(),
@@ -607,4 +624,50 @@ it('production cap includes dispatch plus immediate terminal reconciliation, wit
   expect((await sql("select count(*) n from action_executions where status='done'"))[0].n).toBe(2)
   await cold.scheduled({ cron: '* * * * *' })
   expect(mail.sendRequests).toHaveLength(3)
+})
+
+it('a send reads and rotates the credential in the control database; there is no CRM table of that name', async () => {
+  const stored = async () =>
+    (await w.control.prepare('select id, connection_id from connection_credentials').all()).results as any[]
+  const before = await stored()
+  expect(before).toHaveLength(1)
+  const r = await direct(worker())
+  expect(r.status).toBe(202)
+  expect(mail.sendRequests).toHaveLength(1)
+  const after = await stored()
+  expect(after).toHaveLength(1)
+  expect(after[0].connection_id).toBe(connection)
+  expect(after[0].id).not.toBe(before[0].id)
+  expect(await namedInSchema(w.d1, 'connection_credentials')).toEqual([])
+})
+
+it('a tick without a control database leaves the execution queued and calls neither Google nor Gmail', async () => {
+  await createMigrationTracker(w.d1)
+  await recordMigrations(
+    w.d1,
+    MIGRATIONS.map((m) => m.name),
+  )
+  // No waitUntil: nothing starts after commit, so the execution is left for the cron.
+  const res = await worker().fetch(
+    new Request('https://vibase.test/api/v1/messages/send', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        connection_id: connection,
+        mode: 'new',
+        subject: 'Queued',
+        to: ['recipient@example.test'],
+        body: 'queued',
+        idempotency_key: 'no-control',
+      }),
+    }),
+  )
+  expect(res.status).toBe(202)
+  fetches = 0
+  await composeD1Worker({ ...env(), CONTROL_DB: undefined }, { fetch: f, clock: () => now }).scheduled({
+    cron: '* * * * *',
+  })
+  expect(mail.sendRequests).toEqual([])
+  expect(fetches).toBe(0)
+  expect((await sql('select status from action_executions'))[0].status).toBe('queued')
 })

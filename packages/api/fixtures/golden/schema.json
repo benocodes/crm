@@ -1984,11 +1984,37 @@
                 ]
               },
               {
+                "name": "channels",
+                "origin": "built_in",
+                "archived": false,
+                "label": "Channels",
+                "description": "The channels a conversation can arrive through: one row per channel the deployment accepts, referenced by threads.channel, messages.channel and interactions.channel. Reference data added only by migrations; no operation reads or writes it.",
+                "associable": false,
+                "resource": null,
+                "columns": [
+                  {
+                    "name": "channel",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": false,
+                    "primary_key": true,
+                    "default": null,
+                    "label": "Channel",
+                    "description": "The channel name, for example email or form.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  }
+                ],
+                "derived": [],
+                "foreign_keys": []
+              },
+              {
                 "name": "companies",
                 "origin": "built_in",
                 "archived": false,
                 "label": "Companies",
-                "description": "An organisation the workspace deals with. Contacts point at their primary company; further links are associations.",
+                "description": "An organisation the workspace deals with. Contacts point at their primary company and deals at their main company; further links are associations.",
                 "associable": true,
                 "resource": {
                   "name": "companies",
@@ -2053,6 +2079,14 @@
                       "description": "Filter by domain (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: domain=ilike.*acme*. A range is two conditions: domain=gte.a&domain=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send domain=eq.<value> for a literal."
                     },
                     {
+                      "name": "owner_id",
+                      "custom": false,
+                      "kind": "uuid",
+                      "operators": ["eq", "neq", "in", "is"],
+                      "indexed": false,
+                      "description": "Filter by owner_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: owner_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send owner_id=eq.<value> for a literal."
+                    },
+                    {
                       "name": "created_by",
                       "custom": false,
                       "kind": "uuid",
@@ -2107,7 +2141,7 @@
                     "min": ["name", "domain", "created_at", "updated_at"],
                     "max": ["name", "domain", "created_at", "updated_at"],
                     "money": {},
-                    "group_by": ["name", "domain", "created_by"]
+                    "group_by": ["name", "domain", "owner_id", "created_by"]
                   }
                 },
                 "columns": [
@@ -2222,6 +2256,22 @@
                     "references": null
                   },
                   {
+                    "name": "owner_id",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": true,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Owner id",
+                    "description": "Optional: the user or agent responsible for the company.",
+                    "values": null,
+                    "exposed": true,
+                    "references": {
+                      "table": "principals",
+                      "column": "id"
+                    }
+                  },
+                  {
                     "name": "additional_props",
                     "type": "TEXT",
                     "kind": "json",
@@ -2247,6 +2297,14 @@
                   },
                   {
                     "columns": ["created_by"],
+                    "references": {
+                      "table": "principals",
+                      "columns": ["id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["owner_id"],
                     "references": {
                       "table": "principals",
                       "columns": ["id"]
@@ -2713,6 +2771,32 @@
                 ]
               },
               {
+                "name": "connection_providers",
+                "origin": "built_in",
+                "archived": false,
+                "label": "Connection providers",
+                "description": "The providers an account can be connected through: one row per provider the deployment accepts, referenced by connections.provider. Reference data added only by migrations; no operation reads or writes it.",
+                "associable": false,
+                "resource": null,
+                "columns": [
+                  {
+                    "name": "provider",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": false,
+                    "primary_key": true,
+                    "default": null,
+                    "label": "Provider",
+                    "description": "The provider name, for example google.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  }
+                ],
+                "derived": [],
+                "foreign_keys": []
+              },
+              {
                 "name": "connections",
                 "origin": "built_in",
                 "archived": false,
@@ -2952,7 +3036,10 @@
                     "description": "The provider of the account; google only for now.",
                     "values": ["google"],
                     "exposed": true,
-                    "references": null
+                    "references": {
+                      "table": "connection_providers",
+                      "column": "provider"
+                    }
                   },
                   {
                     "name": "account_id",
@@ -3132,6 +3219,14 @@
                     "references": {
                       "table": "identities",
                       "columns": ["organization_id", "id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["provider"],
+                    "references": {
+                      "table": "connection_providers",
+                      "columns": ["provider"]
                     },
                     "on_delete": "NO ACTION"
                   }
@@ -3459,6 +3554,14 @@
                       "description": "Filter by company_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: company_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send company_id=eq.<value> for a literal."
                     },
                     {
+                      "name": "owner_id",
+                      "custom": false,
+                      "kind": "uuid",
+                      "operators": ["eq", "neq", "in", "is"],
+                      "indexed": false,
+                      "description": "Filter by owner_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: owner_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send owner_id=eq.<value> for a literal."
+                    },
+                    {
                       "name": "merged_into_id",
                       "custom": false,
                       "kind": "uuid",
@@ -3569,7 +3672,7 @@
                     "min": ["name", "created_at", "updated_at"],
                     "max": ["name", "created_at", "updated_at"],
                     "money": {},
-                    "group_by": ["name", "company_id", "merged_into_id", "created_by"]
+                    "group_by": ["name", "company_id", "owner_id", "merged_into_id", "created_by"]
                   }
                 },
                 "columns": [
@@ -3703,6 +3806,22 @@
                     }
                   },
                   {
+                    "name": "owner_id",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": true,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Owner id",
+                    "description": "Optional: the user or agent responsible for the contact.",
+                    "values": null,
+                    "exposed": true,
+                    "references": {
+                      "table": "principals",
+                      "column": "id"
+                    }
+                  },
+                  {
                     "name": "additional_props",
                     "type": "TEXT",
                     "kind": "json",
@@ -3758,6 +3877,14 @@
                     "on_delete": "NO ACTION"
                   },
                   {
+                    "columns": ["owner_id"],
+                    "references": {
+                      "table": "principals",
+                      "columns": ["id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
                     "columns": ["organization_id", "company_id"],
                     "references": {
                       "table": "companies",
@@ -3780,7 +3907,7 @@
                 "origin": "built_in",
                 "archived": false,
                 "label": "Deals",
-                "description": "A potential sale (also called an opportunity): a name, an optional amount and expected close date, an owner, sitting in one stage of one pipeline. Change the stage with deals.move_stage; link companies and contacts through associations.",
+                "description": "A potential sale (also called an opportunity): a name, an optional amount and expected close date, an owner and a main company (company_id), sitting in one stage of one pipeline. Change the stage with deals.move_stage; link further companies and contacts through associations.",
                 "associable": true,
                 "resource": {
                   "name": "deals",
@@ -3885,6 +4012,14 @@
                       "description": "Filter by owner_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: owner_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send owner_id=eq.<value> for a literal."
                     },
                     {
+                      "name": "company_id",
+                      "custom": false,
+                      "kind": "uuid",
+                      "operators": ["eq", "neq", "in", "is"],
+                      "indexed": false,
+                      "description": "Filter by company_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: company_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send company_id=eq.<value> for a literal."
+                    },
+                    {
                       "name": "closed_at",
                       "custom": false,
                       "kind": "timestamp",
@@ -3941,12 +4076,12 @@
                       "description": "Only rows linked to the live tag with exactly this name (trimmed, case-sensitive: unlike tags?name=, which folds ASCII case). An unknown name gives an empty page. Needs tags:read and associations:read."
                     },
                     {
-                      "name": "company_id",
+                      "name": "linked_company_id",
                       "custom": true,
                       "kind": null,
                       "operators": [],
                       "indexed": null,
-                      "description": "Only deals linked to this company (an association)."
+                      "description": "Only deals linked to this company by an association; the main company is the company_id filter."
                     },
                     {
                       "name": "contact_id",
@@ -3997,6 +4132,7 @@
                       "currency",
                       "expected_close_date",
                       "owner_id",
+                      "company_id",
                       "created_by"
                     ]
                   }
@@ -4158,6 +4294,22 @@
                     }
                   },
                   {
+                    "name": "company_id",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": true,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Main company",
+                    "description": "The deal's main company (the customer); further companies are associations.",
+                    "values": null,
+                    "exposed": true,
+                    "references": {
+                      "table": "companies",
+                      "column": "id"
+                    }
+                  },
+                  {
                     "name": "closed_at",
                     "type": "TEXT",
                     "kind": "timestamp",
@@ -4264,6 +4416,14 @@
                     "references": {
                       "table": "pipeline_stages",
                       "columns": ["pipeline_id", "id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["organization_id", "company_id"],
+                    "references": {
+                      "table": "companies",
+                      "columns": ["organization_id", "id"]
                     },
                     "on_delete": "NO ACTION"
                   }
@@ -5558,6 +5718,32 @@
                 "foreign_keys": []
               },
               {
+                "name": "interaction_kinds",
+                "origin": "built_in",
+                "archived": false,
+                "label": "Interaction kinds",
+                "description": "The kinds of interaction on a timeline: one row per kind the deployment accepts, referenced by interactions.kind. Reference data added only by migrations; no operation reads or writes it.",
+                "associable": false,
+                "resource": null,
+                "columns": [
+                  {
+                    "name": "kind",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": false,
+                    "primary_key": true,
+                    "default": null,
+                    "label": "Kind",
+                    "description": "The kind name, for example message or reaction.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  }
+                ],
+                "derived": [],
+                "foreign_keys": []
+              },
+              {
                 "name": "interaction_participants",
                 "origin": "built_in",
                 "archived": false,
@@ -5899,7 +6085,10 @@
                     "description": "message or reaction.",
                     "values": ["message", "reaction"],
                     "exposed": true,
-                    "references": null
+                    "references": {
+                      "table": "interaction_kinds",
+                      "column": "kind"
+                    }
                   },
                   {
                     "name": "channel",
@@ -5912,7 +6101,10 @@
                     "description": "The channel it happened on: email or form.",
                     "values": ["email", "form"],
                     "exposed": true,
-                    "references": null
+                    "references": {
+                      "table": "channels",
+                      "column": "channel"
+                    }
                   },
                   {
                     "name": "direction",
@@ -6004,6 +6196,22 @@
                     "references": {
                       "table": "messages",
                       "columns": ["organization_id", "id", "thread_id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["channel"],
+                    "references": {
+                      "table": "channels",
+                      "columns": ["channel"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["kind"],
+                    "references": {
+                      "table": "interaction_kinds",
+                      "columns": ["kind"]
                     },
                     "on_delete": "NO ACTION"
                   }
@@ -6502,6 +6710,32 @@
                 ]
               },
               {
+                "name": "message_kinds",
+                "origin": "built_in",
+                "archived": false,
+                "label": "Message kinds",
+                "description": "The kinds of captured message: one row per kind the deployment accepts, referenced by messages.kind. Reference data added only by migrations; no operation reads or writes it.",
+                "associable": false,
+                "resource": null,
+                "columns": [
+                  {
+                    "name": "kind",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": false,
+                    "primary_key": true,
+                    "default": null,
+                    "label": "Kind",
+                    "description": "The kind name, for example message or reaction.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  }
+                ],
+                "derived": [],
+                "foreign_keys": []
+              },
+              {
                 "name": "messages",
                 "origin": "built_in",
                 "archived": false,
@@ -6722,7 +6956,10 @@
                     "description": "The channel the message arrived on: email or form.",
                     "values": ["email", "form"],
                     "exposed": true,
-                    "references": null
+                    "references": {
+                      "table": "channels",
+                      "column": "channel"
+                    }
                   },
                   {
                     "name": "kind",
@@ -6735,7 +6972,10 @@
                     "description": "message or reaction.",
                     "values": ["message", "reaction"],
                     "exposed": true,
-                    "references": null
+                    "references": {
+                      "table": "message_kinds",
+                      "column": "kind"
+                    }
                   },
                   {
                     "name": "external_id",
@@ -6865,6 +7105,22 @@
                     "references": {
                       "table": "threads",
                       "columns": ["organization_id", "id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["channel"],
+                    "references": {
+                      "table": "channels",
+                      "columns": ["channel"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["kind"],
+                    "references": {
+                      "table": "message_kinds",
+                      "columns": ["kind"]
                     },
                     "on_delete": "NO ACTION"
                   }
@@ -8468,7 +8724,10 @@
                     "description": "Where the conversation happens: email or form.",
                     "values": ["email", "form"],
                     "exposed": true,
-                    "references": null
+                    "references": {
+                      "table": "channels",
+                      "column": "channel"
+                    }
                   },
                   {
                     "name": "subject",
@@ -8499,6 +8758,14 @@
                     "references": {
                       "table": "principals",
                       "columns": ["id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["channel"],
+                    "references": {
+                      "table": "channels",
+                      "columns": ["channel"]
                     },
                     "on_delete": "NO ACTION"
                   }

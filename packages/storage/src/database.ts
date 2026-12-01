@@ -87,6 +87,7 @@ export interface CompaniesTable {
   deleted_at: NullableTimestamp
   name: string
   domain: string | null
+  owner_id: string | null
   additional_props: AdditionalPropsColumn
 }
 export interface ContactsTable {
@@ -99,6 +100,7 @@ export interface ContactsTable {
   name: string | null
   company_id: string | null
   merged_into_id: string | null
+  owner_id: string | null
   additional_props: AdditionalPropsColumn
 }
 /** The kinds `identities.kind` holds, one per row of `identity_kinds`; `@vibase/api`'s `IDENTITY_KINDS` is the list in code, pinned equal by its `address-kind.typecheck.ts`. */
@@ -115,9 +117,22 @@ export interface IdentitiesTable {
   contact_id: string | null
   own: BooleanColumn
 }
-/** Instance-wide reference data ([[CORE721]] D13): the identity kinds `identities.kind` references. Only numbered migrations write it; no operation reads it. */
+/** Instance-wide reference data ([[CORE721]] D13): the identity kinds `identities.kind` references. Only the CRM genesis writes it ([[CORE758]] D3); no operation reads it. */
 export interface IdentityKindsTable {
   kind: string
+}
+/** The CRM reference tables of [[CORE773]] D7, as `identity_kinds`: only the CRM genesis writes them and no operation reads them; `@vibase/api`'s vocabulary constants are pinned equal to their rows. D1 only. */
+export interface ChannelsTable {
+  channel: string
+}
+export interface MessageKindsTable {
+  kind: string
+}
+export interface InteractionKindsTable {
+  kind: string
+}
+export interface ConnectionProvidersTable {
+  provider: string
 }
 export interface UsersTable {
   id: string
@@ -278,6 +293,7 @@ export interface DealsTable {
   currency: string | null
   expected_close_date: string | null
   owner_id: string | null
+  company_id: string | null
   closed_at: NullableTimestamp
   created_by: string
   deleted_at: NullableTimestamp
@@ -367,16 +383,6 @@ export interface FormTagsTable {
   form_id: string
   tag_id: string
   created_at: Timestamp
-}
-/** [[CHN5]] D4, D41: the refresh token as AES-256-GCM ciphertext (base64url of iv || ciphertext || tag). Insert-only; the newest row is live. Machinery, no events. D1 only. */
-export interface ConnectionCredentialsTable {
-  id: string
-  organization_id: string
-  created_by: string
-  created_at: Timestamp
-  connection_id: string
-  refresh_token_ciphertext: string
-  key_version: IntegerColumn
 }
 /** [[CHN5]] D14: the Gmail `watch` registration of a connection. Machinery; nothing writes it until CHN141. D1 only. */
 export interface ConnectionWatchesTable {
@@ -580,7 +586,6 @@ export interface StorageDatabase {
   forms: FormsTable
   form_allowed_origins: FormAllowedOriginsTable
   form_tags: FormTagsTable
-  connection_credentials: ConnectionCredentialsTable
   connection_watches: ConnectionWatchesTable
   connection_sync_state: ConnectionSyncStateTable
   connection_sync_cursors: ConnectionSyncCursorsTable
@@ -589,6 +594,10 @@ export interface StorageDatabase {
   message_sources: MessageSourcesTable
   thread_sources: ThreadSourcesTable
   identity_kinds: IdentityKindsTable
+  channels: ChannelsTable
+  message_kinds: MessageKindsTable
+  interaction_kinds: InteractionKindsTable
+  connection_providers: ConnectionProvidersTable
 }
 
 export type Table = keyof StorageDatabase & string
@@ -604,8 +613,6 @@ export interface SecretColumns {
   /** [[CORE25]] D23: the object keys never appear in a read schema; the content operations read them with `selectColumns`. */
   messages: 'content_key' | 'content_sha256'
   files: 'storage_key'
-  /** [[CHN5]] D41: the ciphertext of the refresh token; only the credentials module selects it, by an explicit column list. */
-  connection_credentials: 'refresh_token_ciphertext'
 }
 export type PublicColumn<T extends Table> = Exclude<
   ColumnOf<T>,
@@ -667,6 +674,7 @@ export const COLUMN_KINDS = {
     deleted_at: 'timestamp',
     name: 'text',
     domain: 'text',
+    owner_id: 'uuid',
     additional_props: 'json',
   },
   contacts: {
@@ -679,9 +687,14 @@ export const COLUMN_KINDS = {
     name: 'text',
     company_id: 'uuid',
     merged_into_id: 'uuid',
+    owner_id: 'uuid',
     additional_props: 'json',
   },
   identity_kinds: { kind: 'text' },
+  channels: { channel: 'text' },
+  message_kinds: { kind: 'text' },
+  interaction_kinds: { kind: 'text' },
+  connection_providers: { provider: 'text' },
   identities: {
     id: 'uuid',
     created_at: 'timestamp',
@@ -851,6 +864,7 @@ export const COLUMN_KINDS = {
     currency: 'text',
     expected_close_date: 'text',
     owner_id: 'uuid',
+    company_id: 'uuid',
     closed_at: 'timestamp',
     created_by: 'uuid',
     deleted_at: 'timestamp',
@@ -928,15 +942,6 @@ export const COLUMN_KINDS = {
     form_id: 'uuid',
     tag_id: 'uuid',
     created_at: 'timestamp',
-  },
-  connection_credentials: {
-    id: 'uuid',
-    organization_id: 'uuid',
-    created_by: 'uuid',
-    created_at: 'timestamp',
-    connection_id: 'uuid',
-    refresh_token_ciphertext: 'text',
-    key_version: 'integer',
   },
   connection_watches: {
     connection_id: 'uuid',

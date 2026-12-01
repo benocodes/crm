@@ -167,7 +167,7 @@ describe('deals over REST', () => {
 })
 
 describe('deal links over REST (CORE136)', () => {
-  it('links a deal to a company, filters by company_id, embeds the edges, and the filter needs contacts:read for contact_id', async () => {
+  it('links a deal to a company, filters by linked_company_id, embeds the edges, and the filter needs contacts:read for contact_id', async () => {
     const { open } = await setup()
     const ALL = [
       ...FULL,
@@ -190,9 +190,9 @@ describe('deal links over REST (CORE136)', () => {
         })
       ).status,
     ).toBe(201)
-    expect((await call(ALL, 'GET', `/api/v1/deals?company_id=${co.id}`)).body.data.map((x: any) => x.id)).toEqual([
-      d.id,
-    ])
+    expect(
+      (await call(ALL, 'GET', `/api/v1/deals?linked_company_id=${co.id}`)).body.data.map((x: any) => x.id),
+    ).toEqual([d.id])
     expect((await call(ALL, 'GET', `/api/v1/deals/${d.id}?include=associations`)).body.associations).toHaveLength(1)
     const noContacts = ALL.filter((x) => x !== 'contacts:read')
     const denied = await call(noContacts, 'GET', `/api/v1/deals?contact_id=${co.id}`)
@@ -201,7 +201,7 @@ describe('deal links over REST (CORE136)', () => {
     const noAssoc = await call(
       ALL.filter((x) => x !== 'associations:read'),
       'GET',
-      `/api/v1/deals?company_id=${co.id}`,
+      `/api/v1/deals?linked_company_id=${co.id}`,
     )
     expect([noAssoc.status, noAssoc.body.error.code]).toEqual([403, 'insufficient_scope'])
     expect(noAssoc.body.error.message).toContain('associations:read')

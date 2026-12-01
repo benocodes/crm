@@ -46,6 +46,7 @@ import {
   type ApiKeyControlRuntime,
   type ApprovalBound,
   type ConnectorSettingsRuntime,
+  type CredentialStore,
   type AuditRuntime,
   type AuthAdapter,
   type InvitationsRuntime,
@@ -102,6 +103,7 @@ import {
   readControlMigrations,
   webhookStore,
   apiKeyStore,
+  credentialStore,
   readMigrationState,
   runAuthSweep,
   type ControlDb,
@@ -318,6 +320,15 @@ function withBearerCors(res: Response, origin: string): Response {
 }
 
 /**
+ * [[CORE758]] D8: the connection credentials' port, over the Worker's control binding (never `DB`) and the instance's organisation, which the caller takes from its CRM binding (the deployment row).
+ * The OAuth callback, the connection delete and every token resolver (the sync run, the watch renewal, the send transport) are handed one of these.
+ */
+export function credentialStoreFor(env: Pick<D1WorkerEnv, 'CONTROL_DB'>, organizationId: string): CredentialStore {
+  if (!env.CONTROL_DB) throw new Error('the credential store needs the CONTROL_DB binding')
+  return credentialStore(openControlDb(env.CONTROL_DB), organizationId)
+}
+
+/**
  * The composition of the open D1 Worker ([[CORE38]] P5), built once per isolate. The deployment marker drives the storage
  * binding (a missing `deployment` table counts as absent): while it is absent every route but `/health` and the two OpenAPI documents is `503 not_initialised`, and an absent marker is
  * never cached, so a bootstrap run after an earlier 503 is picked up by the next request. A bad auth or CORS configuration
@@ -436,6 +447,8 @@ export function composeD1Worker(
     counted?: {
       budget: TickBudget
       fetch: typeof fetch
+      /** The control binding the tick counts ([[CORE337]] P2): the transport's credential reads and rotations are spent from its budget. */
+      control: D1Like | undefined
       bodies: R2BucketLike
       instances: GmailSyncInstances | undefined
     },
@@ -453,8 +466,12 @@ export function composeD1Worker(
           // Review 737.52: a failed read is not "no Gmail", which would end the send for good.
           if (unreadable) return TRANSPORT_UNAVAILABLE
           if (!config) return null
+          // No control database, no credential to send with: the attempt is retried, never ended as the connection's fault.
+          const controlDb = counted ? counted.control : env.CONTROL_DB
+          if (!controlDb) return TRANSPORT_UNAVAILABLE
           return gmailTransport({
             binding,
+            credentials: credentialStoreFor({ CONTROL_DB: controlDb }, binding.organizationId),
             organizationId: binding.organizationId,
             config,
             objects: r2ObjectStore(counted ? counted.bodies : env.BODIES!),
@@ -781,8 +798,11 @@ export function composeD1Worker(
     : null
   // [[CORE577]] D21: ONE Google key cache for this Worker (an isolate), whichever app serves a request: the recorder's per-request apps share it. It fetches the keys plainly, never through the recorder.
   const googleKeys = createGoogleKeyCache({ fetch: deps.fetch ?? ((input, init) => fetch(input, init)), now: clock })
-  const buildApp = (binding: D1Binding, googleFetch: typeof fetch | undefined): App =>
-    createApp({
+  const buildApp = (binding: D1Binding, googleFetch: typeof fetch | undefined): App => {
+    // [[CORE758]] D8: one store for this app. Null only without CONTROL_DB, where every route but the health check and the documents is already refused.
+    const credentials = env.CONTROL_DB ? credentialStoreFor(env, binding.organizationId) : null
+    return createApp({
+      credentials,
       storage: () => binding,
       invitations,
       oauthClients,
@@ -791,20 +811,25 @@ export function composeD1Worker(
       apiKeys,
       connectorSettings,
       workspace: { adapter: authAdapter, cliClientId },
-      gmail: {
-        // [[CORE572]] P2: the callback's session mode is named per auth provider, never inferred. Better Auth: the browser must hold the starter's live session (the reader is Better Auth's own lookup over `CONTROL_DB`).
-        // Clerk and none: state-only (D9, an accepted gap: there is no same-origin session to read).
-        session: builtIn
-          ? { mode: 'better-auth', read: (headers) => builtInAuth().sessionSubject(headers) }
-          : { mode: 'state-only' },
-        ...(builtIn ? { roleOf: membershipRoleReader(binding, 'better-auth') } : {}),
-        load: () => gmailLoader.load(),
-        // [[UI469]] D5: with the app served, an unset CONNECT_RETURN_URL returns the connect flow to the instance's own Connected accounts page.
-        ...(env.ASSETS ? { defaultReturnPath: '/app/accounts' } : {}),
-        ...(googleFetch ? { fetch: googleFetch } : {}),
-        keys: googleKeys,
-        ...(env.GMAIL_SYNC ? { instances: env.GMAIL_SYNC } : {}),
-      },
+      ...(credentials
+        ? {
+            gmail: {
+              credentials,
+              // [[CORE572]] P2: the callback's session mode is named per auth provider, never inferred. Better Auth: the browser must hold the starter's live session (the reader is Better Auth's own lookup over `CONTROL_DB`).
+              // Clerk and none: state-only (D9, an accepted gap: there is no same-origin session to read).
+              session: builtIn
+                ? { mode: 'better-auth', read: (headers) => builtInAuth().sessionSubject(headers) }
+                : { mode: 'state-only' },
+              ...(builtIn ? { roleOf: membershipRoleReader(binding, 'better-auth') } : {}),
+              load: () => gmailLoader.load(),
+              // [[UI469]] D5: with the app served, an unset CONNECT_RETURN_URL returns the connect flow to the instance's own Connected accounts page.
+              ...(env.ASSETS ? { defaultReturnPath: '/app/accounts' } : {}),
+              ...(googleFetch ? { fetch: googleFetch } : {}),
+              keys: googleKeys,
+              ...(env.GMAIL_SYNC ? { instances: env.GMAIL_SYNC } : {}),
+            },
+          }
+        : {}),
       webhooks,
       corsOrigins,
       version: vars.VERSION || 'dev',
@@ -816,6 +841,7 @@ export function composeD1Worker(
       ...(deps.definitions ? { definitions: deps.definitions } : {}),
       ...(deps.extend ? { extend: deps.extend } : {}),
     })
+  }
 
   async function ensure(): Promise<App | undefined> {
     if (app) return app
@@ -866,6 +892,7 @@ export function composeD1Worker(
     return {
       pages: {
         binding: found.binding,
+        credentials: credentialStoreFor(env, found.organizationId),
         organizationId: found.organizationId,
         objects: r2ObjectStore(env.BODIES),
         streams: deps.streams ?? workerdStreams(),
@@ -943,6 +970,7 @@ export function composeD1Worker(
         transports: transportsFor(found.binding, {
           budget,
           fetch: outbound,
+          control: env.CONTROL_DB ? countD1(env.CONTROL_DB, budget) : undefined,
           bodies: countCalls(
             env.BODIES ?? ({} as R2BucketLike),
             ['get', 'put', 'delete', 'createMultipartUpload'],
@@ -1080,6 +1108,7 @@ export function composeD1Worker(
           const cronFetch = recording.fetchFor({ id: `cron-${at}`, start: new Date(at) })
           const renewed = await renewWatches({
             binding: found.binding,
+            credentials: credentialStoreFor(env, found.organizationId),
             organizationId: found.organizationId,
             clock,
             newId,

@@ -12,7 +12,7 @@ export const fixtures: Record<string, ContractFixture> = {
     patch: async () => ({ description: 'Edited' }),
   },
   // Connections (CHN140): read plus delete; a connection exists only through the OAuth callback, so the fixture seeds one the way a connect leaves it
-  // (an own identity, the connection, its four machinery rows). `delete` is human-only (connections:write is not agent-grantable).
+  // (an own identity, the connection, its sync-state and cursor rows). `delete` is human-only (connections:write is not agent-grantable).
   connections: {
     async make(kit) {
       const own = await kit.insert('identities', {
@@ -29,11 +29,6 @@ export const fixtures: Record<string, ContractFixture> = {
         status: 'active',
         granted_scopes: ['openid', 'email'],
         connected_at: '2026-11-05T09:00:00.000Z',
-      })
-      await kit.insert('connection_credentials', {
-        connection_id: c.id,
-        refresh_token_ciphertext: 'c2VhbGVk',
-        key_version: 1,
       })
       await kit.insert('connection_sync_state', { connection_id: c.id })
       await kit.insert('connection_sync_cursors', { connection_id: c.id, cursor: '1' })

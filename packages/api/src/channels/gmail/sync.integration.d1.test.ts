@@ -1,8 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { uuidv7 } from '@vibase/storage'
-import { openToken } from '../../connections/credentials.js'
+import { openToken, sealToken } from '../../connections/credentials.js'
 import { memoryObjectStore } from '../../objects/store.js'
-import { openD1Engine, type Engine } from '../../test/engines.js'
+import { controlCredentials, openD1Engine, type Engine } from '../../test/engines.js'
 import { FAKE_ENDPOINTS, FakeGoogle } from '../../test/google.js'
 import { FakeGmail, type BuiltGmailMessage } from '../../test/gmail.js'
 import { gmailFixture } from '../../test/gmail-fixtures.js'
@@ -22,6 +22,7 @@ import {
   type Scan,
   type ScanStart,
 } from './sync.js'
+import { namedInSchema } from '@vibase/storage-d1/test'
 
 // [[CHN149]] / [[CHN5]] cycle 3: the capture pages (history, backfill, recovery) and the token resolver on local D1, over FakeGmail (wire forms), FakeGoogle's
 // token endpoint and a memory object store. Nothing reaches the network: the only `fetch` is FakeGoogle's, and it refuses every other origin.
@@ -106,6 +107,7 @@ async function setup(
   const objects = recordingObjectStore(memoryObjectStore())
   const deps: GmailSyncDeps = {
     binding: eng.binding,
+    credentials: eng.credentials!,
     organizationId: eng.organizationId,
     objects,
     streams: nodeStreams(),
@@ -471,19 +473,26 @@ describe('token resolver and refresh', () => {
     expect(google.refreshRequests.filter((r) => r.refresh_token === s.refreshToken)).toHaveLength(2)
   })
 
-  it('a refresh response with a new refresh token inserts a row sealed under the configured key and version and deletes the older rows', async () => {
+  it('a refresh response with a new refresh token inserts a row sealed under the configured key and version and deletes the older rows, in the control database', async () => {
     const s = await setup({ keyVersion: 7 })
-    const [old] = await e.rows('connection_credentials')
+    const [old] = await controlCredentials(e)
     google.rotateRefreshTokens(true)
     await captureHistoryPage(s.deps, s.id)
-    const rows = await e.rows('connection_credentials')
+    const rows = await controlCredentials(e)
     expect(rows).toHaveLength(1)
     expect(rows[0]!.id).not.toBe(old!.id)
-    expect(rows[0]).toMatchObject({ connection_id: s.id, key_version: 7, created_by: e.userId })
-    const opened = await openToken(KEY, rows[0]!.refresh_token_ciphertext as string)
+    expect(rows[0]).toMatchObject({
+      connection_id: s.id,
+      organization_id: e.organizationId,
+      key_version: 7,
+      created_by: e.userId,
+      created_at: now.toISOString(),
+    })
+    const opened = await openToken(KEY, rows[0]!.sealed as string)
     expect(opened).toMatch(/^rt-/)
     expect(opened).not.toBe(s.refreshToken)
-    expect(rows[0]!.refresh_token_ciphertext).not.toContain(opened)
+    expect(rows[0]!.sealed).not.toContain(opened)
+    expect(await namedInSchema(e.d1!, 'connection_credentials')).toEqual([])
     // The next page uses the new refresh token.
     await captureHistoryPage(s.deps, s.id)
     expect(google.refreshRequests.at(-1)!.refresh_token).toBe(opened)
@@ -491,9 +500,56 @@ describe('token resolver and refresh', () => {
 
   it('a response without a refresh token changes nothing', async () => {
     const s = await setup()
-    const before = await e.rows('connection_credentials')
+    const before = await controlCredentials(e)
+    expect(before).toHaveLength(1)
     await captureHistoryPage(s.deps, s.id)
-    expect(await e.rows('connection_credentials')).toEqual(before)
+    expect(await controlCredentials(e)).toEqual(before)
+  })
+
+  it('a rotate that fails throws and leaves the old credential, alone, usable', async () => {
+    const s = await setup()
+    const before = await controlCredentials(e)
+    google.rotateRefreshTokens(true)
+    // `rotate` is one batch: the insert, then the delete. A fault on the delete must take the insert with it.
+    await e
+      .control!.prepare(
+        "create trigger fault_rotate before delete on connection_credentials begin select raise(abort, 'injected fault'); end",
+      )
+      .run()
+    try {
+      await expect(captureHistoryPage(s.deps, s.id)).rejects.toThrow()
+    } finally {
+      await e.control!.prepare('drop trigger fault_rotate').run()
+    }
+    expect(await controlCredentials(e)).toEqual(before)
+    expect((await e.rows('connections'))[0]!.status).toBe('active')
+  })
+
+  it('reads the newest row of the connection: a later row wins over the one the connect wrote', async () => {
+    const s = await setup()
+    const later = google.issueRefreshToken()
+    await e.credentials!.insert({
+      id: uuidv7(now),
+      connectionId: s.id,
+      sealed: await sealToken(KEY, later, crypto.getRandomValues(new Uint8Array(12))),
+      keyVersion: 1,
+      createdBy: e.userId,
+      createdAt: new Date(NOW.getTime() + DAY).toISOString(),
+    })
+    await captureHistoryPage(s.deps, s.id)
+    expect(google.refreshRequests.at(-1)!.refresh_token).toBe(later)
+  })
+
+  it.each([
+    ['no_credential', 'delete from connection_credentials'],
+    ['credential_unreadable', "update connection_credentials set sealed = 'unreadable'"],
+  ])('%s: thrown from the control database, no Google call, not reauth', async (code, statement) => {
+    const s = await setup()
+    await e.control!.prepare(statement).run()
+    const requests = google.refreshRequests.length
+    await expect(captureHistoryPage(s.deps, s.id)).rejects.toThrow(new RegExp(code))
+    expect((await e.rows('connections'))[0]!.status).toBe('active')
+    expect(google.refreshRequests.length).toBe(requests)
   })
 
   it('a credential under another key version throws credential_key_mismatch: not reauth, no Google call', async () => {
@@ -587,7 +643,7 @@ describe('inactive connections', () => {
       cursor: await cursor(),
       conn: await e.rows('connections'),
       state: await e.rows('connection_sync_state'),
-      creds: await e.rows('connection_credentials'),
+      creds: await controlCredentials(e),
       messages: await count('messages'),
     })
     const before = await snapshot()
@@ -751,7 +807,7 @@ describe('secrecy and step returns', () => {
       'attachments',
     ]
     const rows = JSON.stringify(await Promise.all(tables.map((t) => e.rows(t).catch(() => []))))
-    const creds = JSON.stringify(await e.rows('connection_credentials'))
+    const creds = JSON.stringify(await controlCredentials(e))
     for (const secret of secrets) {
       for (const [where, text] of Object.entries({
         rows,

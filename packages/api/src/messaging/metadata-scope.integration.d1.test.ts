@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { execute, uuidv7 } from '@vibase/storage'
 import { openActionKit, type ActionKit, type Actor } from '../test/action-kit.js'
-import { connectOperation } from '../connections/connect.js'
+import { connectMailbox } from '../connections/connect-mailbox.js'
 import { memoryObjectStore } from '../objects/store.js'
 import { ScopeSet } from '../scopes.js'
 import { captureMessage } from '../test/capture-kit.js'
@@ -49,23 +49,16 @@ beforeEach(async () => {
   }
   const tenant = { kind: 'tenant' as const, actorId: k.owner.id, organizationId: k.organizationId }
   connection = (
-    await execute(
-      k.binding,
-      tenant,
-      connectOperation(env, {
-        google_sub: 'meta-owner',
-        mailbox: 'owner@example.test',
-        own_addresses: ['owner@example.test'],
-        granted_scopes: [
-          'https://www.googleapis.com/auth/gmail.readonly',
-          'https://www.googleapis.com/auth/gmail.send',
-        ],
-        ciphertext: 'fake-encrypted-token',
-        key_version: 1,
-        cursor: '1000',
-      }),
-    )
-  ).value.connection_id
+    await connectMailbox({ binding: k.binding, credentials: k.credentials }, env, {
+      google_sub: 'meta-owner',
+      mailbox: 'owner@example.test',
+      own_addresses: ['owner@example.test'],
+      granted_scopes: ['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.send'],
+      sealed: 'fake-encrypted-token',
+      key_version: 1,
+      cursor: '1000',
+    })
+  ).connection_id
   const msg = captureMessage(k.organizationId, { provider_thread_id: 'anchor-thread', attachments: 1 })
   const result = await execute(
     k.binding,

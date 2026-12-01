@@ -29,18 +29,27 @@ Read these first (they live in the separate knowledge repo, cloned at `knowledge
 
 | Repo | Path | Holds |
 |---|---|---|
-| `benocodes/crm` | this repo | code, skills, issues, the project board |
-| `benocodes/crm-knowledge` (private) | `knowledge/` (gitignored here, its own `.git`) | vision, architecture, milestones, specs, plans, retros, discussions, `project-state.md` |
+| `benocodes/crm` | this repo | code, issues, the project board |
+| `benocodes/crm-knowledge` (private) | `knowledge/` (gitignored here, its own `.git`) | contributor skills, vision, architecture, milestones, specs, plans, retros, discussions, `project-state.md` |
 
 The delivery board is the GitHub project **crm** (project 3): https://github.com/users/benocodes/projects/3 (IDs and
-queries in the `board` skill, `.agents/skills/board/SKILL.md`).
+queries in the `board` skill, `knowledge/agent-skills/board/SKILL.md`).
 
 `knowledge/` is a nested git repo. Use `git -C knowledge ...` for it; a commit in one repo never
-touches the other. Specs and plans land on `knowledge/`'s `main`; code lands through PRs on `benocodes/crm`.
+touches the other. Specs, plans and skills land on `knowledge/`'s `main`; code lands through PRs on `benocodes/crm`.
+A worktree's `knowledge/` is a link to the main checkout's clone, made by `pnpm install`
+(`scripts/link-knowledge.sh`). CI and outside clones have no knowledge repo: no build or test may read it.
 
 ## Workflow (skills)
 
-The lifecycle is issue-driven. Skills live in `.agents/skills/`:
+The lifecycle is issue-driven. Skills live in `knowledge/agent-skills/`; `.agents/skills` and `.claude/skills` are
+links to it. (`knowledge/skills/` holds the public skills for people who use an instance, not these.)
+
+Every checkout reads that one working copy, so a saved edit is live for all sessions at once. A skill change that
+is true of `main` today may be made and committed at once. One that describes unmerged code is not made yet: write
+it as `skills.patch` in the cycle folder (paths relative to `knowledge/`; make it from a scratch copy), and after the
+PR merges apply it (`git -C knowledge apply`), commit and push. (User ruling on the location: 2026-12-01, #776.)
+
 
 | Stage | Skill |
 |---|---|
@@ -107,7 +116,8 @@ Current `AGENTS.md` product rules, gates and standing exceptions take precedence
 in either runtime's role prompts. Update both sets when changing a shared workflow rule.
 
 **Per cycle:** planner `spec` (if the spec isn't approved) → planner `plan` → coder (affected tests green) →
-gate-tester (full gate; on red: coder → gate-tester, until green; these rounds are free) →
+gate-tester (full gate; on red: coder → gate-tester, until green; these rounds are free; no gate when only `.md`
+files changed since the last green one) →
 e2e-tester (only if the charter has an E2E scenario; on failure: coder → e2e-tester, until it passes) → planner `review` (on changes requested: coder → e2e-tester if any → review; **at most two coder rounds in total**; gate-fix and user-ruling rounds are free) → planner
 `retro` → orchestrator opens the PR, waits for checks, merges (`gh pr merge --squash --delete-branch`),
 removes the worktree and its test DB, and checkpoints SPRINT.md. Cycles that build on each other run in
@@ -127,7 +137,7 @@ Next Action) and tells the user before any of these, and never works around one:
 - **production:** a deploy, a migration, a secret or a provider (Clerk) change on a deployed environment,
   except what **Environments** below grants on the agents' own instances;
 - **public announcements:** releases, posts, emails or messages to people outside the repo;
-- **irreversible data changes:** dropping any database other than Vibase's own test databases,
+- **irreversible data changes:** dropping any database other than Vibase's own test databases and `smoked1`'s `vb-` databases (Environments),
   force-pushing, deleting branches the sprint didn't create.
 
 It also stops when the fix loop exhausts its two coder rounds, when an agent is blocked on something no other
@@ -175,6 +185,7 @@ scripts.
 - create its resources under the `vb-` naming (databases `vb-crm-smoked1` and `vb-control-smoked1`, the Worker
   `vb-smoked1`, and its queues, workflows and buckets named `vb-<kind>-smoked1`), apply the control-plane
   migrations to them, and move `smoked1` onto them (the rename and the Better Auth cutover, [[OPS250]]);
+- drop and recreate its own `vb-` databases to reinstall it from scratch;
 - set Worker secrets on whichever Worker serves it (`wrangler secret put --env smoked1`, or the guarded setup
   scripts), for example `AUTH_GOOGLE_CLIENT_ID` and `AUTH_GOOGLE_CLIENT_SECRET`, and generate, set or
   regenerate its own `AUTH_SECRET` (Better Auth, [[CORE243]]; regenerating signs everyone out of `smoked1`);
@@ -189,7 +200,7 @@ a source: the user copies a value into `.env.smoked1` first.
 Still hard stops on `smoked1`, until the user confirms each: deleting the old `vault-smoked1` resources, DNS
 and custom-domain changes, and creating any resource not listed above.
 
-(User rulings: 2026-10-28, 2026-11-13, 2026-11-14, 2026-11-16, 2026-11-30; [[OPS250]], [[CORE259]], [[OPS262]], [[CORE294]], [[OPS210]], [[CORE721]] 721.53.)
+(User rulings: 2026-10-28, 2026-11-13, 2026-11-14, 2026-11-16, 2026-11-30, 2026-12-01; [[CORE758]] 758.6, [[OPS250]], [[CORE259]], [[OPS262]], [[CORE294]], [[OPS210]], [[CORE721]] 721.53.)
 
 **Clerk dev instance.** It is the agents' own for tests and E2E: they may configure it (session-token claims
 such as `vibase_role`, OAuth applications, device grant, dynamic client registration) and create and delete
@@ -291,7 +302,7 @@ in-place edits ([[CORE29]] retro).
   `vb-<env>`, `vb-crm-<env>`, `vb-bodies-<env>` for a new instance and take an existing instance's names from its
   record (settings file, or `wrangler.jsonc`'s env block), refusing a differing name flag ([[OPS276]]).
 - UUIDv7 primary keys (`uuid_generate_v7()`), never v4.
-- Migrations: forward-only; D1 starts at `0001_genesis.sql` per database, frozen at the first public release (`genesis-freeze.test.ts`), every change a new numbered file.
+- Migrations: forward-only, one `0001_genesis.sql` per D1 database. Genesis is open while there are no users (758.2): a schema change edits it in place, re-pins `genesis-pin.test.ts` and adds a reinstall changeset; instances are reinstalled, never upgraded, across it. Detail: `db-schema-and-migrations`.
 - Commits: Conventional Commits (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`, ...). Branches:
   `<type>/<issue#>-<slug>`.
 - Work in a git **worktree** per cycle; never switch branches in the main checkout.
@@ -346,11 +357,12 @@ Carried over from the predecessor product, where each cost real time. Add new on
    Writes that skip events are allowed only when they are not resources and a spec decision names them:
    identity bookkeeping, channel machinery tables, the `bootstrap` script, the
    execution lease columns, the D1 full-text search indexes,
-   `identity_kinds` (migrations only), and the
-   control-plane database `CONTROL_DB` (`auth_*`, `control_deployment`, `invitations`, `control_audit`, the four `webhook_*` tables, `api_keys`, `connector_settings`).
+   the CRM reference tables (`identity_kinds` and the vocabularies of [[CORE773]] D7), and the
+   control-plane database `CONTROL_DB` (`auth_*`, `control_deployment`, `invitations`, `control_audit`, the four `webhook_*` tables, `api_keys`, `connector_settings`, `connection_credentials`).
    The exact tables and columns, who may write each and the deciding spec are the table in `api-routes`
-   ("Writes that emit no event"); read it before writing to any of them. No operation may touch
-   `CONTROL_DB` (`control-boundary.test.ts`, [[CORE259]] D5). If such a write has a tenant-visible
+   ("Writes that emit no event"); read it before writing to any of them. No operation reaches
+   `CONTROL_DB` itself; it may call a port that composition builds from the control store (the Gmail settings
+   loader, the credential store) (`control-boundary.test.ts`, [[CORE259]] D5, [[CORE758]] D8). If such a write has a tenant-visible
    consequence (a membership, a connection's status), that consequence must still emit its event. Add a
    new exception through a spec decision and a row in that table, never ad hoc.
 6. **Raw bodies stay out of the database**, Postgres and D1 alike (R2 behind `ObjectStore`).

@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { execute, uuidv7 } from '@vibase/storage'
+import { uuidv7 } from '@vibase/storage'
 import { ScopeSet } from '@vibase/api'
 import { fakeR2Bucket } from '@vibase/api/test/objects'
 import { FAKE_GOOGLE_ORIGIN, FakeGoogle } from '@vibase/api/test/google'
@@ -7,7 +7,7 @@ import { FakeGmail } from '@vibase/api/test/gmail'
 import { seedGmailConnection } from '@vibase/api/test/gmail-sync'
 import { MIGRATIONS, d1Binding } from '@vibase/storage-d1'
 import { createMigrationTracker, recordMigrations } from '@vibase/storage-d1/test'
-import { type D1WorkerEnv } from './compose.js'
+import { type D1WorkerEnv, credentialStoreFor } from './compose.js'
 import { readDeployment } from './init-deployment.js'
 import { bootstrapD1, NOW, openWorkerD1, type WorkerD1, composeD1Worker } from './test/kit.js'
 
@@ -91,7 +91,8 @@ async function boot() {
     owner,
     target: {
       env: () => env0,
-      run: (op: never) => execute(b, { kind: 'tenant', actorId: owner, organizationId: link.organizationId }, op),
+      binding: b,
+      credentials: credentialStoreFor({ CONTROL_DB: w.control }, link.organizationId),
       d1: w.d1,
     },
   }

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 import { execute, uuidv7 } from '@vibase/storage'
 import { openActionKit, type ActionKit, type Actor } from '../test/action-kit.js'
-import { connectOperation } from '../connections/connect.js'
+import { connectMailbox } from '../connections/connect-mailbox.js'
 import { memoryObjectStore, type ObjectStore } from '../objects/store.js'
 import { ScopeSet } from '../scopes.js'
 import { captureMessage, type CaptureOverrides } from '../test/capture-kit.js'
@@ -81,20 +81,16 @@ beforeEach(async () => {
     newId: () => uuidv7(),
     randomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)),
   }
-  const out = await execute(
-    k.binding,
-    { kind: 'tenant', actorId: k.owner.id, organizationId: k.organizationId },
-    connectOperation(env, {
-      google_sub: 'send-owner',
-      mailbox: 'owner@example.test',
-      own_addresses: ['owner@example.test'],
-      granted_scopes: ['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.send'],
-      ciphertext: 'fake-encrypted-token',
-      key_version: 1,
-      cursor: '1000',
-    }),
-  )
-  connection = out.value.connection_id
+  const out = await connectMailbox({ binding: k.binding, credentials: k.credentials }, env, {
+    google_sub: 'send-owner',
+    mailbox: 'owner@example.test',
+    own_addresses: ['owner@example.test'],
+    granted_scopes: ['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.send'],
+    sealed: 'fake-encrypted-token',
+    key_version: 1,
+    cursor: '1000',
+  })
+  connection = out.connection_id
 })
 it('direct send writes an immutable descriptor and connection FK, no synthetic request/history; authorised get alone hydrates', async () => {
   const r = await direct()
@@ -389,23 +385,16 @@ it('retracted and foreign-connection messages cannot replace the authorised anch
     .run()
   const saved = connection
   connection = (
-    await execute(
-      k.binding,
-      { kind: 'tenant', actorId: k.owner.id, organizationId: k.organizationId },
-      connectOperation(envOf(), {
-        google_sub: 'foreign',
-        mailbox: 'foreign@example.test',
-        own_addresses: ['foreign@example.test'],
-        granted_scopes: [
-          'https://www.googleapis.com/auth/gmail.readonly',
-          'https://www.googleapis.com/auth/gmail.send',
-        ],
-        ciphertext: 'fake',
-        key_version: 1,
-        cursor: '1000',
-      }),
-    )
-  ).value.connection_id
+    await connectMailbox({ binding: k.binding, credentials: k.credentials }, envOf(), {
+      google_sub: 'foreign',
+      mailbox: 'foreign@example.test',
+      own_addresses: ['foreign@example.test'],
+      granted_scopes: ['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.send'],
+      sealed: 'fake',
+      key_version: 1,
+      cursor: '1000',
+    })
+  ).connection_id
   await inbound({ occurred_at: '2026-11-06T09:59:00.000Z', in_reply_to: old.external_id })
   connection = saved
   const r = await direct(writer, { mode: 'reply', thread_id: old.thread_id, subject: undefined })

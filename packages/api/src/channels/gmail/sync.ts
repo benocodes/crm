@@ -38,9 +38,12 @@ import { capturesLabels, scanLabelClause } from './labels.js'
 import { captureFilter } from '../../connections/capture-filter.js'
 import { captureSettingsRead, type CaptureSettings } from '../../connections/capture-settings.js'
 import { gmailAccessToken } from './token.js'
+import type { CredentialStore } from '../../connections/credential-store.js'
 
 export interface GmailSyncDeps {
   binding: StorageBinding
+  /** [[CORE758]] D8: the connections' sealed refresh tokens, in the control database. */
+  credentials: CredentialStore
   organizationId: string
   objects: ObjectStore
   streams: StreamPrimitives
@@ -298,15 +301,7 @@ export async function markConnectionStatus(
 /** What building a connection's Gmail client needs ([[CHN5]] D4, D68): shared by the capture pages and the watch calls. */
 export type ClientDeps = Pick<
   GmailSyncDeps,
-  | 'binding'
-  | 'organizationId'
-  | 'endpoints'
-  | 'fetch'
-  | 'gmailBaseUrl'
-  | 'clientFor'
-  | 'clock'
-  | 'newId'
-  | 'randomBytes'
+  'credentials' | 'endpoints' | 'fetch' | 'gmailBaseUrl' | 'clientFor' | 'clock' | 'newId' | 'randomBytes'
 > & {
   config: Pick<GmailConfig, 'clientId' | 'clientSecret' | 'credentialsKey' | 'keyVersion'>
 }
@@ -319,8 +314,7 @@ export function gmailClientFor(
   signal?: AbortSignal,
 ): GmailClient {
   const accessToken = gmailAccessToken({
-    binding: deps.binding,
-    organizationId: deps.organizationId,
+    credentials: deps.credentials,
     connectionId,
     ownerId,
     clientId: deps.config.clientId,

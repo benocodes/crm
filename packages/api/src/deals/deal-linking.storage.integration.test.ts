@@ -17,7 +17,7 @@ function catchApi(fn: () => unknown): ApiError {
 }
 
 // CORE136 on D1 (the oracle), [[CORE130]] D14/D15: deals are associable with companies, contacts, tasks, notes, tags and threads;
-// `deals.list` filters by tag_id / company_id / contact_id; `deals.delete` cascades its edges; the other programs treat a deal
+// `deals.list` filters by tag_id / linked_company_id / contact_id; `deals.delete` cascades its edges; the other programs treat a deal
 // edge like any other; no deal.* event ever carries `status`.
 let e: Engine
 let a: AssocKit
@@ -142,7 +142,7 @@ describe('the custom filters of deals.list (D15)', () => {
   const listOf = (query: Rec = {}, opts?: Parameters<AssocKit['call']>[2]) => a.call('deals.list', { query }, opts)
   // types sort alphabetically: companies, contacts < deals < tags, so the deal is side b for a company and a contact and side a for a tag
   it.each([
-    ['company_id', 'companies', 'b', () => a.ent.company('Co')],
+    ['linked_company_id', 'companies', 'b', () => a.ent.company('Co')],
     ['contact_id', 'contacts', 'b', () => a.ent.contact('Ct')],
     ['tag_id', 'tags', 'a', () => a.ent.tag('T')],
   ] as const)(
@@ -174,12 +174,12 @@ describe('the custom filters of deals.list (D15)', () => {
     const co = await a.ent.company()
     const d = await newDeal()
     await a.link(co, d)
-    expect(ids(await listOf({ company_id: co[1] }))).toEqual([d[1]])
+    expect(ids(await listOf({ linked_company_id: co[1] }))).toEqual([d[1]])
     for (const f of ['contact_id', 'tag_id'])
       expect(await listOf({ [f]: co[1] })).toEqual({ data: [], next_cursor: null })
   })
 
-  it.each(['company_id', 'contact_id', 'tag_id'])(
+  it.each(['linked_company_id', 'contact_id', 'tag_id'])(
     '%s: an unknown id is an empty page; a malformed one is 400',
     async (filter) => {
       expect(await listOf({ [filter]: uuidv7() })).toEqual({ data: [], next_cursor: null })
@@ -201,19 +201,19 @@ describe('the custom filters of deals.list (D15)', () => {
       await a.link(co, d)
     }
     await newDeal('not linked')
-    const p1 = await listOf({ company_id: co[1], limit: 2 })
+    const p1 = await listOf({ linked_company_id: co[1], limit: 2 })
     expect(p1.data).toHaveLength(2)
     expect(p1.next_cursor).toBe(p1.data[1].id)
-    const p2 = await listOf({ company_id: co[1], limit: 2, after: p1.next_cursor })
-    const p3 = await listOf({ company_id: co[1], limit: 2, after: p2.next_cursor })
+    const p2 = await listOf({ linked_company_id: co[1], limit: 2, after: p1.next_cursor })
+    const p3 = await listOf({ linked_company_id: co[1], limit: 2, after: p2.next_cursor })
     expect([...p1.data, ...p2.data, ...p3.data].map((r: Rec) => r.id)).toEqual(members)
     expect(p3.next_cursor).toBeNull()
-    expect(ids(await listOf({ company_id: co[1], status: 'won' }))).toEqual(members.slice(3).sort())
-    expect(ids(await listOf({ company_id: co[1], stage_id: stageId }))).toEqual(members.slice(0, 3).sort())
+    expect(ids(await listOf({ linked_company_id: co[1], status: 'won' }))).toEqual(members.slice(3).sort())
+    expect(ids(await listOf({ linked_company_id: co[1], stage_id: stageId }))).toEqual(members.slice(0, 3).sort())
     // two custom filters together AND as well
     const ct = await a.ent.contact()
     await a.link(ct, ['deals', members[1]!])
-    expect(ids(await listOf({ company_id: co[1], contact_id: ct[1] }))).toEqual([members[1]])
+    expect(ids(await listOf({ linked_company_id: co[1], contact_id: ct[1] }))).toEqual([members[1]])
   })
 
   it('tag_id on companies, contacts and tasks keeps working', async () => {
@@ -225,7 +225,7 @@ describe('the custom filters of deals.list (D15)', () => {
 
   const FULL = ['deals:read', 'companies:read', 'contacts:read', 'tags:read', 'associations:read']
   it.each([
-    ['company_id', 'companies:read', () => a.ent.company()],
+    ['linked_company_id', 'companies:read', () => a.ent.company()],
     ['contact_id', 'contacts:read', () => a.ent.contact()],
     ['tag_id', 'tags:read', () => a.ent.tag('T')],
   ] as const)(
@@ -248,7 +248,7 @@ describe('the custom filters of deals.list (D15)', () => {
     },
   )
 
-  it('over MCP argument splitting: contact_id without contacts:read is 403, and a repeated company_id is 400', async () => {
+  it('over MCP argument splitting: contact_id without contacts:read is 403, and a repeated linked_company_id is 400', async () => {
     const ct = await a.ent.contact()
     const op = a.registry.get('deals.list')!
     const { query } = splitArguments(op, { contact_id: ct[1] })
@@ -256,9 +256,9 @@ describe('the custom filters of deals.list (D15)', () => {
     expect([err.status, err.code]).toEqual([403, 'insufficient_scope'])
     expect(err.message).toContain('contacts:read')
     // [[CORE602]] D3, D5: a list on a custom filter is refused where the arguments are split, as 400 validation_error naming the argument
-    const bad = catchApi(() => splitArguments(op, { company_id: [uuidv7(), uuidv7()] }))
+    const bad = catchApi(() => splitArguments(op, { linked_company_id: [uuidv7(), uuidv7()] }))
     expect([bad.status, bad.code]).toEqual([400, 'validation_error'])
-    expect(bad.message).toContain('company_id')
+    expect(bad.message).toContain('linked_company_id')
   })
 })
 

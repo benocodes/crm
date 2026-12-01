@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CHANNELS } from '../vocabularies.js'
 import { definePreparedResource } from '../storage/definition.js'
 import { withColumnSorts } from '../storage/sorts.js'
 import { withColumnFilters } from '../storage/column-filters.js'
@@ -21,12 +22,12 @@ export const threads = withColumnFilters(
       operations: ['list', 'get'],
       record: z.object({
         id: z.uuid(),
-        channel: z.enum(['email', 'form']),
+        channel: z.enum(CHANNELS),
         subject: z.string().nullable(),
         created_by: z.uuid(),
         created_at: z.string(),
       }),
-      filters: { channel: { schema: z.enum(['email', 'form']) } },
+      filters: { channel: { schema: z.enum(CHANNELS) } },
     }),
     ['subject'],
   ),

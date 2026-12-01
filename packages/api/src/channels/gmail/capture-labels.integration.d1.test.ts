@@ -79,6 +79,7 @@ async function setup(opts: { messages?: BuiltGmailMessage[]; labels?: string[]; 
   const gmail = new FakeGmail(opts.messages ?? [], { chunk: 2048 })
   const settingsReads: string[] = []
   const deps: GmailSyncDeps = {
+    credentials: e.credentials!,
     binding: d1Binding(countingD1(e.d1!, settingsReads), {
       organizationId: e.organizationId,
       authProvider: e.authProvider,

@@ -4,8 +4,9 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 // [[CORE569]] D10: the file that declares custom objects and extension fields is the schema file. The old name,
-// "extensions", is banned (any case, inside identifiers too) from tracked files under packages/, .agents/, .changeset/
-// and AGENTS.md, so the concept cannot creep back. Lockfiles, generated CHANGELOG.md files and knowledge/ are out of scope.
+// "extensions", is banned (any case, inside identifiers too) from tracked files under packages/, .changeset/ and
+// AGENTS.md, so the concept cannot creep back. Lockfiles, generated CHANGELOG.md files and knowledge/ (where the
+// skills live, #776) are out of scope.
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 
 /** The lines that mean something else, each with its reason. A line is allowed when it contains the entry's text. */
@@ -30,16 +31,6 @@ export const ALLOWED: readonly { file: string; includes: string; reason: string 
     includes: "'--extensions', '/x.json'",
     reason: 'proves the old flag is refused, CORE569 D8',
   },
-  {
-    file: '.agents/skills/db-schema-and-migrations/SKILL.md',
-    includes: 'Extensions available: `pgcrypto`',
-    reason: 'Postgres extensions in the parked Postgres notes',
-  },
-  {
-    file: '.agents/skills/tdd-cycle-generator/SKILL.md',
-    includes: '020-CORE543-redeploy-extensions/RETRO.md',
-    reason: 'the stable folder path of CORE543 (spec folder slugs never change, CORE569 D12)',
-  },
 ]
 
 /** This file names the word it bans, so it is the one file the scan skips. */
@@ -47,7 +38,7 @@ const SELF = 'packages/storage/src/schema-file-name.test.ts'
 
 const IN_SCOPE = (p: string) =>
   p !== SELF &&
-  (p.startsWith('packages/') || p.startsWith('.agents/') || p.startsWith('.changeset/') || p === 'AGENTS.md') &&
+  (p.startsWith('packages/') || p.startsWith('.changeset/') || p === 'AGENTS.md') &&
   !p.endsWith('CHANGELOG.md') &&
   !/(^|\/)(pnpm-lock\.yaml|package-lock\.json)$/.test(p)
 
@@ -66,7 +57,7 @@ export function findOldName(files: Record<string, string>, allowed = ALLOWED): s
 }
 
 const tracked = (): string[] =>
-  execFileSync('git', ['ls-files', '-z', 'packages', '.agents', '.changeset', 'AGENTS.md'], {
+  execFileSync('git', ['ls-files', '-z', 'packages', '.changeset', 'AGENTS.md'], {
     cwd: ROOT,
     maxBuffer: 64 * 1024 * 1024,
   })
@@ -91,7 +82,7 @@ describe('the schema file keeps its name (CORE569 D10)', () => {
   it.each([
     ['a usage string', 'packages/server-d1/scripts/instance/main.ts', 'redeploy [--extensions <path>]'],
     ['an identifier in a source file', 'packages/server-d1/src/x.ts', 'const EXTENSIONS_MODULE = 1'],
-    ['a skill', '.agents/skills/api-routes/SKILL.md', 'attach the Extensions file'],
+    ['AGENTS.md', 'AGENTS.md', 'attach the Extensions file'],
     ['a changeset', '.changeset/a.md', '`/health.extensions`'],
   ])('fails on %s', (_n, path, line) => {
     expect(findOldName({ [path]: `ok\n${line}\n` })).toHaveLength(1)

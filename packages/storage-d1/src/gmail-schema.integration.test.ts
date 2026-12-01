@@ -3,7 +3,7 @@ import type { D1Like } from './binding.js'
 import { openLocalD1, type LocalD1 } from './test/index.js'
 import { seedDeployment, seedPrincipal } from './test/seed.js'
 
-// CHN140 D22, D27, D30, D41: the five Gmail capture tables and the two source tables that reference the connection, in genesis.
+// CHN140 D22, D27, D30, D41: the four Gmail capture tables and the two source tables that reference the connection, in genesis.
 // The raw inserts are the permitted exception (the schema test proves what the database refuses, which no operation reaches).
 const ORG = '0190b2c4-0000-7000-8000-00000000a001'
 const USER = '0190b2c4-0000-7000-8000-00000000b001'
@@ -177,7 +177,10 @@ describe('gmail capture tables', () => {
   })
 
   it('constrains the connection: provider google, status, scopes a JSON array, unique live account, composite identity key', async () => {
-    expect(await insert('connections', conn({ id: id(12), provider: 'microsoft' }))).toMatch(/CHECK/)
+    // [[CORE773]] D7: the provider is a key onto connection_providers
+    expect(await insert('connections', conn({ id: id(12), account_id: 'sub-3', provider: 'microsoft' }))).toMatch(
+      /FOREIGN KEY constraint failed/,
+    )
     expect(await insert('connections', conn({ id: id(12), account_id: 'sub-2', status: 'paused' }))).toMatch(/CHECK/)
     expect(await insert('connections', conn({ id: id(12), account_id: 'sub-2', granted_scopes: '{"a":1}' }))).toMatch(
       /CHECK/,
@@ -199,7 +202,7 @@ describe('gmail capture tables', () => {
     expect(await insert('connections', conn({ id: id(12) }))).toBeNull()
   })
 
-  it('the machinery tables hang on the connection by the composite key, hold no secret in clear and need no deleted_at', async () => {
+  it('the machinery tables hang on the connection by the composite key and need no deleted_at', async () => {
     const fks = async (t: string) =>
       (
         await all<{ from: string; table: string; seq: number; id: number }>(
@@ -209,49 +212,8 @@ describe('gmail capture tables', () => {
         .filter((f) => f.table === 'connections')
         .map((f) => f.from)
         .sort()
-    for (const t of [
-      'connection_credentials',
-      'connection_watches',
-      'connection_sync_state',
-      'connection_sync_cursors',
-    ])
+    for (const t of ['connection_watches', 'connection_sync_state', 'connection_sync_cursors'])
       expect(await fks(t), t).toEqual(['connection_id', 'organization_id'])
-    expect(
-      await insert('connection_credentials', {
-        id: id(50),
-        ...base,
-        connection_id: id(98),
-        refresh_token_ciphertext: 'abc',
-        key_version: 1,
-      }),
-    ).toMatch(/FOREIGN KEY/)
-    expect(
-      await insert('connection_credentials', {
-        id: id(50),
-        ...base,
-        connection_id: id(12),
-        refresh_token_ciphertext: '',
-        key_version: 1,
-      }),
-    ).toMatch(/CHECK/)
-    expect(
-      await insert('connection_credentials', {
-        id: id(50),
-        ...base,
-        connection_id: id(12),
-        refresh_token_ciphertext: 'abc',
-        key_version: 0,
-      }),
-    ).toMatch(/CHECK/)
-    expect(
-      await insert('connection_credentials', {
-        id: id(50),
-        ...base,
-        connection_id: id(12),
-        refresh_token_ciphertext: 'abc',
-        key_version: 1,
-      }),
-    ).toBeNull()
     expect(
       await insert('connection_watches', {
         connection_id: id(12),
@@ -278,7 +240,6 @@ describe('gmail capture tables', () => {
       (await all<{ name: string }>(`select name from pragma_index_list('${t}') where name like 'idx_%'`))
         .map((r) => r.name)
         .sort()
-    expect(await idx('connection_credentials')).toEqual(['idx_connection_credentials_connection'])
     expect(await idx('connection_watches')).toEqual(['idx_connection_watches_address'])
   })
 })

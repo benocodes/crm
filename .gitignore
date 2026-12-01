@@ -5,7 +5,7 @@ node_modules/
 .DS_Store
 
 # Separate repo (see knowledge/.git)
-knowledge/
+/knowledge
 
 # Claude Code: local state (agents and skills are tracked)
 .claude/worktrees/

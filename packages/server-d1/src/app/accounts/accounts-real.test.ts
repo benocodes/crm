@@ -1,13 +1,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { execute, uuidv7 } from '@vibase/storage'
+import { uuidv7 } from '@vibase/storage'
 import { ScopeSet, sealToken } from '@vibase/api'
-import { connectOperation } from '../../../../api/src/connections/connect.js'
+import { connectMailbox } from '../../../../api/src/connections/connect-mailbox.js'
 import { clerkUser, mintClerkToken } from '@vibase/api/test/clerk'
 import { d1Binding } from '@vibase/storage-d1'
 import { bootstrapD1, clerkKit, composeD1Worker, openWorkerD1, type ClerkKit, type WorkerD1 } from '../../test/kit.js'
 import { createApi } from '../session/api.js'
 import { buildAccountsView } from './view-model.js'
 import { buildUpdate, saveAction, valuesFromRecord } from './settings-model.js'
+import { credentialStoreFor } from '../../compose.js'
 
 // [[UI467]] group 6 (D2, D10, D12): the page's API client and view model over the REAL composed Worker on D1, as the owner and as a member, with two owners' mailboxes seeded through the connect operation.
 const KEY = new Uint8Array(32).fill(5)
@@ -42,20 +43,20 @@ const connect = async (actor: string, mailbox: string) => {
     newId: uuidv7,
     randomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)),
   }
-  const out = await execute(
-    binding,
-    { kind: 'tenant', actorId: actor, organizationId: org },
-    connectOperation(env, {
+  const out = await connectMailbox(
+    { binding: binding, credentials: credentialStoreFor({ CONTROL_DB: w.control }, org) },
+    env,
+    {
       google_sub: `sub-${mailbox}`,
       mailbox,
       own_addresses: [mailbox],
       granted_scopes: ['openid', 'email', 'https://www.googleapis.com/auth/gmail.readonly'],
-      ciphertext: await sealToken(KEY, 'refresh', crypto.getRandomValues(new Uint8Array(12))),
+      sealed: await sealToken(KEY, 'refresh', crypto.getRandomValues(new Uint8Array(12))),
       key_version: 1,
       cursor: '1',
-    }),
+    },
   )
-  return out.value.connection_id as string
+  return out.connection_id
 }
 
 let ownerId: string

@@ -30,6 +30,7 @@ import {
   applyControlMigrations,
   applyMigrations,
   createMigrationTracker,
+  namedInSchema,
   recordMigrations,
 } from '@vibase/storage-d1/test'
 import { MIGRATIONS, openControlDb, type D1Like } from '@vibase/storage-d1'
@@ -548,11 +549,11 @@ try {
   const returnedTo = res.headers.get('location') ?? ''
   const connectedPage = await res.text()
   const conn = (await rows('select * from connections'))[0]
-  const cred = (await rows('select * from connection_credentials'))[0]
+  // [[CORE758]] D9: the credential is in the control database; the CRM database has no table of that name ([[CORE763]] P1).
+  const cred = (await controlRows('select * from connection_credentials'))[0]
+  const crmCredentialTable = await namedInSchema(d1, 'connection_credentials')
   const refresh = google.refreshTokens.at(-1) ?? ''
-  const opened = cred
-    ? await openToken(CREDENTIALS_KEY_BYTES, String(cred.refresh_token_ciphertext)).catch(() => '')
-    : ''
+  const opened = cred ? await openToken(CREDENTIALS_KEY_BYTES, String(cred.sealed)).catch(() => '') : ''
   const ownValues = (await rows('select value from identities where own = 1 order by value')).map((r) =>
     String(r.value),
   )
@@ -568,8 +569,10 @@ try {
       conn?.account_id === 'smoke-sub' &&
       conn?.status === 'active' &&
       refresh !== '' &&
-      String(cred?.refresh_token_ciphertext ?? '') !== '' &&
-      !String(cred?.refresh_token_ciphertext).includes(refresh) &&
+      String(cred?.sealed ?? '') !== '' &&
+      !String(cred?.sealed).includes(refresh) &&
+      cred?.connection_id === conn?.id &&
+      crmCredentialTable.length === 0 &&
       opened === refresh &&
       cursor?.cursor === '777' &&
       (await count('connection_sync_state')) === 1 &&
@@ -1341,7 +1344,7 @@ try {
     modulesRoot: workerDir,
     compatibilityDate: '2026-07-30',
     compatibilityFlags: ['nodejs_compat'],
-    d1Databases: { DB: `pipeline-${crypto.randomUUID()}` },
+    d1Databases: { DB: `pipeline-${crypto.randomUUID()}`, CONTROL_DB: `pipeline-control-${crypto.randomUUID()}` },
     d1Persist: false,
     r2Buckets: ['BODIES'],
     handleRuntimeStdio: (stdout: NodeJS.ReadableStream, stderr: NodeJS.ReadableStream) => {
@@ -1353,7 +1356,9 @@ try {
   const pipelineBase = await pipelineMf.ready
   const pd1 = (await pipelineMf.getD1Database('DB')) as unknown as D1Like
   await applyMigrations(pd1)
-  // No operator agent: a key would need the control database, which this pipeline smoke does not bind ([[CORE356]] P3).
+  const pControl = (await pipelineMf.getD1Database('CONTROL_DB')) as unknown as D1Like
+  await applyControlMigrations(pControl)
+  // No operator agent: a key would need a paired control database, and this pipeline smoke binds one only for the connection credentials ([[CORE356]] P3).
   await bootstrapD1(pd1, { organizationName: 'Pipeline', authOrgId: 'org_pipeline' })
   const pBodies = (await pipelineMf.getR2Bucket('BODIES')) as unknown as {
     list(o: { prefix: string }): Promise<{ objects: Array<{ key: string; size: number }> }>
@@ -1526,11 +1531,14 @@ try {
     pageCursor?.cursor === '1002' && pageCursor?.page_token === null && typeof pageCursor.last_synced_at === 'string',
     pageCursor,
   )
-  const credRows = await pRows('select refresh_token_ciphertext as c from connection_credentials')
+  const credRows = ((await pControl.prepare('select sealed as c from connection_credentials').all()).results ??
+    []) as Array<Record<string, unknown>>
+  const crmCredTable = await namedInSchema(pd1, 'connection_credentials')
   check(
     'P3 the capture pages in workerd: only the faked token host was reached, and the stored credential is not the refresh token',
     JSON.stringify(pages.hosts) === JSON.stringify(['https://oauth2.googleapis.com']) &&
       credRows.length >= 1 &&
+      crmCredTable.length === 0 &&
       credRows.every((r) => !(pages.secrets ?? []).some((s) => String(r.c).includes(s))),
     { hosts: pages.hosts },
   )

@@ -1,8 +1,8 @@
 // Test-only. One valid call per proposal-eligible operation ([[AGT8]] D32), so the permission matrix is generated from the manifest and a
 // newly eligible operation fails the suite until it has a fixture here. A fixture makes its prerequisites as the owner, through the public API.
-import { execute, uuidv7 } from '@vibase/storage'
+import { uuidv7 } from '@vibase/storage'
 import { ScopeSet } from '../scopes.js'
-import { connectOperation } from '../connections/connect.js'
+import { connectMailbox } from '../connections/connect-mailbox.js'
 import type { Operation, Registry, TenantOperation } from '../registry.js'
 import { proposableOperations } from '../proposal.js'
 import type { ActionKit, Actor } from './action-kit.js'
@@ -185,23 +185,19 @@ export const prereq = (k: ActionKit): Prereq => ({
       randomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)),
     }
     return (
-      await execute(
-        k.binding,
-        { kind: 'tenant', actorId: k.owner.id, organizationId: k.organizationId },
-        connectOperation(env, {
-          google_sub: 'matrix-owner',
-          mailbox: 'owner@example.test',
-          own_addresses: ['owner@example.test'],
-          granted_scopes: [
-            'https://www.googleapis.com/auth/gmail.readonly',
-            'https://www.googleapis.com/auth/gmail.send',
-          ],
-          ciphertext: 'fake-encrypted',
-          key_version: 1,
-          cursor: '1000',
-        }),
-      )
-    ).value.connection_id
+      await connectMailbox({ binding: k.binding, credentials: k.credentials }, env, {
+        google_sub: 'matrix-owner',
+        mailbox: 'owner@example.test',
+        own_addresses: ['owner@example.test'],
+        granted_scopes: [
+          'https://www.googleapis.com/auth/gmail.readonly',
+          'https://www.googleapis.com/auth/gmail.send',
+        ],
+        sealed: 'fake-encrypted',
+        key_version: 1,
+        cursor: '1000',
+      })
+    ).connection_id
   },
   async post(path, body) {
     const r = await k.call(k.owner, 'POST', path, body)

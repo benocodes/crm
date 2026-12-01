@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { execute, uuidv7 } from '@vibase/storage'
+import { uuidv7 } from '@vibase/storage'
 import {
   CALLBACK_PATH,
   ScopeSet,
@@ -16,8 +16,9 @@ import { nodeStreams } from '@vibase/api/test/streams'
 import { makeWorkerdStepShim } from '@vibase/api/test/workerd-boundary'
 import { clerkUser, mintClerkToken } from '@vibase/api/test/clerk'
 import { d1Binding } from '@vibase/storage-d1'
-import { connectOperation } from '../../api/src/connections/connect.js'
+import { connectMailbox } from '../../api/src/connections/connect-mailbox.js'
 import { bootstrapD1, clerkKit, composeD1Worker, openWorkerD1, type ClerkKit, type WorkerD1 } from './test/kit.js'
+import { credentialStoreFor } from './compose.js'
 
 // [[CHN737]] charter group 2 (D5: "every Gmail path awaits the loader on each use"; P1, P2, P3): one composed Worker whose loader's answer changes between two
 // uses of each path, in both orders. The Worker's variables hold no Gmail value, so only the loader (the P5 seam) can configure anything.
@@ -149,33 +150,34 @@ beforeEach(async () => {
   owner = (await call('GET', '/meta/v1/me')).body.principal.id
   const now = new Date()
   connection = (
-    await execute(
-      d1Binding(w.d1, { organizationId: org, authProvider: 'clerk', authOrgId: ck.issuer.issuer }),
-      { kind: 'tenant', actorId: owner, organizationId: org },
-      connectOperation(
-        {
-          actor: { id: owner, kind: 'user' },
-          organizationId: org,
-          scopes: ScopeSet.parse([]),
-          now,
-          newId: () => uuidv7(now),
-          randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
-        },
-        {
-          google_sub: 'loader-owner',
-          mailbox: 'owner@vibase.test',
-          own_addresses: ['owner@vibase.test'],
-          granted_scopes: [
-            'https://www.googleapis.com/auth/gmail.readonly',
-            'https://www.googleapis.com/auth/gmail.send',
-          ],
-          ciphertext: await sealToken(KEY, google.issueRefreshToken(), crypto.getRandomValues(new Uint8Array(12))),
-          key_version: 1,
-          cursor: '1000',
-        },
-      ),
+    await connectMailbox(
+      {
+        binding: d1Binding(w.d1, { organizationId: org, authProvider: 'clerk', authOrgId: ck.issuer.issuer }),
+        credentials: credentialStoreFor({ CONTROL_DB: w.control }, org),
+      },
+
+      {
+        actor: { id: owner, kind: 'user' },
+        organizationId: org,
+        scopes: ScopeSet.parse([]),
+        now,
+        newId: () => uuidv7(now),
+        randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
+      },
+      {
+        google_sub: 'loader-owner',
+        mailbox: 'owner@vibase.test',
+        own_addresses: ['owner@vibase.test'],
+        granted_scopes: [
+          'https://www.googleapis.com/auth/gmail.readonly',
+          'https://www.googleapis.com/auth/gmail.send',
+        ],
+        sealed: await sealToken(KEY, google.issueRefreshToken(), crypto.getRandomValues(new Uint8Array(12))),
+        key_version: 1,
+        cursor: '1000',
+      },
     )
-  ).value.connection_id
+  ).connection_id
 })
 
 /** Both orders: off then on, and on then off (what cycle c's DELETE relies on). */

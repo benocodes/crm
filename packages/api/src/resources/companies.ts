@@ -19,6 +19,7 @@ export type CompanyRecord = {
   organization_id: string
   name: string
   domain: string | null
+  owner_id: string | null
   additional_props: Bag
   created_by: string
   created_at: string
@@ -33,7 +34,7 @@ const update = updateSchema(companiesDeclaration)
 /**
  * Companies on the prepared path ([[CORE36]]). The domain is normalised in preparation; a live company with that
  * domain refuses the write in the plan (`409 domain_exists`); the partial unique index is the commit-time re-check.
- * Delete unlinks the company's live contacts as a set (`identity/cascades.ts`).
+ * Delete unlinks the company's live contacts and deals as sets (`identity/cascades.ts`).
  */
 export function defineCompanies(ext: ExtensionFields | undefined, builtIns: () => BuiltInLookup) {
   const companiesBase = withColumnFilters(
@@ -50,6 +51,11 @@ export function defineCompanies(ext: ExtensionFields | undefined, builtIns: () =
           create,
           update,
           filters: filterOptions(companiesDeclaration),
+          references: { owner_id: { table: 'principals' } },
+          descriptions: {
+            delete:
+              "Soft-deletes the company. It unlinks the company's live contacts and deals (company_id becomes null, one contact.updated or deal.updated each) and deletes its file links and associations.",
+          },
           prepare: ({ values }) =>
             typeof values.domain === 'string' ? { domain: normalizeDomain(values.domain) } : {},
           conflicts: ({ qc, env, id, values }) => {

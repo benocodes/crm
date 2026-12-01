@@ -1,5 +1,6 @@
 import { sql, type Expression } from 'kysely'
 import { z } from 'zod'
+import { CONNECTION_PROVIDERS } from '../vocabularies.js'
 import type { QueryContext } from '@vibase/storage'
 import { definePreparedResource, type DerivedDecl } from '../storage/definition.js'
 import { withColumnSorts } from '../storage/sorts.js'
@@ -30,7 +31,7 @@ export type ConnectionRecord = {
 const record = z.object({
   id: z.uuid(),
   organization_id: z.uuid(),
-  provider: z.enum(['google']).describe('The provider of the account; google only for now.'),
+  provider: z.enum(CONNECTION_PROVIDERS).describe('The provider of the account; google only for now.'),
   account_id: z
     .string()
     .describe("The provider's stable id for the account (Google's `sub`). Not the address: an address can change."),
@@ -99,7 +100,8 @@ const derived = {
 /**
  * Connections ([[CHN5]] D3, D20, D42): a grant to one Google account, read and disconnect only. There is no create or update route: a connection
  * comes into being in the OAuth callback's unit (`connect.ts`), the only writer besides the sync engine's status changes. Delete soft-deletes it
- * and removes its four machinery rows in the same unit (D26): a secret has no history worth keeping. Captured messages and sources stay (D27).
+ * and removes its three machinery rows in the same unit (D26). Its credentials are in the control database and go once that unit has committed
+ * (`withDeleteCleanup`, [[CORE758]] D10): a secret has no history worth keeping. Captured messages and sources stay (D27).
  * D1 only (D29): on another engine every operation answers `501 not_implemented`.
  */
 export const connections = withColumnFilters(
@@ -133,12 +135,6 @@ export const connections = withColumnFilters(
         if (op !== 'delete') return []
         const org = env.organizationId
         return [
-          {
-            query: qc.db
-              .deleteFrom('connection_credentials')
-              .where('connection_id', '=', id)
-              .where('organization_id', '=', org),
-          },
           {
             query: qc.db
               .deleteFrom('connection_watches')

@@ -1,12 +1,12 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { execute, uuidv7 } from '@vibase/storage'
+import { uuidv7 } from '@vibase/storage'
 import { ScopeSet, openToken, sealSetting, sealToken, type WorkflowStepLike } from '@vibase/api'
 import { FakeGmail } from '@vibase/api/test/gmail'
 import { FAKE_GOOGLE_ORIGIN, FakeGoogle } from '@vibase/api/test/google'
 import { fakeR2Bucket } from '@vibase/api/test/objects'
 import { nodeStreams } from '@vibase/api/test/streams'
 import { d1Binding } from '@vibase/storage-d1'
-import { connectOperation } from '../../api/src/connections/connect.js'
+import { connectMailbox } from '../../api/src/connections/connect-mailbox.js'
 import type { composeD1Worker } from './compose.js'
 import { AUTH_BASE } from './test/auth-kit.js'
 import {
@@ -18,6 +18,7 @@ import {
   type Person,
   type SettingsKit,
 } from './test/connector-settings-kit.js'
+import { credentialStoreFor } from './compose.js'
 
 // [[CHN737]] D2, D8-D10 ([[CHN748]] groups 2-5, P2, P3, P5, P6) on the composed Worker: the real control store, loader, rail, sync run and watch renewal; only Google and Gmail are fakes.
 const CLIENT = { id: 'db-client.apps.googleusercontent.com', secret: 'PLAIN_CANARY_db_secret' }
@@ -110,36 +111,36 @@ async function connect(): Promise<{ id: string; refreshToken: string }> {
   const m = ++mailboxes
   const now = new Date()
   const refreshToken = google.issueRefreshToken()
-  const out = await execute(
-    d1Binding(k.w.d1, { organizationId: k.orgId, authProvider: 'none', authOrgId: 'org_acme' }),
-    { kind: 'tenant', actorId: owner.id, organizationId: k.orgId },
-    connectOperation(
-      {
-        actor: { id: owner.id, kind: 'user' },
-        organizationId: k.orgId,
-        scopes: ScopeSet.parse([]),
-        now,
-        newId: () => uuidv7(now),
-        randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
-      },
-      {
-        google_sub: `sub-${m}`,
-        mailbox: `box${m}@vibase.test`,
-        own_addresses: [`box${m}@vibase.test`],
-        granted_scopes: [
-          'https://www.googleapis.com/auth/gmail.readonly',
-          'https://www.googleapis.com/auth/gmail.send',
-        ],
-        ciphertext: await sealToken(KEY, refreshToken, crypto.getRandomValues(new Uint8Array(12))),
-        key_version: 1,
-        cursor: '1000',
-      },
-    ),
+  const out = await connectMailbox(
+    {
+      binding: d1Binding(k.w.d1, { organizationId: k.orgId, authProvider: 'none', authOrgId: 'org_acme' }),
+      credentials: credentialStoreFor({ CONTROL_DB: k.w.control }, k.orgId),
+    },
+
+    {
+      actor: { id: owner.id, kind: 'user' },
+      organizationId: k.orgId,
+      scopes: ScopeSet.parse([]),
+      now,
+      newId: () => uuidv7(now),
+      randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
+    },
+    {
+      google_sub: `sub-${m}`,
+      mailbox: `box${m}@vibase.test`,
+      own_addresses: [`box${m}@vibase.test`],
+      granted_scopes: ['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.send'],
+      sealed: await sealToken(KEY, refreshToken, crypto.getRandomValues(new Uint8Array(12))),
+      key_version: 1,
+      cursor: '1000',
+    },
   )
-  return { id: out.value.connection_id, refreshToken }
+  return { id: out.connection_id, refreshToken }
 }
 const connections = () => k.sql('select * from connections order by id')
-const credentials = () => k.sql('select * from connection_credentials order by id')
+/** The connections' credentials, in the control database ([[CORE758]] D9). */
+const credentials = async () =>
+  (await k.w.control.prepare('select * from connection_credentials order by id').all()).results
 const statusOf = async (id: string) => (await k.sql(`select status from connections where id = '${id}'`))[0].status
 const updatedEvents = (id: string) =>
   k.sql(`select * from events where type = 'connection.updated' and resource_id = '${id}'`)

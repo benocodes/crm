@@ -86,6 +86,15 @@ describe('the rebuilt events table', () => {
     ).toEqual(['resource_id', 'seq'])
   })
 
+  it('has idx_events_type_seq on (type, seq) and no resource_type index ([[CORE773]] D12)', async () => {
+    const [index] = await all(d1, "SELECT sql FROM sqlite_master WHERE name = 'idx_events_type_seq'")
+    expect(index?.sql).toBe('CREATE INDEX idx_events_type_seq ON events (type, seq)')
+    const leading = []
+    for (const { name } of await all(d1, "SELECT name FROM pragma_index_list('events')"))
+      leading.push((await all(d1, 'SELECT name FROM pragma_index_info(?) ORDER BY seqno', name))[0]!.name)
+    expect(leading).not.toContain('resource_type')
+  })
+
   it('assigns seq in insertion order whatever the ids', async () => {
     await clearD1(d1)
     await seedDeployment(d1, { organizationId: ORG, provider: 'clerk', externalId: 'org_x' })

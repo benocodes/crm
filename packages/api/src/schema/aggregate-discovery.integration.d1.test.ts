@@ -58,6 +58,7 @@ describe('schema.get says which lists aggregate (D19)', () => {
         'currency',
         'expected_close_date',
         'owner_id',
+        'company_id',
         'created_by',
       ],
     })

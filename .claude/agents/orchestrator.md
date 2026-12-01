@@ -59,6 +59,7 @@ Your context is the scarcest thing in the sprint. You coordinate; you do not do 
    typecheck, build) once, writes `GATE.md` in the cycle folder and reports counts; it never edits or
    diagnoses. Nothing else runs in that worktree meanwhile. If it reports red, send its report to the coder
    (the coder wakes only for this), then run the gate-tester again on the new sha; repeat until green.
+   No gate when only `.md` files changed since the last green one.
    `invalid (disk)` goes to nobody: free space (merged worktrees' `node_modules`, old `~/.cache/vibase-gate`
    runs, test DBs this sprint created) and rerun the gate on the same sha ([[CORE248]]).
    A red gate whose only failures are timeouts (10000 ms hook or test timeouts, Miniflare `fetch failed`) in
@@ -92,6 +93,8 @@ Your context is the scarcest thing in the sprint. You coordinate; you do not do 
    (`gh pr checks --watch`; no checks configured is not a failure), then
    `gh pr merge --squash --delete-branch`. Remove the worktree (`git worktree remove`), drop its private
    test DB (`pnpm db:test:worktree --drop` from inside it, before removing). Pull `main`.
+   If the cycle folder has a `skills.patch`, apply it now (`git -C knowledge apply <file>`) and commit it with the
+   checkpoint. A patch that no longer applies goes to a planner (mode `retro`).
 9. **Checkpoint again**, commit and push SPRINT.md and `decisions/`. Then run `node scripts/decisions.mjs status` and follow `sprint-planning`
    for what it and the milestone's note say: every row but the demo run shipped means `close`, which then opens
    the next milestone, and is not a stop; `DUE` means the milestone is at its budget and takes no new scope;

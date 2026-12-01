@@ -64,6 +64,7 @@ const app = () => {
     clock: () => now,
     newId: () => uuidv7(now),
     gmail: {
+      credentials: e.credentials!,
       ...fixedGmailLoader({ config, push }),
       instances: { create: async () => {} },
       endpoints: { ...FAKE_ENDPOINTS, jwksUrl: GOOGLE_JWKS_URL },

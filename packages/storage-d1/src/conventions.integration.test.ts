@@ -1,5 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { CONVENTION_EXEMPTIONS, checkConventions, openLocalD1, readCatalogue, type LocalD1 } from './test/index.js'
+import {
+  CONVENTION_EXEMPTIONS,
+  CRM_REFERENCE_TABLES,
+  checkConventions,
+  openLocalD1,
+  readCatalogue,
+  type LocalD1,
+} from './test/index.js'
 
 // [[CORE679]] D1: the schema conventions (C1-C8) hold over the live catalogue of the CRM database after the migrations ran. The
 // checker is proven rule by rule in `test/conventions.test.ts`; this test is what keeps the schema one design, for every
@@ -19,5 +26,51 @@ describe('the CRM database follows the schema conventions', () => {
   it('has no problem under C1-C8 in the control database (the auth_* block is outside, D3), with every exemption naming a live column', async () => {
     const problems = checkConventions(await readCatalogue(local.bindings.CONTROL!), CONVENTION_EXEMPTIONS, 'control')
     expect(problems.map((p) => `${p.rule} ${p.object}: ${p.message}`)).toEqual([])
+  })
+})
+
+// [[CORE721]] D13, [[CORE773]] D11: the CRM reference tables are the one class of table with no organisation and no attribution columns, besides the
+// identity tables and the runtime's assertion table. The list is the one `clearD1` reads; a new table with no `organization_id` joins one of the two.
+const OTHER_UNTENANTED = ['organizations', 'principals', 'unit_assertion', 'users']
+
+describe('the CRM reference tables ([[CORE773]] D11)', () => {
+  const crmTables = async () =>
+    (await readCatalogue(local.bindings.CRM!)).tables.filter(
+      (t) =>
+        !/^(_cf_|sqlite_)/.test(t.name) &&
+        t.name !== 'd1_migrations' &&
+        !/^(companies|notes|tasks)_search(_|$)/.test(t.name),
+    )
+
+  it('every table with no organization_id is a listed reference table or one of the named identity and runtime tables', async () => {
+    const untenanted = (await crmTables())
+      .filter((t) => !t.columns.some((c) => c.name === 'organization_id'))
+      .map((t) => t.name)
+    expect(untenanted.sort()).toEqual([...OTHER_UNTENANTED, ...CRM_REFERENCE_TABLES].sort())
+  })
+
+  it('each listed table is one TEXT key column, STRICT, with no key of its own, and holds rows', async () => {
+    const tables = await crmTables()
+    for (const name of CRM_REFERENCE_TABLES) {
+      const t = tables.find((x) => x.name === name)
+      expect(t, name).toBeDefined()
+      expect(
+        t!.columns.map((c) => [c.type, Boolean(c.notnull)]),
+        name,
+      ).toEqual([['TEXT', true]])
+      expect(t!.foreignKeys, name).toEqual([])
+      expect(t!.sql, name).toMatch(/TEXT PRIMARY KEY NOT NULL\n\) STRICT$/)
+      const rows = await local.bindings.CRM!.prepare(`SELECT count(*) AS n FROM ${name}`).all()
+      expect((rows.results as { n: number }[])[0]!.n, name).toBeGreaterThan(0)
+    }
+  })
+  it('names the five tables', () => {
+    expect([...CRM_REFERENCE_TABLES].sort()).toEqual([
+      'channels',
+      'connection_providers',
+      'identity_kinds',
+      'interaction_kinds',
+      'message_kinds',
+    ])
   })
 })

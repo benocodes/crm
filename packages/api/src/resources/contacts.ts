@@ -17,6 +17,7 @@ export type ContactRecord = {
   organization_id: string
   name: string | null
   company_id: string | null
+  owner_id: string | null
   merged_into_id: string | null
   additional_props: Bag
   created_by: string
@@ -52,7 +53,7 @@ export function defineContacts(ext: ExtensionFields | undefined, builtIns: () =>
           create,
           update,
           filters: filterOptions(contactsDeclaration),
-          references: { company_id: { table: 'companies', live: true } },
+          references: { company_id: { table: 'companies', live: true }, owner_id: { table: 'principals' } },
           override: { delete: (env, id) => deleteContactOperation(env, id as string, builtIns()) },
         }),
         ext,
