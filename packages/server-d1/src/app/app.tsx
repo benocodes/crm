@@ -177,7 +177,14 @@ export function App({ state, provider, origin, mcpUrl, api, onCheckAgain, onSign
           <Routes>
             <Route
               path="/app/accounts"
-              element={<AccountsPage api={api} userId={state.who.userId} scopes={state.scopes} />}
+              element={
+                <AccountsPage
+                  api={api}
+                  userId={state.who.userId}
+                  workspaceRole={state.who.role}
+                  scopes={state.scopes}
+                />
+              }
             />
             <Route
               path="/app/agents"

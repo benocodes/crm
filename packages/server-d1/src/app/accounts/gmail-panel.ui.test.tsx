@@ -477,6 +477,24 @@ describe('saving (group 3: P3, P5)', () => {
     await waitFor(() => expect(errorOf(field('Client secret'))).toContain('client_secret: required'))
   })
 
+  it('a detail for a setting the form has no field for is said in the panel alert, beside the field errors', async () => {
+    show(
+      rig({
+        GET: ok(setupView()),
+        PUT: refusal(400, 'validation_error', {
+          details: [
+            { setting: 'client_id', message: 'client_id: required' },
+            { setting: 'tenant_id', message: 'tenant_id: unknown' },
+          ],
+        }),
+      }),
+    )
+    await ready()
+    await click('Save')
+    expect((await within(await panel()).findByRole('alert')).textContent).toBe('tenant_id: unknown')
+    expect(errorOf(field('Client ID'))).toContain('client_id: required')
+  })
+
   it('the "Saved" notice clears on the next edit', async () => {
     show(rig({ GET: ok(configuredView()), PUT: ok(configuredView()) }))
     await ready()
@@ -725,6 +743,27 @@ describe('confirmation (group 4: P4, 749.1)', () => {
     await ready()
     await click('Remove Gmail')
     expect((await dialog()).textContent).toContain('No mailbox is connected')
+  })
+
+  it.each<[string, Script]>([
+    ['refused', refusal(500, 'internal_error')],
+    ['thrown', 'throw'],
+  ])('a %s re-read of the count after a disconnect keeps the view and what is typed', async (_n, second) => {
+    let rows = [connection('amy')]
+    const r = rig({ GET: [ok(configuredView({ connections: 1 })), second] }, { connections: () => rows })
+    show(r)
+    await ready()
+    await type(field('Client ID'), 'half-typed')
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Disconnect: amy@x.test' }))
+    rows = []
+    await inDialog('Disconnect')
+    await screen.findByText('Disconnected amy@x.test.')
+    await waitFor(() => expect(r.gmailCalls()).toHaveLength(2))
+    await screen.findByText('No mailbox connected yet')
+    expect(field('Client ID').value).toBe('half-typed')
+    expect(within(await panel()).queryByRole('alert')).toBeNull()
+    await click('Remove Gmail')
+    expect((await dialog()).textContent).toContain('1 connected mailbox will stop syncing')
   })
 })
 

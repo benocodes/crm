@@ -167,7 +167,7 @@ describe('the form’s writes over the real endpoint', () => {
     await connect()
     const refused = await api().removeGmailSettings(false)
     expect([refused.status, refused.code, refused.connections]).toEqual([409, 'connections_exist', 1])
-    expect(refused.message).not.toMatch(/reconnect(ed)?\b(?!_)/i)
+    expect(refused.message).toContain('will stop syncing and resume when the same client is set again')
     const r = await api().removeGmailSettings(true)
     expect([r.status, panelState(r.body!)]).toEqual([200, 'setup'])
   })
