@@ -243,12 +243,23 @@ describe('the docs name only what the programs have (D20, P4)', () => {
     expect(page('getting-started/quickstart')).toMatch(/Releases page/)
   })
 
+  it('every deployment page is in the sidebar (src/nav.mjs), so llms.txt lists it too', () => {
+    const nav = read('../../../docs/src/nav.mjs')
+    for (const p of DEPLOYMENT) expect(nav, p).toContain(`slug: '${p}'`)
+  })
+
   describe('mutations (the check must see a wrong line)', () => {
     const s = () => page('deployment/manual-setup')
     it('a misspelled flag (--secret-file) in manual-setup is reported', async () => {
       const bad = s().replace('--secrets-file', '--secret-file')
       expect(bad).not.toEqual(s())
       expect((await pageProblems(bad, 'manual-setup')).join('\n')).toMatch(/does not accept --secret-file/)
+    })
+    it('button-install is a vibase-server command: its flags are probed against the parser, a misspelled one is reported', async () => {
+      const ok = '## Install\n\n```bash\nvibase-server button-install --dry-run\nvibase-server button-install --config ./wrangler.jsonc\n```\n'
+      expect(await pageProblems(ok, 'x')).toEqual([])
+      const bad = '## Install\n\n```bash\nvibase-server button-install --dryrun\n```\n'
+      expect((await pageProblems(bad, 'x')).join('\n')).toMatch(/does not accept --dryrun/)
     })
     it('an unknown subcommand, a pinned version, a tarball of another name and a repo script outside "From source" are reported', async () => {
       const lines =
