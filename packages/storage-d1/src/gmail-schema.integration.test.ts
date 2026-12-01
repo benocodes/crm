@@ -3,7 +3,7 @@ import type { D1Like } from './binding.js'
 import { openLocalD1, type LocalD1 } from './test/index.js'
 import { seedDeployment, seedPrincipal } from './test/seed.js'
 
-// CHN140 D22, D27, D30, D41: the five Gmail capture tables and the two source tables that reference the connection, in genesis.
+// CHN140 D22, D27, D30, D41: the four Gmail capture tables and the two source tables that reference the connection, in genesis.
 // The raw inserts are the permitted exception (the schema test proves what the database refuses, which no operation reaches).
 const ORG = '0190b2c4-0000-7000-8000-00000000a001'
 const USER = '0190b2c4-0000-7000-8000-00000000b001'
@@ -199,7 +199,7 @@ describe('gmail capture tables', () => {
     expect(await insert('connections', conn({ id: id(12) }))).toBeNull()
   })
 
-  it('the machinery tables hang on the connection by the composite key, hold no secret in clear and need no deleted_at', async () => {
+  it('the machinery tables hang on the connection by the composite key and need no deleted_at', async () => {
     const fks = async (t: string) =>
       (
         await all<{ from: string; table: string; seq: number; id: number }>(

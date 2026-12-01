@@ -38,7 +38,6 @@ export const HIDDEN_TABLES: readonly string[] = [
   'unit_assertion',
   'message_sources',
   'thread_sources',
-  'connection_credentials',
   'connection_watches',
   'connection_sync_state',
   'connection_sync_cursors',

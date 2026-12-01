@@ -368,16 +368,6 @@ export interface FormTagsTable {
   tag_id: string
   created_at: Timestamp
 }
-/** [[CHN5]] D4, D41: the refresh token as AES-256-GCM ciphertext (base64url of iv || ciphertext || tag). Insert-only; the newest row is live. Machinery, no events. D1 only. */
-export interface ConnectionCredentialsTable {
-  id: string
-  organization_id: string
-  created_by: string
-  created_at: Timestamp
-  connection_id: string
-  refresh_token_ciphertext: string
-  key_version: IntegerColumn
-}
 /** [[CHN5]] D14: the Gmail `watch` registration of a connection. Machinery; nothing writes it until CHN141. D1 only. */
 export interface ConnectionWatchesTable {
   connection_id: string
@@ -580,7 +570,6 @@ export interface StorageDatabase {
   forms: FormsTable
   form_allowed_origins: FormAllowedOriginsTable
   form_tags: FormTagsTable
-  connection_credentials: ConnectionCredentialsTable
   connection_watches: ConnectionWatchesTable
   connection_sync_state: ConnectionSyncStateTable
   connection_sync_cursors: ConnectionSyncCursorsTable
@@ -604,8 +593,6 @@ export interface SecretColumns {
   /** [[CORE25]] D23: the object keys never appear in a read schema; the content operations read them with `selectColumns`. */
   messages: 'content_key' | 'content_sha256'
   files: 'storage_key'
-  /** [[CHN5]] D41: the ciphertext of the refresh token; only the credentials module selects it, by an explicit column list. */
-  connection_credentials: 'refresh_token_ciphertext'
 }
 export type PublicColumn<T extends Table> = Exclude<
   ColumnOf<T>,
@@ -928,15 +915,6 @@ export const COLUMN_KINDS = {
     form_id: 'uuid',
     tag_id: 'uuid',
     created_at: 'timestamp',
-  },
-  connection_credentials: {
-    id: 'uuid',
-    organization_id: 'uuid',
-    created_by: 'uuid',
-    created_at: 'timestamp',
-    connection_id: 'uuid',
-    refresh_token_ciphertext: 'text',
-    key_version: 'integer',
   },
   connection_watches: {
     connection_id: 'uuid',

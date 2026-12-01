@@ -1479,7 +1479,7 @@ port that composition builds from the control store (the Gmail settings loader, 
   the OAuth callback, the token resolver and the connection delete. A connect is two writes, so its order is the
   guarantee and lives in one place, `connectMailbox` (`connections/connect-mailbox.ts`: the credential first, then
   the CRM unit, then compensation; the kits and local scripts connect through it too). The delete removes the rows
-  only after its CRM unit has committed. The CRM table of the same name is neither read nor written. A write adds
+  only after its CRM unit has committed. The CRM database has no table of that name ([[CORE763]]). A write adds
   **no** `control_audit` row and emits **no** CRM event: connect and delete are recorded by their CRM events. The
   connection, organisation and creator are CRM ids held by value, no FK. The store never sees the key.
 

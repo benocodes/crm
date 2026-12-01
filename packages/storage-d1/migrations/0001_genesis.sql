@@ -387,20 +387,6 @@ CREATE INDEX idx_deals_organization_id_stage_id ON deals (organization_id, stage
 
 CREATE INDEX idx_deals_organization_id_owner_id ON deals (organization_id, owner_id);
 
-CREATE TABLE connection_credentials (
-  id TEXT PRIMARY KEY NOT NULL
-    CONSTRAINT connection_credentials_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
-  created_by TEXT NOT NULL REFERENCES principals (id),
-  created_at TEXT NOT NULL CONSTRAINT connection_credentials_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
-  connection_id TEXT NOT NULL,
-  refresh_token_ciphertext TEXT NOT NULL CONSTRAINT connection_credentials_refresh_token_ciphertext CHECK (length(refresh_token_ciphertext) > 0),
-  key_version INTEGER NOT NULL CONSTRAINT connection_credentials_key_version CHECK (key_version >= 1),
-  CONSTRAINT connection_credentials_connection_fk FOREIGN KEY (organization_id, connection_id) REFERENCES connections (organization_id, id)
-) STRICT;
-
-CREATE INDEX idx_connection_credentials_connection ON connection_credentials (organization_id, connection_id, created_at);
-
 CREATE TABLE connection_watches (
   connection_id TEXT PRIMARY KEY NOT NULL,
   organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
