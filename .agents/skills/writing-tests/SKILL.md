@@ -663,8 +663,15 @@ One program, two engines: the same assertions run on Postgres and D1.
     (its surface's OpenAPI digest and `mcp-tools`; `golden` too when the generator's text changes, as [[CORE627]]'s new
     `oauth_clients` scopes did and [[CORE628]]'s one more operation under them did not; the other OpenAPI digest and
     `schema.get` stay): every cycle that adds, removes or renames an operation names the wire snapshot as a rider
-    ([[CORE627]] gate-fix; named in [[CORE628]]'s charter, the gate was green first run). Read which digests moved from
-    the diff; don't predict them.
+    ([[CORE627]] gate-fix; named in [[CORE628]]'s charter, the gate was green first run). A **genesis change that
+    `schema.get` describes** (a new table, a CHECK turned into a foreign key) moves `schema-get` and `golden` and leaves
+    the OpenAPI, MCP and error digests alone, even when the API is unchanged: a charter that says "the wire snapshot is
+    unchanged" for it is wrong ([[CORE773]], 773.29). Read which digests moved from the diff; don't predict them.
+  - **Moving a refusal test from a CHECK to a foreign key** can surface another constraint first: SQLite checks an
+    immediate foreign key at the end of the statement, after CHECKs and unique indexes, and its refusal names no
+    constraint (`FOREIGN KEY constraint failed`). Build the row so the key is the only thing wrong with it (a fresh parent
+    for a one-per-parent unique index), and pin the key's text and `pragma foreign_key_list` to name it ([[CORE773]],
+    `packages/storage-d1/src/form-channel-schema.integration.test.ts`, 773.28).
   - A **dormant general mechanism** (kept with no production caller, e.g. the per-type `owner` predicate in the
     event-type map after CORE347) is proven through a test-only registration on the test kit's registry, plus one
     assertion against the real registry that no production entry uses it, so a later caller is a deliberate choice

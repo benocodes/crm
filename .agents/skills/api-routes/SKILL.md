@@ -888,6 +888,12 @@ The definition is `definePreparedResource` (next section). Rules that hold for e
     byte-identical). A restriction that needs a join (associations) is where this would need generalising.
   - `sort=id desc` is not always indexed: on `contact_files`, `company_files` and `memberships` SQLite prefers the
     partial live-row unique index and sorts in a temp B-tree (stated, [[CORE170]] C6). Read the plan, don't assume.
+  - **An `(x, seq)` index serves `ORDER BY seq` for one value of `x` only.** With `x IN (a, b)` SQLite still searches the
+    index but reads every match after the cursor and sorts it (`USE TEMP B-TREE FOR ORDER BY`), so a page over several
+    values costs the whole matching range, not the page size. `idx_events_type_seq` behaves this way for the feed's
+    `type in (...)` (webhook dispatch reads with a subscription's types), accepted because subscriptions start at the
+    latest event ([[CORE773]] D12, 773.32/773.33). A charter that claims an index "reads in order" proves it for the
+    multi-value case too.
   - A sorted-capable list's malformed `after` says `after must be a UUID (a sorted cursor needs the sort and order it
     came from)`. For an "unsorted list" or "invalid sort" example in a test, use an exempt hand-written list or
     `sort=no_such_field`, never a list that merely lacks adoption today (`knowledge/specs/012-CORE175-list-sort-rollout/RETRO.md`).
