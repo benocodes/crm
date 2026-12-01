@@ -148,8 +148,10 @@ describe('D6 ([[OPS494]]): the Google client turns Gmail on', () => {
     const { w } = setup({ OAUTH_STATE_SECRET: FULL.OAUTH_STATE_SECRET!, CREDENTIALS_KEY: KEY32 })
     const first = await runSetup([...NONE, '--only', 'config:write'], CONFIRM, w.deps)
     expect(first.exitCode, w.logs.join('\n')).toBe(0)
+    // This is `--auth none`, which has no signed-in owner to use the app page (750.16).
+    expect(w.logs.join('\n')).not.toContain('/app/accounts')
     expect(w.logs.join('\n')).toMatch(
-      /gmail: off \(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set in .*\): add it later on https:\/\/api\.acme\.vibase\.ai\/app\/accounts/,
+      /gmail: off \(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set in .*\): add them and re-run setup/,
     )
     expect(Object.keys(configVars(w)).filter((k) => [...VARS, ...SECRETS].includes(k as never))).toEqual([])
     await runSetup([...NONE, '--only', 'secrets'], CONFIRM, w.deps)

@@ -298,17 +298,23 @@ for (const [frontEnd, run] of Object.entries(FRONT_ENDS)) {
       await expectWorkerAccepts({ CREDENTIALS_KEY: put[CK], OAUTH_STATE_SECRET: put[OSS] })
     })
 
-    it('D13: a file with the two keys and no Google client is gmail off, and the line names the app page on the instance host', async () => {
-      const host = frontEnd === 'setup:remote' ? REMOTE_HOST : API_HOST
-      const o = await run({ auth: 'none', file: KEYS, worker: [] })
-      expect(o.failed, o.output).toBe(false)
-      expect(o.output).toMatch(
-        new RegExp(
-          `gmail: off \\(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set in [^)]+\\): add it later on https://${host.replaceAll('.', '\\.')}/app/accounts`,
-        ),
-      )
-      expect(o.output).not.toMatch(/re-run setup|part of the Gmail group/)
-    })
+    it.each([
+      ['none', 'add them and re-run setup'],
+      ['better-auth', 'add it later on https://<host>/app/accounts'],
+    ] as const)(
+      'D13: --auth %s, a file with the two keys and no Google client is gmail off, and the line says "%s"',
+      async (auth, tail) => {
+        const host = frontEnd === 'setup:remote' ? REMOTE_HOST : API_HOST
+        const o = await run({ auth, file: KEYS, worker: auth === 'better-auth' ? ['CREDENTIALS_KEY'] : [] })
+        expect(o.failed, o.output).toBe(false)
+        const line = o.output.split('\n').find((l) => l.startsWith('gmail: off'))
+        // `setup:remote`'s header is printed by `config:write`'s run too; this is the secrets run's.
+        expect(line?.replace(/are not set in [^)]+\)/, 'are not set in <file>)')).toBe(
+          `gmail: off (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set in <file>): ${tail.replace('<host>', host)}`,
+        )
+        expect(o.output).not.toMatch(/part of the Gmail group/)
+      },
+    )
   })
 }
 
