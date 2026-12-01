@@ -91,7 +91,7 @@ export async function runSetup(argv: string[], procEnv: NodeJS.ProcessEnv, deps:
       ? `gmail: on, from ${ctx.gmail.file}: secrets ${GMAIL_SECRET_NAMES.join(', ')}; vars ${Object.keys(ctx.gmail.vars)
           .sort((a, b) => GMAIL_VAR_NAMES.indexOf(a as never) - GMAIL_VAR_NAMES.indexOf(b as never))
           .join(', ')}`
-      : gmailOffLine(gmailFile, opts.apiHost),
+      : gmailOffLine(gmailFile, opts),
   )
   if (ctx.betterAuth) {
     const b = ctx.betterAuth

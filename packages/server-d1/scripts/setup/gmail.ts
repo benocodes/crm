@@ -34,9 +34,12 @@ export const GMAIL_CORE_NAMES = [
   'OAUTH_STATE_SECRET',
   'CREDENTIALS_KEY',
 ] as const
-/** [[OPS494]] D6, [[CHN737]] D13: the header line when Gmail is off, in both setup front-ends. After the install, an owner sets Gmail up in the instance's own app. */
-export const gmailOffLine = (file: string, apiHost: string): string =>
-  `gmail: off (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set in ${file}): add it later on https://${apiHost}/app/accounts`
+/**
+ * [[OPS494]] D6, [[CHN737]] D13: the header line when Gmail is off, in both setup front-ends. After the install, an owner sets Gmail up in the instance's own app. `--auth none` has no signed-in
+ * owner (D7), so there Gmail stays the deployment's and the line names the re-run (750.16).
+ */
+export const gmailOffLine = (file: string, opts: Pick<SetupOptions, 'auth' | 'apiHost'>): string =>
+  `gmail: off (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set in ${file}): ${opts.auth === 'none' ? 'add them and re-run setup' : `add it later on https://${opts.apiHost}/app/accounts`}`
 
 export interface Gmail {
   /** Secret values by name (stdin of `secret bulk` only). */

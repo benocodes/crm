@@ -185,7 +185,7 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
         )
           .sort((a, b) => GMAIL_VAR_NAMES.indexOf(a as never) - GMAIL_VAR_NAMES.indexOf(b as never))
           .join(', ')}`
-      : gmailOffLine(ctx.secretsPath, opts.apiHost),
+      : gmailOffLine(ctx.secretsPath, opts),
   )
   if (ctx.betterAuth) {
     const b = ctx.betterAuth
