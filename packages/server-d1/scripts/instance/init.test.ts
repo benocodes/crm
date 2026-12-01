@@ -9,6 +9,7 @@ import { isValidPushVar, parseGmailConfig } from '@vibase/api'
 import { afterEach, describe, expect, it } from 'vitest'
 import { loadBetterAuth } from '../setup/better-auth.js'
 import { createSecretsFile, runInit } from './init.js'
+import { expectWorkerAccepts } from './instance-keys-judge-kit.js'
 import { ABORT_LINE } from './prompt.js'
 import { runStatus } from './status.js'
 import { runSetup } from './setup.js'
@@ -246,7 +247,9 @@ describe('the contents (D4)', () => {
         'OAUTH_STATE_SECRET',
       ].sort(),
     )
-    expect(await names(COMBOS[2]![1])).toEqual(['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'])
+    expect(await names(COMBOS[2]![1])).toEqual(
+      ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'CREDENTIALS_KEY', 'OAUTH_STATE_SECRET'].sort(),
+    )
     const t = (await make(COMBOS[0]![1])).t
     for (const n of ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'GOOGLE_CLIENT_ID', 'AUTH_GOOGLE_CLIENT_SECRET'])
       expect(valueOf(t, n), n).toBe('')
@@ -268,6 +271,13 @@ describe('the contents (D4)', () => {
       ),
     ).not.toThrow()
     expect(loadBetterAuth({ auth: 'better-auth' }, a.t, 'f')?.authSecret).toBe(valueOf(a.t, 'AUTH_SECRET'))
+  })
+  it('the instance keys init generates without Gmail pass the Worker instance check and parser', async () => {
+    const { t } = await make(COMBOS[2]![1])
+    await expectWorkerAccepts({
+      CREDENTIALS_KEY: valueOf(t, 'CREDENTIALS_KEY'),
+      OAUTH_STATE_SECRET: valueOf(t, 'OAUTH_STATE_SECRET'),
+    })
   })
   it('the push values are commented with <project-id> unless --gcp-project, then live and valid', async () => {
     const off = (await make(COMBOS[0]![1])).t
@@ -353,14 +363,50 @@ describe('output and the question (D2, D5)', () => {
     expect(i).toBeGreaterThanOrEqual(0)
     expect(w.out).toContain(`wrote ${w.settingsPath}`)
   })
-  it('the CREDENTIALS_KEY backup reminder appears only when it was generated', async () => {
-    const a = mk()
-    await run(a, ALL)
-    expect(a.out.join('\n')).toMatch(/CREDENTIALS_KEY.*back it up/i)
-    const b = mk()
-    await run(b, [...without('mail'), '--email', 'none'])
-    expect(b.out.join('\n')).not.toMatch(/CREDENTIALS_KEY|back it up/i)
-  })
+  // [[CHN750]] group 1 ([[CHN737]] D12): both instance keys on every new instance, Gmail or not.
+  const base = [...GOOD.env, ...GOOD.host, ...GOOD.email]
+  it.each([
+    ['better-auth + gmail', [...base, '--auth', 'better-auth', '--email', 'gmail']],
+    ['better-auth, no gmail', [...base, '--auth', 'better-auth', '--email', 'none']],
+    ['clerk + gmail', [...base, '--auth', 'clerk', '--email', 'gmail']],
+    ['clerk, no gmail', [...base, '--auth', 'clerk', '--email', 'none']],
+    ['--auth none + gmail', [...GOOD.env, ...GOOD.host, '--auth', 'none', '--email', 'gmail']],
+    ['--auth none, no gmail', [...GOOD.env, ...GOOD.host, '--auth', 'none', '--email', 'none']],
+  ])(
+    '%s: init writes both instance keys (32 bytes, base64, new per run), the backup line, and prints no value',
+    async (_n, argv) => {
+      const keys: string[][] = []
+      for (let i = 0; i < 2; i++) {
+        const w = mk()
+        expect(await run(w, [...argv, '--yes']), w.all()).toBe(0)
+        const t = text(w)
+        const values = ['CREDENTIALS_KEY', 'OAUTH_STATE_SECRET'].map((n) => valueOf(t, n) ?? '')
+        for (const v of values) {
+          expect(v).toMatch(/^[A-Za-z0-9+/]{43}=$/)
+          expect(Buffer.from(v, 'base64')).toHaveLength(32)
+          expect(w.all()).not.toContain(v)
+        }
+        expect(values[0]).not.toBe(values[1])
+        keys.push(values)
+        const line = w.out.find((l) => l.startsWith('generated: '))!
+        expect(line).toContain('CREDENTIALS_KEY')
+        expect(line).toContain('OAUTH_STATE_SECRET')
+        expect(line).toMatch(/back it up: losing CREDENTIALS_KEY/)
+        // the comment lines no longer tie the two keys to Gmail
+        const lines = t.split('\n')
+        for (const n of ['CREDENTIALS_KEY', 'OAUTH_STATE_SECRET']) {
+          const at = lines.findIndex((l) => l.startsWith(`${n}=`))
+          let from = at
+          while (from > 0 && lines[from - 1] !== '') from--
+          const group = lines.slice(from, at).filter((l) => l.startsWith('#'))
+          expect(group.length).toBeGreaterThan(0)
+          expect(group.join(' ')).not.toMatch(/Gmail|GOOGLE_CLIENT/)
+        }
+      }
+      expect(keys[0]![0]).not.toBe(keys[1]![0])
+      expect(keys[0]![1]).not.toBe(keys[1]![1])
+    },
+  )
   it('names the values to fill in', async () => {
     const w = mk()
     await run(w, ALL)
