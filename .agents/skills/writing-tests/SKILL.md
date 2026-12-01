@@ -145,6 +145,10 @@ evidence kind; this skill is how the coder proves it, and `execute-cycle` is the
   deleted. [[API63]]'s D13 primary-key rule (`interactions.thread_id` → `threads.id`, not `messages.thread_id`) survived
   its absence mutation until the fixture declared the decoy (`messages`) key first. Put the decoy first so only the
   rule gives the expected answer, and confirm with the mutation.
+- **An index can supply the tie-break the query forgot.** SQLite reading an index backwards returns ties in the
+  index's trailing column order, so with an index ending in `id`, `ORDER BY created_at DESC` already breaks ties by
+  greater id and the absence mutation "drop `id DESC`" survives ([[CORE760]] M10, `newest` on
+  `connection_credentials`). Run the tie case once more with the index dropped, so only the `ORDER BY` decides.
 - **A case behind an earlier layer cannot be red.** A test that a new route answers `503` while a gate is closed passes
   before the route exists when the gate runs before routing ([[API63]]: the [[CORE61]] `migrations_pending` gate). Keep
   it as a regression guard and pair it with a case that needs the new code (gate open → `200`); a charter should not
@@ -859,6 +863,9 @@ A test that fails once and then passes is a bug until its cause is found. Do not
   window (#520). Derive every date from `Date.now()` (a day before, an hour after) at call time. Pin a literal
   date only when the test is about that exact value (a parser, a formatter, a golden); say why in a comment,
   and prefer an injected clock where the code takes one. Fixture helpers must default to now-relative dates.
+- **A timeout in a long run may be the machine asleep.** Vitest timeouts are wall-clock: a laptop lid closed
+  mid-gate fired a 30 s timeout in `@vibase/release` that took 1.8 s alone ([[CORE760]]). `pmset -g log | grep -E
+  'Sleep|Wake'` over the run's span shows it; rerun the gate under `caffeinate -is`, which the gate-tester now uses.
 - A full-suite failure that reproduces standalone is a real bug, not contention. If it only fails in the
   full run, rerun once; to tell "my change broke it" from "it was already broken", revert your diff against
   the clean tree and rerun. A pre-existing failure belongs in a follow-up, not in your commit.
