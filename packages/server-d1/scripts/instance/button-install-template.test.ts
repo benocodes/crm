@@ -60,7 +60,7 @@ describe('OPS784 group 2: the installer on the template', () => {
     const s = kitWorld(pair, { env: { WRANGLER_CI_OVERRIDE_NAME: 'acme-crm' }, sim })
     const { record } = await preflight({ config: clone({ ids: false }), dryRun: true }, s.w.deps)
     expect(record.d1.id).toBe(UUID)
-    expect(record.control_d1.id).toBe(CONTROL_UUID)
+    expect(record.control_d1?.id).toBe(CONTROL_UUID)
     expect(s.w.wrangler.some((c) => c.args[0] === 'd1' && c.args[1] === 'list')).toBe(true)
   })
   it('the template is not the kit clone: a renamed binding in it is refused (absence check)', async () => {
