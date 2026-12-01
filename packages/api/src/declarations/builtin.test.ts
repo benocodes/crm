@@ -124,6 +124,10 @@ describe('what a declaration derives', () => {
     ])
     expect(Object.keys(contacts.filters ?? {})).toEqual(['company_id', 'owner_id'])
     expect(Object.keys(companies.filters ?? {})).toEqual(['domain', 'owner_id'])
+    // [[CORE773]] D1, D5: D1 maps a foreign key refusal to the same 400, so only the definition shows that the owners' entries are there.
+    expect(deals.references).toMatchObject({ company_id: { table: 'companies', live: true } })
+    expect(contacts.references).toMatchObject({ owner_id: { table: 'principals' } })
+    expect(companies.references).toEqual({ owner_id: { table: 'principals' } })
     expect(Object.keys(tasks.filters ?? {})).toEqual(['status', 'assignee_id'])
     expect(Object.keys(filterOptions(dealsDeclaration))).toEqual(Object.keys(deals.filters ?? {}))
     expect(contacts.sorts).toEqual(['id', 'created_at', 'updated_at', ...contactsDeclaration.sorts])
