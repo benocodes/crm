@@ -20,6 +20,7 @@ import {
   GOOGLE_SECRET_NAMES,
   authSecretKept,
   authSecretState,
+  betterAuthVars,
   newAuthSecret,
   type BetterAuthInputs,
 } from './better-auth.js'
@@ -298,9 +299,7 @@ const configWrite: Step = async (ctx) => {
     // [[UI30]] D7: the connect page's own origin is an authorized party (never a CORS origin, never a Clerk allowed origin), and the
     // publishable key is a public var. `--auth none` writes neither.
     // [[OPS249]] D2: `better-auth` writes `AUTH_PROVIDER` and `PUBLIC_BASE_URL` and nothing else (the Worker's default `vibase-cli`, no Clerk variable, no role claim).
-    ...(betterAuth
-      ? { authVars: { AUTH_PROVIDER: 'better-auth', PUBLIC_BASE_URL: `https://${ctx.opts.apiHost}` } }
-      : {}),
+    ...(betterAuth ? { authVars: betterAuthVars(ctx.opts.apiHost) } : {}),
     ...(clerk
       ? {
           authVars: {
