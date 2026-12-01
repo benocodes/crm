@@ -536,7 +536,7 @@ describe('the schema-file samples in the docs parse', () => {
 
 // [[OPS757]] ([[OPS723]] D11, P3, P4): the docs say `vibase-server setup` installs, or resumes an unfinished install, and refuses once there is an owner or a custom schema; every job a re-run once did names its own command.
 describe('OPS757: setup installs only, in the docs', () => {
-  const readmeText = () => read('../../../release/templates/server-d1-readmeText.md')
+  const readmeText = () => read('../../../release/templates/server-d1-README.md')
   const selfHostingText = () => page('deployment/self-hosting')
   const everything = (): { name: string; md: string }[] => [
     ...[...PAGES, 'guides/webhooks', 'guides/schema'].map((p) => ({ name: p, md: page(p) })),
