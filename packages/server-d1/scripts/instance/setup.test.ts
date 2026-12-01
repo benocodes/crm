@@ -134,7 +134,7 @@ describe('fresh install, release mode', () => {
       'update migrate',
       'create bootstrap',
       'update deploy',
-      'ok secrets',
+      'create secrets',
       'ok verify',
     ])
     // Every wrangler call is `<args> -c <generated config>`, no pnpm, git or --env, and the config is gone afterwards.
@@ -153,6 +153,7 @@ describe('fresh install, release mode', () => {
       'd1 migrations apply',
       'd1 migrations apply',
       'deploy --no-bundle --var',
+      'secret bulk',
     ])
     const deploy = s.w.wrangler.find((c) => c.args[0] === 'deploy')!
     expect(deploy.args).toEqual(deployArgs('0.1.0', 'abc1234', deploy.configPath!))
@@ -230,7 +231,9 @@ describe('adoption and the settings file', () => {
   it('adopts existing resources by name (the smoked1 shape): nothing created, the file written with the adopted id, the marker found', async () => {
     const s = world({ controlMarker: 'org-1', sim: ADOPTED() })
     expect(await run(s, FLAGS)).toBe(0)
-    expect(s.writes().map((a) => a[0])).toEqual(['deploy'])
+    // The adopted Worker has neither instance key ([[CHN750]]): they are the one other write.
+    expect(s.writes().map((a) => a[0])).toEqual(['deploy', 'secret'])
+    expect(Object.keys(s.sim.bulk[0]!).sort()).toEqual(['CREDENTIALS_KEY', 'OAUTH_STATE_SECRET'])
     expect(s.sim.opened).toHaveLength(0)
     expect(s.rows().find((r) => r.step === 'bootstrap')).toMatchObject({ status: 'ok' })
     expect(s.rows().find((r) => r.step === 'bootstrap')!.detail).toMatch(/marker none:demo present/)

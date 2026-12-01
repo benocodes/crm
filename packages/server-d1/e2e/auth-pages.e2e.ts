@@ -510,7 +510,7 @@ test('11d. [UI468] a mailbox: Settings, Sync now and Disconnect on its row; Sync
   await axeBoth(page, 'app-accounts-list')
   // This Worker has no GOOGLE_CLIENT_ID: connections.sync answers 501, shown on that row.
   await row.getByRole('button', { name: 'Sync now: mailbox@e2e.test' }).click()
-  await expect(row.getByRole('status')).toContainText('This instance cannot sync mailboxes')
+  await expect(row.getByRole('status')).toContainText('Gmail is not set up on this instance')
   await axeBoth(page, 'app-accounts-sync-501')
   // Settings: the owner's form.
   await row.getByRole('link', { name: 'Settings: mailbox@e2e.test' }).click()

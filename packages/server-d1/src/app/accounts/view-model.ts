@@ -94,8 +94,7 @@ function rowActions(status: string, own: boolean, canWrite: boolean): AccountAct
 
 export type RowNote = { kind: 'note'; text: string } | { kind: 'reload' }
 export const SYNC_REQUESTED = 'Sync requested. New mail appears shortly.'
-export const SYNC_NOT_CONFIGURED =
-  'This instance cannot sync mailboxes. Its operator sets up Gmail sync (see the setup guide).'
+export const SYNC_NOT_CONFIGURED = 'Gmail is not set up on this instance. An owner sets it up on Connected accounts.'
 /** [[UI468]] D9, P5: what a `connections.sync` answer means for its row. `409` means the status changed: read the list again. */
 export function syncOutcome(r: { status: number; code?: string; message?: string }): RowNote {
   if (r.status === 202) return { kind: 'note', text: SYNC_REQUESTED }

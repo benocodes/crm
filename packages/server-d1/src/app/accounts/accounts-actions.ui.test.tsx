@@ -244,13 +244,18 @@ describe('Sync now (group 5: D9, P5)', () => {
     )
   })
 
-  it('501 says this instance cannot sync, on that row', async () => {
+  it('501 says Gmail is not set up and an owner sets it up on Connected accounts, on that row', async () => {
     const api = fakeApi({ syncConnection: async () => ({ status: 501, body: null, code: 'provider_not_configured' }) })
     show(api)
     await screen.findByText('amy@x.test')
     await click()
-    await waitFor(() => expect(statusOf('amy@x.test')).toContain('This instance cannot sync mailboxes'))
-    expect(statusOf('bob@x.test')).not.toContain('cannot sync')
+    await waitFor(() =>
+      expect(statusOf('amy@x.test')).toContain(
+        'Gmail is not set up on this instance. An owner sets it up on Connected accounts.',
+      ),
+    )
+    expect(statusOf('amy@x.test')).not.toMatch(/operator|setup guide/)
+    expect(statusOf('bob@x.test')).not.toContain('not set up')
   })
 
   it('a second click while the request runs sends no second call', async () => {

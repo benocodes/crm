@@ -12,6 +12,7 @@ import {
   CONTROL_ALL,
   captureHealthBody,
   cleanup,
+  instanceKeysListed,
   makeWorld,
   NO_TRACKER_JSON,
   PKG_COMMIT,
@@ -98,6 +99,8 @@ function worldFor(s: Sim, o: WorldOptions = {}): World {
     runner:
       o.runner ??
       ((args) => {
+        const listed = instanceKeysListed(args)
+        if (listed) return listed
         const b = bindingOf(args)
         const sub = args.slice(0, 3).join(' ')
         if (sub.startsWith('d1 execute')) {
@@ -141,7 +144,8 @@ const run = async (mode: Mode, s: Sim, extra: string[] = [], o: WorldOptions = {
 }
 const step = (c: { args: string[] }) =>
   c.args[0] === 'deploy' ? 'deploy' : `${c.args[1] === 'migrations' ? 'apply' : 'read'}:${bindingOf(c.args)}`
-const steps = (w: World) => w.wrangler.map(step)
+// The plan's `secret list` read ([[CHN750]]) is pinned with the key step in `upgrade-instance-keys.test.ts`.
+const steps = (w: World) => w.wrangler.filter((c) => !instanceKeysListed(c.args)).map(step)
 const writes = (w: World) => steps(w).filter((x) => !x.startsWith('read:'))
 const noTemp = (w: World) => expect(readdirSync(w.tmpRoot)).toEqual([])
 const noteCount = (w: World) => w.out.filter((l) => l === NOTE).length
@@ -353,6 +357,8 @@ describe('OPS487 secrets and side effects, both modes', () => {
           stdout: JSON.stringify(env),
           stderr: `failed with env ${JSON.stringify(env)} token=${env.CLOUDFLARE_API_TOKEN}`,
         }
+      const listed = instanceKeysListed(args)
+      if (listed) return listed
       if (args[0] === 'd1' && args[1] === 'execute')
         return {
           status: 0,
@@ -385,16 +391,16 @@ describe('OPS487 secrets and side effects, both modes', () => {
         ])
       leaks(w)
     })
-    it(`${mode}: no secret in any output or generated config, the runner never sees secret/versions/clerk/bootstrap, every request is a GET with no key`, async () => {
+    it(`${mode}: no secret in any output or generated config, no secret call but the list, never versions/clerk/bootstrap, every request is a GET with no key`, async () => {
       const cases: Partial<Sim>[] = [{}, { failDeploy: true }, { control: ['0001_c.sql'], crm: ['0001_a.sql'] }]
       for (const c of cases) {
         const { w } = await run(mode, sim(c))
         leaks(w)
         for (const call of w.wrangler) {
-          expect(call.args).not.toContain('secret')
+          if (call.args[0] === 'secret') expect(call.args[1]).toBe('list')
           expect(call.args).not.toContain('versions')
           expect(call.args.join(' ')).not.toMatch(/clerk|bootstrap/i)
-          expect(['d1', 'deploy']).toContain(call.args[0])
+          expect(['d1', 'deploy', 'secret']).toContain(call.args[0])
         }
         for (const f of w.fetchCalls) {
           expect((f.init?.method ?? 'GET').toUpperCase()).toBe('GET')

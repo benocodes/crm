@@ -34,6 +34,12 @@ Upgrade migrates the database, deploys the package's own Worker, verifies `/heal
 
 Upgrade moves an instance forward by version. When the instance already runs this version but from a different build (a different commit), it does not say "nothing to do": it prints `same version, different build: live <sha>, package <sha>`, changes nothing and exits 2, and `status` reports the same line and exits 1. To put this build on the instance, use redeploy.
 
+### Instance keys
+
+Every instance has two Worker secrets, `CREDENTIALS_KEY` and `OAUTH_STATE_SECRET`. `upgrade` (and `redeploy`) puts either one when the Worker does not have it, which is how an instance installed without Gmail gets them. The value comes from the secrets file when the file holds one. Otherwise it is generated and added to the file before it is put on the Worker, and it is never printed. The plan names each key and where it comes from. A key the Worker already has is never replaced. If the instance already runs this build and only a key is missing, `upgrade` puts the key and deploys nothing.
+
+Back up the secrets file after `CREDENTIALS_KEY` is generated: losing it makes stored credentials unreadable. The command refuses, before it changes anything, if it cannot list the Worker's secrets or cannot write a file it has to add a key to. If the put itself fails, run the command again: it puts the value already in the file. On a machine you [linked](/deployment/link/), the secrets file holds no instance keys; if the Worker lacks one, the command generates it into that file.
+
 ## Redeploy
 
 Redeploy puts the installed package's build on the instance, whatever is live: a new build of the same version, the same build again, or an older package over a newer instance (the rollback). It refuses no version or schema.

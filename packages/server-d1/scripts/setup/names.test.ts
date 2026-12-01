@@ -9,6 +9,7 @@ import { initDeploymentOperation } from '../../src/init-deployment.js'
 import { openWorkerD1, type WorkerD1 } from '../../src/test/kit.js'
 import { parseSetupArgs } from './args.js'
 import { runSetup } from './run.js'
+import { INSTANCE_KEY_NAMES } from './instance-keys.js'
 import {
   CONTROL_EXPECTED,
   EXPECTED_MIGRATIONS,
@@ -38,7 +39,9 @@ afterAll(async () => {
 beforeEach(async () => {
   await db.reset()
 })
-const world = (o: Partial<WorldOptions> = {}): World => makeWorld({ d1: db.d1, ...o })
+/** Both instance keys, already on the fake Worker: this suite is about other secrets ([[CHN750]]'s matrix is `instance-keys.test.ts`). */
+const world = (o: Partial<WorldOptions> = {}): World =>
+  makeWorld({ d1: db.d1, ...o, secrets: [...(o.secrets ?? []), ...INSTANCE_KEY_NAMES] })
 const seedMarker = () =>
   execute(
     d1Binding(db.d1, { organizationId: ORG, authProvider: 'none', authOrgId: 'smoked1' }),
@@ -154,6 +157,7 @@ describe('recorded names win (matrix: resource kind)', () => {
         'migrate:ok',
         'bootstrap:ok',
         'deploy:ok',
+        'secrets:ok',
         'verify:ok',
       ])
       expect(w.argv.filter(isWriteCommand)).toEqual([])

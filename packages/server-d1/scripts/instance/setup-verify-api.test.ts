@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { seedMembership, seedPrincipal } from '@vibase/storage-d1/test/seed'
 import { openWorkerPair, type WorkerPair } from '../../src/test/kit.js'
+import { INSTANCE_KEY_NAMES } from '../setup/instance-keys.js'
 import { ALL_MIGRATIONS, API_HOST, setupWorld, type Sim, type SetupWorld, type SetupWorldOptions } from './setup-kit.js'
 import { runSetup } from './setup.js'
 import { managedSecretNames, type SetupCtx } from './setup-steps.js'
@@ -114,7 +115,7 @@ describe('D1: the API checks, in order, the first failure fails verify (the matr
     },
     {
       name: 'a managed secret is missing',
-      sim: () => ({ apiSecrets: ['SOMETHING_ELSE'] }),
+      sim: () => ({ apiSecrets: ['SOMETHING_ELSE', ...INSTANCE_KEY_NAMES] }),
       detail: /secrets check failed: AUTH_SECRET is not on the Worker/,
       paths: [SETTINGS],
     },
@@ -188,7 +189,7 @@ describe('D1: the API checks, in order, the first failure fails verify (the matr
   })
 
   it('a short and a full sha of the same commit pass; an extra secret on the Worker is ignored', async () => {
-    const s = deployed({ sim: { apiSecrets: ['AUTH_SECRET', 'SOMETHING_ELSE'] } })
+    const s = deployed({ sim: { apiSecrets: ['AUTH_SECRET', 'SOMETHING_ELSE', ...INSTANCE_KEY_NAMES] } })
     s.sim.deployed = { version: pkgVersion(s), commit: `${PKG_COMMIT}${'0'.repeat(33)}` }
     expect(await verifyOnly(s), s.w.all()).toBe(0)
   })
@@ -216,15 +217,17 @@ describe('D1 (b): the secrets each auth mode manages', () => {
       betterAuth: c.ba,
       gmail: c.gmail ? {} : null,
     } as unknown as SetupCtx)
-  it('Clerk: the pair; Better Auth: AUTH_SECRET, plus the Google pair when set; none: nothing; the Gmail group on top', () => {
-    expect(names({ auth: 'clerk' })).toEqual(['CLERK_SECRET_KEY', 'CLERK_JWT_KEY'])
-    expect(names({ auth: 'better-auth', ba: {} })).toEqual(['AUTH_SECRET'])
+  it('Clerk: the pair; Better Auth: AUTH_SECRET, plus the Google pair when set; the two instance keys on every configuration; the Gmail client secret with the group', () => {
+    const KEYS = ['OAUTH_STATE_SECRET', 'CREDENTIALS_KEY']
+    expect(names({ auth: 'clerk' })).toEqual(['CLERK_SECRET_KEY', 'CLERK_JWT_KEY', ...KEYS])
+    expect(names({ auth: 'better-auth', ba: {} })).toEqual(['AUTH_SECRET', ...KEYS])
     expect(names({ auth: 'better-auth', ba: { google: {} } })).toEqual([
       'AUTH_SECRET',
       'AUTH_GOOGLE_CLIENT_ID',
       'AUTH_GOOGLE_CLIENT_SECRET',
+      ...KEYS,
     ])
-    expect(names({ auth: 'none' })).toEqual([])
+    expect(names({ auth: 'none' })).toEqual(KEYS)
     expect(names({ auth: 'none', gmail: true })).toEqual([
       'GOOGLE_CLIENT_SECRET',
       'OAUTH_STATE_SECRET',
@@ -232,7 +235,10 @@ describe('D1 (b): the secrets each auth mode manages', () => {
     ])
   })
   it('the Google pair set in the secrets file but missing on the Worker fails; the Gmail group likewise', async () => {
-    const g = deployed({ secretsText: `${SECRETS_TEXT}${GOOGLE}`, sim: { apiSecrets: ['AUTH_SECRET'] } })
+    const g = deployed({
+      secretsText: `${SECRETS_TEXT}${GOOGLE}`,
+      sim: { apiSecrets: ['AUTH_SECRET', ...INSTANCE_KEY_NAMES] },
+    })
     expect(await verifyOnly(g)).toBe(3)
     expect(row(g, 'verify').detail).toContain(
       'secrets check failed: AUTH_GOOGLE_CLIENT_ID, AUTH_GOOGLE_CLIENT_SECRET are not on the Worker',

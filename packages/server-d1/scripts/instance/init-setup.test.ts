@@ -45,6 +45,9 @@ const fillCloudflare = (t: string) =>
     .replace('CLOUDFLARE_ACCOUNT_ID=\n', `CLOUDFLARE_ACCOUNT_ID=${ACCOUNT}\n`)
     .replace('CLOUDFLARE_API_TOKEN=\n', `CLOUDFLARE_API_TOKEN=${TOKEN}\n`)
 const GOOGLE_OFF =
+  /gmail: off \(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set in .*demo\.env\): add it later on https:\/\/api\.demo\.invalid\/app\/accounts/
+/** `--auth none` has no signed-in owner, so its line keeps the re-run (750.16). */
+const GOOGLE_OFF_NONE =
   /gmail: off \(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set in .*demo\.env\): add them and re-run setup/
 
 describe('round trip: the file init wrote, read by setup', () => {
@@ -70,7 +73,7 @@ describe('round trip: the file init wrote, read by setup', () => {
       return
     }
     expect(code, said).toBe(0)
-    expect(said).toMatch(GOOGLE_OFF)
+    expect(said).toMatch(name.startsWith('none') ? GOOGLE_OFF_NONE : GOOGLE_OFF)
     expect(said).toContain(`api host ${API_HOST}`)
     expect(said).toContain(`auth ${initFlags[initFlags.indexOf('--auth') + 1]}`)
     if (name.startsWith('better-auth')) {
@@ -82,11 +85,12 @@ describe('round trip: the file init wrote, read by setup', () => {
 
 describe('D6: the Google client turns Gmail on (vibase-server setup)', () => {
   const keys = `${SECRETS_TEXT}OAUTH_STATE_SECRET=state-0123456789\nCREDENTIALS_KEY=${GMAIL_CREDENTIALS_KEY}\n`
-  it('the two keys without a client: off line naming the file, no refusal, nothing of the group written', async () => {
+  it('the two keys without a client: off line naming the file, no refusal, only the two keys put and nothing of the group written', async () => {
     const s = world(keys)
     expect(await runSetup(NONE_ARGS, s.w.deps), s.w.all()).toBe(0)
-    expect(s.w.out.join('\n')).toMatch(GOOGLE_OFF)
-    for (const c of s.w.wrangler) expect(c.input ?? '').not.toMatch(/OAUTH_STATE_SECRET|CREDENTIALS_KEY/)
+    expect(s.w.out.join('\n')).toMatch(GOOGLE_OFF_NONE)
+    // [[CHN750]]: the instance keys go to every Worker, from the file; no Google value does.
+    expect(s.sim.bulk).toEqual([{ OAUTH_STATE_SECRET: 'state-0123456789', CREDENTIALS_KEY: GMAIL_CREDENTIALS_KEY }])
     expect(s.settings() ?? '').not.toMatch(/GOOGLE_CLIENT_ID|GMAIL_|PUBLIC_BASE_URL/)
   })
   it('only GOOGLE_CLIENT_ID set (half-entered) still refuses, naming the missing values', async () => {

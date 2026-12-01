@@ -13,6 +13,7 @@ import { seedMembership, seedPrincipal } from '@vibase/storage-d1/test/seed'
 import { bootstrapD1 } from '../../src/bootstrap-d1.js'
 import { openWorkerPair, type WorkerPair } from '../../src/test/kit.js'
 import { runSetup } from './run.js'
+import { INSTANCE_KEY_NAMES } from './instance-keys.js'
 import { FIXTURE_CONFIG_PATH, makeWorld, memoryControl, type World, type WorldOptions } from './test/world.js'
 
 const CONFIRM = { CONFIRM_REMOTE: '1' }
@@ -34,8 +35,15 @@ beforeEach(async () => {
   await pair.reset()
 })
 
+/** Both instance keys, already on the fake Worker: this suite is about other secrets ([[CHN750]]'s matrix is `instance-keys.test.ts`). */
 const world = (o: Partial<WorldOptions> = {}): World =>
-  makeWorld({ d1: pair.d1, control: pair.control, clerkEnvText: null, ...o })
+  makeWorld({
+    d1: pair.d1,
+    control: pair.control,
+    clerkEnvText: null,
+    ...o,
+    secrets: [...(o.secrets ?? []), ...INSTANCE_KEY_NAMES],
+  })
 const run = (w: World, argv: string[] = ACME) => runSetup(argv, CONFIRM, w.deps)
 const dry = (w: World, argv: string[] = ACME) => runSetup([...argv, '--dry-run'], {}, w.deps)
 const rows = async (d1: WorkerPair['d1'], q: string) =>

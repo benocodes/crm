@@ -144,6 +144,14 @@ describe('1. the move, end to end', () => {
     expect(out(s)).toMatch(new RegExp(`manual:[\\s\\S]*${OLD.replaceAll('.', '\\.')}[\\s\\S]*may still be attached`))
   })
 
+  // [[CHN750]]: `change-host` puts no secret, so its verify does not start asking for the instance keys of an instance with no Gmail.
+  it('a Worker without the instance keys and no Gmail moves and verifies, with no secret call', async () => {
+    const s = instance({ sim: { apiSecrets: ['AUTH_SECRET'] } })
+    expect(await run(s), s.w.all()).toBe(0)
+    expect(s.rows().find((r) => r.step === 'verify')!.status).toBe('ok')
+    expect(s.w.wrangler.filter((c) => c.args[0] === 'secret')).toEqual([])
+  })
+
   it('the consequences print before the question, the DNS line after it, last', async () => {
     const s = instance({ terminal: true, answers: ['y'], secretsText: `${SECRETS_TEXT}${GOOGLE}` })
     expect(await run(s), s.w.all()).toBe(0)

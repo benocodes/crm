@@ -37,7 +37,7 @@ CLOUDFLARE_ACCOUNT_ID=your_cloudflare_account_id
 CLOUDFLARE_API_TOKEN=your_cloudflare_api_token
 ```
 
-Setup generates a missing `AUTH_SECRET` (the key that signs sessions), appends it to the file before it puts it on the Worker, and never prints it. Keep the file: a rerun reads the secret from it.
+Setup generates a missing `AUTH_SECRET` (the key that signs sessions) and the two instance keys, `CREDENTIALS_KEY` and `OAUTH_STATE_SECRET`, when the Worker does not have them. It appends each one to the file before it puts it on the Worker, and never prints it. Keep the file and back it up: a rerun reads the secrets from it, and losing `CREDENTIALS_KEY` makes stored credentials unreadable.
 
 ## Set up without init
 

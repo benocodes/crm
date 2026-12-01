@@ -33,14 +33,25 @@ import {
   parseTrackerOutput,
   type MarkerRow,
 } from '../setup/commands.js'
-import { GMAIL_SECRET_NAMES, NEVER_REPLACED, type Gmail } from '../setup/gmail.js'
+import type { Gmail } from '../setup/gmail.js'
+import {
+  assigned,
+  backupLine,
+  INSTANCE_KEY_NAMES,
+  instanceKeyDue,
+  isInstanceKey,
+  keptInFile,
+  NEVER_REPLACED,
+  newInstanceKey,
+  type InstanceKeys,
+} from '../setup/instance-keys.js'
 import { preflight } from '../setup/steps.js'
 import type { Credentials, SetupOptions, StepName, StepResult } from '../setup/types.js'
 import type { ReleaseManifest } from '../../../release/src/manifest.js'
 import { withGeneratedConfig, withGeneratedConfigAsync } from './config.js'
 import { childEnv, sameCommit } from './gate.js'
 import type { Secrets } from './secrets.js'
-import { deployArgs, migrateArgs } from './upgrade.js'
+import { deployArgs, migrateArgs, secretBulkArgs, secretListArgs } from './upgrade.js'
 import {
   CfApiError,
   readBucket,
@@ -74,6 +85,8 @@ export interface SetupCtx extends ClerkCtx {
   /** The settings as they stand after `config:write` (the file's content, or what a dry run would write). */
   current?: InstanceSettings
   gmail: Gmail | null
+  /** The two instance keys as the secrets file holds them ([[CHN750]]); `null`: a run that puts no secret (`change-host`), whose `verify` asks for them only with Gmail recorded, as before. */
+  instanceKeys: InstanceKeys | null
   /** `--auth better-auth`: `AUTH_SECRET` and the Google pair as the secrets file holds them ([[OPS249]] D3, D4). */
   betterAuth?: BetterAuthInputs
   facts?: { d1s: { uuid: string; name: string }[]; r2s: string[] }
@@ -453,8 +466,6 @@ const wantedLink = (ctx: SetupCtx) =>
     ? { authProvider: 'clerk', authOrgId: ctx.keys!.issuer }
     : { authProvider: ctx.opts.auth, authOrgId: ctx.opts.env }
 
-const assigned = (text: string, name: string) => new RegExp(`^\\s*(export\\s+)?${name}=`, 'm').test(text)
-
 /** Appends `NAME=value` to the secrets file, which keeps (or gets) mode 600; refuses when the name is already there ([[OPS232]] P4). */
 function appendSecret(ctx: SetupCtx, name: string, value: string): void {
   const exists = existsSync(ctx.secretsPath)
@@ -820,27 +831,28 @@ const deploy: Step = async (ctx) => {
 
 const CLERK_SECRET_NAMES = ['CLERK_SECRET_KEY', 'CLERK_JWT_KEY'] as const
 
-/** The secrets this configuration's `secrets` step manages: the Clerk pair, `AUTH_SECRET` and the Google pair when set, the Gmail group. */
+/** The secrets this configuration's `secrets` step manages: the Clerk pair, `AUTH_SECRET` and the Google pair when set, the Gmail client secret, and the two instance keys on every configuration `setup` runs. */
 export function managedSecretNames(ctx: SetupCtx): string[] {
   return [
     ...(ctx.opts.auth === 'clerk' ? CLERK_SECRET_NAMES : []),
     ...(ctx.betterAuth ? ['AUTH_SECRET', ...(ctx.betterAuth.google ? GOOGLE_SECRET_NAMES : [])] : []),
-    ...(ctx.gmail ? GMAIL_SECRET_NAMES : []),
+    ...(ctx.gmail ? ['GOOGLE_CLIENT_SECRET'] : []),
+    ...(ctx.instanceKeys !== null || ctx.gmail ? INSTANCE_KEY_NAMES : []),
   ]
 }
 
 /**
  * [[OPS87]], [[OPS150]] over `wrangler secret bulk` on stdin: present secrets stay without `--rotate-secrets`; `CREDENTIALS_KEY` is put only when absent. [[OPS249]] D3: `AUTH_SECRET` is
- * judged by its four states and never rotated; a generated value is written to the secrets file BEFORE the put, so a failed put cannot lose it.
+ * judged by its four states and never rotated. [[CHN750]] P1: a missing instance key the secrets file lacks is generated. A generated value is written to the file BEFORE the put, so a failed
+ * put cannot lose it.
  */
 const secrets: Step = async (ctx) => {
   const b = blocked(ctx, 'secrets')
   if (b) return b
   const ba = ctx.betterAuth
   const names = managedSecretNames(ctx)
-  if (names.length === 0)
-    return result('secrets', 'ok', 'no secrets for this configuration (--auth none, no Gmail group)')
-  const list = wr(ctx, ['secret', 'list', '--format', 'json'])
+  const { held, file } = ctx.instanceKeys!
+  const list = wr(ctx, secretListArgs)
   if (list.status !== 0) {
     return ctx.opts.dryRun && ctx.pending
       ? result('secrets', 'blocked', 'waits on the Worker planned above (wrangler secret list needs it to exist)')
@@ -855,18 +867,27 @@ const secrets: Step = async (ctx) => {
   const put = names.filter((n) =>
     n === 'AUTH_SECRET'
       ? authState === 'a' || authState === 'b'
-      : n === NEVER_REPLACED && ctx.gmail
-        ? !present.includes(n)
+      : isInstanceKey(n)
+        ? instanceKeyDue(n, present.includes(n), held[n] !== undefined, ctx.opts.rotateSecrets)
         : ctx.opts.rotateSecrets || !present.includes(n),
   )
+  const generated = [
+    ...(authState === 'a' ? ['AUTH_SECRET'] : []),
+    ...put.filter((n) => isInstanceKey(n) && held[n] === undefined),
+  ]
+  // The names a "kept, your file's value is not applied" sentence may speak of: an instance key the file holds no value for has none that could apply.
+  const spoken = names.filter((n) => !isInstanceKey(n) || held[n] !== undefined)
   const stays = ctx.opts.rotateSecrets
     ? []
-    : names.filter((n) => n !== 'AUTH_SECRET' && present.includes(n) && !put.includes(n))
+    : spoken.filter((n) => n !== 'AUTH_SECRET' && present.includes(n) && !put.includes(n))
   const kept = [
-    ...(ctx.gmail && ctx.opts.rotateSecrets && present.includes(NEVER_REPLACED)
+    ...(ctx.opts.rotateSecrets && present.includes(NEVER_REPLACED)
       ? [
           `${NEVER_REPLACED} kept: stored credentials are encrypted under it (rotate through CREDENTIALS_KEY_VERSION, not setup)`,
         ]
+      : []),
+    ...(ctx.opts.rotateSecrets && present.includes('OAUTH_STATE_SECRET') && held.OAUTH_STATE_SECRET === undefined
+      ? [`OAUTH_STATE_SECRET kept: ${file} holds no value to rotate it to`]
       : []),
     // [[GH442]] item 4: present secrets that this run does not replace.
     ...(stays.length > 0 && put.length > 0 ? [secretsKeptSentence(stays)] : []),
@@ -874,40 +895,49 @@ const secrets: Step = async (ctx) => {
   // [[OPS732]] D9: state (d) is fine. It is said apart from the other names: no changed value in the file could apply to it.
   const keptAuth = authState === 'd' ? authSecretKept(ba!.file) : undefined
   if (put.length === 0) {
-    const others = keptAuth ? names.filter((n) => n !== 'AUTH_SECRET') : names
+    const others = keptAuth ? spoken.filter((n) => n !== 'AUTH_SECRET') : spoken
     const unchanged =
       others.length > 0
-        ? `${others.join(' and ')} are present and kept as they are: a changed value in the secrets file is not applied without --rotate-secrets${ctx.gmail ? ` (which never replaces ${NEVER_REPLACED})` : ''}${ba && !keptAuth ? ' (AUTH_SECRET is never replaced)' : ''}`
+        ? `${others.join(' and ')} are present and kept as they are: a changed value in the secrets file is not applied without --rotate-secrets${spoken.includes(NEVER_REPLACED) ? ` (which never replaces ${NEVER_REPLACED})` : ''}${ba && !keptAuth ? ' (AUTH_SECRET is never replaced)' : ''}`
         : undefined
-    return result('secrets', 'ok', [keptAuth, unchanged].filter(Boolean).join('; '), kept.length ? kept : undefined)
+    const said = [keptAuth, unchanged].filter(Boolean).join('; ')
+    return result(
+      'secrets',
+      'ok',
+      said || `${INSTANCE_KEY_NAMES.join(' and ')} are on the Worker: nothing to put`,
+      kept.length ? kept : undefined,
+    )
   }
   if (keptAuth) kept.unshift(keptAuth)
   const status = put.filter((n) => present.includes(n)).length === put.length ? 'update' : 'create'
-  const wouldPut = `${authState === 'a' ? `would generate AUTH_SECRET into ${ba!.file} and ` : 'would '}put ${put.join(', ')}`
+  const wouldPut = `${generated.length > 0 ? `would generate ${generated.join(', ')} into ${file} and ` : 'would '}put ${put.join(', ')}`
   if (ctx.opts.dryRun) return result('secrets', status, wouldPut, kept.length ? kept : undefined)
   const values: Record<string, string> = {}
   if (put.includes('CLERK_SECRET_KEY')) values.CLERK_SECRET_KEY = ctx.keys!.secretKey
   if (put.includes('CLERK_JWT_KEY')) values.CLERK_JWT_KEY = await signingKeyPem(ctx)
   if (authState === 'b') values.AUTH_SECRET = ba!.authSecret!
-  if (authState === 'a') {
-    values.AUTH_SECRET = newAuthSecret()
+  for (const n of generated) {
+    values[n] = n === 'AUTH_SECRET' ? newAuthSecret() : newInstanceKey()
     // Masked from every later line before it can be printed, then written to the file before the put.
-    ctx.extraMasks.push(values.AUTH_SECRET)
+    ctx.extraMasks.push(values[n])
     try {
-      appendSecret(ctx, 'AUTH_SECRET', values.AUTH_SECRET)
+      appendSecret(ctx, n, values[n])
       ctx.wrote = true
     } catch {
-      return result('secrets', 'fail', `AUTH_SECRET could not be written to ${ba!.file}; nothing was put`)
+      return result('secrets', 'fail', `${n} could not be written to ${file}; nothing was put`)
     }
   }
+  if (generated.includes(NEVER_REPLACED)) kept.push(backupLine(file))
   if (ba?.google) for (const n of GOOGLE_SECRET_NAMES) if (put.includes(n)) values[n] = ba.google[n]
-  for (const n of GMAIL_SECRET_NAMES) if (put.includes(n)) values[n] = ctx.gmail!.secrets[n]!
-  const r = wr(ctx, ['secret', 'bulk'], { input: JSON.stringify(values) })
+  if (put.includes('GOOGLE_CLIENT_SECRET')) values.GOOGLE_CLIENT_SECRET = ctx.gmail!.secrets.GOOGLE_CLIENT_SECRET!
+  for (const n of put) if (isInstanceKey(n) && held[n] !== undefined) values[n] = held[n]
+  const r = wr(ctx, secretBulkArgs, { input: JSON.stringify(values) })
   if (r.status !== 0)
     return result(
       'secrets',
       'fail',
-      `wrangler secret bulk failed (exit ${r.status ?? 'none'})${authState === 'a' ? `; AUTH_SECRET is in ${ba!.file}, the next run puts it` : ''}`,
+      `wrangler secret bulk failed (exit ${r.status ?? 'none'})${generated.length > 0 ? `; ${keptInFile(generated, file)}` : ''}`,
+      generated.includes(NEVER_REPLACED) ? [backupLine(file)] : undefined,
     )
   const done = `put ${put.join(', ')}`
   return result('secrets', status, done, kept.length ? kept : undefined)

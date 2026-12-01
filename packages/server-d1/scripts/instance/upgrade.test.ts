@@ -8,6 +8,7 @@ import {
   CONTROL_ALL,
   captureHealthBody,
   cleanup,
+  instanceKeysListed,
   makeWorld,
   NO_TRACKER_JSON,
   packageLine,
@@ -91,6 +92,8 @@ function worldFor(s: Sim, o: WorldOptions & { runner?: WorldOptions['runner'] } 
     runner:
       o.runner ??
       ((args, _env) => {
+        const listed = instanceKeysListed(args)
+        if (listed) return listed
         const sub = args.slice(0, 3).join(' ')
         // [[CORE326]] P5: every instance records a control database; here it is always current (OPS275's own matrix is in control.test.ts).
         if (bindingOf(args) === 'CONTROL_DB')
@@ -126,8 +129,11 @@ const run = async (s: Sim, argv: string[] = ['--env', 'demo'], o: WorldOptions =
   return { w, s, code: await runUpgrade(argv, w.deps) }
 }
 // The CRM sequence this file pins; the control database's own calls (always current here) are OPS275's, in control.test.ts.
+// The plan's `secret list` read ([[CHN750]]) is a read too; its place and the key step are pinned in `upgrade-instance-keys.test.ts`.
 const crmCalls = (w: World) =>
-  w.wrangler.filter((c) => bindingOf(c.args) !== 'CONTROL_DB' && c.args[3] !== 'CONTROL_DB')
+  w.wrangler.filter(
+    (c) => !instanceKeysListed(c.args) && bindingOf(c.args) !== 'CONTROL_DB' && c.args[3] !== 'CONTROL_DB',
+  )
 const verbs = (w: World) => crmCalls(w).map((c) => c.args.slice(0, c.args[0] === 'd1' ? 3 : 1).join(' '))
 const writes = (w: World) => verbs(w).filter((v) => !v.startsWith('d1 execute'))
 const noTemp = (w: World) => expect(readdirSync(w.tmpRoot)).toEqual([])
@@ -385,6 +391,8 @@ describe('secrets and side effects', () => {
         stderr: `failed with env ${JSON.stringify(env)} token=${env.CLOUDFLARE_API_TOKEN}`,
       }
       if (args.slice(0, 3).join(' ').startsWith(failOn)) return echo
+      const listed = instanceKeysListed(args)
+      if (listed) return listed
       if (args[0] === 'd1' && args[1] === 'execute')
         return {
           status: 0,
@@ -426,7 +434,7 @@ describe('secrets and side effects', () => {
       leaks(w)
     }
   })
-  it('the runner never sees secret, versions, a Clerk or a bootstrap call; every request is a GET with no key', async () => {
+  it('the runner makes no secret call but the list of a keyed Worker, and no versions, Clerk or a bootstrap call; every request is a GET with no key', async () => {
     const all: World[] = []
     const cases: [Partial<Sim>, string[]][] = [
       [{}, ['--env', 'demo']],
@@ -435,10 +443,10 @@ describe('secrets and side effects', () => {
     for (const [c, argv] of cases) all.push((await run(sim(c), argv)).w)
     for (const w of all) {
       for (const c of w.wrangler) {
-        expect(c.args).not.toContain('secret')
+        if (c.args[0] === 'secret') expect(c.args[1]).toBe('list')
         expect(c.args).not.toContain('versions')
         expect(c.args.join(' ')).not.toMatch(/clerk|bootstrap/i)
-        expect(['d1', 'deploy']).toContain(c.args[0])
+        expect(['d1', 'deploy', 'secret']).toContain(c.args[0])
       }
       for (const f of w.fetchCalls) {
         expect((f.init?.method ?? 'GET').toUpperCase()).toBe('GET')

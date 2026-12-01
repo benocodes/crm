@@ -54,7 +54,7 @@ CLOUDFLARE_ACCOUNT_ID=your_cloudflare_account_id
 CLOUDFLARE_API_TOKEN=your_cloudflare_api_token
 ```
 
-Keep this file: later commands read the secrets from it, and a regenerated `AUTH_SECRET` would sign everyone out. If you chose Gmail, back up `CREDENTIALS_KEY` too: losing it makes connected mailboxes unreadable.
+Keep this file: later commands read the secrets from it, and a regenerated `AUTH_SECRET` would sign everyone out. Back up `CREDENTIALS_KEY` too: every instance has one, and losing it makes stored credentials (connected mailboxes, webhook secrets) unreadable.
 
 ## 3. Set up
 
@@ -101,4 +101,4 @@ Now [sign in with the CLI](/getting-started/quickstart/), then [invite your agen
 - [Install from a release tarball](/deployment/release-tarball/)
 - [Use Clerk instead of Better Auth](/deployment/clerk/)
 - [Deploy from source](/deployment/from-source/)
-- Gmail needs a Google OAuth client and Pub/Sub; see the server package's README for the checklist. Once it is set up, connect the mailbox from **Connected accounts** in the app.
+- Gmail needs a Google OAuth client (and Pub/Sub for live push). You can add it after the install: sign in as the owner and set it up on **Connected accounts** (`https://<your host>/app/accounts`), then connect the mailbox there. See [Gmail](/deployment/sign-in-and-email/#gmail).

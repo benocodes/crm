@@ -14,6 +14,7 @@ import {
   bindingOf,
   captureHealthBody,
   cleanup,
+  instanceKeysListed,
   CONTROL_ALL,
   CONTROL_UUID,
   makeWorld,
@@ -156,6 +157,8 @@ function world(over: Partial<Sim> = {}, o: WorldOptions = {}): LinkWorld {
       return json(401, { error: { code: 'unauthorized', message: 'unauthorized' } })
     },
     runner: (args): RunResult => {
+      const listed = instanceKeysListed(args)
+      if (listed) return listed
       const sql = args[args.indexOf('--command') + 1]
       if (sql === 'select name from d1_migrations')
         return {

@@ -201,6 +201,7 @@ export async function runChangeHost(argv: string[], deps: InstanceDeps): Promise
       // No secret is put: verify looks for what the instance already needs, `AUTH_SECRET` and, with Gmail recorded, its secrets.
       gmail: hasGmail ? { secrets: {}, vars: { PUBLIC_BASE_URL: `https://${apiHost}` }, file: args.secretsPath } : null,
       betterAuth: provider === 'better-auth' ? { file: args.secretsPath } : undefined,
+      instanceKeys: null,
       pending: false,
       wrote: false,
       extraMasks: [],

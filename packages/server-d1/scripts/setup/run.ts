@@ -8,6 +8,7 @@ import { loadBetterAuth, providerFromVars } from './better-auth.js'
 import { moveLines, registerPending, resolveHost } from './host.js'
 import { loadClerkKeys } from './clerk-keys.js'
 import { GMAIL_SECRET_NAMES, GMAIL_VAR_NAMES, gmailOffLine, loadGmail } from './gmail.js'
+import { loadInstanceKeys } from './instance-keys.js'
 import { STEPS, type Ctx } from './steps.js'
 import { claimBlock } from './verify-better-auth.js'
 import { CLERK_ONLY_STEPS, STEP_NAMES, type SetupDeps, type SetupOptions, type StepResult } from './types.js'
@@ -51,9 +52,10 @@ export async function runSetup(argv: string[], procEnv: NodeJS.ProcessEnv, deps:
     const keys = opts.auth === 'clerk' ? loadClerkKeys(opts, deps, probe) : undefined
     gmailFile = probe.display
     const gmail = loadGmail(opts, probe)
+    const instanceKeys = loadInstanceKeys(probe)
     // `--auth better-auth`: `AUTH_SECRET` and the optional Google pair from the same file ([[OPS249]] D3, D4), judged before any request.
     const betterAuth = loadBetterAuth(opts, probe.text, probe.display)
-    ctx = { opts, deps, creds, pending: false, keys, gmail, betterAuth }
+    ctx = { opts, deps, creds, pending: false, keys, gmail, instanceKeys, betterAuth }
   } catch (err) {
     if (!(err instanceof RemoteRefusal)) throw err
     deps.log(`setup: ${err.message}`)
@@ -62,9 +64,7 @@ export async function runSetup(argv: string[], procEnv: NodeJS.ProcessEnv, deps:
   const { opts } = ctx
   const selected = STEP_NAMES.filter(
     (s) =>
-      (opts.only === undefined || opts.only.includes(s)) &&
-      (opts.auth === 'clerk' || !CLERK_ONLY_STEPS.includes(s)) &&
-      !(s === 'secrets' && opts.only === undefined && opts.auth === 'none' && !ctx.gmail),
+      (opts.only === undefined || opts.only.includes(s)) && (opts.auth === 'clerk' || !CLERK_ONLY_STEPS.includes(s)),
   )
   deps.log(
     `setup:remote env ${opts.env}, auth ${opts.auth}, api host ${opts.apiHost}${opts.workersDev ? ' (workers.dev)' : ''}${opts.dryRun ? ' (dry run: reads only)' : ''}`,
@@ -91,7 +91,7 @@ export async function runSetup(argv: string[], procEnv: NodeJS.ProcessEnv, deps:
       ? `gmail: on, from ${ctx.gmail.file}: secrets ${GMAIL_SECRET_NAMES.join(', ')}; vars ${Object.keys(ctx.gmail.vars)
           .sort((a, b) => GMAIL_VAR_NAMES.indexOf(a as never) - GMAIL_VAR_NAMES.indexOf(b as never))
           .join(', ')}`
-      : gmailOffLine(gmailFile),
+      : gmailOffLine(gmailFile, opts),
   )
   if (ctx.betterAuth) {
     const b = ctx.betterAuth

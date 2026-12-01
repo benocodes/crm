@@ -36,7 +36,8 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
 
   vibase-server upgrade --env <name> [--dry-run] [--yes] [--settings <path>] [--secrets-file <path>]
       Moves the instance forward to this release: migrates its databases, deploys this package's own Worker and assets, verifies /health
-      (version and commit) and runs a read-only smoke.
+      (version and commit) and runs a read-only smoke. Adds CREDENTIALS_KEY and OAUTH_STATE_SECRET if the Worker lacks them (a generated one
+      goes into the secrets file: back it up); redeploy does too.
       Exit 0: done, or nothing to do; 2: refused before any change (an older or unknown schema, a newer live version, or the same version
       with a different build: use redeploy); 3: failed after a change began (the instance may be partly upgraded: run status, then upgrade again).
 

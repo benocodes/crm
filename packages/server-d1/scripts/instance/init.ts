@@ -1,6 +1,5 @@
 // `vibase-server init` ([[OPS494]]): asks for (or takes as flags) the instance's name, host, owner email, auth and email providers, then writes its settings file and its secrets file: generated
 // secrets in, an empty line for every value only the person can supply, never overwritten. Local only: nothing here touches Cloudflare, Google or Clerk.
-import { randomBytes } from 'node:crypto'
 import * as fs from 'node:fs'
 import { dirname } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -15,6 +14,7 @@ import {
   envNameProblem,
 } from '../setup/args.js'
 import { newAuthSecret, type AuthProvider } from '../setup/better-auth.js'
+import { newInstanceKey } from '../setup/instance-keys.js'
 import { ABORT_LINE, confirmProceed } from './prompt.js'
 import { defaultSecretsPath } from './secrets.js'
 import { defaultSettingsPath, initSettingsText, loadAnySettings, writeFileAtomic } from './settings.js'
@@ -90,8 +90,8 @@ export interface Generated {
 }
 export const generate = (): Generated => ({
   authSecret: newAuthSecret(),
-  credentialsKey: randomBytes(32).toString('base64'),
-  oauthStateSecret: randomBytes(32).toString('base64'),
+  credentialsKey: newInstanceKey(),
+  oauthStateSecret: newInstanceKey(),
 })
 
 /** The file's text ([[OPS494]] D4): groups by choice, each value under a one-line comment; supplied values are empty assignments. */
@@ -124,6 +124,13 @@ export function buildSecretsText(i: InitInputs, g: Generated): string {
       'CLERK_SECRET_KEY=',
       'CLERK_PUBLISHABLE_KEY=',
     )
+  L.push(
+    '',
+    '# Encrypts stored credentials (connected mailboxes, webhook and connector secrets). Generated; back it up (losing it makes them unreadable) and never replace it.',
+    `CREDENTIALS_KEY=${g.credentialsKey}`,
+    '# Signs account connect flows. Generated.',
+    `OAUTH_STATE_SECRET=${g.oauthStateSecret}`,
+  )
   if (i.gmail) {
     const p = i.gcpProject ?? '<project-id>'
     const push = [
@@ -135,10 +142,6 @@ export function buildSecretsText(i: InitInputs, g: Generated): string {
       '',
       '# Gmail stays off until both Google client values are set. The sign-in client is fine: add the Gmail redirect URI to it.',
       ...google('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', `https://${i.apiHost}${CALLBACK_PATH}`),
-      '# Encrypts stored mailbox credentials. Generated; back it up (losing it makes connected mailboxes unreadable) and never replace it.',
-      `CREDENTIALS_KEY=${g.credentialsKey}`,
-      '# Signs the connect flow. Generated.',
-      `OAUTH_STATE_SECRET=${g.oauthStateSecret}`,
       '',
       i.gcpProject
         ? '# Live Gmail push (optional), from the Google Cloud project given to init.'
@@ -321,16 +324,12 @@ async function init(argv: string[], deps: InstanceDeps): Promise<number> {
   const g = generate()
   createSecretsFile(path, buildSecretsText(inputs, g))
 
-  const generated = [
-    ...(auth === 'better-auth' ? ['AUTH_SECRET'] : []),
-    ...(mail.gmail ? ['CREDENTIALS_KEY', 'OAUTH_STATE_SECRET'] : []),
-  ]
+  const generated = [...(auth === 'better-auth' ? ['AUTH_SECRET'] : []), 'CREDENTIALS_KEY', 'OAUTH_STATE_SECRET']
   deps.out(`wrote ${path} (mode 600)`)
   deps.out(`wrote ${settingsPath}`)
-  if (generated.length > 0)
-    deps.out(
-      `generated: ${generated.join(', ')}${mail.gmail ? ' (back it up: losing CREDENTIALS_KEY makes connected mailboxes unreadable)' : ''}`,
-    )
+  deps.out(
+    `generated: ${generated.join(', ')} (back it up: losing CREDENTIALS_KEY makes stored credentials unreadable)`,
+  )
   const fill = [
     'CLOUDFLARE_ACCOUNT_ID',
     'CLOUDFLARE_API_TOKEN',

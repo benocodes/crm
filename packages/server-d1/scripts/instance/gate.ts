@@ -41,6 +41,8 @@ export interface GateOutcome {
   /** Migrations a tracker holds that the package does not know, per database ([[OPS487]] D3): `redeploy` leaves them and says so once; `upgrade` refuses them (D14 d). */
   unknown: { control: string[]; crm: string[] }
   secrets: Secrets
+  /** The secrets file's path (it may not exist when the process environment supplies the Cloudflare values). */
+  secretsPath: string
 }
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/
@@ -162,11 +164,8 @@ export async function runGate(o: GateOptions, deps: InstanceDeps): Promise<GateO
   // (b) settings and secrets.
   const settingsPath = o.settingsPath ?? defaultSettingsPath(deps.env, deps.homedir, o.envName)
   const settings = loadSettings(settingsPath, o.envName)
-  const secrets = loadSecrets(
-    o.secretsPath ?? defaultSecretsPath(deps.env, deps.homedir, o.envName),
-    deps.env,
-    o.envName,
-  )
+  const secretsPath = o.secretsPath ?? defaultSecretsPath(deps.env, deps.homedir, o.envName)
+  const secrets = loadSecrets(secretsPath, deps.env, o.envName)
 
   // (c) the live instance answers.
   const live = await readHealth(`https://${settings.api_host}/health`, deps)
@@ -221,6 +220,7 @@ export async function runGate(o: GateOptions, deps: InstanceDeps): Promise<GateO
     notes,
     unknown,
     secrets,
+    secretsPath,
   }
 }
 

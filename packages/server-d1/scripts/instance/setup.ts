@@ -11,6 +11,7 @@ import { loadBetterAuth, providerFromVars } from '../setup/better-auth.js'
 import { registerPending, resolveHost } from '../setup/host.js'
 import { loadClerkKeys } from '../setup/clerk-keys.js'
 import { GMAIL_SECRET_NAMES, GMAIL_VAR_NAMES, gmailOffLine, loadGmail } from '../setup/gmail.js'
+import { loadInstanceKeys } from '../setup/instance-keys.js'
 import { claimBlock } from '../setup/verify-better-auth.js'
 import { CLERK_ONLY_STEPS, STEP_NAMES, type Credentials, type EnvFileProbe, type StepResult } from '../setup/types.js'
 import { ABORT_LINE, confirmProceed } from './prompt.js'
@@ -120,6 +121,7 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
     const probe: EnvFileProbe = { display: secretsPath, status: 'ok', text: secrets.text }
     const keys = opts.auth === 'clerk' ? loadClerkKeys(opts, { probeEnvFile: () => probe }, probe) : undefined
     const gmail = loadGmail(opts, probe)
+    const instanceKeys = loadInstanceKeys(probe)
     // `--auth better-auth`: `AUTH_SECRET` and the optional Google pair from the same file ([[OPS249]] D3, D4), judged before any step.
     const betterAuth = loadBetterAuth(opts, secrets.text, secretsPath)
 
@@ -150,6 +152,7 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
       current: existing ?? undefined,
       keys,
       gmail,
+      instanceKeys,
       betterAuth,
       pending: false,
       wrote: false,
@@ -182,7 +185,7 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
         )
           .sort((a, b) => GMAIL_VAR_NAMES.indexOf(a as never) - GMAIL_VAR_NAMES.indexOf(b as never))
           .join(', ')}`
-      : gmailOffLine(ctx.secretsPath),
+      : gmailOffLine(ctx.secretsPath, opts),
   )
   if (ctx.betterAuth) {
     const b = ctx.betterAuth

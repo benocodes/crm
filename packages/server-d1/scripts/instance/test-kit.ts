@@ -102,6 +102,18 @@ export const bindingOf = (args: string[]): string | null =>
       ? args[3]!
       : null
 
+/** `secret list` of a Worker that already has both instance keys ([[CHN750]]), so a suite of the upgrade/redeploy runner has no key step; `null` for any other call. The key step's own matrix is `upgrade-instance-keys.test.ts`'s. */
+export const instanceKeysListed = (args: string[]): RunResult | null =>
+  args[0] === 'secret' && args[1] === 'list'
+    ? {
+        status: 0,
+        stdout: JSON.stringify(
+          ['CREDENTIALS_KEY', 'OAUTH_STATE_SECRET'].map((name) => ({ name, type: 'secret_text' })),
+        ),
+        stderr: '',
+      }
+    : null
+
 /**
  * A runner written for the CRM database alone (the shape most status, gate and upgrade tests were written in, before the control plane was required, [[CORE326]] P5): calls on `CONTROL_DB` get a
  * current control tracker (a read) or a success (an apply); every other call goes to `crm`. The control database's own matrix is `control.test.ts`'s.
@@ -227,7 +239,7 @@ export function makeWorld(o: WorldOptions = {}): World {
         stdout: trackerJson(bindingOf(a) === 'CONTROL_DB' ? CONTROL_ALL : pkg.migrations),
         stderr: '',
       })
-      return (o.runner ?? current)(args, opts.env, opts.input)
+      return o.runner ? o.runner(args, opts.env, opts.input) : (instanceKeysListed(args) ?? current(args))
     },
     openD1: async (opts) => {
       openD1Calls.push(opts)

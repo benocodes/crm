@@ -7,6 +7,7 @@ import { parsePushConfig } from '@vibase/api'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { openWorkerD1, type WorkerD1 } from '../../src/test/kit.js'
 import { reconcileEnvBlock } from './config-editor.js'
+import { INSTANCE_KEY_NAMES } from './instance-keys.js'
 import { runSetup, type SetupOutcome } from './run.js'
 import { ISSUER, OWNER_EMAIL, PK_TEST, SK_TEST, makeClerk, type FakeClerk } from './test/clerk-world.js'
 import { FIXTURE_CONFIG_PATH, makeWorld, type World, type WorldOptions } from './test/world.js'
@@ -113,22 +114,24 @@ async function twice(w: World, args: string[]): Promise<SetupOutcome> {
 const SENTINELS = Object.values(FULL)
 
 describe('group absent: skipped', () => {
-  it('--auth none with no env file: the report says skipped, no Gmail var is written, no secret bulk is issued', async () => {
+  it('--auth none with no env file: the report says skipped, no Gmail var is written, only the two instance keys are put', async () => {
     const { w } = setup(null)
     const first = await runSetup([...NONE, '--only', 'config:write'], CONFIRM, w.deps)
     expect(first.exitCode).toBe(0)
     expect(w.logs.join('\n')).toMatch(/gmail: off/i)
     expect(Object.keys(configVars(w)).filter((k) => [...VARS, ...SECRETS].includes(k as never))).toEqual([])
     await runSetup([...NONE, '--only', 'secrets'], CONFIRM, w.deps)
-    expect(w.secretInputs).toEqual([])
+    expect(bulkPayloads(w).map((p) => Object.keys(p).sort())).toEqual([[...INSTANCE_KEY_NAMES].sort()])
   })
 
-  it('a file without the names (clerk keys only): skipped, and the clerk secrets are the only ones in the bulk', async () => {
+  it('a file without the names (clerk keys only): skipped, and the clerk secrets and the instance keys are the only ones in the bulk', async () => {
     const { w } = setup(null, { configText: clerkConfig() }, true)
     const o = await runSetup([...CLERK, ...STEPS_ONLY], CONFIRM, w.deps)
     expect(o.exitCode).toBe(0)
     expect(w.logs.join('\n')).toMatch(/gmail: off/i)
-    expect(bulkPayloads(w).map((p) => Object.keys(p).sort())).toEqual([['CLERK_JWT_KEY', 'CLERK_SECRET_KEY']])
+    expect(bulkPayloads(w).map((p) => Object.keys(p).sort())).toEqual([
+      ['CLERK_JWT_KEY', 'CLERK_SECRET_KEY', 'CREDENTIALS_KEY', 'OAUTH_STATE_SECRET'],
+    ])
     expect(Object.keys(configVars(w))).not.toContain('PUBLIC_BASE_URL')
   })
 
@@ -141,16 +144,18 @@ describe('group absent: skipped', () => {
 })
 
 describe('D6 ([[OPS494]]): the Google client turns Gmail on', () => {
-  it('the generated keys without a client: off, no refusal, no Gmail var and no secret written', async () => {
+  it('the generated keys without a client: off, no refusal, no Gmail var written, only the two keys put', async () => {
     const { w } = setup({ OAUTH_STATE_SECRET: FULL.OAUTH_STATE_SECRET!, CREDENTIALS_KEY: KEY32 })
     const first = await runSetup([...NONE, '--only', 'config:write'], CONFIRM, w.deps)
     expect(first.exitCode, w.logs.join('\n')).toBe(0)
+    // This is `--auth none`, which has no signed-in owner to use the app page (750.16).
+    expect(w.logs.join('\n')).not.toContain('/app/accounts')
     expect(w.logs.join('\n')).toMatch(
       /gmail: off \(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set in .*\): add them and re-run setup/,
     )
     expect(Object.keys(configVars(w)).filter((k) => [...VARS, ...SECRETS].includes(k as never))).toEqual([])
     await runSetup([...NONE, '--only', 'secrets'], CONFIRM, w.deps)
-    expect(w.secretInputs).toEqual([])
+    expect(bulkPayloads(w)).toEqual([{ OAUTH_STATE_SECRET: FULL.OAUTH_STATE_SECRET, CREDENTIALS_KEY: KEY32 }])
   })
 })
 
