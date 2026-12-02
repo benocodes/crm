@@ -81,7 +81,7 @@ describe('the generated table', () => {
     expect(cols.find((c) => c.name === 'stage')!.dflt_value).toBe("'planned'")
   })
 
-  it('has the foreign keys of a core table and the (organization_id, id) index', async () => {
+  it('has the foreign keys of a core table and no index of its own', async () => {
     const fks = await all<{ table: string; from: string; to: string; on_delete: string }>(
       `SELECT "table", "from", "to", on_delete FROM pragma_foreign_key_list(?) ORDER BY "from"`,
       PROJECTS_KEY,
@@ -94,9 +94,8 @@ describe('the generated table', () => {
       `SELECT name FROM pragma_index_list(?) WHERE origin = 'c'`,
       PROJECTS_KEY,
     )
-    expect(indexes).toHaveLength(1)
-    const cols = await all<{ name: string }>(`SELECT name FROM pragma_index_info(?) ORDER BY seqno`, indexes[0]!.name)
-    expect(cols.map((c) => c.name)).toEqual(['organization_id', 'id'])
+    // [[CORE798]]: no (organization_id, id) unique, and nothing else names organization_id
+    expect(indexes).toEqual([])
   })
 
   it('applies twice: every statement is idempotent', async () => {

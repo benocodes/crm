@@ -81,11 +81,11 @@ describe('custom-object and extension DDL meets the conventions', () => {
     expect(again).toEqual({ created: [], added: [], indexed: [], archived: [], refused: [], statements: 0 })
   })
 
-  it('names what it writes: the pair index is unique and each kind of CHECK carries its reserved name', async () => {
+  it('names what it writes: no index names the organisation and each kind of CHECK carries its reserved name', async () => {
     const [table, ...indexes] = createTableStatements('things__c', PROJECTS)
-    expect(indexes).toContain(
-      'CREATE UNIQUE INDEX IF NOT EXISTS "idx_things__c_organization_id_id" ON "things__c" ("organization_id", "id")',
-    )
+    // [[CORE798]]: no key and no index names organization_id, and there is no (organization_id, id) unique
+    expect(indexes.filter((s) => s.includes('organization_id'))).toEqual([])
+    expect(indexes.some((s) => s.includes('_organization_id_id'))).toBe(false)
     for (const name of [
       'things__c_id_uuid',
       'things__c_created_at_timestamp',

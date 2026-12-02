@@ -39,6 +39,39 @@ type Case = { name: string; sql: string[]; drop: string[]; expect: string[]; exe
 
 const cases: Case[] = [
   { name: 'a clean table', sql: [base('t')], drop: ['t'], expect: [] },
+  // C9 org_free_keys (CRM only, [[CORE798]])
+  {
+    name: 'C9 an index that leads with organization_id',
+    sql: [base('t'), 'CREATE INDEX idx_t_org ON t (organization_id, created_at)'],
+    drop: ['t'],
+    expect: ['org_free_keys idx_t_org'],
+  },
+  {
+    name: 'C9 a unique constraint that names organization_id',
+    sql: [base('t', 'UNIQUE (organization_id, created_at)')],
+    drop: ['t'],
+    expect: ['org_free_keys t'],
+  },
+  {
+    name: 'C9 a composite key (organization_id, x) -> p (organization_id, id)',
+    sql: [
+      `CREATE TABLE p (id TEXT PRIMARY KEY NOT NULL ${id('p', 'id')}, organization_id TEXT NOT NULL ${id('p', 'organization_id')}) STRICT`,
+      'CREATE UNIQUE INDEX idx_p_x ON p (id)',
+      `CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL ${id('t', 'id')}, organization_id TEXT NOT NULL, p_id TEXT NOT NULL, FOREIGN KEY (organization_id, p_id) REFERENCES p (organization_id, id)) STRICT`,
+    ],
+    drop: ['t', 'p'],
+    expect: ['org_free_keys t'],
+  },
+  {
+    name: "C9 allows the column's own single key onto organizations and a plain index without it",
+    sql: [
+      `CREATE TABLE organizations (id TEXT PRIMARY KEY NOT NULL ${id('organizations', 'id')}) STRICT`,
+      `CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL ${id('t', 'id')}, organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE, created_at TEXT NOT NULL ${ts('t', 'created_at')}) STRICT`,
+      'CREATE INDEX idx_t_created ON t (created_at)',
+    ],
+    drop: ['t', 'organizations'],
+    expect: [],
+  },
   // C1 id_check
   {
     name: 'C1 no check',
@@ -312,6 +345,18 @@ const cases: Case[] = [
     expect: [],
   },
 ]
+
+describe('C9 holds for the CRM database only', () => {
+  it('the control database may still name organization_id in an index', async () => {
+    await d1.prepare(base('t')).run()
+    await d1.prepare('CREATE INDEX idx_t_org ON t (organization_id, created_at)').run()
+    try {
+      expect(checkConventions(await readCatalogue(d1), [], 'control').map((p) => `${p.rule} ${p.object}`)).toEqual([])
+    } finally {
+      await d1.prepare('DROP TABLE IF EXISTS t').run()
+    }
+  })
+})
 
 describe('the conventions checker, one violating table per rule', () => {
   it.each(cases)('$name', async (c) => {
