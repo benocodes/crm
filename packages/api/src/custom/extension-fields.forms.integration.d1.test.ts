@@ -55,7 +55,6 @@ async function seedForm(): Promise<FormIngress> {
     name_field: 'name',
     consent_text: null,
     challenge: 'turnstile',
-    tag_ids: [],
   }
 }
 const f = (name: string, value: string): FormAnswer => ({ name, value })

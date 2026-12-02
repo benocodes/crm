@@ -2869,8 +2869,7 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "name_field": "body",
       "consent_text": "body",
       "challenge": "body",
-      "allowed_origins": "body",
-      "tag_ids": "body"
+      "allowed_origins": "body"
     },
     "body": true,
     "output": "json",
@@ -3111,8 +3110,7 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "name_field": "body",
       "consent_text": "body",
       "challenge": "body",
-      "allowed_origins": "body",
-      "tag_ids": "body"
+      "allowed_origins": "body"
     },
     "body": true,
     "output": "json",

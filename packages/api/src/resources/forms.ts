@@ -6,14 +6,12 @@ import {
   assertStep,
   codecs,
   defineOperation,
-  readAll,
   readMaybe,
   step,
   ts,
   unit,
   type PreparedOperation,
   type QueryContext,
-  type Read,
   type Row,
   type Step,
   type Unit,
@@ -49,7 +47,6 @@ export type FormRecord = {
   consent_text: string | null
   challenge: 'none' | 'turnstile'
   allowed_origins: string[]
-  tag_ids: string[]
   created_by: string
   created_at: string
   updated_at: string
@@ -86,11 +83,6 @@ const record = z.object({
     .describe(
       'The browser origins allowed to post to the form, stored normalised (https://example.com, no path), sorted. Empty: no browser origin is admitted.',
     ),
-  tag_ids: z
-    .array(z.uuid())
-    .describe(
-      'The tags a submitter is given, sorted. Each was a live tag when written; a tag deleted since stays listed here and is skipped when a submission is applied.',
-    ),
   created_by: z.uuid().describe('The owner who created the form.'),
   created_at: z.string(),
   updated_at: z.string(),
@@ -116,13 +108,6 @@ const allowedOrigins = z
   .describe(
     'The browser origins allowed to post to the form (at most 20): https origins such as https://example.com, or http for localhost, 127.0.0.1 and [::1]; no path, query, fragment, userinfo or wildcard. Stored normalised and sorted; an update replaces the whole list.',
   )
-const tagIds = z
-  .array(z.uuid())
-  .max(20)
-  .describe(
-    'The tags given to a submitter (at most 20 distinct ids), each a live tag when written. An update replaces the whole list.',
-  )
-
 // `public_id` and `id` are not fields: the schemas are strict, so sending either is 400 validation_error ([[CHN420]] D6, P5).
 const create = z.strictObject({
   name,
@@ -142,7 +127,6 @@ const create = z.strictObject({
     .describe('The consent wording shown beside the form; default none.'),
   challenge: challengeMode.default('none'),
   allowed_origins: allowedOrigins.default([]),
-  tag_ids: tagIds.default([]),
 })
 const update = z
   .strictObject({
@@ -154,7 +138,6 @@ const update = z
     consent_text: consentText.nullable(),
     challenge: challengeMode,
     allowed_origins: allowedOrigins,
-    tag_ids: tagIds,
   })
   .partial()
 
@@ -178,12 +161,12 @@ export function checkMapping(m: Mapping): void {
         throw new ApiError(400, 'validation_error', `${a} and ${b} must name different fields`)
 }
 
-/** The two lists of a write, validated and normalised; a key is undefined when the body did not send it (an update then leaves its rows alone). */
-type Lists = { origins: string[] | undefined; tags: string[] | undefined }
+/** The origins list of a write, validated and normalised; undefined when the body did not send it (an update then leaves its rows alone). */
+type Lists = { origins: string[] | undefined }
 
 /**
- * [[CHN424]] P1, P2: origin normalisation and the duplicate checks, synchronously and before anything is read (a refusal names the later index). The body's shape (at most 20 entries, uuid tag ids) was parsed already.
- * Origins are stored as `new URL(x).origin`; tag ids lowercase. Liveness of the tags is a plan-time read, after the update's 404.
+ * [[CHN424]] P1, P2: origin normalisation and the duplicate checks, synchronously and before anything is read (a refusal names the later index). The body's shape (at most 20 entries) was parsed already.
+ * Origins are stored as `new URL(x).origin`.
  */
 function prepareLists(values: Record<string, unknown>): Lists {
   let origins: string[] | undefined
@@ -208,31 +191,7 @@ function prepareLists(values: Record<string, unknown>): Lists {
     }
     origins.sort()
   }
-  let tags: string[] | undefined
-  if (Array.isArray(values.tag_ids)) {
-    tags = []
-    for (const [i, raw] of (values.tag_ids as string[]).entries()) {
-      const id = raw.toLowerCase()
-      const first = tags.indexOf(id)
-      if (first !== -1) throw new ApiError(400, 'validation_error', `tag_ids[${i}] repeats tag_ids[${first}] (${id})`)
-      tags.push(id)
-    }
-    tags.sort()
-  }
-  return { origins, tags }
-}
-
-/** [[CHN424]] P3: the live tags among the ids, read at plan time only (no commit guard on the tag). */
-const liveTagsRead = (qc: QueryContext, ids: string[]) =>
-  readAll(qc.db.selectFrom('tags').select('tags.id').where('tags.deleted_at', 'is', null).where('tags.id', 'in', ids))
-const tagReads = (qc: QueryContext, lists: Lists): Record<string, Read> =>
-  lists.tags && lists.tags.length > 0 ? { tags: liveTagsRead(qc, lists.tags) } : {}
-/** 400 invalid_reference when a listed tag is not live (unknown, deleted or another organisation's). */
-function checkTagsLive(found: { all(key: string): readonly Readonly<Record<string, unknown>>[] }, lists: Lists): void {
-  if (!lists.tags || lists.tags.length === 0) return
-  const live = new Set(found.all('tags').map((r) => String(r.id)))
-  if (lists.tags.some((t) => !live.has(t)))
-    throw new ApiError(400, 'invalid_reference', 'a referenced record does not exist')
+  return { origins }
 }
 
 /**
@@ -258,22 +217,6 @@ function childSteps(
               id: env.newId(),
               form_id: id,
               origin,
-              created_at: at,
-            })) as never,
-          ),
-        ),
-      )
-  }
-  if (lists.tags) {
-    if (replace) steps.push(step(qc.db.deleteFrom('form_tags').where('form_id', '=', id)))
-    if (lists.tags.length > 0)
-      steps.push(
-        step(
-          qc.db.insertInto('form_tags').values(
-            lists.tags.map((tag_id) => ({
-              id: env.newId(),
-              form_id: id,
-              tag_id,
               created_at: at,
             })) as never,
           ),
@@ -317,7 +260,7 @@ const nameConflicts = ({
 /**
  * Forms ([[CHN420]]): the website forms of the workspace, configuration on `/meta` (D11). Created, changed and deleted by an owner, signed in (`humanOnly`; `forms:write` is owner-only and not
  * agent-grantable, D12); anyone holding `forms:read` reads them. Each form is created with its own credential-less agent principal (D3), an `agents` row sharing the form's id, in the same unit.
- * The allowed origins and tags (D8, D9, [[CHN424]]) are child tables written whole in the form's unit and carried in the record and its events. The principal is managed by its form (D4, [[CHN423]]): a rename renames the agent, a delete disables it, each in the form's unit with its `agent.updated`;
+ * The allowed origins (D8, [[CHN424]]) are a child table written whole in the form's unit and carried in the record and its events; a form has no tags ([[CORE806]]). The principal is managed by its form (D4, [[CHN423]]): a rename renames the agent, a delete disables it, each in the form's unit with its `agent.updated`;
  * `agents.update` and `api_keys.create` refuse it (`409 form_principal`).
  * A live duplicate name is refused in the plan (`409 form_name_exists`, P4); the partial unique index is the commit-time backstop. Delete is soft. D1 only: `501 not_implemented` elsewhere.
  */
@@ -333,12 +276,12 @@ export const forms = withColumnFilters(
       notProposable: 'opening, changing or closing a public form is an owner decision and is not proposable',
       humanOnly: 'forms are set up by a signed-in workspace owner',
       descriptions: {
-        list: 'The workspace forms: name, public id, enabled flag, field mapping, consent text, allowed origins and tag ids. Filter by enabled or by public_id (exact). Example: vibase forms list --enabled true',
+        list: 'The workspace forms: name, public id, enabled flag, field mapping, consent text and allowed origins. Filter by enabled or by public_id (exact). Example: vibase forms list --enabled true',
         get: 'One form. Example: vibase forms get <id>',
         create:
-          'Human only, and only an owner: create a form and its agent. The public id is minted and returned; name must be unique among live forms (409 form_name_exists); the mapping defaults to email and name and needs email_field or phone_field; challenge (none by default, or turnstile to require Cloudflare Turnstile), allowed_origins (at most 20 normalised https origins, none by default: no browser origin is admitted) and tag_ids (at most 20 live tags) are optional; 400 invalid_reference for a tag that is not live; 403 user_required for an agent. Example: vibase forms create --name "Website contact" --allowed-origins \'["https://example.com"]\'',
+          'Human only, and only an owner: create a form and its agent. The public id is minted and returned; name must be unique among live forms (409 form_name_exists); the mapping defaults to email and name and needs email_field or phone_field; challenge (none by default, or turnstile to require Cloudflare Turnstile), allowed_origins (at most 20 normalised https origins, none by default: no browser origin is admitted) are optional; 403 user_required for an agent. Example: vibase forms create --name "Website contact" --allowed-origins \'["https://example.com"]\'',
         update:
-          'Human only, and only an owner: change a form (name, enabled, the field mapping, consent text, challenge, allowed origins, tag ids). A list replaces the whole set ([] clears it) and an absent list is left as it is. A new name also renames the agent of the form (an agent.updated event before form.updated). At least one field; the merged mapping must still have an identity field and no two equal fields; the public id never changes. Example: vibase forms update <id> --enabled false',
+          'Human only, and only an owner: change a form (name, enabled, the field mapping, consent text, challenge, allowed origins). A list replaces the whole set ([] clears it) and an absent list is left as it is. A new name also renames the agent of the form (an agent.updated event before form.updated). At least one field; the merged mapping must still have an identity field and no two equal fields; the public id never changes. Example: vibase forms update <id> --enabled false',
         delete:
           'Human only, and only an owner: delete a form (soft delete; its public id is never reused) and disable its agent (an agent.updated event before form.deleted; the agent stays listed and can never be re-enabled). 404 for an unknown or already deleted form. Example: vibase forms delete <id>',
       },
@@ -354,7 +297,6 @@ export const forms = withColumnFilters(
           orderBy: ['origin'],
           scalar: true,
         },
-        tag_ids: { table: 'form_tags', key: 'form_id', columns: ['tag_id'], orderBy: ['tag_id'], scalar: true },
       },
       conflicts: nameConflicts,
       override: {
@@ -439,21 +381,19 @@ export function updateFormOperation(
     return {}
   }) as PreparedOperation<FormRecord>
   const renames = typeof values.name === 'string'
-  if (!renames && !lists.origins && !lists.tags) return inner
+  if (!renames && !lists.origins) return inner
   return defineOperation<FormRecord>({
     ...inner,
     reads: (qc) => ({
       ...inner.reads(qc),
       ...(renames ? { agent: agentRead(env, qc, id) } : {}),
-      ...tagReads(qc, lists),
     }),
     build: (found, qc) => {
       let built = inner.build(found, qc) // the 404, the name conflict, the merged mapping
-      checkTagsLive(found, lists)
       const agent = renames ? agentBefore(found) : null
       if (agent && agent.name !== values.name)
         built = withAgentWrite(built, qc, env, id, agentEventId, at, { name: values.name }, agent)
-      if (!lists.origins && !lists.tags) return built
+      if (!lists.origins) return built
       return withChildWrites(built, qc, env, id, at, lists, String((found.maybe('before') as Row).__stamp))
     },
   })
@@ -541,11 +481,9 @@ export function createFormOperation(env: PreparedEnv, input: unknown): PreparedO
     mutates: true,
     reads: (qc) => ({
       ...Object.fromEntries(conflictsOf(qc).map((c, i) => [`conflict:${i}`, c.read])),
-      ...tagReads(qc, lists),
     }),
     build: (found, qc) => {
       conflictsOf(qc).forEach((c, i) => c.refuse(found.maybe(`conflict:${i}`)))
-      checkTagsLive(found, lists)
       return unit({
         steps: [
           step(qc.db.insertInto('principals').values({ id, kind: 'agent', created_at: at }), 'first-mutation'),

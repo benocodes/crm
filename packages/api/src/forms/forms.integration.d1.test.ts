@@ -211,7 +211,6 @@ describe('validation matrix (D7, D10, D11, P1, P4)', () => {
         'name_field',
         'phone_field',
         'public_id',
-        'tag_ids',
         'updated_at',
       ].sort(),
     )
@@ -469,7 +468,6 @@ describe('surfaces', () => {
         'name',
         'name_field',
         'phone_field',
-        'tag_ids',
       ].sort(),
     )
     expect(schema.additionalProperties).toBe(false)

@@ -266,9 +266,9 @@ export const ALLOW: AllowList = {
         'the stable feed page, the single-event read and the cursor sub-select over events, hand-written sql templates around the visibility predicate',
     },
     'api/src/forms/submission.ts': {
-      count: 5,
+      count: 3,
       reason:
-        'the form submission programs: blocklist check (uses memberOf), the identity and contact lookup, the guarded contact name update and the tag association insert-select, all sql templates',
+        'the form submission programs: blocklist check (uses memberOf), the identity and contact lookup, and the guarded contact name update, all sql templates',
     },
     'api/src/identity/resolve.ts': {
       count: 5,
@@ -347,8 +347,8 @@ export const ALLOW: AllowList = {
         'json_extract over the events before/after JSON in the visibility predicate for edges and owner-scoped types; no Postgres branch yet',
     },
     'api/src/forms/ingress-read.ts': {
-      count: 2,
-      reason: 'json_group_array subqueries; the read only throws on a non-D1 dialect (D1 only), which is not a branch',
+      count: 1,
+      reason: 'a json_group_array subquery; the read only throws on a non-D1 dialect (D1 only), which is not a branch',
     },
     'api/src/messaging/send.ts': {
       count: 2,

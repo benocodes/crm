@@ -53,7 +53,6 @@ describe('system writers set no owner (CORE773 D5)', () => {
       name_field: 'name',
       consent_text: null,
       challenge: 'turnstile',
-      tag_ids: [],
     }
     await e.insert('forms', {
       id: formId,

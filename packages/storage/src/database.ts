@@ -344,13 +344,6 @@ export interface FormAllowedOriginsTable {
   origin: string
   created_at: Timestamp
 }
-/** [[CHN420]] D9: the tags a form's submitter is given (written whole by forms.create and forms.update, [[CHN424]]). D1 only. */
-export interface FormTagsTable {
-  id: string
-  form_id: string
-  tag_id: string
-  created_at: Timestamp
-}
 /** [[CHN5]] D14: the Gmail `watch` registration of a connection. Machinery; nothing writes it until CHN141. D1 only. */
 export interface ConnectionWatchesTable {
   connection_id: string
@@ -530,7 +523,6 @@ export interface StorageDatabase {
   blocked_senders: BlockedSendersTable
   forms: FormsTable
   form_allowed_origins: FormAllowedOriginsTable
-  form_tags: FormTagsTable
   connection_watches: ConnectionWatchesTable
   connection_sync_state: ConnectionSyncStateTable
   connection_sync_cursors: ConnectionSyncCursorsTable
@@ -837,12 +829,6 @@ export const COLUMN_KINDS = {
     id: 'uuid',
     form_id: 'uuid',
     origin: 'text',
-    created_at: 'timestamp',
-  },
-  form_tags: {
-    id: 'uuid',
-    form_id: 'uuid',
-    tag_id: 'uuid',
     created_at: 'timestamp',
   },
   connection_watches: {

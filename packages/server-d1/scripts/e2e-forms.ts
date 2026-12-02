@@ -4,7 +4,7 @@
 //   pnpm -C packages/server-d1 e2e:forms
 //
 // Setup is the owner's, in-process on the same local state: `forms.create` is human-only and `forms:write` is not agent-grantable, so an agent cannot create the form over REST. An owner token
-// (a stand-in authenticator, as the tests use) creates the tag `Leads` and the form `Contact` through the real app on the local D1; then the Worker runs and every submission and every read
+// (a stand-in authenticator, as the tests use) creates the form `Contact` through the real app on the local D1; then the Worker runs and every submission and every read
 // is real HTTP: the browser-style requests carry no credential, and the reads use the bootstrap agent's API key. The Worker's variables are `.dev.vars.example` plus the test secret, in a script-owned `--env-file`.
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -27,14 +27,7 @@ const PORT = 8799
 const BASE = `http://127.0.0.1:${PORT}`
 const ORIGIN = 'https://example.com'
 const TOKEN = 'XXXX.DUMMY.TOKEN.XXXX'
-const AGENT_SCOPES = [
-  'tags:read',
-  'contacts:read',
-  'associations:read',
-  'messages:read',
-  'interactions:read',
-  'forms:read',
-]
+const AGENT_SCOPES = ['contacts:read', 'associations:read', 'messages:read', 'interactions:read', 'forms:read']
 
 type Json = Record<string, any>
 let failed = 0
@@ -93,9 +86,8 @@ async function main(): Promise<void> {
     ownerId !== '' && organizationId !== '' && key.startsWith('vk_'),
   )
 
-  // 3. The tag and the form, created by the owner through the real app on the temp state (before the Worker opens the same files).
+  // 3. The form, created by the owner through the real app on the temp state (before the Worker opens the same files).
   let publicId = ''
-  let tagId = ''
   try {
     const link = (await readDeployment(proxy.env.DB))!
     const app = createApp({
@@ -116,16 +108,12 @@ async function main(): Promise<void> {
       })
       return { status: res.status, json: (await res.json()) as Json }
     }
-    const tag = await owner('/api/v1/tags', { name: 'Leads' })
-    tagId = tag.json.id
-    check('owner creates the tag Leads', tag.status === 201 && tagId !== undefined, tag)
     const form = await owner('/meta/v1/forms', {
       name: 'Contact',
       email_field: 'email',
       name_field: 'name',
       consent_text: 'I agree to be contacted.',
       allowed_origins: [ORIGIN],
-      tag_ids: [tagId],
     })
     publicId = form.json.public_id
     check(
@@ -248,9 +236,6 @@ async function main(): Promise<void> {
   )
   const contacts = (await agent('/api/v1/contacts')).data as Json[]
   check('2-3 the contact is Ada', contacts[0]?.name === 'Ada', contacts[0])
-  const taggedAnswer = await agent(`/api/v1/contacts?tag_id=${tagId}`)
-  const tagged = (taggedAnswer.data as Json[] | undefined) ?? []
-  check('2-3 Leads is linked to Ada', tagged.length === 1 && tagged[0]?.id === contacts[0]?.id, taggedAnswer)
   const threads = (await agent('/api/v1/threads')).data as Json[]
   check('2-3 the thread is on channel form', threads[0]?.channel === 'form', threads[0])
   const interactions = (await agent('/api/v1/interactions')).data as Json[]

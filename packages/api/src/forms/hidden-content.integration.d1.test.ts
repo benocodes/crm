@@ -41,7 +41,6 @@ async function seedForm(over: Partial<FormIngress> = {}): Promise<FormIngress> {
     name_field: 'name',
     consent_text: null,
     challenge: 'turnstile',
-    tag_ids: [],
     ...over,
   }
   await e.insert('forms', {

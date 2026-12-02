@@ -2796,8 +2796,7 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "name_field": "body",
       "consent_text": "body",
       "challenge": "body",
-      "allowed_origins": "body",
-      "tag_ids": "body"
+      "allowed_origins": "body"
     },
     "body": true,
     "output": "json",
@@ -3038,8 +3037,7 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "name_field": "body",
       "consent_text": "body",
       "challenge": "body",
-      "allowed_origins": "body",
-      "tag_ids": "body"
+      "allowed_origins": "body"
     },
     "body": true,
     "output": "json",
