@@ -31,6 +31,19 @@ export const noOrganizationOnWire: ContractCheck = (def, fixture, env) => {
       const res = await e.call(e.a, 'user', 'full', 'GET', fullPath({ surface: def.surface, path: resourcePath(def) }))
       expect(organizationKeysIn(await res.json()), 'list response').toEqual([])
     }
+    if (ops.includes('get')) {
+      // The same record over MCP: `<name>.get` as the tool `<name>_get`, read from `structuredContent`.
+      const res = await e.call(e.a, 'user', 'full', 'POST', '/mcp', {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: `${def.name}_get`, arguments: { id } },
+      })
+      const rpc = (await res.json()) as any
+      expect(rpc.result?.isError, JSON.stringify(rpc)).not.toBe(true)
+      expect(rpc.result.structuredContent, 'MCP structuredContent').toMatchObject({ id })
+      expect(organizationKeysIn(rpc.result.structuredContent), 'MCP get').toEqual([])
+    }
     for (const ev of await e.eventsOf(id)) {
       expect(organizationKeysIn(ev.before), `${ev.type} before`).toEqual([])
       expect(organizationKeysIn(ev.after), `${ev.type} after`).toEqual([])
