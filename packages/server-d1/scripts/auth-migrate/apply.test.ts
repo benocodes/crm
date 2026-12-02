@@ -328,7 +328,8 @@ describe('the CRM batch', () => {
     expect(events).toHaveLength(1)
     expect(events[0]).toMatchObject({ resource_type: 'membership', organization_id: ORG_ID, before: null })
     expect(events[0]!.resource_id).toBe(live.find((m) => m.user_id === U(6))!.id)
-    expect(JSON.parse(events[0]!.after)).toMatchObject({ user_id: U(6), role: 'member', organization_id: ORG_ID })
+    expect(JSON.parse(events[0]!.after)).toMatchObject({ user_id: U(6), role: 'member' })
+    expect(JSON.parse(events[0]!.after)).not.toHaveProperty('organization_id')
   })
 
   it('agents: keep is untouched, relink re-points, disable (delegated and orphaned account) sets disabled_at, each with agent.updated', async () => {
