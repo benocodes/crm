@@ -58,11 +58,11 @@ describe('the control table connection_credentials (D6, D7)', () => {
   it('has exactly these columns, the sealed text in `sealed`', async () => {
     expect(await columns(control)).toEqual([
       'id TEXT not null pk',
-      'created_at TEXT not null',
-      'created_by TEXT not null',
       'connection_id TEXT not null',
       'sealed TEXT not null',
       'key_version INTEGER not null',
+      'created_by TEXT not null',
+      'created_at TEXT not null',
     ])
   })
 

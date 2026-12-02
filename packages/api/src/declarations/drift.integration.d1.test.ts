@@ -126,3 +126,15 @@ describe('P3 (row 554.4): the declaration derives the kinds COLUMN_KINDS holds',
     expect(columnKinds(clone(tasksDeclaration, (f) => (f.extra = { kind: 'text' })))).not.toEqual(COLUMN_KINDS.tasks)
   })
 })
+
+// [[CORE796]] D27, [[CORE820]] 820.4: genesis lists a declared built-in's columns in the declaration's order, so a record and `schema.get` agree: `id`, the declaration's
+// columns (the derived fields are no column), then the bookkeeping fields, `deleted_at` last.
+describe('a built-in table lists its columns in its declaration order', () => {
+  it.each(DECLARATIONS.map((d) => [d.table, d] as const))('%s', async (table, d) => {
+    const names = (await all(`pragma table_info(${table})`)).sort((a, b) => a.cid - b.cid).map((c) => c.name as string)
+    const declared = Object.entries(d.fields)
+      .filter(([, f]) => f.derived !== true)
+      .map(([n]) => n)
+    expect(names).toEqual(declared)
+  })
+})

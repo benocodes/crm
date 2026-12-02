@@ -87,12 +87,12 @@ describe('invitations and control_audit exist only in the control plane', () => 
       'role',
       'token_hash',
       'expires_at',
-      'created_by',
-      'created_at',
       'accepted_at',
       'revoked_at',
       'delivery',
       'agent_id',
+      'created_by',
+      'created_at',
     ])
     expect(await cols('control_audit')).toEqual([
       'id',

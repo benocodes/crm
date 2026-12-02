@@ -3,5 +3,5 @@
 // ([[CORE758]], ruling 758.2) and its hash is also pinned by `genesis-pin.test.ts`. Add a new file here in the same change that creates it. Control genesis opens with the Better Auth DDL that
 // `pnpm -C packages/auth schema:generate` prints ([[CORE678]] D6).
 export const CONTROL_MIGRATIONS: readonly { readonly name: string; readonly sha256: string }[] = [
-  { name: '0001_genesis.sql', sha256: '6878f2697c4d35f7bff2cb65a469c217b855c69a7aa5cf99deb15d7440d5eaea' },
+  { name: '0001_genesis.sql', sha256: '51facb449efa0de689e9730b9c1ddfcd6765829338e4fd8a8b7ba21e150ebb89' },
 ]

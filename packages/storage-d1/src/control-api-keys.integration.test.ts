@@ -93,8 +93,6 @@ describe('group 1: schema (P1, D4)', () => {
     const cols = await rows('select name, type, "notnull" as nn from pragma_table_info(\'api_keys\') order by cid')
     expect(cols.map((r) => r.name)).toEqual([
       'id',
-      'created_at',
-      'updated_at',
       'agent_id',
       'key_hash',
       'prefix',
@@ -102,6 +100,8 @@ describe('group 1: schema (P1, D4)', () => {
       'revoked_at',
       'expires_at',
       'created_by',
+      'created_at',
+      'updated_at',
     ])
     expect(cols.every((r) => r.type === 'TEXT')).toBe(true)
     expect((await rows("select 1 from pragma_foreign_key_list('api_keys')")).length).toBe(0)
