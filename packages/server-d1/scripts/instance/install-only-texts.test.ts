@@ -13,7 +13,7 @@ import {
   type Sim,
 } from './setup-kit.js'
 import { runSetup } from './setup.js'
-import { CONTROL_ALL, CONTROL_UUID, cleanup, noControlSettings, UUID } from './test-kit.js'
+import { CONTROL_ALL, CONTROL_UUID, cleanup, controlSettings, noControlSettings, UUID } from './test-kit.js'
 
 const FILE = '/tmp/demo.env'
 const HOST = 'api.demo.invalid'
@@ -92,10 +92,19 @@ describe('group 2: kept re-runs of setup accept the state they are printed in', 
     expect(await runSetup(NONE_ARGS, s.w.deps), s.w.all()).toBe(0)
     expect(s.w.err.join('\n')).not.toMatch(/setup only installs/)
   })
-  it('absence mutation: with an owner counted and no control_d1 the schema repair text is not printed', async () => {
-    const s = world({ sim: migrated({ owners: 1 }), settings: noControlSettings({ schema: SCHEMA_PATH }) })
+  it('absence mutation: the same fixture finished (control_d1 recorded, an owner counted) prints no repair text, and is still refused after the key is removed', async () => {
+    const s = world({
+      sim: migrated({ owners: 1 }),
+      settings: controlSettings({ vars: { AUTH_PROVIDER: '' }, schema: SCHEMA_PATH }),
+    })
     expect(await runSetup(NONE_ARGS, s.w.deps)).toBe(2)
-    // the owner is a finding, but D5 skips the owner read: the record needs only the schema repair
-    expect(s.w.err.join('\n')).not.toMatch(/an owner \(/)
+    expect(s.w.err.join('\n')).not.toContain('run setup again')
+    expect(s.w.err.join('\n')).toMatch(/an owner \(/)
+    const rec = JSON.parse(readFileSync(s.w.settingsPath, 'utf8'))
+    delete rec.schema
+    writeFileSync(s.w.settingsPath, JSON.stringify(rec))
+    s.w.err.length = 0
+    expect(await runSetup(NONE_ARGS, s.w.deps)).toBe(2)
+    expect(s.w.err.join('\n')).toMatch(/setup only installs/)
   })
 })
