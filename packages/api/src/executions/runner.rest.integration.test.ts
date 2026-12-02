@@ -48,7 +48,8 @@ const approved = async (args: Record<string, unknown> = {}): Promise<{ requestId
   return { requestId, id: r.body.execution_id }
 }
 const row = (id: string) => k.exec(id)
-const request = async (id: string) => (await k.rows('action_requests', 'id = ?', id))[0]!
+/** The request as its record reads (the outcome fields come from its execution, [[CORE809]] D16); the decision columns are the same. */
+const request = async (id: string) => (await k.call(owner, 'GET', `${AR}/${id}`)).body
 const ev = async (type: string) => k.events(type)
 const until = async (cond: () => boolean) => {
   for (let i = 0; i < 200 && !cond(); i++) await new Promise((r) => setTimeout(r, 5))

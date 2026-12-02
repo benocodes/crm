@@ -5022,12 +5022,6 @@ export interface operations {
                 decision_reason?: string | string[];
                 /** @description Filter by superseded_by_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: superseded_by_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send superseded_by_id=eq.<value> for a literal. */
                 superseded_by_id?: string | string[];
-                /** @description Filter by error_code (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: error_code=ilike.*acme*. A range is two conditions: error_code=gte.a&error_code=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send error_code=eq.<value> for a literal. */
-                error_code?: string | string[];
-                /** @description Filter by error_message (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: error_message=ilike.*acme*. A range is two conditions: error_message=gte.a&error_message=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send error_message=eq.<value> for a literal. */
-                error_message?: string | string[];
-                /** @description Filter by executed_at (timestamp, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is. Example: executed_at=gte.2026-11-01. A range is two conditions: executed_at=gte.2026-11-01&executed_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send executed_at=eq.<value> for a literal. */
-                executed_at?: string | string[];
                 /** @description Filter by target_summary (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: target_summary=ilike.*acme*. A range is two conditions: target_summary=gte.a&target_summary=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send target_summary=eq.<value> for a literal. */
                 target_summary?: string | string[];
                 /** @description Filter by created_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: created_at=gte.2026-11-01. A range is two conditions: created_at=gte.2026-11-01&created_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send created_at=eq.<value> for a literal. */
@@ -5091,14 +5085,15 @@ export interface operations {
                             decision_reason: string | null;
                             /** Format: uuid */
                             superseded_by_id: string | null;
-                            /** @description What approval did: for an inline operation { events: [{ type, resource_type, resource_id }] }, the events it wrote; for a queued one the execution's result. Null until executed. */
+                            /** @description The execution's result, read from the execution: for an inline operation { events: [{ type, resource_type, resource_id }] }, the events it wrote; for a queued one what the provider returned. Null until the execution is done. */
                             result?: unknown;
-                            error_code: string | null;
-                            error_message: string | null;
-                            executed_at: string | null;
+                            error_code?: string | null;
+                            error_message?: string | null;
+                            /** @description When the execution finished (its done_at); null until it is done, and for a failed one. */
+                            executed_at?: string | null;
                             /**
                              * Format: uuid
-                             * @description The execution a queued approval created; absent or null until then and for operations that run inline.
+                             * @description The execution the approval created (an inline one is already done, a queued one runs later); null until the request is approved.
                              */
                             execution_id?: string | null;
                             /** @description One line the vault wrote when the request was created, saying what it asks for as proposed (the operation, the target record's name, the changed fields; for a send the mailbox and recipients). Built from the request and the stored records, never from the proposer's reason; any outside text in it is quoted and shortened. Not rewritten by an edited approval; null on a request created before this field existed. */
@@ -5228,14 +5223,15 @@ export interface operations {
                         decision_reason: string | null;
                         /** Format: uuid */
                         superseded_by_id: string | null;
-                        /** @description What approval did: for an inline operation { events: [{ type, resource_type, resource_id }] }, the events it wrote; for a queued one the execution's result. Null until executed. */
+                        /** @description The execution's result, read from the execution: for an inline operation { events: [{ type, resource_type, resource_id }] }, the events it wrote; for a queued one what the provider returned. Null until the execution is done. */
                         result?: unknown;
-                        error_code: string | null;
-                        error_message: string | null;
-                        executed_at: string | null;
+                        error_code?: string | null;
+                        error_message?: string | null;
+                        /** @description When the execution finished (its done_at); null until it is done, and for a failed one. */
+                        executed_at?: string | null;
                         /**
                          * Format: uuid
-                         * @description The execution a queued approval created; absent or null until then and for operations that run inline.
+                         * @description The execution the approval created (an inline one is already done, a queued one runs later); null until the request is approved.
                          */
                         execution_id?: string | null;
                         /** @description One line the vault wrote when the request was created, saying what it asks for as proposed (the operation, the target record's name, the changed fields; for a send the mailbox and recipients). Built from the request and the stored records, never from the proposer's reason; any outside text in it is quoted and shortened. Not rewritten by an edited approval; null on a request created before this field existed. */
@@ -5319,14 +5315,15 @@ export interface operations {
                         decision_reason: string | null;
                         /** Format: uuid */
                         superseded_by_id: string | null;
-                        /** @description What approval did: for an inline operation { events: [{ type, resource_type, resource_id }] }, the events it wrote; for a queued one the execution's result. Null until executed. */
+                        /** @description The execution's result, read from the execution: for an inline operation { events: [{ type, resource_type, resource_id }] }, the events it wrote; for a queued one what the provider returned. Null until the execution is done. */
                         result?: unknown;
-                        error_code: string | null;
-                        error_message: string | null;
-                        executed_at: string | null;
+                        error_code?: string | null;
+                        error_message?: string | null;
+                        /** @description When the execution finished (its done_at); null until it is done, and for a failed one. */
+                        executed_at?: string | null;
                         /**
                          * Format: uuid
-                         * @description The execution a queued approval created; absent or null until then and for operations that run inline.
+                         * @description The execution the approval created (an inline one is already done, a queued one runs later); null until the request is approved.
                          */
                         execution_id?: string | null;
                         /** @description One line the vault wrote when the request was created, saying what it asks for as proposed (the operation, the target record's name, the changed fields; for a send the mailbox and recipients). Built from the request and the stored records, never from the proposer's reason; any outside text in it is quoted and shortened. Not rewritten by an edited approval; null on a request created before this field existed. */
@@ -5410,14 +5407,15 @@ export interface operations {
                         decision_reason: string | null;
                         /** Format: uuid */
                         superseded_by_id: string | null;
-                        /** @description What approval did: for an inline operation { events: [{ type, resource_type, resource_id }] }, the events it wrote; for a queued one the execution's result. Null until executed. */
+                        /** @description The execution's result, read from the execution: for an inline operation { events: [{ type, resource_type, resource_id }] }, the events it wrote; for a queued one what the provider returned. Null until the execution is done. */
                         result?: unknown;
-                        error_code: string | null;
-                        error_message: string | null;
-                        executed_at: string | null;
+                        error_code?: string | null;
+                        error_message?: string | null;
+                        /** @description When the execution finished (its done_at); null until it is done, and for a failed one. */
+                        executed_at?: string | null;
                         /**
                          * Format: uuid
-                         * @description The execution a queued approval created; absent or null until then and for operations that run inline.
+                         * @description The execution the approval created (an inline one is already done, a queued one runs later); null until the request is approved.
                          */
                         execution_id?: string | null;
                         /** @description One line the vault wrote when the request was created, saying what it asks for as proposed (the operation, the target record's name, the changed fields; for a send the mailbox and recipients). Built from the request and the stored records, never from the proposer's reason; any outside text in it is quoted and shortened. Not rewritten by an edited approval; null on a request created before this field existed. */
@@ -5511,14 +5509,15 @@ export interface operations {
                         decision_reason: string | null;
                         /** Format: uuid */
                         superseded_by_id: string | null;
-                        /** @description What approval did: for an inline operation { events: [{ type, resource_type, resource_id }] }, the events it wrote; for a queued one the execution's result. Null until executed. */
+                        /** @description The execution's result, read from the execution: for an inline operation { events: [{ type, resource_type, resource_id }] }, the events it wrote; for a queued one what the provider returned. Null until the execution is done. */
                         result?: unknown;
-                        error_code: string | null;
-                        error_message: string | null;
-                        executed_at: string | null;
+                        error_code?: string | null;
+                        error_message?: string | null;
+                        /** @description When the execution finished (its done_at); null until it is done, and for a failed one. */
+                        executed_at?: string | null;
                         /**
                          * Format: uuid
-                         * @description The execution a queued approval created; absent or null until then and for operations that run inline.
+                         * @description The execution the approval created (an inline one is already done, a queued one runs later); null until the request is approved.
                          */
                         execution_id?: string | null;
                         /** @description One line the vault wrote when the request was created, saying what it asks for as proposed (the operation, the target record's name, the changed fields; for a send the mailbox and recipients). Built from the request and the stored records, never from the proposer's reason; any outside text in it is quoted and shortened. Not rewritten by an edited approval; null on a request created before this field existed. */
@@ -5608,14 +5607,15 @@ export interface operations {
                         decision_reason: string | null;
                         /** Format: uuid */
                         superseded_by_id: string | null;
-                        /** @description What approval did: for an inline operation { events: [{ type, resource_type, resource_id }] }, the events it wrote; for a queued one the execution's result. Null until executed. */
+                        /** @description The execution's result, read from the execution: for an inline operation { events: [{ type, resource_type, resource_id }] }, the events it wrote; for a queued one what the provider returned. Null until the execution is done. */
                         result?: unknown;
-                        error_code: string | null;
-                        error_message: string | null;
-                        executed_at: string | null;
+                        error_code?: string | null;
+                        error_message?: string | null;
+                        /** @description When the execution finished (its done_at); null until it is done, and for a failed one. */
+                        executed_at?: string | null;
                         /**
                          * Format: uuid
-                         * @description The execution a queued approval created; absent or null until then and for operations that run inline.
+                         * @description The execution the approval created (an inline one is already done, a queued one runs later); null until the request is approved.
                          */
                         execution_id?: string | null;
                         /** @description One line the vault wrote when the request was created, saying what it asks for as proposed (the operation, the target record's name, the changed fields; for a send the mailbox and recipients). Built from the request and the stored records, never from the proposer's reason; any outside text in it is quoted and shortened. Not rewritten by an edited approval; null on a request created before this field existed. */
@@ -9428,7 +9428,7 @@ export type WorkspaceOperations = {
   'action_requests.list': {
     namespace: 'actionRequests'
     method: 'list'
-    args: WithFilters<ArgsOf<ApiDocument.operations['action_requests.list']>, { 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'operation': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'decided_by': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'contact_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'thread_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'interaction_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'dedup_key': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'reason': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'expires_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'decided_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'decision_reason': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'superseded_by_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'error_code': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'error_message': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'executed_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'target_summary': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    args: WithFilters<ArgsOf<ApiDocument.operations['action_requests.list']>, { 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'operation': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'decided_by': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'contact_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'thread_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'interaction_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'dedup_key': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'reason': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'expires_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'decided_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'decision_reason': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'superseded_by_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'target_summary': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
     result: ResultOf<ApiDocument.operations['action_requests.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['action_requests.list'], 200>>
     proposable: false

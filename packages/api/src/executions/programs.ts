@@ -265,9 +265,6 @@ export function finishProgram(d: {
               .set({
                 status: done ? 'executed' : 'failed',
                 updated_at: at,
-                ...(outcome.ok
-                  ? { executed_at: at, result: JSON.stringify(outcome.result) }
-                  : { error_code: outcome.code, error_message: outcome.message }),
               } as never)
               .where(sql<SqlBool>`${sql.ref('action_requests.id')} = ${row.action_request_id}`)
               .where(sql<SqlBool>`${sql.ref('action_requests.status')} = 'approved'`)

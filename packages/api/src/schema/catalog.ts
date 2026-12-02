@@ -420,11 +420,6 @@ export const CATALOG: Catalog = {
           "Approved at, when the decision was made (approved, rejected or withdrawn; null while pending). For an approval of an enqueued operation it is the instant its execution was queued: the execution's created_at equals it.",
         decision_reason: "The reviewer's reason, when given.",
         superseded_by_id: 'The request that replaced this one, when it was superseded.',
-        result:
-          "What approval did: the events an inline operation wrote, or the execution's result for a queued one, as JSON; null until executed.",
-        error_code: 'Why a queued execution failed (the same code as on the execution); null otherwise.',
-        error_message: 'The failure sentence of a queued execution; null otherwise.',
-        executed_at: 'When the operation ran; null until then.',
         target_summary:
           "One line the vault wrote when the request was created, saying what it asks for as proposed: the operation, the target record's name (quoted, shortened) and the changed fields; for a send, the mailbox and recipients. Not rewritten by an edited approval; null on a request created before the column existed.",
       },
@@ -438,7 +433,14 @@ export const CATALOG: Catalog = {
         sending_mailbox:
           "For a messages.send request, the address of the connected mailbox its connection_id names, whatever the connection's status; null for other operations and when the connection is gone. Derived, read-only.",
         execution_id:
-          "The execution a queued approval created, from the execution's own link to the request; null until then and for operations that run inline. Derived, read-only.",
+          "The execution the approval created, from the execution's own link to the request (an inline approval's is already done); null until the request is approved. Derived, read-only.",
+        result:
+          "The execution's result when it is done: the events an inline operation wrote ({ events: [{ type, resource_type, resource_id }] }) or what a queued one returned, as JSON; null otherwise. Derived, read-only.",
+        error_code:
+          'Why the execution failed (the same code as on the execution); null unless it failed. Derived, read-only.',
+        error_message: 'The failure sentence of the failed execution; null unless it failed. Derived, read-only.',
+        executed_at:
+          'When the execution finished (its done_at); null until it is done, and for a failed one. Derived, read-only.',
       },
     },
     action_executions: {

@@ -61,9 +61,11 @@ async function expectUntouched(id: string, eventsBefore: number) {
   expect((await k.rows('action_requests', 'id = ?', id))[0]).toMatchObject({
     decided_by: null,
     decided_at: null,
-    result: null,
-    executed_at: null,
   })
+  // [[CORE809]] D16: the outcome lives on the execution; a refused or drifted approval leaves no execution row and no execution event.
+  expect(await k.rows('action_executions', 'action_request_id = ?', id)).toEqual([])
+  expect(await k.events('action_execution.created')).toEqual([])
+  expect(await k.events('action_execution.completed')).toEqual([])
 }
 
 describe('concurrent decisions: exactly one outcome and one target mutation (D28)', () => {

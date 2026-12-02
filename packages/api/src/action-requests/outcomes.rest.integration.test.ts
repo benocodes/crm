@@ -103,9 +103,12 @@ describe('an inline approval writes one done execution in its unit (D16, 809.4, 
     const { requestId } = await inline()
     const e = (await k.rows('action_executions', 'action_request_id = ?', requestId))[0]!
     const evs = (await k.events()).filter((x) =>
-      ['action_request.approved', 'action_request.executed', 'action_execution.created', 'action_execution.completed'].includes(
-        x.type as string,
-      ),
+      [
+        'action_request.approved',
+        'action_request.executed',
+        'action_execution.created',
+        'action_execution.completed',
+      ].includes(x.type as string),
     )
     expect(evs.map((x) => x.type)).toEqual([
       'action_request.approved',
@@ -255,8 +258,22 @@ describe('the request reads its outcome from its execution (D16, 809.5)', () => 
   })
 })
 
+describe('the derived reads use the execution link (watch-out)', () => {
+  it('the correlated outcome subquery plans on idx_action_executions_request', async () => {
+    const plan = (
+      await k.d1
+        .prepare(
+          `explain query plan select (select "action_executions"."done_at" from "action_executions" where "action_executions"."action_request_id" = "action_requests"."id" and "action_executions"."status" = 'done') from "action_requests"`,
+        )
+        .all()
+    ).results as Array<{ detail: string }>
+    expect(plan.map((p) => p.detail).join('\n')).toContain('idx_action_executions_request')
+  })
+})
+
 describe('filters and events follow (809.2, 809.3)', () => {
-  it.each(['executed_at=gte.2026-01-01', 'error_code=x', 'error_message=x'])(
+  // `made_up=x` is the premise: the refusal a made-up field already gets, read on main before the change.
+  it.each(['made_up=x', 'executed_at=gte.2026-01-01', 'error_code=x', 'error_message=x'])(
     'GET /action-requests?%s is the unknown-filter refusal',
     async (qs) => {
       const r = await k.call(owner, 'GET', `${AR}?${qs}`)

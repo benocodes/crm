@@ -124,7 +124,7 @@ export type EmbedInput<E extends EmbedMap> = { readonly [F in keyof E]: EmbedDec
  * Synchronous and DB-free like an embed. The field is rendered only for callers holding every scope in `requires`; `filters`
  * names the definition's custom filters that filter on it (schema discovery lists them).
  */
-export type DerivedKind = 'timestamp' | 'text' | 'integer' | 'boolean'
+export type DerivedKind = 'timestamp' | 'text' | 'integer' | 'boolean' | 'json'
 export type DerivedDecl<K extends DerivedKind = DerivedKind> = {
   readonly kind: K
   readonly expression: (qc: QueryContext, parent: (column: string) => Expression<unknown>) => Expression<unknown>
@@ -132,7 +132,7 @@ export type DerivedDecl<K extends DerivedKind = DerivedKind> = {
   readonly filters?: readonly string[]
 }
 /** What a derived field of each kind decodes to. */
-type DerivedValue = { timestamp: string; text: string; integer: number; boolean: boolean }
+type DerivedValue = { timestamp: string; text: string; integer: number; boolean: boolean; json: unknown }
 /** Derived field name -> kind, as inferred from the `derived` declaration. */
 export type DerivedMap = Readonly<Record<string, DerivedKind>>
 /** The derived fields, or none when D could not be inferred. */

@@ -368,12 +368,21 @@ it.each([400, 401, 403, 404, 429, 408, 503])(
       r = (await k.rows('action_requests'))[0]
     expect(e.authorised_by).toBe(owner)
     expect(r.status).toBe(expected[status] ? 'failed' : 'approved')
+    // [[CORE809]] D16: the request's error is read from its execution, through the record.
+    const read = (await k.call(k.owner, 'GET', `/api/v1/action-requests/${r.id}`)).body
     if (expected[status]) {
-      expect([e.error_code, r.error_code]).toEqual([expected[status], expected[status]])
+      expect([e.error_code, read.error_code]).toEqual([expected[status], expected[status]])
+      expect(read.error_message).toBe(e.error_message)
       expect((await k.events('action_execution.failed'))[0].actor_id).toBe(owner)
       expect((await k.events('action_request.failed'))[0].actor_id).toBe(owner)
     }
-    for (const value of [await k.events(), e, r, out])
+    for (const value of [
+      await k.events(),
+      e,
+      r,
+      [read.result, read.error_code, read.error_message, read.executed_at],
+      out,
+    ])
       for (const secret of ['RUNNER_PRIVATE_CANARY', 'PROVIDER_SECRET_CANARY', 'fake-refresh-token', '/outbound/'])
         expect(JSON.stringify(value)).not.toContain(secret)
   },

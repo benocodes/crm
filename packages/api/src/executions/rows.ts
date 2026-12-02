@@ -19,6 +19,8 @@ export interface NewExecution {
   idempotencyKey: string | null
   inputHash: string
   deadlineAt: string
+  /** [[CORE809]] D16: an inline approval's execution is born finished: `done` with its result at `at`; never set for a queued one. */
+  done?: { result: unknown }
 }
 
 const KINDS = COLUMN_KINDS.action_executions as Record<string, ColumnKind>
@@ -29,6 +31,7 @@ export const clientRefOf = (id: string, domain: string | undefined): string =>
   `${id}@${domain ?? DEFAULT_CLIENT_REF_DOMAIN}`
 
 export function executionColumns(e: NewExecution): Record<string, string | number | null> {
+  const done = e.done
   return {
     id: e.id,
     created_at: e.at,
@@ -40,19 +43,19 @@ export function executionColumns(e: NewExecution): Record<string, string | numbe
     operation: e.operation,
     arguments: JSON.stringify(e.arguments),
     resolution: JSON.stringify(e.resolution),
-    status: 'queued',
+    status: done ? 'done' : 'queued',
     client_ref: e.clientRef,
     idempotency_key: e.idempotencyKey,
     input_hash: e.inputHash,
     deadline_at: e.deadlineAt,
     dispatched_at: null,
-    done_at: null,
+    done_at: done ? e.at : null,
     attempts: 0,
     next_attempt_at: e.at,
     lease_until: null,
     lease_token: null,
     last_error_code: null,
-    result: null,
+    result: done ? JSON.stringify(done.result) : null,
     error_code: null,
     error_message: null,
   }

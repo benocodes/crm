@@ -693,30 +693,6 @@
                       "description": "Filter by superseded_by_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: superseded_by_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send superseded_by_id=eq.<value> for a literal."
                     },
                     {
-                      "name": "error_code",
-                      "custom": false,
-                      "kind": "text",
-                      "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "is", "like", "ilike"],
-                      "indexed": false,
-                      "description": "Filter by error_code (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: error_code=ilike.*acme*. A range is two conditions: error_code=gte.a&error_code=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send error_code=eq.<value> for a literal."
-                    },
-                    {
-                      "name": "error_message",
-                      "custom": false,
-                      "kind": "text",
-                      "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "is", "like", "ilike"],
-                      "indexed": false,
-                      "description": "Filter by error_message (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: error_message=ilike.*acme*. A range is two conditions: error_message=gte.a&error_message=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send error_message=eq.<value> for a literal."
-                    },
-                    {
-                      "name": "executed_at",
-                      "custom": false,
-                      "kind": "timestamp",
-                      "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "is"],
-                      "indexed": false,
-                      "description": "Filter by executed_at (timestamp, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is. Example: executed_at=gte.2026-11-01. A range is two conditions: executed_at=gte.2026-11-01&executed_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send executed_at=eq.<value> for a literal."
-                    },
-                    {
                       "name": "target_summary",
                       "custom": false,
                       "kind": "text",
@@ -1027,58 +1003,6 @@
                     }
                   },
                   {
-                    "name": "result",
-                    "type": "TEXT",
-                    "kind": "json",
-                    "nullable": true,
-                    "primary_key": false,
-                    "default": null,
-                    "label": "Result",
-                    "description": "What approval did: the events an inline operation wrote, or the execution's result for a queued one, as JSON; null until executed.",
-                    "values": null,
-                    "exposed": true,
-                    "references": null
-                  },
-                  {
-                    "name": "error_code",
-                    "type": "TEXT",
-                    "kind": "text",
-                    "nullable": true,
-                    "primary_key": false,
-                    "default": null,
-                    "label": "Error code",
-                    "description": "Why a queued execution failed (the same code as on the execution); null otherwise.",
-                    "values": null,
-                    "exposed": true,
-                    "references": null
-                  },
-                  {
-                    "name": "error_message",
-                    "type": "TEXT",
-                    "kind": "text",
-                    "nullable": true,
-                    "primary_key": false,
-                    "default": null,
-                    "label": "Error message",
-                    "description": "The failure sentence of a queued execution; null otherwise.",
-                    "values": null,
-                    "exposed": true,
-                    "references": null
-                  },
-                  {
-                    "name": "executed_at",
-                    "type": "TEXT",
-                    "kind": "timestamp",
-                    "nullable": true,
-                    "primary_key": false,
-                    "default": null,
-                    "label": "Executed at",
-                    "description": "When the operation ran; null until then.",
-                    "values": null,
-                    "exposed": true,
-                    "references": null
-                  },
-                  {
                     "name": "target_summary",
                     "type": "TEXT",
                     "kind": "text",
@@ -1099,7 +1023,51 @@
                     "nullable": true,
                     "writable": false,
                     "label": "Execution id",
-                    "description": "The execution a queued approval created, from the execution's own link to the request; null until then and for operations that run inline. Derived, read-only.",
+                    "description": "The execution the approval created, from the execution's own link to the request (an inline approval's is already done); null until the request is approved. Derived, read-only.",
+                    "requires": null,
+                    "filters": [],
+                    "sortable": false
+                  },
+                  {
+                    "name": "result",
+                    "kind": "json",
+                    "nullable": true,
+                    "writable": false,
+                    "label": "Result",
+                    "description": "The execution's result when it is done: the events an inline operation wrote ({ events: [{ type, resource_type, resource_id }] }) or what a queued one returned, as JSON; null otherwise. Derived, read-only.",
+                    "requires": null,
+                    "filters": [],
+                    "sortable": false
+                  },
+                  {
+                    "name": "error_code",
+                    "kind": "text",
+                    "nullable": true,
+                    "writable": false,
+                    "label": "Error code",
+                    "description": "Why the execution failed (the same code as on the execution); null unless it failed. Derived, read-only.",
+                    "requires": null,
+                    "filters": [],
+                    "sortable": false
+                  },
+                  {
+                    "name": "error_message",
+                    "kind": "text",
+                    "nullable": true,
+                    "writable": false,
+                    "label": "Error message",
+                    "description": "The failure sentence of the failed execution; null unless it failed. Derived, read-only.",
+                    "requires": null,
+                    "filters": [],
+                    "sortable": false
+                  },
+                  {
+                    "name": "executed_at",
+                    "kind": "timestamp",
+                    "nullable": true,
+                    "writable": false,
+                    "label": "Executed at",
+                    "description": "When the execution finished (its done_at); null until it is done, and for a failed one. Derived, read-only.",
                     "requires": null,
                     "filters": [],
                     "sortable": false
