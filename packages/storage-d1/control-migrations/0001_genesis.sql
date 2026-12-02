@@ -1,7 +1,7 @@
 -- Genesis schema for the control-plane D1 database ([[CORE678]]).
--- Generated from the catalogue (sqlite_master, creation order) of the 36-file chain this replaces, with no row data.
--- Below the Better Auth block this file is written by hand to the schema conventions of [[CORE679]] (the CRM database's style, [[CORE683]] D9),
--- and the Better Auth block stays exactly as its generator emits it ([[CORE678]] D6).
+-- The Better Auth block comes first and stays exactly as its generator emits it ([[CORE678]] D6). Below it this file is written by hand to the schema conventions of [[CORE679]]
+-- (the CRM database's style, [[CORE683]] D9), in the order of [[CORE796]] D27: a table's columns are the key, its own columns, then created_by, created_at, updated_at, updated_by,
+-- deleted_at where it has them; its constraints are checks, foreign keys, uniques; each table follows every table it references, with its indexes and triggers directly after it.
 
 CREATE TABLE "auth_users" ("id" text not null primary key, "name" text not null, "email" text not null unique, "email_verified" integer not null, "image" text, "created_at" date not null, "updated_at" date not null);
 
@@ -84,13 +84,13 @@ CREATE TABLE invitations (
   role TEXT NOT NULL CONSTRAINT invitations_role CHECK (role IN ('owner', 'member', 'agent')),
   token_hash TEXT NOT NULL UNIQUE CONSTRAINT invitations_token_hash CHECK (length(token_hash) = 64),
   expires_at TEXT NOT NULL CONSTRAINT invitations_expires_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', expires_at) = expires_at, 0)),
-  created_by TEXT NOT NULL
-    CONSTRAINT invitations_created_by_uuid CHECK (length(created_by) = 36 AND created_by NOT GLOB '*[^0-9a-f-]*' AND substr(created_by, 9, 1) = '-' AND substr(created_by, 14, 1) = '-' AND substr(created_by, 19, 1) = '-' AND substr(created_by, 24, 1) = '-'),
-  created_at TEXT NOT NULL CONSTRAINT invitations_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   accepted_at TEXT CONSTRAINT invitations_accepted_at_timestamp CHECK (accepted_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', accepted_at) = accepted_at, 0))),
   revoked_at TEXT CONSTRAINT invitations_revoked_at_timestamp CHECK (revoked_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', revoked_at) = revoked_at, 0))),
   delivery TEXT NOT NULL DEFAULT 'link' CONSTRAINT invitations_delivery CHECK (delivery IN ('link', 'email')),
   agent_id TEXT CONSTRAINT invitations_agent_id_uuid CHECK (agent_id IS NULL OR (length(agent_id) = 36 AND agent_id NOT GLOB '*[^0-9a-f-]*' AND substr(agent_id, 9, 1) = '-' AND substr(agent_id, 14, 1) = '-' AND substr(agent_id, 19, 1) = '-' AND substr(agent_id, 24, 1) = '-')),
+  created_by TEXT NOT NULL
+    CONSTRAINT invitations_created_by_uuid CHECK (length(created_by) = 36 AND created_by NOT GLOB '*[^0-9a-f-]*' AND substr(created_by, 9, 1) = '-' AND substr(created_by, 14, 1) = '-' AND substr(created_by, 19, 1) = '-' AND substr(created_by, 24, 1) = '-'),
+  created_at TEXT NOT NULL CONSTRAINT invitations_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   CONSTRAINT invitations_agent_id_iff_agent CHECK ((agent_id IS NOT NULL) = (role = 'agent'))
 ) STRICT;
 
@@ -127,15 +127,15 @@ END;
 CREATE TABLE webhook_subscriptions (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT webhook_subscriptions_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  created_at TEXT NOT NULL CONSTRAINT webhook_subscriptions_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
-  updated_at TEXT NOT NULL CONSTRAINT webhook_subscriptions_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
-  created_by TEXT NOT NULL
-    CONSTRAINT webhook_subscriptions_created_by_uuid CHECK (length(created_by) = 36 AND created_by NOT GLOB '*[^0-9a-f-]*' AND substr(created_by, 9, 1) = '-' AND substr(created_by, 14, 1) = '-' AND substr(created_by, 19, 1) = '-' AND substr(created_by, 24, 1) = '-'),
   agent_id TEXT NOT NULL
     CONSTRAINT webhook_subscriptions_agent_id_uuid CHECK (length(agent_id) = 36 AND agent_id NOT GLOB '*[^0-9a-f-]*' AND substr(agent_id, 9, 1) = '-' AND substr(agent_id, 14, 1) = '-' AND substr(agent_id, 19, 1) = '-' AND substr(agent_id, 24, 1) = '-'),
   url TEXT NOT NULL CONSTRAINT webhook_subscriptions_url CHECK (length(url) BETWEEN 1 AND 2048),
   event_types TEXT NOT NULL CONSTRAINT webhook_subscriptions_event_types CHECK (json_valid(event_types) AND json_type(event_types) = 'array' AND json_array_length(event_types) BETWEEN 1 AND 20),
   status TEXT NOT NULL CONSTRAINT webhook_subscriptions_status CHECK (status IN ('active', 'paused', 'disabled')),
+  created_by TEXT NOT NULL
+    CONSTRAINT webhook_subscriptions_created_by_uuid CHECK (length(created_by) = 36 AND created_by NOT GLOB '*[^0-9a-f-]*' AND substr(created_by, 9, 1) = '-' AND substr(created_by, 14, 1) = '-' AND substr(created_by, 19, 1) = '-' AND substr(created_by, 24, 1) = '-'),
+  created_at TEXT NOT NULL CONSTRAINT webhook_subscriptions_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
+  updated_at TEXT NOT NULL CONSTRAINT webhook_subscriptions_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
   deleted_at TEXT CONSTRAINT webhook_subscriptions_deleted_at_timestamp CHECK (deleted_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', deleted_at) = deleted_at, 0)))
 ) STRICT;
 
@@ -144,12 +144,12 @@ CREATE INDEX idx_webhook_subscriptions_agent ON webhook_subscriptions (agent_id)
 CREATE TABLE webhook_secrets (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT webhook_secrets_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  created_at TEXT NOT NULL CONSTRAINT webhook_secrets_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
-  created_by TEXT NOT NULL
-    CONSTRAINT webhook_secrets_created_by_uuid CHECK (length(created_by) = 36 AND created_by NOT GLOB '*[^0-9a-f-]*' AND substr(created_by, 9, 1) = '-' AND substr(created_by, 14, 1) = '-' AND substr(created_by, 19, 1) = '-' AND substr(created_by, 24, 1) = '-'),
   subscription_id TEXT NOT NULL,
   sealed TEXT NOT NULL CONSTRAINT webhook_secrets_sealed CHECK (length(sealed) > 0),
   key_version INTEGER NOT NULL CONSTRAINT webhook_secrets_key_version CHECK (key_version >= 1),
+  created_by TEXT NOT NULL
+    CONSTRAINT webhook_secrets_created_by_uuid CHECK (length(created_by) = 36 AND created_by NOT GLOB '*[^0-9a-f-]*' AND substr(created_by, 9, 1) = '-' AND substr(created_by, 14, 1) = '-' AND substr(created_by, 19, 1) = '-' AND substr(created_by, 24, 1) = '-'),
+  created_at TEXT NOT NULL CONSTRAINT webhook_secrets_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   CONSTRAINT webhook_secrets_subscription_fk FOREIGN KEY (subscription_id) REFERENCES webhook_subscriptions (id)
 ) STRICT;
 
@@ -162,22 +162,19 @@ END;
 
 CREATE TABLE webhook_dispatch_state (
   subscription_id TEXT PRIMARY KEY NOT NULL,
-  created_at TEXT NOT NULL CONSTRAINT webhook_dispatch_state_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
-  created_by TEXT NOT NULL
-    CONSTRAINT webhook_dispatch_state_created_by_uuid CHECK (length(created_by) = 36 AND created_by NOT GLOB '*[^0-9a-f-]*' AND substr(created_by, 9, 1) = '-' AND substr(created_by, 14, 1) = '-' AND substr(created_by, 19, 1) = '-' AND substr(created_by, 24, 1) = '-'),
   cursor_event_id TEXT NOT NULL
     CONSTRAINT webhook_dispatch_state_cursor_event_id_uuid CHECK (length(cursor_event_id) = 36 AND cursor_event_id NOT GLOB '*[^0-9a-f-]*' AND substr(cursor_event_id, 9, 1) = '-' AND substr(cursor_event_id, 14, 1) = '-' AND substr(cursor_event_id, 19, 1) = '-' AND substr(cursor_event_id, 24, 1) = '-'),
   last_dispatched_at TEXT CONSTRAINT webhook_dispatch_state_last_dispatched_at_timestamp CHECK (last_dispatched_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', last_dispatched_at) = last_dispatched_at, 0))),
   last_success_at TEXT CONSTRAINT webhook_dispatch_state_last_success_at_timestamp CHECK (last_success_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', last_success_at) = last_success_at, 0))),
+  created_by TEXT NOT NULL
+    CONSTRAINT webhook_dispatch_state_created_by_uuid CHECK (length(created_by) = 36 AND created_by NOT GLOB '*[^0-9a-f-]*' AND substr(created_by, 9, 1) = '-' AND substr(created_by, 14, 1) = '-' AND substr(created_by, 19, 1) = '-' AND substr(created_by, 24, 1) = '-'),
+  created_at TEXT NOT NULL CONSTRAINT webhook_dispatch_state_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   CONSTRAINT webhook_dispatch_state_subscription_fk FOREIGN KEY (subscription_id) REFERENCES webhook_subscriptions (id)
 ) STRICT;
 
 CREATE TABLE webhook_deliveries (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT webhook_deliveries_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  created_at TEXT NOT NULL CONSTRAINT webhook_deliveries_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
-  created_by TEXT NOT NULL
-    CONSTRAINT webhook_deliveries_created_by_uuid CHECK (length(created_by) = 36 AND created_by NOT GLOB '*[^0-9a-f-]*' AND substr(created_by, 9, 1) = '-' AND substr(created_by, 14, 1) = '-' AND substr(created_by, 19, 1) = '-' AND substr(created_by, 24, 1) = '-'),
   subscription_id TEXT NOT NULL,
   event_id TEXT NOT NULL
     CONSTRAINT webhook_deliveries_event_id_uuid CHECK (length(event_id) = 36 AND event_id NOT GLOB '*[^0-9a-f-]*' AND substr(event_id, 9, 1) = '-' AND substr(event_id, 14, 1) = '-' AND substr(event_id, 19, 1) = '-' AND substr(event_id, 24, 1) = '-'),
@@ -191,9 +188,12 @@ CREATE TABLE webhook_deliveries (
   last_status_code INTEGER,
   last_error TEXT,
   delivered_at TEXT CONSTRAINT webhook_deliveries_delivered_at_timestamp CHECK (delivered_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', delivered_at) = delivered_at, 0))),
+  created_by TEXT NOT NULL
+    CONSTRAINT webhook_deliveries_created_by_uuid CHECK (length(created_by) = 36 AND created_by NOT GLOB '*[^0-9a-f-]*' AND substr(created_by, 9, 1) = '-' AND substr(created_by, 14, 1) = '-' AND substr(created_by, 19, 1) = '-' AND substr(created_by, 24, 1) = '-'),
+  created_at TEXT NOT NULL CONSTRAINT webhook_deliveries_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   CONSTRAINT webhook_deliveries_lease CHECK ((lease_until IS NULL) = (lease_token IS NULL) AND (lease_token IS NULL OR status = 'pending')),
-  UNIQUE (subscription_id, event_id),
-  CONSTRAINT webhook_deliveries_subscription_fk FOREIGN KEY (subscription_id) REFERENCES webhook_subscriptions (id)
+  CONSTRAINT webhook_deliveries_subscription_fk FOREIGN KEY (subscription_id) REFERENCES webhook_subscriptions (id),
+  UNIQUE (subscription_id, event_id)
 ) STRICT;
 
 CREATE INDEX idx_webhook_deliveries_due ON webhook_deliveries (next_attempt_at, id) WHERE status = 'pending';
@@ -203,8 +203,6 @@ CREATE INDEX idx_webhook_deliveries_list ON webhook_deliveries (subscription_id,
 CREATE TABLE api_keys (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT api_keys_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  created_at TEXT NOT NULL CONSTRAINT api_keys_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
-  updated_at TEXT NOT NULL CONSTRAINT api_keys_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
   agent_id TEXT NOT NULL
     CONSTRAINT api_keys_agent_id_uuid CHECK (length(agent_id) = 36 AND agent_id NOT GLOB '*[^0-9a-f-]*' AND substr(agent_id, 9, 1) = '-' AND substr(agent_id, 14, 1) = '-' AND substr(agent_id, 19, 1) = '-' AND substr(agent_id, 24, 1) = '-'),
   key_hash TEXT NOT NULL UNIQUE,
@@ -213,7 +211,9 @@ CREATE TABLE api_keys (
   revoked_at TEXT CONSTRAINT api_keys_revoked_at_timestamp CHECK (revoked_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', revoked_at) = revoked_at, 0))),
   expires_at TEXT CONSTRAINT api_keys_expires_at_timestamp CHECK (expires_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', expires_at) = expires_at, 0))),
   created_by TEXT NOT NULL
-    CONSTRAINT api_keys_created_by_uuid CHECK (length(created_by) = 36 AND created_by NOT GLOB '*[^0-9a-f-]*' AND substr(created_by, 9, 1) = '-' AND substr(created_by, 14, 1) = '-' AND substr(created_by, 19, 1) = '-' AND substr(created_by, 24, 1) = '-')
+    CONSTRAINT api_keys_created_by_uuid CHECK (length(created_by) = 36 AND created_by NOT GLOB '*[^0-9a-f-]*' AND substr(created_by, 9, 1) = '-' AND substr(created_by, 14, 1) = '-' AND substr(created_by, 19, 1) = '-' AND substr(created_by, 24, 1) = '-'),
+  created_at TEXT NOT NULL CONSTRAINT api_keys_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
+  updated_at TEXT NOT NULL CONSTRAINT api_keys_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0))
 ) STRICT;
 
 -- Connector settings ([[CHN737]] D1): one row per setting of a connector, in the control-plane database. A secret's `value` is its sealed text and `key_version` the CREDENTIALS_KEY_VERSION that sealed it
@@ -229,9 +229,9 @@ CREATE TABLE connector_settings (
   updated_at TEXT NOT NULL CONSTRAINT connector_settings_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
   updated_by TEXT NOT NULL
     CONSTRAINT connector_settings_updated_by_uuid CHECK (length(updated_by) = 36 AND updated_by NOT GLOB '*[^0-9a-f-]*' AND substr(updated_by, 9, 1) = '-' AND substr(updated_by, 14, 1) = '-' AND substr(updated_by, 19, 1) = '-' AND substr(updated_by, 24, 1) = '-'),
+  PRIMARY KEY (connector, name),
   -- `key_version IS NOT NULL` is spelled out: a CHECK that evaluates to NULL passes, so `key_version >= 1` alone would let a secret through without one.
-  CONSTRAINT connector_settings_key_version CHECK ((secret = 1 AND key_version IS NOT NULL AND key_version >= 1) OR (secret = 0 AND key_version IS NULL)),
-  PRIMARY KEY (connector, name)
+  CONSTRAINT connector_settings_key_version CHECK ((secret = 1 AND key_version IS NOT NULL AND key_version >= 1) OR (secret = 0 AND key_version IS NULL))
 ) STRICT;
 
 -- Connection credentials ([[CORE758]] D6, D7): the sealed refresh token of a connected account; the newest row by (created_at, id) is the current one, and a new token is a new row. The connection
@@ -239,13 +239,13 @@ CREATE TABLE connector_settings (
 CREATE TABLE connection_credentials (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT connection_credentials_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  created_at TEXT NOT NULL CONSTRAINT connection_credentials_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
-  created_by TEXT NOT NULL
-    CONSTRAINT connection_credentials_created_by_uuid CHECK (length(created_by) = 36 AND created_by NOT GLOB '*[^0-9a-f-]*' AND substr(created_by, 9, 1) = '-' AND substr(created_by, 14, 1) = '-' AND substr(created_by, 19, 1) = '-' AND substr(created_by, 24, 1) = '-'),
   connection_id TEXT NOT NULL
     CONSTRAINT connection_credentials_connection_id_uuid CHECK (length(connection_id) = 36 AND connection_id NOT GLOB '*[^0-9a-f-]*' AND substr(connection_id, 9, 1) = '-' AND substr(connection_id, 14, 1) = '-' AND substr(connection_id, 19, 1) = '-' AND substr(connection_id, 24, 1) = '-'),
   sealed TEXT NOT NULL CONSTRAINT connection_credentials_sealed CHECK (length(sealed) > 0),
-  key_version INTEGER NOT NULL CONSTRAINT connection_credentials_key_version CHECK (key_version >= 1)
+  key_version INTEGER NOT NULL CONSTRAINT connection_credentials_key_version CHECK (key_version >= 1),
+  created_by TEXT NOT NULL
+    CONSTRAINT connection_credentials_created_by_uuid CHECK (length(created_by) = 36 AND created_by NOT GLOB '*[^0-9a-f-]*' AND substr(created_by, 9, 1) = '-' AND substr(created_by, 14, 1) = '-' AND substr(created_by, 19, 1) = '-' AND substr(created_by, 24, 1) = '-'),
+  created_at TEXT NOT NULL CONSTRAINT connection_credentials_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0))
 ) STRICT;
 
 CREATE INDEX idx_connection_credentials_connection ON connection_credentials (connection_id, created_at, id);

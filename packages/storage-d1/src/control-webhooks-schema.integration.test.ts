@@ -83,13 +83,13 @@ const EXPECTED: Record<
   webhook_subscriptions: {
     cols: [
       { name: 'id', type: 'TEXT', notnull: 1, dflt_value: null, pk: 1 },
-      { name: 'created_at', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
-      { name: 'updated_at', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
-      { name: 'created_by', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'agent_id', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'url', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'event_types', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'status', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
+      { name: 'created_by', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
+      { name: 'created_at', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
+      { name: 'updated_at', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'deleted_at', type: 'TEXT', notnull: 0, dflt_value: null, pk: 0 },
     ],
     idx: [{ name: 'idx_webhook_subscriptions_agent', unique: 0, partial: 1 }],
@@ -98,11 +98,11 @@ const EXPECTED: Record<
   webhook_secrets: {
     cols: [
       { name: 'id', type: 'TEXT', notnull: 1, dflt_value: null, pk: 1 },
-      { name: 'created_at', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
-      { name: 'created_by', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'subscription_id', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'sealed', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'key_version', type: 'INTEGER', notnull: 1, dflt_value: null, pk: 0 },
+      { name: 'created_by', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
+      { name: 'created_at', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
     ],
     idx: [{ name: 'idx_webhook_secrets_subscription', unique: 0, partial: 0 }],
     uniq: [],
@@ -110,11 +110,11 @@ const EXPECTED: Record<
   webhook_dispatch_state: {
     cols: [
       { name: 'subscription_id', type: 'TEXT', notnull: 1, dflt_value: null, pk: 1 },
-      { name: 'created_at', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
-      { name: 'created_by', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'cursor_event_id', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'last_dispatched_at', type: 'TEXT', notnull: 0, dflt_value: null, pk: 0 },
       { name: 'last_success_at', type: 'TEXT', notnull: 0, dflt_value: null, pk: 0 },
+      { name: 'created_by', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
+      { name: 'created_at', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
     ],
     idx: [],
     uniq: [],
@@ -122,8 +122,6 @@ const EXPECTED: Record<
   webhook_deliveries: {
     cols: [
       { name: 'id', type: 'TEXT', notnull: 1, dflt_value: null, pk: 1 },
-      { name: 'created_at', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
-      { name: 'created_by', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'subscription_id', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'event_id', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'event_type', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
@@ -136,6 +134,8 @@ const EXPECTED: Record<
       { name: 'last_status_code', type: 'INTEGER', notnull: 0, dflt_value: null, pk: 0 },
       { name: 'last_error', type: 'TEXT', notnull: 0, dflt_value: null, pk: 0 },
       { name: 'delivered_at', type: 'TEXT', notnull: 0, dflt_value: null, pk: 0 },
+      { name: 'created_by', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
+      { name: 'created_at', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
     ],
     idx: [
       { name: 'idx_webhook_deliveries_due', unique: 0, partial: 1 },

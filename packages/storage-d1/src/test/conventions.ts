@@ -1,6 +1,7 @@
 // The schema conventions checker ([[CORE679]] D1): a pure function from catalogue rows (`sqlite_master`, `pragma table_xinfo`,
 // `foreign_key_list`, `index_list`, `index_xinfo`) and an exemption list to the problems it finds, each named by the rule it breaks
-// (C1 `id_check`, C2 `timestamp_check`, C3 `check_named`, C9 `org_free_keys` ([[CORE798]], [[CORE803]] 803.4), C6 `index_named`, C7 `strict`, C8 `keyword_case`, C10 `view_admitted`: a view is admitted by name, [[CORE805]]).
+// (C1 `id_check`, C2 `timestamp_check`, C3 `check_named`, C9 `org_free_keys` ([[CORE798]], [[CORE803]] 803.4), C6 `index_named`, C7 `strict`, C8 `keyword_case`, C10 `view_admitted`: a view is admitted by name, [[CORE805]]), and, in `checkOrder`, C11 `column_order` (the key first, the bookkeeping columns last, constraints as the primary key, checks, foreign keys, uniques)
+// and C12 `table_order` (each table after what it references, its indexes, triggers and search table directly after it; [[CORE796]] D27, [[CORE820]]).
 // C4 (a declared limit is a database limit) needs the declarations in `@vibase/api`: it is a test there ([[CORE683]] D6,
 // `declarations/length-checks.integration.d1.test.ts`); here C3 holds a `_length` CHECK to the canonical shape whatever its bounds
 // ([[CORE679]] plan, row 679.20).
@@ -533,7 +534,7 @@ const CONSTRAINT_LABEL = ['PRIMARY KEY', 'CHECK', 'FOREIGN KEY', 'UNIQUE']
 /** The rank of a table constraint (primary key, checks, foreign keys, uniques) or null for a column definition. */
 function constraintRank(item: readonly Tok[]): number | null {
   const first = item[0]
-  if (!first || first.kind !== 'word') return null
+  if (first?.kind !== 'word') return null
   const upper = first.text.toUpperCase()
   const keyword = upper === 'CONSTRAINT' ? (item[2]?.text.toUpperCase() ?? '') : upper
   if (!['CONSTRAINT', 'PRIMARY', 'UNIQUE', 'CHECK', 'FOREIGN'].includes(upper)) return null
