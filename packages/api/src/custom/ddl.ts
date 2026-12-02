@@ -1,5 +1,5 @@
-// A custom object's table as a pure function of its declaration ([[CORE315]] D19). It mirrors a core table (migrations 0023's `forms`): STRICT, the UUID `id` and timestamp CHECKs, the organisation and creator keys, then
-// the declared fields. [[CORE798]]: no key and no index names `organization_id`. [[CORE683]] D10: it follows the schema conventions of [[CORE679]] (named CHECKs, the parenthesised nullable forms, no index over the id pair, [[CORE798]]), held by the live conventions checker;
+// A custom object's table as a pure function of its declaration ([[CORE315]] D19). It mirrors a core table (migrations 0023's `forms`): STRICT, the UUID `id` and timestamp CHECKs, the creator key, then
+// the declared fields. [[CORE799]]: no `organization_id` column, and no key or index names it. [[CORE683]] D10: it follows the schema conventions of [[CORE679]] (named CHECKs, the parenthesised nullable forms, no index over the id pair, [[CORE798]]), held by the live conventions checker;
 // the canonical expressions below are a local copy of the checker's (`@vibase/storage-d1/test`), and a test proves the copy matches. Every identifier is quoted and every statement is idempotent (`IF NOT EXISTS`), so a run that stopped part-way is repaired by running it again (D30).
 // Nothing applies it in production in this cycle (T3, #542); tests run it against their own D1.
 import { TEXT_MAX, type FieldDeclaration, type ObjectDeclaration } from './declaration.js'
@@ -62,7 +62,6 @@ export function createTableStatements(key: string, declaration: ObjectDeclaratio
   const t = ident(key)
   const columns = [
     `${ident('id')} TEXT PRIMARY KEY NOT NULL ${named(key, 'id', 'uuid', UUID_EXPR(ident('id')))}`,
-    `${ident('organization_id')} TEXT NOT NULL REFERENCES "organizations" ("id") ON DELETE CASCADE`,
     `${ident('created_by')} TEXT NOT NULL REFERENCES "principals" ("id")`,
     `${ident('created_at')} TEXT NOT NULL ${named(key, 'created_at', 'timestamp', TIMESTAMP_EXPR(ident('created_at')))}`,
     `${ident('updated_at')} TEXT NOT NULL ${named(key, 'updated_at', 'timestamp', TIMESTAMP_EXPR(ident('updated_at')))}`,

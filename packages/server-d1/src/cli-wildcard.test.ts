@@ -136,13 +136,13 @@ async function person(role: 'owner' | 'member', email: string) {
   const { userId, cookie } = await kit.signUp(email)
   const id = uuidv7(NOW)
   await seedPrincipal(w.d1, { id, kind: 'user', email, authProvider: 'better-auth', authSubject: userId })
-  await seedMembership(w.d1, { organizationId: orgId, userId: id, role })
+  await seedMembership(w.d1, { userId: id, role })
   return { id, userId, cookie }
 }
 async function agentAccount(scopes: string[], email = `agent-${++ip}@x.test`) {
   const { userId, cookie } = await kit.signUp(email)
   const id = uuidv7(NOW)
-  await seedAgent(w.d1, { id, organizationId: orgId, createdBy: bootUser, scopes })
+  await seedAgent(w.d1, { id, createdBy: bootUser, scopes })
   await w.d1
     .prepare('update agents set auth_provider = ?, auth_subject = ? where id = ?')
     .bind('better-auth', userId, id)

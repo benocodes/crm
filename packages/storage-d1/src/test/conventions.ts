@@ -471,7 +471,11 @@ export function checkConventions(
   if (database === 'crm') {
     for (const t of tables) {
       if (t.name !== 'deployment' && t.columns.some((c) => c.name === 'organization_id'))
-        add('org_free_keys', `${t.name}.organization_id`, `${t.name} has an organization_id column: only deployment does`)
+        add(
+          'org_free_keys',
+          `${t.name}.organization_id`,
+          `${t.name} has an organization_id column: only deployment does`,
+        )
       for (const ix of t.indexes) {
         if (ix.columns.includes('organization_id') && !(t.name === 'deployment' && ix.origin === 'u'))
           add(

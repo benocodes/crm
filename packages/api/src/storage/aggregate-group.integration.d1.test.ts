@@ -318,9 +318,9 @@ describe('complete or refused (D6, #208)', () => {
     const stmts = Array.from({ length: n }, (_, i) =>
       k.d1
         .prepare(
-          `insert into "${OBJECT}" ("id", "organization_id", "created_by", "created_at", "updated_at", "name", "code") values (?, ?, ?, ?, ?, ?, ?)`,
+          `insert into "${OBJECT}" ("id", "created_by", "created_at", "updated_at", "name", "code") values (?, ?, ?, ?, ?, ?)`,
         )
-        .bind(uuidv7(), k.organizationId, owner.id, at, at, `n${i}`, `g${String(i).padStart(3, '0')}`),
+        .bind(uuidv7(), owner.id, at, at, `n${i}`, `g${String(i).padStart(3, '0')}`),
     )
     await k.d1.batch(stmts)
   }

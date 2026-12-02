@@ -16,15 +16,7 @@ import { EXTENSIBLE_OBJECTS, type ExtendDeclarations } from './extend.js'
 // nothing is recorded anywhere, and a second run over an applied schema plans nothing. Apply creates and archives only tables whose name ends `__c` (P7); on the four extensible built-ins its only DDL is `ADD COLUMN` and `CREATE INDEX` of `__c` columns ([[CORE555]] P5).
 
 /** The columns every custom table has and apply never compares ([[CORE315]] D19; `additional_props` is [[CORE318]]'s, P7). */
-const BOOKKEEPING = [
-  'id',
-  'organization_id',
-  'created_by',
-  'created_at',
-  'updated_at',
-  'deleted_at',
-  'additional_props',
-]
+const BOOKKEEPING = ['id', 'created_by', 'created_at', 'updated_at', 'deleted_at', 'additional_props']
 /** D1 allows 100 columns per table (P5). */
 export const COLUMN_LIMIT = 100
 
@@ -221,8 +213,8 @@ const INDEX_NAME = /^CREATE (?:UNIQUE )?INDEX IF NOT EXISTS "((?:[^"]|"")*)"/
 function violationRead(key: string, field: string, f: FieldDeclaration, isNew: boolean): ViolationRead {
   const t = ident(key)
   const sql = isNew
-    ? `select ${literal(f.default!)} as value, group_concat(id) as ids from ${t} where deleted_at is null group by organization_id having count(*) > 1`
-    : `select ${ident(field)} as value, group_concat(id) as ids from ${t} where deleted_at is null and ${ident(field)} is not null group by organization_id, ${ident(field)} having count(*) > 1`
+    ? `select ${literal(f.default!)} as value, group_concat(id) as ids from ${t} where deleted_at is null having count(*) > 1`
+    : `select ${ident(field)} as value, group_concat(id) as ids from ${t} where deleted_at is null and ${ident(field)} is not null group by ${ident(field)} having count(*) > 1`
   return { object: key, field, sql }
 }
 

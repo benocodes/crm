@@ -188,7 +188,7 @@ export function mergeOperation(
             sql<number>`case when ${otherType(sourceId)} = 'contacts' and ${otherId(sourceId)} = ${survivorId} then 1 else 0 end`.as(
               '__self',
             ),
-            sql<number>`exists (select 1 from "associations" as "s" where "s"."organization_id" = ${env.organizationId} and "s"."deleted_at" is null and "s"."relation" = "associations"."relation" and "s"."a_type" = ${newSide(sourceId, survivorId, 'a_type')} and "s"."a_id" = ${newSide(sourceId, survivorId, 'a_id')} and "s"."b_type" = ${newSide(sourceId, survivorId, 'b_type')} and "s"."b_id" = ${newSide(sourceId, survivorId, 'b_id')})`.as(
+            sql<number>`exists (select 1 from "associations" as "s" where "s"."deleted_at" is null and "s"."relation" = "associations"."relation" and "s"."a_type" = ${newSide(sourceId, survivorId, 'a_type')} and "s"."a_id" = ${newSide(sourceId, survivorId, 'a_id')} and "s"."b_type" = ${newSide(sourceId, survivorId, 'b_type')} and "s"."b_id" = ${newSide(sourceId, survivorId, 'b_id')})`.as(
               '__dup',
             ),
           ])
@@ -203,7 +203,6 @@ export function mergeOperation(
               .selectFrom(entry.table)
               .select(recordColumns(qc, entry.table, columnsOf(entry.def), '', columnKindsOf(entry.def)))
               .where(sql<SqlBool>`${sql.ref(`${entry.table}.${entry.column}`)} = ${holder}`)
-              .where(sql<SqlBool>`${sql.ref(`${entry.table}.organization_id`)} = ${env.organizationId}`)
             if (entry.liveOnly) q = q.where(sql<SqlBool>`${sql.ref(`${entry.table}.deleted_at`)} is null`)
             return readSet(q.orderBy(sql.ref(`${entry.table}.id`)), 'cascade')
           }
@@ -249,7 +248,6 @@ export function mergeOperation(
           let q = loose(qc)
             .updateTable(entry.table)
             .where(sql<SqlBool>`${sql.ref(`${entry.table}.${entry.column}`)} = ${sourceId}`)
-            .where(sql<SqlBool>`${sql.ref(`${entry.table}.organization_id`)} = ${env.organizationId}`)
             .where(memberOf(qc, entry.table, 'id' as never, ids))
           if (entry.liveOnly) q = q.where(sql<SqlBool>`${sql.ref(`${entry.table}.deleted_at`)} is null`)
           return q
@@ -274,7 +272,6 @@ export function mergeOperation(
             step(
               eventSetStatement(qc, {
                 at,
-                organizationId: env.organizationId,
                 actorId: env.actor.id,
                 type: eventType('deleted'),
                 resourceType: entry.def.eventName,
@@ -300,7 +297,6 @@ export function mergeOperation(
           step(
             eventSetStatement(qc, {
               at,
-              organizationId: env.organizationId,
               actorId: env.actor.id,
               type: eventType('updated'),
               resourceType: entry.def.eventName,
@@ -322,7 +318,6 @@ export function mergeOperation(
         const base = (ids: readonly string[]) =>
           qc.db
             .updateTable('associations')
-            .where(sql<SqlBool>`${sql.ref('associations.organization_id')} = ${env.organizationId}`)
             .where(sql<SqlBool>`${sql.ref('associations.deleted_at')} is null`)
             .where(touches('contacts', sourceId))
             .where(memberOf(qc, 'associations', 'id', ids))
@@ -349,7 +344,6 @@ export function mergeOperation(
           step(
             eventSetStatement(qc, {
               at,
-              organizationId: env.organizationId,
               actorId: env.actor.id,
               type: 'association.deleted',
               resourceType: 'association',
@@ -382,7 +376,6 @@ export function mergeOperation(
           step(
             eventSetStatement(qc, {
               at,
-              organizationId: env.organizationId,
               actorId: env.actor.id,
               type: 'association.updated',
               resourceType: 'association',
@@ -398,7 +391,6 @@ export function mergeOperation(
       const contactColumns = columnsOf(contacts)
       const guard = (id: string, stamp: unknown) => [
         sql<SqlBool>`${sql.ref('contacts.id')} = ${id}`,
-        sql<SqlBool>`${sql.ref('contacts.organization_id')} = ${env.organizationId}`,
         sql<SqlBool>`${sql.ref('contacts.deleted_at')} is null`,
         sql<SqlBool>`${ts.exact(qc, 'contacts.updated_at')} = ${String(stamp)}`,
       ]
@@ -439,7 +431,6 @@ export function mergeOperation(
             eventStatement(qc, {
               id: fillEventId,
               at,
-              organizationId: env.organizationId,
               actorId: env.actor.id,
               type: 'contact.updated',
               resourceType: 'contact',
@@ -458,7 +449,6 @@ export function mergeOperation(
           eventStatement(qc, {
             id: mergedEventId,
             at,
-            organizationId: env.organizationId,
             actorId: env.actor.id,
             type: 'contact.merged',
             resourceType: 'contact',
@@ -479,9 +469,9 @@ export function mergeOperation(
           })`,
       )
       const holds: Expression<SqlBool>[] = [
-        sql<SqlBool>`exists (select 1 from "contacts" where "contacts"."id" = ${survivorId} and "contacts"."organization_id" = ${env.organizationId} and "contacts"."deleted_at" is null)`,
+        sql<SqlBool>`exists (select 1 from "contacts" where "contacts"."id" = ${survivorId} and "contacts"."deleted_at" is null)`,
         ...stillReferenced,
-        sql<SqlBool>`not exists (select 1 from "associations" where "associations"."organization_id" = ${env.organizationId} and "associations"."deleted_at" is null and ${touches('contacts', sourceId)})`,
+        sql<SqlBool>`not exists (select 1 from "associations" where "associations"."deleted_at" is null and ${touches('contacts', sourceId)})`,
         eventExists(mergedEventId),
         ...(fillEventId ? [eventExists(fillEventId)] : []),
       ]
@@ -495,7 +485,6 @@ export function mergeOperation(
               ...derivedProjection(contacts, qc, env),
             ])
             .where(sql<SqlBool>`${sql.ref('contacts.id')} = ${survivorId}`)
-            .where(sql<SqlBool>`${sql.ref('contacts.organization_id')} = ${env.organizationId}`)
             .where(eventExists(mergedEventId)),
           'result',
         ),

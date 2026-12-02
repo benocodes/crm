@@ -93,7 +93,7 @@ describe('group 1: remote apply (D30, P2)', () => {
     for (const id of ['0190b2c4-0000-7000-8000-000000000001', '0190b2c4-0000-7000-8000-000000000002'])
       s.db
         .prepare(
-          `insert into projects__c (id, organization_id, created_by, created_at, updated_at, code) values (?, 'o', 'u', '2026-11-24T09:00:00.000Z', '2026-11-24T09:00:00.000Z', 'DUP')`,
+          `insert into projects__c (id, created_by, created_at, updated_at, code) values (?, 'u', '2026-11-24T09:00:00.000Z', '2026-11-24T09:00:00.000Z', 'DUP')`,
         )
         .run(id)
     const withUnique = { version: 1, define: { projects__c: { fields: { code: { kind: 'text', unique: true } } } } }
@@ -386,7 +386,7 @@ describe('group 3 (CORE561): remote apply of extend (P4, D30)', () => {
     const s = extSim({ crm: ['0001_a.sql'] })
     await applyX(s, { version: 1, define: {}, extend: { contacts: { fields: { code__c: { kind: 'text' } } } } })
     for (const id of ['c1', 'c2'])
-      s.db.prepare(`insert into contacts (id, organization_id, name, code__c) values (?, 'o', 'n', 'DUP')`).run(id)
+      s.db.prepare(`insert into contacts (id, name, code__c) values (?, 'n', 'DUP')`).run(id)
     const { w, code } = await go('redeploy', s, ['--schema', extFile('x.json', ext.x()), '--yes'])
     expect(code).toBe(2)
     expect(w.err.join('\n')).toMatch(/unique_violation/)

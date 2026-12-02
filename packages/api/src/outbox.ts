@@ -33,7 +33,6 @@ export function eventStatement(
   e: {
     id: string
     at: string
-    organizationId: string
     actorId: string
     type: string
     resourceType: string
@@ -48,7 +47,6 @@ export function eventStatement(
   const values = (afterJson: RawBuilder<string>) => [
     bind(qc, 'uuid', e.id).as('id'),
     bind(qc, 'timestamp', e.at).as('created_at'),
-    bind(qc, 'uuid', e.organizationId).as('organization_id'),
     bind(qc, 'text', e.type).as('type'),
     bind(qc, 'text', e.resourceType).as('resource_type'),
     bind(qc, 'uuid', e.resourceId).as('resource_id'),
@@ -63,17 +61,7 @@ export function eventStatement(
         .where(appliedPrev(qc))
     : L.selectNoFrom(values(bind(qc, 'json', null))).where(appliedPrev(qc))
   return L.insertInto('events')
-    .columns([
-      'id',
-      'created_at',
-      'organization_id',
-      'type',
-      'resource_type',
-      'resource_id',
-      'actor_id',
-      'before',
-      'after',
-    ])
+    .columns(['id', 'created_at', 'type', 'resource_type', 'resource_id', 'actor_id', 'before', 'after'])
     .expression(select)
 }
 
@@ -88,7 +76,6 @@ export function eventSetStatement(
   qc: QueryContext,
   e: {
     at: string
-    organizationId: string
     actorId: string
     type: string
     resourceType: string
@@ -115,8 +102,8 @@ export function eventSetStatement(
     ? sql`join ${sql.table(e.after.table)} on ${sql.ref(`${e.after.table}.id`)} = ${sql.ref('r.resource_id')}`
     : sql``
   return sql`
-    insert into "events" ("id", "created_at", "organization_id", "type", "resource_type", "resource_id", "actor_id", "before", "after")
-    select ${sql.ref('r.event_id')}, ${bind(qc, 'timestamp', e.at)}, ${bind(qc, 'uuid', e.organizationId)}, ${bind(qc, 'text', e.type)},
+    insert into "events" ("id", "created_at", "type", "resource_type", "resource_id", "actor_id", "before", "after")
+    select ${sql.ref('r.event_id')}, ${bind(qc, 'timestamp', e.at)}, ${bind(qc, 'text', e.type)},
       ${bind(qc, 'text', e.resourceType)}, ${sql.ref('r.resource_id')}, ${bind(qc, 'uuid', e.actorId)}, ${sql.ref('r.before')}, ${after}
     from ${set} ${join}
     ${e.where && e.after ? sql`where ${e.where}` : sql``}

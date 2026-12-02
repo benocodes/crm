@@ -125,7 +125,7 @@ async function human(role: 'owner' | 'member', email = `${role}@x.test`): Promis
   const { userId, cookie } = await kit.signUp(email)
   const id = uuidv7(NOW)
   await seedPrincipal(w.d1, { id, kind: 'user', email, authProvider: 'better-auth', authSubject: userId })
-  await seedMembership(w.d1, { organizationId: orgId, userId: id, role })
+  await seedMembership(w.d1, { userId: id, role })
   return {
     id,
     subject: userId,
@@ -139,7 +139,7 @@ async function human(role: 'owner' | 'member', email = `${role}@x.test`): Promis
 async function agentAccount() {
   const { userId, cookie } = await kit.signUp('agent-account@x.test')
   const id = uuidv7(NOW)
-  await seedAgent(w.d1, { id, organizationId: orgId, createdBy: bootUser, scopes: ['contacts:read', 'contacts:write'] })
+  await seedAgent(w.d1, { id, createdBy: bootUser, scopes: ['contacts:read', 'contacts:write'] })
   await w.d1
     .prepare('update agents set auth_provider = ?, auth_subject = ? where id = ?')
     .bind('better-auth', userId, id)
@@ -588,7 +588,7 @@ describe('owner-issued reset links (P6, P7)', () => {
       authProvider: 'clerk',
       authSubject: 'user_clerk',
     })
-    await seedMembership(w.d1, { organizationId: orgId, userId: clerkId, role: 'member' })
+    await seedMembership(w.d1, { userId: clerkId, role: 'member' })
     const agent = await agentAccount()
     const auditBefore = (await audit()).length
     const verificationsBefore = (await rows(w.control, 'select id from auth_verifications')).length

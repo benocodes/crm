@@ -15,7 +15,6 @@ import { bootstrapD1, inheritPairing, NOW, openWorkerPair, type WorkerPair } fro
 // `/oauth2/consent` to requested ∩ the approving account's bound (person: live role; agent account: its record), the page reads the same bound at `GET /auth/consent-bound`, and the device flow is not narrowed for a person.
 let w: WorkerPair
 let kit: AuthKit
-let orgId: string
 let bootUser: string
 const declared = createVibaseRegistry().declaredScopes()
 const grantable = grantableOf(declared)
@@ -43,7 +42,6 @@ beforeEach(async () => {
     { organizationName: 'Acme', email: 'boot@x.test', agentName: 'bot', authProvider: 'none', authOrgId: 'org_acme' },
     { now: NOW, newId: () => uuidv7(NOW), control: openControlDb(w.control) },
   )
-  orgId = r.organizationId
   bootUser = r.userId!
   await seedFirstPartyClient(w.control, { baseURL: AUTH_BASE })
   kit = authKit(w.control, { scopes: declared })
@@ -103,14 +101,14 @@ async function person(role: 'owner' | 'member' | 'none', email: string) {
   const id = uuidv7(NOW)
   if (role !== 'none') {
     await seedPrincipal(w.d1, { id, kind: 'user', email, authProvider: 'better-auth', authSubject: userId })
-    await seedMembership(w.d1, { organizationId: orgId, userId: id, role })
+    await seedMembership(w.d1, { userId: id, role })
   }
   return { id, userId, cookie }
 }
 async function agentAccount(scopes: string[], email: string) {
   const { userId, cookie } = await kit.signUp(email)
   const id = uuidv7(NOW)
-  await seedAgent(w.d1, { id, organizationId: orgId, createdBy: bootUser, scopes })
+  await seedAgent(w.d1, { id, createdBy: bootUser, scopes })
   await w.d1
     .prepare('update agents set auth_provider = ?, auth_subject = ? where id = ?')
     .bind('better-auth', userId, id)

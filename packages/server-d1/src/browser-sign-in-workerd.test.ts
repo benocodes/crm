@@ -43,7 +43,6 @@ beforeAll(async () => {
     authSubject: userId,
   })
   await seedMembership(w.d1, {
-    organizationId: (await import('@vibase/auth/test')).PAIRED_ORG,
     userId: owner,
     role: 'owner',
   })

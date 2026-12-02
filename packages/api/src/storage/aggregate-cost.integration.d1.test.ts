@@ -20,7 +20,7 @@ const custom = defineCustomObject(PROJECTS_KEY, PROJECTS_REFS)
 const registry = createVibaseRegistry({ definitions: [custom] })
 const SAMPLES = ['018f0000-0000-7000-8000-000000000001', 'x', '1', '2026-01-01', 'example.com', 'open', 'true']
 
-/** The index constraints of the plan's search of `table` (`organization_id=?`, ...), or null when it is not searched through an index. */
+/** The index constraints of the plan's search of `table` (`id=?`, ...), or null when it is not searched through an index. */
 export function searchConstraints(details: readonly string[], table: string): string[] | null {
   for (const d of details) {
     const m = new RegExp(`^SEARCH ${table}(?: AS \\w+)? USING (?:COVERING )?INDEX \\S+ \\((.*)\\)$`).exec(d)
@@ -103,7 +103,7 @@ describe.each(LISTS)(
         expect(plans[name], `no sample fits ${name}`).toBeDefined()
       }
     })
-    it('with no filter it is one statement that scans the table (organization_id is a row filter, no index leads with it: CORE798), with no LIMIT', async () => {
+    it('with no filter it is one statement that scans the table (no filter constrains it, so no index is searched, CORE799), with no LIMIT', async () => {
       const { compiled, read, details } = await plan(op(), { ...extra, ...money })
       const bare = await plan(op(), {})
       expect(compiled.reads).toHaveLength(1)

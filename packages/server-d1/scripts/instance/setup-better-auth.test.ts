@@ -559,9 +559,8 @@ describe('6. re-runs and the one-time link (D7)', () => {
   const ownedInstance = async (user: string) => {
     const s = world()
     await run(s)
-    const [org] = await rowsOf(pair.d1, 'select id from organizations')
     await seedPrincipal(pair.d1, { id: user, kind: 'user', email: OWNER })
-    await seedMembership(pair.d1, { organizationId: org!.id, userId: user, role: 'owner' })
+    await seedMembership(pair.d1, { userId: user, role: 'owner' })
     await s.sync()
     return s
   }

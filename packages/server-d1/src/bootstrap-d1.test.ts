@@ -55,10 +55,8 @@ describe('bootstrapD1 (P7)', () => {
     expect(org).toMatchObject({ id: r.organizationId, name: 'Acme', auth_provider: 'none', auth_org_id: 'org_acme' })
     const [user] = await all('users')
     expect(user).toMatchObject({ id: r.userId, email: 'owner@x.test' })
-    expect(await all('memberships')).toMatchObject([
-      { user_id: r.userId, organization_id: r.organizationId, role: 'owner' },
-    ])
-    expect(await all('agents')).toMatchObject([{ id: r.agentId, organization_id: r.organizationId }])
+    expect(await all('memberships')).toMatchObject([{ user_id: r.userId, role: 'owner' }])
+    expect(await all('agents')).toMatchObject([{ id: r.agentId }])
     // [[CORE356]]: the key is a control key; the CRM database holds none.
     const [key] = ((await w.control.prepare('select * from api_keys').all()).results ?? []) as Array<
       Record<string, any>

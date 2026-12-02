@@ -45,7 +45,7 @@ const controlWrites = async () => ({
 async function seedOwner(provider: string, email = 'boss@x.test') {
   const id = uuidv7()
   await seedPrincipal(w.d1, { id, kind: 'user', email, authProvider: provider, authSubject: `sub-${id}` })
-  return seedMembership(w.d1, { organizationId: orgId, userId: id, role: 'owner' })
+  return seedMembership(w.d1, { userId: id, role: 'owner' })
 }
 
 describe('GET /auth/claim reads the owner state (D2)', () => {
@@ -80,7 +80,7 @@ describe('GET /auth/claim reads the owner state (D2)', () => {
   it('a live member is not an owner', async () => {
     const id = uuidv7()
     await seedPrincipal(w.d1, { id, kind: 'user' })
-    await seedMembership(w.d1, { organizationId: orgId, userId: id, role: 'member' })
+    await seedMembership(w.d1, { userId: id, role: 'member' })
     expect(await read()).toStrictEqual(claimable(true))
   })
 

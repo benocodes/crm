@@ -112,7 +112,7 @@ export async function seedOwners(
   owners: Array<{ email: string; provider?: string; account?: boolean }>,
 ) {
   const kit = authKit(pair.control)
-  const boot = await bootstrapD1(
+  await bootstrapD1(
     pair.d1,
     { organizationName: 'Acme', authProvider: 'better-auth', authOrgId: 'better-auth', publicBaseUrl: BASE },
     { control: openControlDb(pair.control) },
@@ -131,7 +131,7 @@ export async function seedOwners(
       authProvider: provider,
       authSubject: subject,
     })
-    await seedMembership(pair.d1, { organizationId: boot.organizationId, userId, role: 'owner' })
+    await seedMembership(pair.d1, { userId, role: 'owner' })
     made.push({ email: o.email, userId, subject })
   }
   return { kit, system, owners: made }

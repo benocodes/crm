@@ -23,7 +23,6 @@ afterAll(async () => {
 
 const note = (over: Record<string, unknown> = {}) => ({
   id: NOTE,
-  organization_id: ORG,
   created_by: USER,
   created_at: AT,
   updated_at: AT,
@@ -61,6 +60,6 @@ describe('notes', () => {
     const fks = (
       await d1.prepare('select "table" as t from pragma_foreign_key_list(\'notes\') order by 1').all()
     ).results!.map((r) => (r as { t: string }).t)
-    expect(fks).toEqual(['organizations', 'principals'])
+    expect(fks).toEqual(['principals'])
   })
 })

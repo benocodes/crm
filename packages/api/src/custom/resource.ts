@@ -63,7 +63,6 @@ export function defineCustomObject(key: string, declaration: ObjectDeclaration):
 
   const columnKinds: Record<string, ColumnKind> = {
     id: 'uuid',
-    organization_id: 'uuid',
     created_by: 'uuid',
     created_at: 'timestamp',
     updated_at: 'timestamp',
@@ -150,20 +149,19 @@ export function referenceSpec(f: FieldDeclaration): ReferenceTarget {
 /** The columns whose `eq` is not served by an index (P1): the bookkeeping columns but `id`, and every declared field that is neither a reference nor unique. */
 function statedFilterCosts(plain: string[]): { filter: string; reason: string }[] {
   const reason =
-    "no (organization_id, column, id) index (D12, P1): only reference and unique fields of a custom object are indexed, so eq reads the organisation's live rows"
+    "no index over the column (D12, P1): only reference and unique fields of a custom object are indexed, so eq reads the table's live rows"
   return ['created_by', 'created_at', 'updated_at', ...plain].map((filter) => ({ filter, reason }))
 }
 
 /** D22: a live row of the same organisation holding the value refuses the write in the plan, naming it (`409 value_exists`); the partial unique index is the commit-time backstop (a race answers `409 conflict`, P4). */
 export function uniqueConflicts(key: string, fields: string[]): NonNullable<PreparedResource['conflicts']> {
-  return ({ qc, env, id, values }) =>
+  return ({ qc, id, values }) =>
     fields.flatMap((field): Conflict[] => {
       const value = values[field]
       if (typeof value !== 'string' && typeof value !== 'number') return []
       let q = (qc.db as unknown as Kysely<Record<string, Record<string, unknown>>>)
         .selectFrom(key)
         .select(`${key}.id`)
-        .where(`${key}.organization_id`, '=', env.organizationId)
         .where(`${key}.${field}`, '=', value)
         .where(`${key}.deleted_at`, 'is', null)
       if (id) q = q.where(`${key}.id`, '!=', id)

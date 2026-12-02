@@ -373,7 +373,6 @@ function crmUnit(o: { plan: AuthPlan; organizationId: string; markerFrom: string
             eventStatement(qc, {
               id: eventId,
               at,
-              organizationId: o.organizationId,
               actorId: actor,
               type: 'agent.updated',
               resourceType: 'agent',
@@ -395,7 +394,6 @@ function crmUnit(o: { plan: AuthPlan; organizationId: string; markerFrom: string
             id,
             created_at: at,
             updated_at: at,
-            organization_id: o.organizationId,
             user_id: p.user_id,
             role: p.role,
             created_by: actor,
@@ -407,7 +405,6 @@ function crmUnit(o: { plan: AuthPlan; organizationId: string; markerFrom: string
             eventStatement(qc, {
               id: eventId,
               at,
-              organizationId: o.organizationId,
               actorId: actor,
               type: 'membership.created',
               resourceType: 'membership',

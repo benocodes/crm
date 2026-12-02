@@ -359,10 +359,8 @@ describe('D4: no request to the host before verify', () => {
 
 describe('D5: the closing block', () => {
   const seedOwner = async (s: SetupWorld) => {
-    const [org] = ((await pair.d1.prepare('select id from organizations').all()).results ?? []) as { id: string }[]
     await seedPrincipal(pair.d1, { id: '0190b2c4-0000-7000-8000-00000000c001', kind: 'user', email: OWNER })
     await seedMembership(pair.d1, {
-      organizationId: org!.id,
       userId: '0190b2c4-0000-7000-8000-00000000c001',
       role: 'owner',
     })

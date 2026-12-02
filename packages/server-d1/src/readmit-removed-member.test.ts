@@ -142,7 +142,7 @@ async function invite(
   const token = `token-${id}`
   // [[AGT701]] D14: an agent invitation names an existing agent (the genesis CHECK); settling links it ([[AGT702]]).
   const agentId = role === 'agent' ? uuidv7() : undefined
-  if (agentId) await seedAgent(w.d1, { id: agentId, organizationId: orgId, createdBy: systemId })
+  if (agentId) await seedAgent(w.d1, { id: agentId, createdBy: systemId })
   expect(
     await createInvitation(openControlDb(w.control), {
       id,
@@ -254,7 +254,6 @@ describe('re-admission by password (P1, P2)', () => {
         id: fresh.id,
         created_at: expect.any(String),
         updated_at: fresh.created_at,
-        organization_id: orgId,
         user_id: p.userId,
         role: invitedAs,
         created_by: systemId,
@@ -547,9 +546,9 @@ describe('partial states and races (P4)', () => {
     let hook: (() => Promise<void>) | null = async () => {
       await w.d1
         .prepare(
-          'insert into memberships (id, created_at, updated_at, organization_id, user_id, role, created_by) values (?, ?, ?, ?, ?, ?, ?)',
+          'insert into memberships (id, created_at, updated_at, user_id, role, created_by) values (?, ?, ?, ?, ?, ?)',
         )
-        .bind(uuidv7(), iso(Date.now()), iso(Date.now()), orgId, p.userId, 'member', systemId)
+        .bind(uuidv7(), iso(Date.now()), iso(Date.now()), p.userId, 'member', systemId)
         .run()
     }
     const sqlOf = new WeakMap<object, string>()

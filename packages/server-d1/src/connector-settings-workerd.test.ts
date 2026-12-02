@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { BASE, PAIRED_ORG, bundleWorker, startWorkerd, type Bundle, type Workerd } from '@vibase/auth/test'
+import { BASE, bundleWorker, startWorkerd, type Bundle, type Workerd } from '@vibase/auth/test'
 import { uuidv7 } from '@vibase/storage'
 import { seedMembership, seedPrincipal } from '@vibase/storage-d1/test/seed'
 import { createVibaseRegistry } from '@vibase/api'
@@ -44,7 +44,7 @@ async function start(extra: Record<string, string> = {}) {
       authProvider: 'better-auth',
       authSubject: userId,
     })
-    await seedMembership(w.d1, { organizationId: PAIRED_ORG, userId: id, role })
+    await seedMembership(w.d1, { userId: id, role })
     return kit.sessionJwt(cookie)
   }
   const call = async (method: string, path: string, token: string, body?: unknown) => {

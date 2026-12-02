@@ -59,13 +59,12 @@ export function connectOperation(env: PreparedEnv, input: ConnectInput): Prepare
   const addresses = [...new Set(input.own_addresses.map((a) => normalizeIdentityValue('email', a)))]
   if (!addresses.includes(mailbox)) throw new Error('the mailbox must be one of the own addresses')
   const programs = addresses.map((value) => ensureOwnProgram(env, { kind: 'email', value }))
-  const org = env.organizationId
   const actor = env.actor.id
   const at = codecs.timestamp.write(env.now)
   const newConnectionId = input.connection_id
   const eventId = env.newId()
   const scopes = [...input.granted_scopes]
-  const identityOfMailbox = sql<string>`(select "identities"."id" from "identities" where "identities"."organization_id" = ${org} and "identities"."kind" = 'email' and "identities"."value" = ${mailbox} and "identities"."deleted_at" is null)`
+  const identityOfMailbox = sql<string>`(select "identities"."id" from "identities" where "identities"."kind" = 'email' and "identities"."value" = ${mailbox} and "identities"."deleted_at" is null)`
 
   return defineOperation<ConnectResult>({
     name: 'connections.connect',
@@ -108,7 +107,6 @@ export function connectOperation(env: PreparedEnv, input: ConnectInput): Prepare
               id: newConnectionId,
               created_at: at,
               updated_at: at,
-              organization_id: org,
               created_by: actor,
               provider: 'google',
               account_id: input.google_sub,
@@ -129,7 +127,6 @@ export function connectOperation(env: PreparedEnv, input: ConnectInput): Prepare
               step(
                 qc.db.insertInto('connection_capture_labels').values({
                   id: env.newId(),
-                  organization_id: org,
                   connection_id: newConnectionId,
                   label_id: labelId,
                   created_at: at,
@@ -141,7 +138,6 @@ export function connectOperation(env: PreparedEnv, input: ConnectInput): Prepare
             eventStatement(qc, {
               id: eventId,
               at,
-              organizationId: org,
               actorId: actor,
               type: 'connection.created',
               resourceType: 'connection',
@@ -169,7 +165,6 @@ export function connectOperation(env: PreparedEnv, input: ConnectInput): Prepare
                 identity_id: identityOfMailbox as never,
               })
               .where('connections.id', '=', before.id)
-              .where('connections.organization_id', '=', org)
               .where('connections.deleted_at', 'is', null)
               .where(sql<SqlBool>`${ts.exact(qc, 'connections.updated_at')} = ${String(__stamp)}`),
             'first-mutation',
@@ -179,7 +174,6 @@ export function connectOperation(env: PreparedEnv, input: ConnectInput): Prepare
             eventStatement(qc, {
               id: eventId,
               at,
-              organizationId: org,
               actorId: actor,
               type: 'connection.updated',
               resourceType: 'connection',
@@ -207,7 +201,6 @@ export function connectOperation(env: PreparedEnv, input: ConnectInput): Prepare
               .insertInto('connection_sync_cursors')
               .values({
                 connection_id: id,
-                organization_id: org,
                 created_by: actor,
                 created_at: at,
                 cursor: input.cursor,
@@ -221,7 +214,7 @@ export function connectOperation(env: PreparedEnv, input: ConnectInput): Prepare
           step(
             qc.db
               .insertInto('connection_sync_state')
-              .values({ connection_id: id, organization_id: org, created_by: actor, created_at: at })
+              .values({ connection_id: id, created_by: actor, created_at: at })
               .onConflict((oc) => oc.column('connection_id').doNothing()),
           ),
         ),
@@ -233,8 +226,7 @@ export function connectOperation(env: PreparedEnv, input: ConnectInput): Prepare
               qc.db
                 .updateTable('connection_sync_state')
                 .set({ last_error_code: null, last_error_at: null })
-                .where('connection_id', '=', id)
-                .where('organization_id', '=', org),
+                .where('connection_id', '=', id),
             ),
           ),
         )
@@ -244,7 +236,6 @@ export function connectOperation(env: PreparedEnv, input: ConnectInput): Prepare
           bare(
             watchUpsertStep(qc, {
               connectionId: id,
-              organizationId: org,
               ownerId: actor,
               address: mailbox,
               at,

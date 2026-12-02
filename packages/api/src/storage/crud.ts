@@ -130,8 +130,7 @@ const columnsOnly = (def: PreparedResource, values: Record<string, unknown>): Re
       .map(([k, v]) => [k, kindsOf(def)[k] === 'json' && v !== null && typeof v !== 'string' ? JSON.stringify(v) : v]),
   )
 
-const live = (def: PreparedResource, env: PreparedEnv, id?: string) => [
-  sql<SqlBool>`${ref(def, 'organization_id')} = ${env.organizationId}`,
+const live = (def: PreparedResource, id?: string) => [
   ...(softDeletes(def) ? [sql<SqlBool>`${ref(def, 'deleted_at')} is null`] : []),
   ...(id ? [sql<SqlBool>`${ref(def, 'id')} = ${id}`] : []),
 ]
@@ -147,19 +146,15 @@ export const selectRecord = (
   let q = loose(qc)
     .selectFrom(def.table)
     .select(projection(def, qc, opts.derived === false ? undefined : env))
-  for (const w of live(def, env, id)) q = q.where(w)
+  for (const w of live(def, id)) q = q.where(w)
   return q
 }
 
 /** The ONE predicate of a reference (D4), used by the plan read and the commit guard alike. */
-function referencePredicates(spec: ReferenceTarget, value: string, env: PreparedEnv): Expression<SqlBool>[] {
-  // A custom object's table is not in COLUMN_KINDS; it always has both columns (CORE541 D21).
-  const kinds = (
-    spec.custom ? { organization_id: 'uuid', deleted_at: 'timestamp' } : COLUMN_KINDS[spec.table]
-  ) as Record<string, ColumnKind>
+function referencePredicates(spec: ReferenceTarget, value: string): Expression<SqlBool>[] {
+  // A custom object's table is not in COLUMN_KINDS; it always has `deleted_at` (CORE541 D21).
+  const kinds = (spec.custom ? { deleted_at: 'timestamp' } : COLUMN_KINDS[spec.table]) as Record<string, ColumnKind>
   const preds = [sql<SqlBool>`${sql.ref(`${spec.table}.id`)} = ${value}`]
-  if ('organization_id' in kinds)
-    preds.push(sql<SqlBool>`${sql.ref(`${spec.table}.organization_id`)} = ${env.organizationId}`)
   if (spec.live && 'deleted_at' in kinds) preds.push(sql<SqlBool>`${sql.ref(`${spec.table}.deleted_at`)} is null`)
   return preds
 }
@@ -171,23 +166,19 @@ const referenced = (def: PreparedResource, values: Record<string, unknown>): Arr
   )
 
 /** The reference checks an input needs: one read per non-null referenced column. */
-function referenceReads(def: PreparedResource, qc: QueryContext, env: PreparedEnv, values: Record<string, unknown>) {
+function referenceReads(def: PreparedResource, qc: QueryContext, values: Record<string, unknown>) {
   const reads: Record<string, ReturnType<typeof readMaybe>> = {}
   for (const [column, spec, value] of referenced(def, values)) {
     let q = loose(qc).selectFrom(spec.table).select(sql<number>`1`.as('one'))
-    for (const p of referencePredicates(spec, value, env)) q = q.where(p)
+    for (const p of referencePredicates(spec, value)) q = q.where(p)
     reads[`ref:${column}`] = readMaybe(q)
   }
   return reads
 }
 /** The commit-time form of the same predicates: `exists (live referenced row)`, one per non-null reference. */
-function referenceGuards(
-  def: PreparedResource,
-  env: PreparedEnv,
-  values: Record<string, unknown>,
-): Expression<SqlBool>[] {
+function referenceGuards(def: PreparedResource, values: Record<string, unknown>): Expression<SqlBool>[] {
   return referenced(def, values).map(([, spec, value]) => {
-    const where = sql.join(referencePredicates(spec, value, env), sql` and `)
+    const where = sql.join(referencePredicates(spec, value), sql` and `)
     return sql<SqlBool>`exists (select 1 from ${sql.table(spec.table)} where ${where})`
   })
 }
@@ -390,7 +381,7 @@ export function aggregateOperation(
       let q = loose(qc)
         .selectFrom(def.table)
         .select(aggregateSelect(qc, def.table, plan, def.aggregate!.money) as never)
-      for (const w of live(def, env)) q = q.where(w)
+      for (const w of live(def)) q = q.where(w)
       for (const w of filterPredicates(def, qc, filters)) q = q.where(w)
       if (plan.groups.length === 0) return { aggregate: readMaybe(q) }
       // [[CORE207]] D5, D6: the groups ordered by the group fields, the null group last (stated, not the engine's default), one more than the cap so that a 201st is seen.
@@ -434,7 +425,7 @@ export type PropertyKeysAnswer = z.infer<typeof propertyKeysAnswer>
  * [[CORE318]] D11, [[CORE549]] P5, P7: `<resource>.property_keys`, the keys of the property bag in use on the resource's live records (what its list returns), with the record count and the JSON types seen, never a value.
  * One read, no event, no write. It scans the live rows: the reason the answer is cut at 200 keys and a derived key-count table is the revisit for large tables.
  */
-export function propertyKeysOperation(def: PreparedResource, env: PreparedEnv): PreparedOperation<PropertyKeysAnswer> {
+export function propertyKeysOperation(def: PreparedResource, _env: PreparedEnv): PreparedOperation<PropertyKeysAnswer> {
   return defineOperation<PropertyKeysAnswer>({
     name: `${def.name}.property_keys`,
     mutates: false,
@@ -449,7 +440,7 @@ export function propertyKeysOperation(def: PreparedResource, env: PreparedEnv): 
           sql<number>`max(j.type in ('integer', 'real'))`.as('has_number'),
           sql<number>`max(j.type = 'text')`.as('has_string'),
         ] as never)
-      for (const w of live(def, env)) q = q.where(w)
+      for (const w of live(def)) q = q.where(w)
       return {
         keys: readAll(
           (q as never as { groupBy: (e: unknown) => any })
@@ -518,7 +509,6 @@ export const resultStep = (
     .selectFrom(def.table)
     .select(projection(def, qc, env))
     .where(sql<SqlBool>`${ref(def, 'id')} = ${id}`)
-    .where(sql<SqlBool>`${ref(def, 'organization_id')} = ${env.organizationId}`)
     .where(sql<SqlBool>`exists (select 1 from "events" where "events"."id" = ${eventId})`)
   return step(q, 'result')
 }
@@ -580,19 +570,18 @@ export function createOperation<R extends { id: string }>(
   return defineOperation<R>({
     name: `${def.name}.create`,
     mutates: true,
-    reads: (qc) => ({ ...referenceReads(def, qc, env, stored), ...conflictReads(conflictsOf(qc)) }),
+    reads: (qc) => ({ ...referenceReads(def, qc, stored), ...conflictReads(conflictsOf(qc)) }),
     build: (found, qc) => {
-      if (missingReference(found, referenceReads(def, qc, env, stored))) throw invalidReference()
+      if (missingReference(found, referenceReads(def, qc, stored))) throw invalidReference()
       refuseConflicts(found, conflictsOf(qc))
       const row: Record<string, unknown> = {
         ...columnsOnly(def, stored),
         id,
-        organization_id: env.organizationId,
         created_by: env.actor.id,
         created_at: at,
         updated_at: at,
       }
-      const guards = referenceGuards(def, env, stored)
+      const guards = referenceGuards(def, stored)
       const fromRows = (def.createComputed?.({
         eb: expressionBuilder<StorageDatabase, PreparedResource['table']>(),
         qc,
@@ -611,7 +600,6 @@ export function createOperation<R extends { id: string }>(
             eventStatement(qc, {
               id: eventId,
               at,
-              organizationId: env.organizationId,
               actorId: env.actor.id,
               type: `${def.eventName}.created`,
               resourceType: def.eventName,
@@ -670,7 +658,7 @@ export function updateOperation<R extends { id: string }>(
     // An empty patch writes nothing and answers with the record as read, derived fields included; otherwise `before` feeds the event and carries none.
     reads: (qc) => ({
       before: beforeRead(def, qc, env, id, { derived: empty }),
-      ...referenceReads(def, qc, env, prepared),
+      ...referenceReads(def, qc, prepared),
       ...(empty ? {} : conflictReads(conflictsOf(qc))),
       ...(empty || !def.hold ? {} : { hold: holdOf(qc).read }),
     }),
@@ -698,7 +686,7 @@ export function updateOperation<R extends { id: string }>(
               ),
             }
       const stored = { ...prepared, ...merged, ...bag }
-      if (missingReference(found, referenceReads(def, qc, env, stored))) throw invalidReference()
+      if (missingReference(found, referenceReads(def, qc, stored))) throw invalidReference()
       refuseConflicts(found, conflictsOf(qc))
       const computed =
         def.computed?.({
@@ -711,12 +699,11 @@ export function updateOperation<R extends { id: string }>(
         .updateTable(def.table)
         .set({ ...columnsOnly(def, stored), ...computed, updated_at: at })
         .where(sql<SqlBool>`${ref(def, 'id')} = ${id}`)
-        .where(sql<SqlBool>`${ref(def, 'organization_id')} = ${env.organizationId}`)
         .where(sql<SqlBool>`${ts.exact(qc, `${def.table}.updated_at`)} = ${String(__stamp)}`)
       if (softDeletes(def)) update = update.where(sql<SqlBool>`${ref(def, 'deleted_at')} is null`)
       for (const g of def.guards?.(expressionBuilder<StorageDatabase, PreparedResource['table']>(), env) ?? [])
         update = update.where(g)
-      for (const g of referenceGuards(def, env, stored)) update = update.where(g)
+      for (const g of referenceGuards(def, stored)) update = update.where(g)
       const holdGuard = hold?.guard(before as Record<string, unknown>)
       if (holdGuard) update = update.where(holdGuard)
       return unit({
@@ -726,7 +713,6 @@ export function updateOperation<R extends { id: string }>(
             eventStatement(qc, {
               id: eventId,
               at,
-              organizationId: env.organizationId,
               actorId: env.actor.id,
               type: `${def.eventName}.updated`,
               resourceType: def.eventName,
@@ -772,7 +758,6 @@ export function deleteOperation(def: PreparedResource, env: PreparedEnv, rawId: 
         .updateTable(def.table)
         .set({ deleted_at: at, updated_at: at })
         .where(sql<SqlBool>`${ref(def, 'id')} = ${id}`)
-        .where(sql<SqlBool>`${ref(def, 'organization_id')} = ${env.organizationId}`)
         .where(sql<SqlBool>`${ref(def, 'deleted_at')} is null`)
         .where(sql<SqlBool>`${ts.exact(qc, `${def.table}.updated_at`)} = ${String(__stamp)}`)
       for (const g of def.guards?.(expressionBuilder<StorageDatabase, PreparedResource['table']>(), env) ?? [])
@@ -789,7 +774,6 @@ export function deleteOperation(def: PreparedResource, env: PreparedEnv, rawId: 
             eventStatement(qc, {
               id: eventId,
               at,
-              organizationId: env.organizationId,
               actorId: env.actor.id,
               type: `${def.eventName}.deleted`,
               resourceType: def.eventName,

@@ -117,7 +117,6 @@ export function engineSuite(engineName: EngineName): void {
           resource_type: 'agent',
           resource_id: a.id,
           actor_id: e.userId,
-          organization_id: e.organizationId,
           created_at: iso(1),
           before: null,
           after: a,

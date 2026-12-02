@@ -222,7 +222,6 @@ export function createAgentPrincipalOperation(a: NewAgent): PreparedOperation<Ag
           id: a.agentId,
           created_at: at,
           updated_at: at,
-          organization_id: a.organizationId,
           name: a.name,
           scopes: [...a.scopes],
           consented_scopes: a.consentedScopes ? [...a.consentedScopes] : null,
@@ -249,7 +248,6 @@ export function createAgentPrincipalOperation(a: NewAgent): PreparedOperation<Ag
             eventStatement(qc, {
               id: a.eventId,
               at,
-              organizationId: a.organizationId,
               actorId: sys.id,
               type: 'agent.created',
               resourceType: 'agent',
@@ -369,7 +367,6 @@ export function recordSignInOperation(a: {
         .updateTable('agents')
         .set({ scopes: [...a.scopes], consented_scopes: [...a.consented], updated_at: at })
         .where('agents.id', '=', a.agentId)
-        .where('agents.organization_id', '=', a.organizationId)
         .where(unchanged)
       const result = qc.db
         .selectFrom('agents')
@@ -381,7 +378,6 @@ export function recordSignInOperation(a: {
           eventStatement(qc, {
             id: a.eventId,
             at,
-            organizationId: a.organizationId,
             actorId: a.actorId,
             type: 'agent.updated',
             resourceType: 'agent',

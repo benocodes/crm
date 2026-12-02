@@ -44,13 +44,12 @@ export const pipelines = withColumnFilters(
       create,
       update,
       filters: { name: { schema: z.string().trim().min(1).max(100) } },
-      conflicts: ({ qc, env, id, values }) => {
+      conflicts: ({ qc, id, values }) => {
         const name = values.name
         if (typeof name !== 'string') return []
         let q = qc.db
           .selectFrom('pipelines')
           .select('pipelines.id')
-          .where('pipelines.organization_id', '=', env.organizationId)
           .where('pipelines.name', '=', name)
           .where('pipelines.deleted_at', 'is', null)
         if (id) q = q.where('pipelines.id', '!=', id)

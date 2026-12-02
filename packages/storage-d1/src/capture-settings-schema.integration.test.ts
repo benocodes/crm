@@ -54,7 +54,7 @@ const insert = (table: string, row: Record<string, unknown>) => {
       (e: Error) => e.message,
     )
 }
-const base = { organization_id: ORG, created_at: AT }
+const base = { created_at: AT }
 const conn = (over: Record<string, unknown>) => ({
   ...base,
   created_by: USER,
@@ -121,10 +121,6 @@ describe('the capture-settings constraints hold whatever writes (one drift case 
     expect(await insert('connection_capture_labels', label({ id: id(42), connection_id: id(99) }))).toMatch(
       /FOREIGN KEY/,
     )
-    // right connection id, wrong organisation: the pair must name a connection
-    expect(
-      await insert('connection_capture_labels', label({ id: id(42), organization_id: id(98), label_id: 'L2' })),
-    ).toMatch(/FOREIGN KEY|constraint/i)
     expect(await insert('connection_capture_labels', label({ id: 'not-a-uuid', label_id: 'L3' }))).toMatch(/CHECK/)
   })
 

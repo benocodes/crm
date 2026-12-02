@@ -14,14 +14,14 @@ const compile = (dialect: 'postgres' | 'd1', s: EmbedSpec, ctx: 'select' | 'json
 }
 
 describe('embedJson (CORE25 D50, P8)', () => {
-  it('Postgres: an ordered jsonb_agg, [] when empty, correlated on the key and the organisation', () => {
+  it('Postgres: an ordered jsonb_agg, [] when empty, correlated on the key', () => {
     const q = compile('postgres', spec, 'select')
     expect(q).toContain('coalesce(')
     expect(q).toContain('jsonb_agg(')
     expect(q).toContain('jsonb_build_object(')
     expect(q).toMatch(/order by "message_attachments"\."position"/i)
     expect(q).toContain('"message_attachments"."message_id" = "messages"."id"')
-    expect(q).toContain('"message_attachments"."organization_id" = "messages"."organization_id"')
+    expect(q).not.toContain('organization_id')
     expect(q).toContain("'[]'")
   })
 

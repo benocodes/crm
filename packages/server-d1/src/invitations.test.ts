@@ -124,7 +124,7 @@ async function human(role: 'owner' | 'member', email = `${role}@x.test`) {
   const { userId, cookie } = await kit.signUp(email)
   const id = uuidv7(NOW)
   await seedPrincipal(w.d1, { id, kind: 'user', email, authProvider: 'better-auth', authSubject: userId })
-  await seedMembership(w.d1, { organizationId: orgId, userId: id, role })
+  await seedMembership(w.d1, { userId: id, role })
   return {
     id,
     cookie,
@@ -136,7 +136,7 @@ async function human(role: 'owner' | 'member', email = `${role}@x.test`) {
 async function agentAccount() {
   const { userId, cookie } = await kit.signUp('agent-account@x.test')
   const id = uuidv7(NOW)
-  await seedAgent(w.d1, { id, organizationId: orgId, createdBy: bootUser, scopes: ['contacts:read', 'contacts:write'] })
+  await seedAgent(w.d1, { id, createdBy: bootUser, scopes: ['contacts:read', 'contacts:write'] })
   await w.d1
     .prepare('update agents set auth_provider = ?, auth_subject = ? where id = ?')
     .bind('better-auth', userId, id)
@@ -147,13 +147,13 @@ async function agentAccount() {
 /** An agent of the organisation in the CRM (AGT701 D13): `agents create`'s shape, no credential. */
 async function seedCrmAgent(kind: 'plain' | 'form' | 'delegated' | 'disabled' | 'has_account' = 'plain') {
   const id = uuidv7(NOW)
-  await seedAgent(w.d1, { id, organizationId: orgId, createdBy: bootUser, scopes: ['contacts:read'] })
+  await seedAgent(w.d1, { id, createdBy: bootUser, scopes: ['contacts:read'] })
   if (kind === 'form')
     await w.d1
       .prepare(
-        `insert into forms (id, created_at, updated_at, organization_id, created_by, name, public_id, enabled, email_field, name_field) values (?, ?, ?, ?, ?, 'Site', 'frm_aaaaaaaaaaaaaaaaaaaaaaaaaa', 1, 'email', 'name')`,
+        `insert into forms (id, created_at, updated_at, created_by, name, public_id, enabled, email_field, name_field) values (?, ?, ?, ?, 'Site', 'frm_aaaaaaaaaaaaaaaaaaaaaaaaaa', 1, 'email', 'name')`,
       )
-      .bind(id, NOW.toISOString(), NOW.toISOString(), orgId, id)
+      .bind(id, NOW.toISOString(), NOW.toISOString(), id)
       .run()
   if (kind === 'delegated')
     await w.d1

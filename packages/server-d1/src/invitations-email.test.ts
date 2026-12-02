@@ -12,7 +12,6 @@ import { bootstrapD1, NOW, openWorkerPair, type WorkerPair } from './test/kit.js
 // [[CORE248]] D3, D5, D6, D8 through the real Worker composition: the owner creates invitations on REST, a fake `EMAIL` binding records what would be sent, and the recorded link is accepted through a real sign-up.
 let w: WorkerPair
 let kit: AuthKit
-let orgId: string
 let email: FakeEmail
 let n = 0
 const declared = createVibaseRegistry().declaredScopes()
@@ -106,12 +105,11 @@ beforeEach(async () => {
     w.d1,
     MIGRATIONS.map((m) => m.name),
   )
-  const r = await bootstrapD1(
+  await bootstrapD1(
     w.d1,
     { organizationName: 'Acme', email: 'boot@x.test', agentName: 'bot', authProvider: 'none', authOrgId: 'org_acme' },
     { now: NOW, newId: () => uuidv7(NOW), control: openControlDb(w.control) },
   )
-  orgId = r.organizationId
   kit = authKit(w.control, { scopes: declared })
   const { userId, cookie } = await kit.signUp('owner@x.test')
   const id = uuidv7(NOW)
@@ -122,7 +120,7 @@ beforeEach(async () => {
     authProvider: 'better-auth',
     authSubject: userId,
   })
-  await seedMembership(w.d1, { organizationId: orgId, userId: id, role: 'owner' })
+  await seedMembership(w.d1, { userId: id, role: 'owner' })
   owner = { id, session: () => kit.sessionJwt(cookie) }
   email = fakeEmail()
   inject.insert = false

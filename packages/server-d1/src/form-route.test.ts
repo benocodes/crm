@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { BASE, PAIRED_ORG, bundleWorker, startWorkerd, type Bundle, type Workerd } from '@vibase/auth/test'
+import { BASE, bundleWorker, startWorkerd, type Bundle, type Workerd } from '@vibase/auth/test'
 import { MIGRATIONS } from '@vibase/storage-d1'
 import { createMigrationTracker, recordMigrations } from '@vibase/storage-d1/test'
 import { seedAgent } from '@vibase/storage-d1/test/seed'
@@ -75,18 +75,16 @@ async function seedForm(w: Workerd, over: { enabled?: boolean } = {}): Promise<s
   n++
   const id = `0190b2c4-0000-7000-8000-0000000f${String(n).padStart(4, '0')}`
   const publicId = `frm_${String(n).padStart(26, 'a')}`
-  await seedAgent(w.d1, { id, organizationId: PAIRED_ORG, createdBy: id, name: `Form ${n}` })
+  await seedAgent(w.d1, { id, createdBy: id, name: `Form ${n}` })
   await w.d1
     .prepare(
-      `insert into forms (id, created_at, updated_at, organization_id, created_by, name, public_id, enabled, email_field, name_field) values (?, ?, ?, ?, ?, ?, ?, ?, 'email', 'name')`,
+      `insert into forms (id, created_at, updated_at, created_by, name, public_id, enabled, email_field, name_field) values (?, ?, ?, ?, ?, ?, ?, 'email', 'name')`,
     )
-    .bind(id, SEEDED_AT, SEEDED_AT, PAIRED_ORG, id, `Site ${n}`, publicId, over.enabled === false ? 0 : 1)
+    .bind(id, SEEDED_AT, SEEDED_AT, id, `Site ${n}`, publicId, over.enabled === false ? 0 : 1)
     .run()
   await w.d1
-    .prepare(
-      'insert into form_allowed_origins (id, organization_id, form_id, origin, created_at) values (?, ?, ?, ?, ?)',
-    )
-    .bind(`0190b2c4-0000-7000-8000-0000000e${String(n).padStart(4, '0')}`, PAIRED_ORG, id, ORIGIN, SEEDED_AT)
+    .prepare('insert into form_allowed_origins (id, form_id, origin, created_at) values (?, ?, ?, ?)')
+    .bind(`0190b2c4-0000-7000-8000-0000000e${String(n).padStart(4, '0')}`, id, ORIGIN, SEEDED_AT)
     .run()
   return publicId
 }
@@ -133,13 +131,13 @@ describe('the route in the composed Worker (D1, P1, P2)', () => {
     id = await seedForm(s.w)
   }, 60_000)
 
-  it('a POST with no Authorization reaches the handler: it writes its interaction under the marker organisation and answers 202', async () => {
+  it('a POST with no Authorization reaches the handler: it writes its interaction and answers 202', async () => {
     const res = await send(s.w, `/f/${id}`, { ip: '198.51.100.1' })
     expect(res.status).toBe(202)
     expect(await res.json()).toEqual({ status: 'received' })
     expect(res.headers.get('access-control-allow-origin')).toBe(ORIGIN)
-    expect(await s.w.rows('select channel, direction, kind, organization_id from interactions')).toEqual([
-      { channel: 'form', direction: 'inbound', kind: 'message', organization_id: PAIRED_ORG },
+    expect(await s.w.rows('select channel, direction, kind from interactions')).toEqual([
+      { channel: 'form', direction: 'inbound', kind: 'message' },
     ])
     expect(s.siteverify).toHaveLength(1)
     expect(Object.fromEntries(s.siteverify[0]!)).toEqual({

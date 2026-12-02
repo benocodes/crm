@@ -52,7 +52,6 @@ export const defaultLabel = (name: string): string => {
 export const CATALOG: Catalog = {
   common: {
     id: 'Unique id (UUIDv7).',
-    organization_id: "The organisation that owns the row; always the deployment's single organisation.",
     created_by: 'The principal (user or agent) that created the row.',
     created_at: 'When the row was created.',
     updated_at: 'When the row last changed.',

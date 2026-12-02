@@ -24,7 +24,6 @@ let n = 0
 const id = () => `0190b2c4-0000-7000-8000-${String(++n).padStart(12, '0')}`
 const edge = (over: Record<string, unknown> = {}) => ({
   id: id(),
-  organization_id: ORG,
   created_by: USER,
   created_at: AT,
   updated_at: AT,
@@ -73,7 +72,6 @@ describe('associations table (CORE62, 0005)', () => {
     }>
     expect(Object.fromEntries(cols.map((c) => [c.name, c.notnull === 1]))).toEqual({
       id: true,
-      organization_id: true,
       a_type: true,
       a_id: true,
       b_type: true,
@@ -146,8 +144,7 @@ describe('associations table (CORE62, 0005)', () => {
     expect(await refuse(edge({ id: 'nope' }))).toMatch(/CHECK|constraint/i)
   })
 
-  it('created_by must be a principal and the organisation must exist', async () => {
+  it('created_by must be a principal', async () => {
     expect(await refuse(edge({ created_by: id() }))).toMatch(/FOREIGN KEY/i)
-    expect(await refuse(edge({ organization_id: id() }))).toMatch(/FOREIGN KEY/i)
   })
 })

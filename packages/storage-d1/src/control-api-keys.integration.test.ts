@@ -379,8 +379,8 @@ describe('group 5: list and get as the CRM resource reads them', () => {
     const AG2 = nextId()
     await seedDeployment(crm, { organizationId: ORG2 })
     await seedPrincipal(crm, { id: USER, kind: 'user' })
-    await seedAgent(crm, { id: AG1, organizationId: ORG2, createdBy: USER })
-    await seedAgent(crm, { id: AG2, organizationId: ORG2, createdBy: USER })
+    await seedAgent(crm, { id: AG1, createdBy: USER })
+    await seedAgent(crm, { id: AG2, createdBy: USER })
     const made: NewApiKey[] = []
     for (const [i, agentId] of [AG1, AG2, AG1, AG2, AG1].entries()) {
       const k = newKey({

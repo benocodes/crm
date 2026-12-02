@@ -14,11 +14,11 @@ export interface LiveColumn {
 export interface LiveTable {
   columns: LiveColumn[]
   /**
-   * The references: a column whose foreign key pairs it with the primary key `id` of a table (a tenancy-composite key, `(organization_id, x) -> t(organization_id, id)`,
-   * counts for `x`; the `organization_id` half of it is no reference of its own).
+   * The references: a column whose foreign key pairs it with the primary key `id` of a table (a plain key `x -> t(id)`; a composite key such as
+   * `interactions_message_fk (message_id, thread_id)` is no reference of its own).
    */
   foreignKeys: Array<{ column: string; table: string }>
-  /** Columns a unique index (partial ones included) holds alone besides `organization_id`; the primary key and the `(organization_id, id)` index are not one. */
+  /** Columns a unique index (partial ones included) holds alone; the primary key is not one. */
   uniqueColumns: string[]
 }
 

@@ -177,7 +177,6 @@ async function invite(
   if (agentId && !o.unknownAgent)
     await seedAgent(w.d1, {
       id: agentId,
-      organizationId: orgId,
       createdBy: systemId,
       name: OWNER_NAMED,
       scopes: OWNER_SCOPES,
@@ -340,7 +339,6 @@ describe('acceptance per role (P3)', () => {
           id: m[0]!.id,
           created_at: user.created_at,
           updated_at: user.created_at,
-          organization_id: orgId,
           user_id: user.id,
           role,
           created_by: systemId,
@@ -522,7 +520,7 @@ describe('an agent invitation links the existing agent (AGT702 D16, D20, D1, D2)
     }
     const seed = async () => {
       const id = uuidv7()
-      await seedAgent(w.d1, { id, organizationId: orgId, createdBy: systemId, scopes: OWNER_SCOPES })
+      await seedAgent(w.d1, { id, createdBy: systemId, scopes: OWNER_SCOPES })
       return id
     }
     it('an unguarded agent links: one update and one event', async () => {
@@ -585,7 +583,7 @@ describe('an agent invitation links the existing agent (AGT702 D16, D20, D1, D2)
     expect((await signUp('agent@x.test', inv.token)).status).toBeGreaterThanOrEqual(400)
     failControl.on = false
     const other = uuidv7()
-    await seedAgent(w.d1, { id: other, organizationId: orgId, createdBy: systemId })
+    await seedAgent(w.d1, { id: other, createdBy: systemId })
     await w.control.prepare('update invitations set agent_id = ? where id = ?').bind(other, inv.id).run()
     expect((await signIn('agent@x.test')).status).toBe(200)
     expect((await ctl('select accepted_at from invitations where id = ?', inv.id))[0]!.accepted_at).toBeNull()

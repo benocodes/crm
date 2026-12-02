@@ -235,7 +235,6 @@ describe('connect, happy path (one unit, acting as the user)', () => {
     expect(stored).toHaveLength(1)
     expect(stored[0]).toMatchObject({
       connection_id: c.id,
-      organization_id: e.organizationId,
       key_version: 1,
       created_by: e.userId,
       created_at: now.toISOString(),

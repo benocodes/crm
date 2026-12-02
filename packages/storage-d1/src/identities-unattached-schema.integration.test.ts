@@ -104,7 +104,7 @@ const insert = (table: string, row: Record<string, unknown>) => {
       (e: Error) => e.message,
     )
 }
-const base = { organization_id: ORG, created_at: AT, created_by: USER }
+const base = { created_at: AT, created_by: USER }
 const ident = (n: number, over: Record<string, unknown>) => ({
   id: id(n),
   ...base,

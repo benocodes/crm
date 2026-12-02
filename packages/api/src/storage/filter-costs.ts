@@ -26,10 +26,10 @@ const partial = (index: string, shape: string, where: string) =>
   `only the partial index ${index} ${shape} WHERE ${where} has this column, and a bare eq does not imply that condition, so eq reads the organisation's live rows; the D12 remedy is a (column, id) index`
 const SMALL =
   'the table holds a handful of rows per workspace (D12) and no index constrains this column: eq reads them all'
-// [[CORE188]] D5: action_executions is read through `operation IN (the readable operations)`, so the planner searches idx_action_executions_organization_operation (operation, id) once
+// [[CORE188]] D5: action_executions is read through `operation IN (the readable operations)`, so the planner searches idx_action_executions_operation (operation, id) once
 // per operation, and every other column is checked on those rows.
 const EXECUTION =
-  'the visibility predicate is operation IN (the readable operations): the planner searches idx_action_executions_organization_operation (operation, id) per operation and this column is checked on those rows'
+  'the visibility predicate is operation IN (the readable operations): the planner searches idx_action_executions_operation (operation, id) per operation and this column is checked on those rows'
 
 export const STATED_FILTER_COSTS: readonly StatedFilterCost[] = [
   { list: 'tasks', filter: 'title', reason: COLUMN },

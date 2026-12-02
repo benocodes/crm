@@ -43,17 +43,13 @@ export const messagesContentOperation: TenantOperation = {
     status: 200,
     schema: z.object({ content_type: z.literal('text/markdown'), content: z.string(), version: z.number().int() }),
   },
-  prepare: (env, input) => {
+  prepare: (_env, input) => {
     const id = canonicalId(messages, String(input.params.id))
     return defineOperation<MessageFound | null>({
       name: 'messages.content',
       mutates: false,
       reads: (qc) => ({
-        row: readMaybe(
-          selectColumns(qc, 'messages', ['id', 'kind', 'content_key', 'version'])
-            .where('id', '=', id)
-            .where('organization_id', '=', env.organizationId),
-        ),
+        row: readMaybe(selectColumns(qc, 'messages', ['id', 'kind', 'content_key', 'version']).where('id', '=', id)),
       }),
       build: (found) =>
         unit({
@@ -92,17 +88,13 @@ export const filesContentOperation: TenantOperation = {
   request: { params: idParams },
   output: 'binary',
   response: { status: 200 },
-  prepare: (env, input) => {
+  prepare: (_env, input) => {
     const id = canonicalId(files, String(input.params.id))
     return defineOperation<FileFound | null>({
       name: 'files.content',
       mutates: false,
       reads: (qc) => ({
-        row: readMaybe(
-          selectColumns(qc, 'files', ['id', 'name', 'mime_type', 'storage_key'])
-            .where('id', '=', id)
-            .where('organization_id', '=', env.organizationId),
-        ),
+        row: readMaybe(selectColumns(qc, 'files', ['id', 'name', 'mime_type', 'storage_key']).where('id', '=', id)),
       }),
       build: (found) =>
         unit({

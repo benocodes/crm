@@ -41,10 +41,9 @@ const insertEvent = (
 ) =>
   run(
     db,
-    'INSERT INTO events (id, created_at, organization_id, type, resource_type, resource_id, actor_id, "before", "after") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO events (id, created_at, type, resource_type, resource_id, actor_id, "before", "after") VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     id(n),
     AT,
-    ORG,
     over.type ?? 'task.created',
     'task',
     id(900 + n),
@@ -58,14 +57,12 @@ describe('the rebuilt events table', () => {
     const [row] = await all(d1, "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'events'")
     expect(row?.sql).toMatch(/seq INTEGER PRIMARY KEY AUTOINCREMENT/i)
     expect(row?.sql).toMatch(/id TEXT NOT NULL UNIQUE/i)
-    expect(row?.sql).toMatch(/ON DELETE CASCADE/i)
     await expect(
       run(
         d1,
-        'INSERT INTO events (id, created_at, organization_id, type, resource_type, resource_id, actor_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO events (id, created_at, type, resource_type, resource_id, actor_id) VALUES (?, ?, ?, ?, ?, ?)',
         'not-a-uuid',
         AT,
-        ORG,
         't',
         'task',
         id(1),
@@ -117,17 +114,12 @@ describe('events is append-only (D15)', () => {
     expect((await all(d1, 'SELECT type FROM events WHERE id = ?', id(50))).map((r) => r.type)).toEqual(['task.created'])
   })
 
-  it('still allows DELETE (the harness clears the table) and the organisation cascade', async () => {
+  it('still allows DELETE (the harness clears the table)', async () => {
     await insertEvent(d1, 51)
     await run(d1, 'DELETE FROM events WHERE id = ?', id(51))
     expect(await all(d1, 'SELECT id FROM events WHERE id = ?', id(51))).toEqual([])
     await insertEvent(d1, 52)
     await clearD1(d1)
-    expect(await all(d1, 'SELECT id FROM events')).toEqual([])
-    await seedDeployment(d1, { organizationId: ORG, provider: 'clerk', externalId: 'org_x' })
-    await seedPrincipal(d1, { id: USER, kind: 'user' })
-    await insertEvent(d1, 53)
-    await run(d1, 'DELETE FROM organizations WHERE id = ?', ORG)
     expect(await all(d1, 'SELECT id FROM events')).toEqual([])
   })
 })

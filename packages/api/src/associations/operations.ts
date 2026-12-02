@@ -95,10 +95,9 @@ const inTypes = (column: string, names: readonly string[]): Expression<SqlBool> 
   names.length === 0 ? sql<SqlBool>`1 = 0` : sql<SqlBool>`${A(column)} in (${sql.join(names)})`
 
 /** The one predicate of "this endpoint is a live record of this organisation", for the plan read and the commit guard alike. */
-function liveEndpoint(env: PreparedEnv, t: EndpointType, id: string): Expression<SqlBool> {
+function liveEndpoint(t: EndpointType, id: string): Expression<SqlBool> {
   const table = (c: string) => sql.ref(`${t.type}.${c}`)
   const preds = [sql<SqlBool>`${table('id')} = ${id}`]
-  if (t.hasOrganization) preds.push(sql<SqlBool>`${table('organization_id')} = ${env.organizationId}`)
   if (t.softDeletes) preds.push(sql<SqlBool>`${table('deleted_at')} is null`)
   return sql<SqlBool>`exists (select 1 from ${sql.table(t.type)} where ${sql.join(preds, sql` and `)})`
 }
@@ -133,16 +132,11 @@ export function createAssociation(
   const eventId = env.newId()
   const at = codecs.timestamp.write(env.now)
   const exists = (qc: QueryContext, t: EndpointType, e: Endpoint) =>
-    readMaybe(
-      loose(qc)
-        .selectNoFrom(sql<number>`1`.as('one'))
-        .where(liveEndpoint(env, t, e.id)),
-    )
+    readMaybe(loose(qc).selectNoFrom(sql<number>`1`.as('one')).where(liveEndpoint(t, e.id)))
   const pair = (qc: QueryContext) =>
     loose(qc)
       .selectFrom('associations')
       .select(sql<string>`${A('id')}`.as('id'))
-      .where(sql<SqlBool>`${A('organization_id')} = ${env.organizationId}`)
       .where(
         sql<SqlBool>`${A('a_type')} = ${lo.type} and ${A('a_id')} = ${lo.id} and ${A('b_type')} = ${hi.type} and ${A('b_id')} = ${hi.id} and ${A('relation')} = 'related_to'`,
       )
@@ -162,7 +156,6 @@ export function createAssociation(
         )
       const cols: Array<[string, Parameters<typeof bind>[1], string]> = [
         ['id', 'uuid', id],
-        ['organization_id', 'uuid', env.organizationId],
         ['created_by', 'uuid', env.actor.id],
         ['created_at', 'timestamp', at],
         ['updated_at', 'timestamp', at],
@@ -179,8 +172,8 @@ export function createAssociation(
         .expression(
           loose(qc)
             .selectNoFrom(cols.map(([c, kind, v]) => bind(qc, kind, v).as(c)))
-            .where(liveEndpoint(env, loType, lo.id))
-            .where(liveEndpoint(env, hiType, hi.id)),
+            .where(liveEndpoint(loType, lo.id))
+            .where(liveEndpoint(hiType, hi.id)),
         )
       return unit({
         steps: [
@@ -189,7 +182,6 @@ export function createAssociation(
             eventStatement(qc, {
               id: eventId,
               at,
-              organizationId: env.organizationId,
               actorId: env.actor.id,
               type: 'association.created',
               resourceType: 'association',
@@ -265,7 +257,6 @@ export function deleteAssociation(env: PreparedEnv, types: EndpointTypes, rawId:
         .updateTable('associations')
         .set({ deleted_at: at, updated_at: at })
         .where(sql<SqlBool>`${A('id')} = ${id}`)
-        .where(sql<SqlBool>`${A('organization_id')} = ${env.organizationId}`)
         .where(sql<SqlBool>`${A('deleted_at')} is null`)
         .where(sql<SqlBool>`${ts.exact(qc, 'associations.updated_at')} = ${String(__stamp)}`)
       const proof = loose(qc)
@@ -278,7 +269,6 @@ export function deleteAssociation(env: PreparedEnv, types: EndpointTypes, rawId:
             eventStatement(qc, {
               id: eventId,
               at,
-              organizationId: env.organizationId,
               actorId: env.actor.id,
               type: 'association.deleted',
               resourceType: 'association',
@@ -303,7 +293,7 @@ export function deleteAssociation(env: PreparedEnv, types: EndpointTypes, rawId:
  * The live edges of the anchor, oriented from it ([[CORE62]] D12), whose neighbour type is one of `readable` (D13): filtered in SQL,
  * so a page or a cap counts only edges the caller may see. Ordering and limits are the caller's.
  */
-export function orientedEdges(qc: QueryContext, env: PreparedEnv, anchor: Endpoint, readable: readonly string[]) {
+export function orientedEdges(qc: QueryContext, anchor: Endpoint, readable: readonly string[]) {
   const onA = sql<SqlBool>`${A('a_type')} = ${anchor.type} and ${A('a_id')} = ${anchor.id}`
   const mine = sql`(${A('a_type')} = ${anchor.type} and ${A('a_id')} = ${anchor.id})`
   return loose(qc)
@@ -313,7 +303,6 @@ export function orientedEdges(qc: QueryContext, env: PreparedEnv, anchor: Endpoi
       sql<string>`case when ${mine} then ${A('b_type')} else ${A('a_type')} end`.as('neighbour_type'),
       sql<string>`case when ${mine} then ${A('b_id')} else ${A('a_id')} end`.as('neighbour_id'),
     ])
-    .where(sql<SqlBool>`${A('organization_id')} = ${env.organizationId}`)
     .where(sql<SqlBool>`${A('deleted_at')} is null`)
     .where(
       sql<SqlBool>`((${onA} and ${inTypes('b_type', readable)}) or (${A('b_type')} = ${anchor.type} and ${A('b_id')} = ${anchor.id} and ${inTypes('a_type', readable)}))`,
@@ -344,7 +333,7 @@ export function listAssociations(
     name: 'associations.list',
     mutates: false,
     reads: (qc) => {
-      let query = orientedEdges(qc, env, anchor, readable)
+      let query = orientedEdges(qc, anchor, readable)
       if (after) query = query.where(sql<SqlBool>`${A('id')} > ${after}`)
       return { page: readAll(query.orderBy(A('id')).limit(limit + 1)) }
     },

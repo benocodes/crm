@@ -134,7 +134,7 @@ export function invitationOperations(runtime: InvitationsRuntime | null): Contro
           )
         const agentId = body.agent_id?.toLowerCase()
         if (agentId !== undefined) {
-          const agent = await env.read(readAgentForInvitation(env.organizationId, agentId))
+          const agent = await env.read(readAgentForInvitation(agentId))
           if (!agent) throw new ApiError(404, 'not_found', 'agent not found')
           if (agent.formId !== null)
             throw new ApiError(409, 'form_principal', `managed by form ${agent.formId}; change the form`)

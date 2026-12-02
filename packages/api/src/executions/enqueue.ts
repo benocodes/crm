@@ -182,7 +182,6 @@ async function directEnqueue(
               {
                 id,
                 at,
-                organizationId: env.organizationId,
                 createdBy: env.actor.id,
                 authorisedBy: env.actor.id,
                 actionRequestId: null,
@@ -203,7 +202,6 @@ async function directEnqueue(
             eventStatement(qc, {
               id: eventId,
               at,
-              organizationId: env.organizationId,
               actorId: env.actor.id,
               type: 'action_execution.created',
               resourceType: 'action_execution',

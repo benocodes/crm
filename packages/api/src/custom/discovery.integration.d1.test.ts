@@ -207,7 +207,7 @@ describe('D31, P2: schema.get', () => {
     expect(col('owner')).toMatchObject({ kind: 'uuid', references: { table: 'principals', column: 'id' } })
     expect(col('parent')).toMatchObject({ kind: 'uuid', references: { table: PROJECTS_KEY, column: 'id' } })
     expect(col('id')).toMatchObject({ kind: 'uuid', exposed: true })
-    expect(col('organization_id')).toMatchObject({ kind: 'uuid' })
+    expect(col('organization_id')).toBeUndefined() // CORE799: no custom table has the column
     expect(col('deleted_at')).toMatchObject({ kind: 'timestamp', exposed: false })
     expect(t.resource).toMatchObject({
       name: PROJECTS_KEY,
@@ -230,10 +230,10 @@ describe('D31, P2: schema.get', () => {
   })
 
   it('an undeclared __c table is archived: rows kept, resource null, not exposed, not served', async () => {
-    await k.d1.prepare(`CREATE TABLE "old__c" (id TEXT PRIMARY KEY, organization_id TEXT, name TEXT) STRICT`).run()
+    await k.d1.prepare(`CREATE TABLE "old__c" (id TEXT PRIMARY KEY, name TEXT) STRICT`).run()
     await k.d1
-      .prepare(`INSERT INTO "old__c" (id, organization_id, name) VALUES (?, ?, 'kept')`)
-      .bind('0190b2c4-0000-7000-8000-0000000000b1', k.organizationId)
+      .prepare(`INSERT INTO "old__c" (id, name) VALUES (?, 'kept')`)
+      .bind('0190b2c4-0000-7000-8000-0000000000b1')
       .run()
     const t = tableOf(await doc(), 'old__c')
     expect(t).toMatchObject({ origin: 'custom', archived: true, resource: null, associable: false })

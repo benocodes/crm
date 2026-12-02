@@ -51,8 +51,8 @@ export type WriteMeta = { readonly op: 'create' | 'update'; readonly now: Date }
 
 /**
  * A reference column's target ([[CORE36]] D4): a portable table, and `live` to require `deleted_at IS NULL`. The plan
- * read (`400 invalid_reference`) and the commit-time guard use ONE predicate: `id = v`, plus `organization_id = the
- * unit's organisation` when the target table has that column, plus `deleted_at IS NULL` when `live`.
+ * read (`400 invalid_reference`) and the commit-time guard use ONE predicate: `id = v`, plus
+ * `deleted_at IS NULL` when `live`.
  */
 export type ReferenceTarget =
   | {
@@ -69,7 +69,7 @@ export type ReferenceTarget =
       readonly custom?: never
     }
   | {
-      /** [[CORE541]] D21: a custom object's table, which is not in `COLUMN_KINDS`, always has `organization_id` and `deleted_at`, and is always live. */
+      /** [[CORE541]] D21: a custom object's table, which is not in `COLUMN_KINDS`, always has `deleted_at`, and is always live. */
       readonly table: `${string}__c`
       readonly live: true
       readonly custom: true

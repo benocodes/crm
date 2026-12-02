@@ -151,7 +151,7 @@ describe('of two racing first-owner acceptances exactly one commits (D4, D10)', 
     const inv = await firstOwner('a@x.test')
     const id = uuidv7()
     await seedPrincipal(w.d1, { id, kind: 'user', authProvider: 'clerk', authSubject: 'clerk-sub' })
-    await seedMembership(w.d1, { organizationId: orgId, userId: id, role: 'owner' })
+    await seedMembership(w.d1, { userId: id, role: 'owner' })
     const before = await dump(w.d1)
     await expectRefused(await signUp(send, 'a@x.test', inv.token))
     expect(await dump(w.d1)).toEqual(before)
@@ -160,7 +160,7 @@ describe('of two racing first-owner acceptances exactly one commits (D4, D10)', 
   it('only a soft-deleted owner membership does not block it', async () => {
     const id = uuidv7()
     await seedPrincipal(w.d1, { id, kind: 'user' })
-    await seedMembership(w.d1, { organizationId: orgId, userId: id, role: 'owner' })
+    await seedMembership(w.d1, { userId: id, role: 'owner' })
     await w.d1.prepare('update memberships set deleted_at = ?').bind(new Date().toISOString()).run()
     expect((await signUp(send, 'a@x.test', (await firstOwner('a@x.test')).token)).status).toBe(200)
     expect((await owners()).map((o) => o.email)).toEqual(['a@x.test'])

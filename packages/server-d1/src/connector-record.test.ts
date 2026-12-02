@@ -75,7 +75,6 @@ const send = async (wk: Wk, method: string, path: string, tok: string, body?: un
 async function builtInDriver(): Promise<{ driver: Driver; reset(): Promise<void>; dispose(): Promise<void> }> {
   const w: WorkerPair = await openWorkerPair()
   let kit: AuthKit
-  let orgId = ''
   let bootUser = ''
   const state = { apiKey: '' }
   let n = 0
@@ -100,7 +99,7 @@ async function builtInDriver(): Promise<{ driver: Driver; reset(): Promise<void>
       const { userId, cookie } = await kit.signUp(email)
       const id = uuidv7(NOW)
       await seedPrincipal(w.d1, { id, kind: 'user', email, authProvider: 'better-auth', authSubject: userId })
-      await seedMembership(w.d1, { organizationId: orgId, userId: id, role })
+      await seedMembership(w.d1, { userId: id, role })
       return {
         userId: async () => id,
         token: async (client, scopes) =>
@@ -112,7 +111,7 @@ async function builtInDriver(): Promise<{ driver: Driver; reset(): Promise<void>
       const email = `acct-${++n}@x.test`
       const { userId, cookie } = await kit.signUp(email)
       const id = uuidv7(NOW)
-      await seedAgent(w.d1, { id, organizationId: orgId, createdBy: bootUser, scopes })
+      await seedAgent(w.d1, { id, createdBy: bootUser, scopes })
       await w.d1
         .prepare('update agents set auth_provider = ?, auth_subject = ? where id = ?')
         .bind('better-auth', userId, id)
@@ -145,7 +144,6 @@ async function builtInDriver(): Promise<{ driver: Driver; reset(): Promise<void>
         },
         { now: NOW, newId: () => uuidv7(NOW), control: openControlDb(w.control) },
       )
-      orgId = r.organizationId
       bootUser = r.userId!
       state.apiKey = r.key
       await seedFirstPartyClient(w.control, { baseURL: AUTH_BASE })

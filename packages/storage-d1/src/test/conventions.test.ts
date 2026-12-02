@@ -100,9 +100,7 @@ const cases: Case[] = [
   // C1 id_check
   {
     name: 'C1 no check',
-    sql: [
-      `CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL) STRICT`,
-    ],
+    sql: [`CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL) STRICT`],
     drop: ['t'],
     expect: ['id_check t.id'],
   },

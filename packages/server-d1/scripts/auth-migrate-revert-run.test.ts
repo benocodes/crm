@@ -310,9 +310,9 @@ describe('revert refuses before any write', () => {
       async () => {
         await pair.d1
           .prepare(
-            "insert into memberships (id, created_at, updated_at, organization_id, user_id, role, created_by) values (?, '2026-11-17T10:00:00.000Z', '2026-11-17T10:00:00.000Z', ?, ?, 'member', ?)",
+            "insert into memberships (id, created_at, updated_at, user_id, role, created_by) values (?, '2026-11-17T10:00:00.000Z', '2026-11-17T10:00:00.000Z', ?, 'member', ?)",
           )
-          .bind(U(120), ORG_ID, U(3), U(1))
+          .bind(U(120), U(3), U(1))
           .run()
       },
       /instance is neither.*membership/,

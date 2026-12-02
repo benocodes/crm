@@ -3,7 +3,6 @@ import { uuidv7 } from '@vibase/storage'
 import { seedAgent } from '@vibase/storage-d1/test/seed'
 import { fakeR2Bucket } from '@vibase/api/test/objects'
 import { nodeStreams } from '@vibase/api/test/streams'
-import { readDeployment } from './init-deployment.js'
 import { applySchemaFile, type ExtendDeclarations, type Registry } from '@vibase/api'
 import { bootstrapD1, NOW, openWorkerD1, type WorkerD1, composeD1Worker } from './test/kit.js'
 
@@ -138,21 +137,18 @@ describe('a form submission through the composed Worker', () => {
   const submit = async (extend?: ExtendDeclarations) => {
     const r = await applySchemaFile(w.d1, {}, DEFAULTED)
     expect(r.refused).toEqual([])
-    const org = (await readDeployment(w.d1))!.organizationId
     const at = NOW.toISOString()
     const id = '0190b2c4-0000-7000-8000-0000000f0001'
-    await seedAgent(w.d1, { id, organizationId: org, createdBy: id, name: 'Form' })
+    await seedAgent(w.d1, { id, createdBy: id, name: 'Form' })
     await w.d1
       .prepare(
-        `insert into forms (id, created_at, updated_at, organization_id, created_by, name, public_id, enabled, email_field, name_field) values (?, ?, ?, ?, ?, 'Site', 'frm_aaaaaaaaaaaaaaaaaaaaaaaaaa', 1, 'email', 'name')`,
+        `insert into forms (id, created_at, updated_at, created_by, name, public_id, enabled, email_field, name_field) values (?, ?, ?, ?, 'Site', 'frm_aaaaaaaaaaaaaaaaaaaaaaaaaa', 1, 'email', 'name')`,
       )
-      .bind(id, at, at, org, id)
+      .bind(id, at, at, id)
       .run()
     await w.d1
-      .prepare(
-        'insert into form_allowed_origins (id, organization_id, form_id, origin, created_at) values (?, ?, ?, ?, ?)',
-      )
-      .bind('0190b2c4-0000-7000-8000-0000000e0001', org, id, ORIGIN, at)
+      .prepare('insert into form_allowed_origins (id, form_id, origin, created_at) values (?, ?, ?, ?)')
+      .bind('0190b2c4-0000-7000-8000-0000000e0001', id, ORIGIN, at)
       .run()
     const wk = composeD1Worker(
       {

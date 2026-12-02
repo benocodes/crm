@@ -48,7 +48,6 @@ const snapshot = async () =>
 const rowOf = (table: string, n: number, over: Record<string, unknown> = {}) => {
   const base: Record<string, unknown> = {
     id: id(n),
-    organization_id: ORG,
     created_by: USER,
     created_at: AT,
     updated_at: AT,

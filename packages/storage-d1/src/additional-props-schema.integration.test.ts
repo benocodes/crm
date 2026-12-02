@@ -47,28 +47,26 @@ const all = async <T = Record<string, unknown>>(sqlText: string, ...binds: unkno
 
 const insertRow = (table: (typeof TABLES)[number], rowId: string, extraCols = '', extraVals: unknown[] = []) => {
   const sqls = {
-    contacts: `INSERT INTO contacts (id, organization_id, created_by, created_at, updated_at, name${extraCols}) VALUES (?, ?, ?, ?, ?, 'n'${extraVals.map(() => ', ?').join('')})`,
-    companies: `INSERT INTO companies (id, organization_id, created_by, created_at, updated_at, name${extraCols}) VALUES (?, ?, ?, ?, ?, 'n'${extraVals.map(() => ', ?').join('')})`,
-    tasks: `INSERT INTO tasks (id, organization_id, created_by, created_at, updated_at, title${extraCols}) VALUES (?, ?, ?, ?, ?, 't'${extraVals.map(() => ', ?').join('')})`,
-    deals: `INSERT INTO deals (id, organization_id, created_by, created_at, updated_at, name, pipeline_id, stage_id${extraCols}) VALUES (?, ?, ?, ?, ?, 'd', '${PIPE}', '${STAGE}'${extraVals.map(() => ', ?').join('')})`,
+    contacts: `INSERT INTO contacts (id, created_by, created_at, updated_at, name${extraCols}) VALUES (?, ?, ?, ?, 'n'${extraVals.map(() => ', ?').join('')})`,
+    companies: `INSERT INTO companies (id, created_by, created_at, updated_at, name${extraCols}) VALUES (?, ?, ?, ?, 'n'${extraVals.map(() => ', ?').join('')})`,
+    tasks: `INSERT INTO tasks (id, created_by, created_at, updated_at, title${extraCols}) VALUES (?, ?, ?, ?, 't'${extraVals.map(() => ', ?').join('')})`,
+    deals: `INSERT INTO deals (id, created_by, created_at, updated_at, name, pipeline_id, stage_id${extraCols}) VALUES (?, ?, ?, ?, 'd', '${PIPE}', '${STAGE}'${extraVals.map(() => ', ?').join('')})`,
   }
-  return run(sqls[table], rowId, ORG, USER, AT, AT, ...extraVals)
+  return run(sqls[table], rowId, USER, AT, AT, ...extraVals)
 }
 
 describe('additional_props on the built-in tables', () => {
   it('defaults to {} for a row that names no bag, and refuses a non-object bag on each table', async () => {
     await run(
-      `INSERT INTO pipelines (id, organization_id, created_by, created_at, updated_at, name) VALUES (?, ?, ?, ?, ?, 'p')`,
+      `INSERT INTO pipelines (id, created_by, created_at, updated_at, name) VALUES (?, ?, ?, ?, 'p')`,
       PIPE,
-      ORG,
       USER,
       AT,
       AT,
     )
     await run(
-      `INSERT INTO pipeline_stages (id, organization_id, created_by, created_at, updated_at, pipeline_id, name, kind, position) VALUES (?, ?, ?, ?, ?, ?, 's', 'open', 0)`,
+      `INSERT INTO pipeline_stages (id, created_by, created_at, updated_at, pipeline_id, name, kind, position) VALUES (?, ?, ?, ?, ?, 's', 'open', 0)`,
       STAGE,
-      ORG,
       USER,
       AT,
       AT,

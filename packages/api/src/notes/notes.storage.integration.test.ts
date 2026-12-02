@@ -79,7 +79,6 @@ describe('notes events and attribution (D8, D17)', () => {
     const n = await create({ content: 'c' }, { as: 'agent' })
     expect(n).toMatchObject({ created_by: e.agentId })
     expect(n).not.toHaveProperty('organization_id')
-    expect((await e.rows('notes'))[0]).toMatchObject({ organization_id: e.organizationId })
     const after = await a.call('notes.update', { params: { id: n.id }, body: { title: 'x' } })
     expect(after).toMatchObject({ created_by: e.agentId })
     expect(after).not.toHaveProperty('organization_id')

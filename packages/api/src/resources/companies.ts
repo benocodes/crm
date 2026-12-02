@@ -57,13 +57,12 @@ export function defineCompanies(ext: ExtensionFields | undefined, builtIns: () =
           },
           prepare: ({ values }) =>
             typeof values.domain === 'string' ? { domain: normalizeDomain(values.domain) } : {},
-          conflicts: ({ qc, env, id, values }) => {
+          conflicts: ({ qc, id, values }) => {
             const domain = values.domain
             if (typeof domain !== 'string') return []
             let q = qc.db
               .selectFrom('companies')
               .select('companies.id')
-              .where('companies.organization_id', '=', env.organizationId)
               .where('companies.domain', '=', domain)
               .where('companies.deleted_at', 'is', null)
             if (id) q = q.where('companies.id', '!=', id)

@@ -517,7 +517,7 @@ async function existingFingerprints(
         return {
           existing: readSet(
             sql`select "messages"."external_id" as "external_id", "messages"."content_sha256" as "content_sha256" from "messages"
-              where "messages"."organization_id" = ${ctx.organizationId} and "messages"."channel" = ${sql.lit('email')} and ${memberOf(qc, 'messages', 'external_id', ids)}`.compile(
+              where "messages"."channel" = ${sql.lit('email')} and ${memberOf(qc, 'messages', 'external_id', ids)}`.compile(
               qc.db,
             ),
           ),

@@ -141,9 +141,9 @@ describe('companies.delete unlinks the live deals (CORE773 D4)', () => {
     const id = `0190b2c4-0000-7000-8000-00000000d0${String(n).padStart(2, '0')}`
     await k.d1
       .prepare(
-        'insert into deals (id, organization_id, name, pipeline_id, stage_id, company_id, created_by, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'insert into deals (id, name, pipeline_id, stage_id, company_id, created_by, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?)',
       )
-      .bind(id, k.organizationId, `Deal ${n}`, pipelineId, stageId, company_id, owner.id, AT, AT)
+      .bind(id, `Deal ${n}`, pipelineId, stageId, company_id, owner.id, AT, AT)
       .run()
     return id
   }

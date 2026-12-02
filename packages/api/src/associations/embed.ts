@@ -45,7 +45,7 @@ export function getWithAssociations<R extends { id: string }>(
     reads: (qc) => ({
       row: readMaybe(selectRecord(def, qc, env, id)),
       edges: readAll(
-        orientedEdges(qc, env, { type: def.table, id }, readable)
+        orientedEdges(qc, { type: def.table, id }, readable)
           .orderBy(sql.ref('associations.id'), 'desc')
           .limit(EMBEDDED_LIMIT + 1),
       ),

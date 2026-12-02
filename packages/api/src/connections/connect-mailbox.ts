@@ -17,7 +17,7 @@ export type ConnectMailboxInput = Omit<ConnectInput, 'connection_id'> & {
 }
 
 /** The id of the account's live `google` connection, or null. */
-function liveConnectionOperation(env: PreparedEnv, accountId: string): PreparedOperation<string | null> {
+function liveConnectionOperation(accountId: string): PreparedOperation<string | null> {
   return defineOperation<string | null>({
     name: 'connections.connect_target',
     mutates: false,
@@ -26,7 +26,6 @@ function liveConnectionOperation(env: PreparedEnv, accountId: string): PreparedO
         qc.db
           .selectFrom('connections')
           .select('connections.id')
-          .where('connections.organization_id', '=', env.organizationId)
           .where('connections.provider', '=', 'google')
           .where('connections.account_id', '=', accountId)
           .where('connections.deleted_at', 'is', null),
@@ -52,7 +51,7 @@ export async function connectMailbox(
 ): Promise<ConnectResult> {
   const { sealed, key_version, ...connect } = input
   const identity = { kind: 'tenant' as const, actorId: env.actor.id, organizationId: env.organizationId }
-  const live = (await execute(deps.binding, identity, liveConnectionOperation(env, connect.google_sub))).value
+  const live = (await execute(deps.binding, identity, liveConnectionOperation(connect.google_sub))).value
   const connectionId = live ?? env.newId()
   // 1. The credential. A failure here has written nothing.
   const credentialId = env.newId()

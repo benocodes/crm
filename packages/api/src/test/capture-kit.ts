@@ -97,11 +97,7 @@ export function captureMessage(organizationId: string, over: CaptureOverrides = 
  * live read, list or participant sees it; nothing is written when the connection exists):
  * not an operation, and the connect flow's own writes are proven by the CHN140 suites. Postgres has no such table (D1 only): a no-op there.
  */
-export function ensureConnectionOperation(
-  organizationId: string,
-  ownerId: string,
-  connectionId: string,
-): PreparedOperation<void> {
+export function ensureConnectionOperation(ownerId: string, connectionId: string): PreparedOperation<void> {
   const at = '2026-10-22T08:00:00.000Z'
   return defineOperation<void>({
     name: 'test.ensure_connection',
@@ -111,15 +107,15 @@ export function ensureConnectionOperation(
       unit({
         steps: [
           step(
-            sql`insert into "identities" ("id", "created_at", "updated_at", "organization_id", "created_by", "kind", "value", "contact_id", "own", "deleted_at")
-              select ${connectionId}, ${at}, ${at}, ${organizationId}, ${ownerId}, 'email', ${`conn-${connectionId}@seed.test`}, null, 1, ${at}
+            sql`insert into "identities" ("id", "created_at", "updated_at", "created_by", "kind", "value", "contact_id", "own", "deleted_at")
+              select ${connectionId}, ${at}, ${at}, ${ownerId}, 'email', ${`conn-${connectionId}@seed.test`}, null, 1, ${at}
               where not exists (select 1 from "connections" where "id" = ${connectionId}) on conflict do nothing`.compile(
               qc.db,
             ),
           ),
           step(
-            sql`insert into "connections" ("id", "created_at", "updated_at", "organization_id", "created_by", "provider", "account_id", "identity_id", "owner_id", "status", "granted_scopes", "connected_at")
-              values (${connectionId}, ${at}, ${at}, ${organizationId}, ${ownerId}, 'google', ${`seed-${connectionId}`}, ${connectionId}, ${ownerId}, 'active', '[]', ${at}) on conflict do nothing`.compile(
+            sql`insert into "connections" ("id", "created_at", "updated_at", "created_by", "provider", "account_id", "identity_id", "owner_id", "status", "granted_scopes", "connected_at")
+              values (${connectionId}, ${at}, ${at}, ${ownerId}, 'google', ${`seed-${connectionId}`}, ${connectionId}, ${ownerId}, 'active', '[]', ${at}) on conflict do nothing`.compile(
               qc.db,
             ),
           ),
@@ -151,7 +147,7 @@ export async function ensureConnection(
   await execute(
     binding,
     { kind: 'tenant', actorId: t.userId, organizationId: t.organizationId },
-    ensureConnectionOperation(t.organizationId, t.userId, connectionId),
+    ensureConnectionOperation(t.userId, connectionId),
   )
 }
 

@@ -296,7 +296,7 @@ describe('query plan (D10)', () => {
     // The walk of D10, not just any index: identities by contact, participants by identity, interactions by id.
     expect(text).toMatch(/SEARCH identities USING INDEX idx_identities_contact_id \(contact_id=\?\)/)
     expect(text).toMatch(
-      /SEARCH interaction_participants USING INDEX idx_interaction_participants_identity \(identity_id=\?\)/,
+      /SEARCH interaction_participants USING (?:COVERING )?INDEX idx_interaction_participants_identity \(identity_id=\?\)/,
     )
     expect(text).toMatch(/SEARCH interactions USING INDEX \w+ \(id=\?\)/)
   }

@@ -127,7 +127,6 @@ describe('2. origins written and replaced', () => {
     expect(r.body.tag_ids).toEqual([])
     expect((await get(r.body.id)).body).toEqual(r.body)
     expect((await call('GET', PATH)).body.data).toEqual([r.body])
-    expect((await e.rows('form_allowed_origins')).every((x) => x.organization_id === e.organizationId)).toBe(true)
   })
 
   it('create without lists defaults both to []; [] is accepted', async () => {

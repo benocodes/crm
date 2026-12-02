@@ -47,7 +47,6 @@ export const API_KEY_CACHE_MAX_ENTRIES = 1000
 
 const AGENT = 'auth:agent'
 interface AgentRow {
-  organizationId: string
   scopes: string[]
   disabled: boolean
   /** [[CORE573]] D14: `delegated_by` is set; a delegated agent is never reachable by key. */
@@ -63,7 +62,7 @@ export function apiKeyAgentOperation(agentId: string): PreparedOperation<AgentRo
       [AGENT]: readMaybe(
         qc.db
           .selectFrom('agents')
-          .select(['agents.organization_id', 'agents.scopes', 'agents.disabled_at', 'agents.delegated_by'])
+          .select(['agents.scopes', 'agents.disabled_at', 'agents.delegated_by'])
           .where('agents.id', '=', agentId),
       ),
     }),
@@ -71,7 +70,6 @@ export function apiKeyAgentOperation(agentId: string): PreparedOperation<AgentRo
       const row = found.maybe(AGENT)
       const agent: AgentRow | null = row
         ? {
-            organizationId: row.organization_id as string,
             scopes: codecs.stringArray.read(row.scopes),
             disabled: codecs.timestamp.readNullable(row.disabled_at) !== null,
             delegated: row.delegated_by != null,
@@ -105,6 +103,7 @@ export function createApiKeyAuthenticator(opts: {
 
   /** P1 (a): the rules over a control key's state and its agent. A valid key last used a minute ago or never is stamped in control. */
   async function judge(
+    storage: StorageBinding,
     m: { id: string; agentId: string; organizationId: string },
     state: ApiKeyState,
     agent: AgentRow | null,
@@ -113,7 +112,9 @@ export function createApiKeyAuthenticator(opts: {
     if (state.revokedAt !== null) return null
     if (state.expiresAt !== null && Date.parse(state.expiresAt) <= now.getTime()) return null
     // [[CORE573]] D14: a delegated agent's key (issued before D13, or seeded) fails as a revoked one does; the key row is untouched.
-    if (!agent || agent.disabled || agent.delegated || agent.organizationId !== m.organizationId) return null
+    if (!agent || agent.disabled || agent.delegated) return null
+    // [[CORE799]] 799.3: an agent row carries no organisation any more, so the key's organisation is compared with the one this database serves: a key of another organisation is a revoked one.
+    if (storage.kind === 'd1' && storage.organizationId !== m.organizationId) return null
     const cutoff = now.getTime() - LAST_USED_THROTTLE_MS
     if (state.lastUsedAt === null || Date.parse(state.lastUsedAt) < cutoff)
       await port!.stampUsed({ id: m.id, now: now.toISOString() })
@@ -132,7 +133,7 @@ export function createApiKeyAuthenticator(opts: {
       const [state, agent] = await Promise.all([port.readState(cached.id), readAgent(storage, cached.agentId)])
       if (state) {
         remember(hash, cached)
-        return judge(cached, state, agent, env.now)
+        return judge(storage, cached, state, agent, env.now)
       }
       cache.delete(hash)
     }
@@ -140,6 +141,6 @@ export function createApiKeyAuthenticator(opts: {
     if (!found) return null
     const m = { id: found.id, agentId: found.agentId, organizationId: found.organizationId }
     remember(hash, m)
-    return judge(m, found, await readAgent(storage, m.agentId), env.now)
+    return judge(storage, m, found, await readAgent(storage, m.agentId), env.now)
   }
 }

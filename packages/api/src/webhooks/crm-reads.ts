@@ -36,8 +36,8 @@ const agentOf = (r: Record<string, unknown>): AgentFacts => ({
 })
 export const agentLive = (a: AgentFacts): boolean => a.disabledAt === null && a.delegatedBy === null
 
-/** One agent of the organisation, or null. */
-export function readAgent(organizationId: string, agentId: string): PreparedOperation<AgentFacts | null> {
+/** One agent, or null. */
+export function readAgent(agentId: string): PreparedOperation<AgentFacts | null> {
   return defineOperation({
     name: 'webhooks.read_agent',
     mutates: false,
@@ -46,8 +46,7 @@ export function readAgent(organizationId: string, agentId: string): PreparedOper
         qc.db
           .selectFrom('agents')
           .select(['agents.id', 'agents.scopes', 'agents.disabled_at', 'agents.delegated_by'])
-          .where('agents.id', '=', agentId)
-          .where('agents.organization_id', '=', organizationId),
+          .where('agents.id', '=', agentId),
       ),
     }),
     build: (found) =>
@@ -69,7 +68,7 @@ export function readLatestEventId(): PreparedOperation<string | null> {
 }
 
 /** Every live, non-delegated agent of the organisation with its grants: the agents a subscription may be dispatched for (D1). */
-export function readEligibleAgents(organizationId: string): PreparedOperation<AgentFacts[]> {
+export function readEligibleAgents(): PreparedOperation<AgentFacts[]> {
   return defineOperation({
     name: 'webhooks.read_eligible_agents',
     mutates: false,
@@ -78,7 +77,6 @@ export function readEligibleAgents(organizationId: string): PreparedOperation<Ag
         qc.db
           .selectFrom('agents')
           .select(['agents.id', 'agents.scopes', 'agents.disabled_at', 'agents.delegated_by'])
-          .where('agents.organization_id', '=', organizationId)
           .where('agents.disabled_at', 'is', null)
           .where('agents.delegated_by', 'is', null)
           .orderBy('agents.id'),
@@ -90,7 +88,6 @@ export function readEligibleAgents(organizationId: string): PreparedOperation<Ag
 
 /** The named agents and events, by id: the sender's reads of a claimed wave (the claim itself names ids only). An id with no row is absent from the map. */
 export function readAgentsAndEvents(a: {
-  organizationId: string
   agentIds: string[]
   eventIds: string[]
 }): PreparedOperation<{ agents: Map<string, AgentFacts>; events: Map<string, FeedEvent> }> {
@@ -102,7 +99,6 @@ export function readAgentsAndEvents(a: {
         qc.db
           .selectFrom('agents')
           .select(['agents.id', 'agents.scopes', 'agents.disabled_at', 'agents.delegated_by'])
-          .where('agents.organization_id', '=', a.organizationId)
           .where(memberOf(qc, 'agents', 'id', a.agentIds)),
       ),
       events: readAll(

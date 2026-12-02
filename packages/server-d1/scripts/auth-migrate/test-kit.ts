@@ -203,22 +203,21 @@ export async function seedWorld(d1: D1Like, world: World): Promise<void> {
   for (const m of world.memberships)
     await d1
       .prepare(
-        'INSERT INTO memberships (id, created_at, updated_at, organization_id, user_id, role, created_by, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO memberships (id, created_at, updated_at, user_id, role, created_by, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       )
-      .bind(m.id, SEEDED_AT, SEEDED_AT, ORG_ID, m.user_id, m.role, creator, m.deleted_at)
+      .bind(m.id, SEEDED_AT, SEEDED_AT, m.user_id, m.role, creator, m.deleted_at)
       .run()
   for (const a of world.agents)
     await d1.batch([
       d1.prepare("INSERT INTO principals (id, kind, created_at) VALUES (?, 'agent', ?)").bind(a.id, SEEDED_AT),
       d1
         .prepare(
-          'INSERT INTO agents (id, created_at, updated_at, organization_id, name, scopes, disabled_at, created_by, auth_provider, auth_subject, auth_client_id, delegated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO agents (id, created_at, updated_at, name, scopes, disabled_at, created_by, auth_provider, auth_subject, auth_client_id, delegated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         )
         .bind(
           a.id,
           SEEDED_AT,
           SEEDED_AT,
-          ORG_ID,
           a.name,
           JSON.stringify(a.scopes),
           a.disabled_at,

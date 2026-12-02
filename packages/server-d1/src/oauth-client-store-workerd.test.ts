@@ -56,7 +56,7 @@ beforeAll(async () => {
     authProvider: 'better-auth',
     authSubject: userId,
   })
-  await seedMembership(w.d1, { organizationId: PAIRED_ORG, userId: human, role: 'owner' })
+  await seedMembership(w.d1, { userId: human, role: 'owner' })
 }, 180_000)
 afterAll(async () => {
   await w?.dispose()

@@ -47,7 +47,6 @@ export interface AdminKit {
       id: string
       type: string
       actor_id: string
-      organization_id: string
       resource_id: string
       before: any
       after: any

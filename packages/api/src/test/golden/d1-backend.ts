@@ -99,21 +99,18 @@ export async function d1GoldenBackend(): Promise<D1GoldenBackend> {
       })
       await seedMembership(d1, {
         id: IDS.membership,
-        organizationId: IDS.org,
         userId: IDS.user,
         role: 'owner',
         at: GOLDEN_SEED_AT,
       })
       await seedMembership(d1, {
         id: IDS.membership2,
-        organizationId: IDS.org,
         userId: IDS.user2,
         role: 'member',
         at: GOLDEN_SEED_AT,
       })
       await seedAgent(d1, {
         id: IDS.agent,
-        organizationId: IDS.org,
         createdBy: IDS.user,
         name: 'golden-agent',
         scopes,
@@ -174,7 +171,6 @@ export async function d1GoldenBackend(): Promise<D1GoldenBackend> {
           resource_type: r.resource_type!,
           resource_id: r.resource_id!,
           actor_id: r.actor_id!,
-          organization_id: r.organization_id!,
           created_at: r.created_at!,
           before: r.before === null ? null : jsonbOrder(JSON.parse(r.before!)),
           after: r.after === null ? null : jsonbOrder(JSON.parse(r.after!)),

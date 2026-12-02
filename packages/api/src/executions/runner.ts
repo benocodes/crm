@@ -158,7 +158,6 @@ export async function runExecution(d: RailDeps, id: string): Promise<RunOutcome>
       d.binding,
       identity,
       claimProgram({
-        organizationId,
         id,
         token,
         now: iso(now.getTime()),
@@ -169,7 +168,7 @@ export async function runExecution(d: RailDeps, id: string): Promise<RunOutcome>
   if (!claimed) return SKIPPED
   const budget = transportBudget(d, now.getTime() + EXECUTION_LEASE_MS)
   try {
-    return await runClaimedExecution(d, claimed, token, now, budget)
+    return await runClaimedExecution(d, organizationId, claimed, token, now, budget)
   } finally {
     budget.dispose()
   }
@@ -177,12 +176,13 @@ export async function runExecution(d: RailDeps, id: string): Promise<RunOutcome>
 
 async function runClaimedExecution(
   d: RailDeps,
+  organizationId: string,
   row: ExecutionRow,
   token: string,
   now: Date,
   budget: TransportBudget,
 ): Promise<RunOutcome> {
-  const { id, organization_id: organizationId } = row
+  const { id } = row
   const identity = { kind: 'internal', organizationId } as const
   const op = d.registry.get(row.operation)
   const decl = op?.kind === 'tenant' ? op.execution : undefined
@@ -215,9 +215,7 @@ async function runClaimedExecution(
   const fail = (code: FailureCode) => finish({ ok: false, code, message: MESSAGES[code] })
   const schedule = async (delayMs: number, keepDispatched: boolean, code: string): Promise<RunOutcome> => {
     const nextAt = iso(d.clock().getTime() + delayMs)
-    const ok = (
-      await execute(d.binding, identity, retryProgram({ organizationId, id, token, nextAt, keepDispatched, code }))
-    ).value
+    const ok = (await execute(d.binding, identity, retryProgram({ id, token, nextAt, keepDispatched, code }))).value
     return ok ? { outcome: 'retry' } : SKIPPED
   }
 
@@ -270,9 +268,7 @@ async function runClaimedExecution(
   }
 
   // The stamp is its own unit, before the call: a crash after it is recovered by reconciling, a crash before it by dispatching.
-  const stamped = (
-    await execute(d.binding, identity, stampProgram({ organizationId, id, token, now: iso(d.clock().getTime()) }))
-  ).value
+  const stamped = (await execute(d.binding, identity, stampProgram({ id, token, now: iso(d.clock().getTime()) }))).value
   if (!stamped) return SKIPPED
   sentNow = true
   const out = await dispatchSafe(transport, call, budget)
@@ -303,7 +299,6 @@ export async function runDueExecutions(d: RailDeps): Promise<{ attempted: number
       d.binding,
       { kind: 'internal', organizationId },
       dueProgram({
-        organizationId,
         now: iso(d.clock().getTime()),
         limit: Math.min(DUE_BATCH, d.dueLimit ?? DUE_BATCH),
       }),
@@ -364,7 +359,6 @@ export async function expireOverdueRequests(d: RailDeps): Promise<{ expired: num
               .updateTable('action_requests')
               .set({ status: 'expired', decided_by: sys.id, decided_at: at, updated_at: at } as never)
               .where(memberOf(qc, 'action_requests', 'id', ids))
-              .where(sql<SqlBool>`${sql.ref('action_requests.organization_id')} = ${organizationId}`)
               .where(sql<SqlBool>`${sql.ref('action_requests.status')} = 'pending'`)
               .where(sql<SqlBool>`${sql.ref('action_requests.expires_at')} <= ${at}`),
             'first-mutation',
@@ -372,7 +366,6 @@ export async function expireOverdueRequests(d: RailDeps): Promise<{ expired: num
           step(
             eventSetStatement(qc, {
               at,
-              organizationId,
               actorId: sys.id,
               type: 'action_request.expired',
               resourceType: 'action_request',

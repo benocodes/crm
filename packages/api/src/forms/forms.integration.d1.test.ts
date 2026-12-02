@@ -100,7 +100,6 @@ describe('create unit (D3, D13)', () => {
     const agent = (await e.rows('agents')).find((a) => a.id === id)!
     expect(agent).toMatchObject({
       id,
-      organization_id: e.organizationId,
       name: 'Website',
       scopes: [],
       disabled_at: null,

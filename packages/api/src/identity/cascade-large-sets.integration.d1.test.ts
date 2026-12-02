@@ -44,7 +44,6 @@ const base = () => ({
   id: uuidv7(),
   created_at: stamp,
   updated_at: stamp,
-  organization_id: e.organizationId,
   created_by: e.userId,
 })
 const edges = (type: string, id: string, n: number) =>

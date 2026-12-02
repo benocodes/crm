@@ -17,7 +17,6 @@ import { rig } from './test/harness.js'
 // [[CORE662]] (CORE630 D4, D8, D10, D11) through the CLI against the real Worker (`better-auth`): `vibase login` runs the REAL device flow (the Worker's own Better Auth, the page's claim and approval made
 // by the test with the account's cookie when the CLI first waits), and every token the later commands send came out of it.
 let w: WorkerPair
-let orgId: string
 let bootUser: string
 let n = 0
 const id = () => `0190b2c4-0000-7000-8000-${String(++n).padStart(12, '0')}`
@@ -31,12 +30,11 @@ afterEach(() => {
 })
 beforeEach(async () => {
   await w.reset()
-  const b = await bootstrapD1(
+  await bootstrapD1(
     w.d1,
     { organizationName: 'Acme', authProvider: 'better-auth', authOrgId: 'better-auth', publicBaseUrl: AUTH_BASE },
     { control: openControlDb(w.control) },
   )
-  orgId = b.organizationId
   bootUser = id()
   await seedPrincipal(w.d1, { id: bootUser, kind: 'user', email: 'boot@x.test' })
 })
@@ -52,14 +50,14 @@ async function owner() {
     authProvider: 'better-auth',
     authSubject: userId,
   })
-  await seedMembership(w.d1, { organizationId: orgId, userId: uid, role: 'owner' })
+  await seedMembership(w.d1, { userId: uid, role: 'owner' })
   return { cookie, id: uid }
 }
 async function agentAccount(scopes: string[]) {
   const kit = authKit(w.control)
   const { userId, cookie } = await kit.signUp(`agent-${++n}@x.test`)
   const aid = id()
-  await seedAgent(w.d1, { id: aid, organizationId: orgId, createdBy: bootUser, scopes })
+  await seedAgent(w.d1, { id: aid, createdBy: bootUser, scopes })
   await w.d1
     .prepare('update agents set auth_provider = ?, auth_subject = ? where id = ?')
     .bind('better-auth', userId, aid)
@@ -171,7 +169,7 @@ describe('the owner on the CLI (D10)', () => {
   it("agents update refuses a scope outside a connector's consent: exit 1 (the CLI's refusal exit), the message on stderr, nothing written ([[CORE669]] D5)", async () => {
     const o = await owner()
     const d = id()
-    await seedAgent(w.d1, { id: d, organizationId: orgId, createdBy: bootUser, scopes: ['tags:read'] })
+    await seedAgent(w.d1, { id: d, createdBy: bootUser, scopes: ['tags:read'] })
     const human = (await w.d1.prepare('select id from users limit 1').first()) as { id: string }
     await w.d1
       .prepare(

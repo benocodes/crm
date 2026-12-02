@@ -342,12 +342,12 @@ describe('effective settings (D11): captureSettingsRead sees what the operation 
         defineOperation<CaptureSettings | null>({
           name: 'test.capture_settings',
           mutates: false,
-          reads: (qc) => ({ settings: captureSettingsRead(qc, e.organizationId, connectionId).read }),
+          reads: (qc) => ({ settings: captureSettingsRead(qc, connectionId).read }),
           build: (found, qc) =>
             unit({
               steps: [],
               events: [],
-              decode: () => captureSettingsRead(qc, e.organizationId, connectionId).decode(found.maybe('settings')),
+              decode: () => captureSettingsRead(qc, connectionId).decode(found.maybe('settings')),
             }),
         }),
       )

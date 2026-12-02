@@ -58,7 +58,7 @@ const all = async <T = Record<string, unknown>>(sqlText: string, ...binds: unkno
       .bind(...binds)
       .all()
   ).results ?? []) as T[]
-const base = { organization_id: ORG, created_by: USER, created_at: AT, updated_at: AT }
+const base = { created_by: USER, created_at: AT, updated_at: AT }
 const req = (over: Record<string, unknown> = {}) => ({
   id: id(1),
   ...base,
@@ -168,12 +168,12 @@ describe('action_requests', () => {
       .sort()
     expect(idx).toEqual([
       'idx_action_requests_contact:0:1',
+      'idx_action_requests_created_by:0:0',
       'idx_action_requests_interaction:0:1',
-      'idx_action_requests_organization_created_by:0:0',
-      'idx_action_requests_organization_operation:0:0',
-      'idx_action_requests_organization_status:0:0',
+      'idx_action_requests_operation:0:0',
       'idx_action_requests_pending_dedup:1:1',
       'idx_action_requests_pending_expiry:0:1',
+      'idx_action_requests_status:0:0',
       'idx_action_requests_thread:0:1',
     ])
   })

@@ -142,7 +142,6 @@ function createOrganization(
   const event = eventStatement(qc, {
     id: a.eventId,
     at: a.at,
-    organizationId: a.id,
     actorId: a.actorId,
     type: 'organization.created',
     resourceType: 'organization',
@@ -216,7 +215,6 @@ export function repairOperation(a: RepairArgs): PreparedOperation<string> {
             id,
             created_at: at,
             updated_at: at,
-            organization_id: orgId,
             user_id: a.userId,
             role: a.role,
             created_by: sys.id,
@@ -229,7 +227,6 @@ export function repairOperation(a: RepairArgs): PreparedOperation<string> {
             eventStatement(qc, {
               id: eventId,
               at,
-              organizationId: orgId,
               actorId: sys.id,
               type: 'membership.created',
               resourceType: 'membership',
@@ -240,7 +237,7 @@ export function repairOperation(a: RepairArgs): PreparedOperation<string> {
           ),
           assertStep(
             qc,
-            sql<SqlBool>`exists (select 1 from "memberships" where "memberships"."id" = ${id} and "memberships"."organization_id" = ${orgId} and "memberships"."user_id" = ${a.userId} and "memberships"."deleted_at" is null)`,
+            sql<SqlBool>`exists (select 1 from "memberships" where "memberships"."id" = ${id} and "memberships"."user_id" = ${a.userId} and "memberships"."deleted_at" is null)`,
           ),
         )
         events.push({ id: eventId, type: 'membership.created', resourceType: 'membership', resourceId: id })
@@ -250,7 +247,6 @@ export function repairOperation(a: RepairArgs): PreparedOperation<string> {
           .updateTable('memberships')
           .set({ role: a.role, updated_at: at })
           .where('memberships.id', '=', live.id as string)
-          .where('memberships.organization_id', '=', orgId)
           .where('memberships.deleted_at', 'is', null)
           .where('memberships.role', '=', live.role as Role)
         note(1)
@@ -260,7 +256,6 @@ export function repairOperation(a: RepairArgs): PreparedOperation<string> {
             eventStatement(qc, {
               id: eventId,
               at,
-              organizationId: orgId,
               actorId: sys.id,
               type: 'membership.updated',
               resourceType: 'membership',
@@ -441,7 +436,6 @@ export function reconcileOperation(a: ReconcileArgs): PreparedOperation<Reconcil
             eventStatement(qc, {
               id: eventId,
               at,
-              organizationId: orgId,
               actorId: sys.id,
               type: 'organization.updated',
               resourceType: 'organization',
@@ -463,9 +457,8 @@ export function reconcileOperation(a: ReconcileArgs): PreparedOperation<Reconcil
           { id: 'uuid', user_id: 'uuid', role: 'text' },
           creates.map((c) => ({ id: c.id, user_id: c.userId, role: c.role })),
         )
-        const insert =
-          sql`insert into "memberships" ("id", "created_at", "updated_at", "organization_id", "user_id", "role", "created_by")
-          select ${sql.ref('r.id')}, ${bind(qc, 'timestamp', at)}, ${bind(qc, 'timestamp', at)}, ${bind(qc, 'uuid', orgId)}, ${sql.ref('r.user_id')}, ${sql.ref('r.role')}, ${bind(qc, 'uuid', sys.id)}
+        const insert = sql`insert into "memberships" ("id", "created_at", "updated_at", "user_id", "role", "created_by")
+          select ${sql.ref('r.id')}, ${bind(qc, 'timestamp', at)}, ${bind(qc, 'timestamp', at)}, ${sql.ref('r.user_id')}, ${sql.ref('r.role')}, ${bind(qc, 'uuid', sys.id)}
           from ${set} order by ${sql.ref('r.ord')}`.compile(qc.db)
         steps.push(...exactly(qc, step(insert), creates.length))
       }
@@ -476,7 +469,6 @@ export function reconcileOperation(a: ReconcileArgs): PreparedOperation<Reconcil
         const update = qc.db
           .updateTable('memberships')
           .set({ role, updated_at: at })
-          .where('memberships.organization_id', '=', orgId)
           .where('memberships.deleted_at', 'is', null)
           .where('memberships.role', '<>', role)
           .where(
@@ -494,7 +486,6 @@ export function reconcileOperation(a: ReconcileArgs): PreparedOperation<Reconcil
         const update = qc.db
           .updateTable('memberships')
           .set({ deleted_at: at, updated_at: at })
-          .where('memberships.organization_id', '=', orgId)
           .where('memberships.deleted_at', 'is', null)
           .where(
             memberOf(
@@ -513,9 +504,9 @@ export function reconcileOperation(a: ReconcileArgs): PreparedOperation<Reconcil
       steps.push(
         assertStep(
           qc,
-          sql<SqlBool>`not exists (select 1 from "memberships" where "memberships"."organization_id" = ${orgId} and "memberships"."deleted_at" is null
+          sql<SqlBool>`not exists (select 1 from "memberships" where "memberships"."deleted_at" is null
               and not exists (select 1 from ${wantA} where "w1"."user_id" = "memberships"."user_id" and "w1"."role" = "memberships"."role"))
-            and not exists (select 1 from ${wantB} where not exists (select 1 from "memberships" where "memberships"."organization_id" = ${orgId} and "memberships"."deleted_at" is null
+            and not exists (select 1 from ${wantB} where not exists (select 1 from "memberships" where "memberships"."deleted_at" is null
               and "memberships"."user_id" = "w2"."user_id" and "memberships"."role" = "w2"."role"))`,
         ),
       )
@@ -531,7 +522,6 @@ export function reconcileOperation(a: ReconcileArgs): PreparedOperation<Reconcil
           step(
             eventSetStatement(qc, {
               at,
-              organizationId: orgId,
               actorId: sys.id,
               type,
               resourceType: 'membership',

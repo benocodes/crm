@@ -13,13 +13,11 @@ import { bootstrapD1, NOW, openWorkerPair, spyD1, type WorkerPair } from './test
 // under test (composeD1Worker, `better-auth`) verifies them in-process and resolves them against the vault's own rows.
 let w: WorkerPair
 let kit: AuthKit
-let orgId: string
 let bootUser: string
 let bootKey: string
 let cliClient: string
 let otherClient: string
 const declared = createVibaseRegistry().declaredScopes()
-const ALL_SCOPES = ['openid', 'offline_access', 'contacts:read', 'contacts:write', 'agents:write']
 beforeAll(async () => {
   w = await openWorkerPair()
 })
@@ -37,7 +35,6 @@ beforeEach(async () => {
     { organizationName: 'Acme', email: 'boot@x.test', agentName: 'bot', authProvider: 'none', authOrgId: 'org_acme' },
     { now: NOW, newId: () => uuidv7(NOW), control: openControlDb(w.control) },
   )
-  orgId = r.organizationId
   bootUser = r.userId!
   bootKey = r.key
   kit = authKit(w.control, { scopes: declared })
@@ -113,7 +110,7 @@ async function subject(state: Subject, email = `${state.replace(/ /g, '-')}@x.te
     const id = uuidv7(NOW)
     await seedPrincipal(w.d1, { id, kind: 'user', email, ...link })
     if (role) {
-      const m = await seedMembership(w.d1, { organizationId: orgId, userId: id, role })
+      const m = await seedMembership(w.d1, { userId: id, role })
       if (removed)
         await w.d1.prepare('update memberships set deleted_at = ? where id = ?').bind(NOW.toISOString(), m).run()
     }
@@ -123,7 +120,6 @@ async function subject(state: Subject, email = `${state.replace(/ /g, '-')}@x.te
     const id = uuidv7(NOW)
     await seedAgent(w.d1, {
       id,
-      organizationId: orgId,
       createdBy: bootUser,
       scopes: ['contacts:read', 'contacts:write'],
     })
@@ -282,7 +278,7 @@ describe('the role is read on every request (D7)', () => {
     expect(removed.status).toBe(403)
     expect(removed.json.error.code).toBe('organization_forbidden')
     // restoring a live membership (a new row) admits the same token again
-    await seedMembership(w.d1, { organizationId: orgId, userId: s.humanId!, role: 'owner' })
+    await seedMembership(w.d1, { userId: s.humanId!, role: 'owner' })
     expect((await me(wk, tok)).json.active_organization.role).toBe('owner')
   })
 })

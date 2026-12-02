@@ -373,13 +373,13 @@ it('retracted and foreign-connection messages cannot replace the authorised anch
   const tombstone = uuidv7()
   await k.d1
     .prepare(
-      'insert into messages (id,created_at,organization_id,created_by,thread_id,channel,kind,external_id,in_reply_to,author,occurred_at,preview,content_key,version,retracted_at) select ?,created_at,organization_id,created_by,thread_id,channel,kind,?,in_reply_to,author,?,preview,content_key,version,? from messages where id=?',
+      'insert into messages (id,created_at,created_by,thread_id,channel,kind,external_id,in_reply_to,author,occurred_at,preview,content_key,version,retracted_at) select ?,created_at,created_by,thread_id,channel,kind,?,in_reply_to,author,?,preview,content_key,version,? from messages where id=?',
     )
     .bind(tombstone, 'retracted@example.test', '2026-11-06T09:50:00.000Z', k.now().toISOString(), old.message_id)
     .run()
   await k.d1
     .prepare(
-      'insert into message_sources (id,created_at,organization_id,created_by,connection_id,message_id,provider_message_id,provider_thread_id) select ?,created_at,organization_id,created_by,connection_id,?, ?,provider_thread_id from message_sources where message_id=?',
+      'insert into message_sources (id,created_at,created_by,connection_id,message_id,provider_message_id,provider_thread_id) select ?,created_at,created_by,connection_id,?, ?,provider_thread_id from message_sources where message_id=?',
     )
     .bind(uuidv7(), tombstone, 'retracted-provider', old.message_id)
     .run()
@@ -581,16 +581,14 @@ it('a reply to a form thread is 409 no_sendable_connection: the anchor query joi
   const formId = uuidv7()
   await k.d1.prepare('insert into principals (id, kind, created_at) values (?, ?, ?)').bind(formId, 'agent', at).run()
   await k.d1
-    .prepare(
-      'insert into agents (id, created_at, updated_at, organization_id, name, scopes, created_by) values (?, ?, ?, ?, ?, ?, ?)',
-    )
-    .bind(formId, at, at, k.organizationId, 'form agent', '[]', k.owner.id)
+    .prepare('insert into agents (id, created_at, updated_at, name, scopes, created_by) values (?, ?, ?, ?, ?, ?)')
+    .bind(formId, at, at, 'form agent', '[]', k.owner.id)
     .run()
   await k.d1
     .prepare(
-      'insert into forms (id, created_at, updated_at, organization_id, created_by, name, public_id, enabled, email_field) values (?, ?, ?, ?, ?, ?, ?, 1, ?)',
+      'insert into forms (id, created_at, updated_at, created_by, name, public_id, enabled, email_field) values (?, ?, ?, ?, ?, ?, 1, ?)',
     )
-    .bind(formId, at, at, k.organizationId, k.owner.id, 'Website', `frm_${'7'.repeat(26)}`, 'email')
+    .bind(formId, at, at, k.owner.id, 'Website', `frm_${'7'.repeat(26)}`, 'email')
     .run()
   const msg = captureMessage(k.organizationId, {
     channel: 'form',

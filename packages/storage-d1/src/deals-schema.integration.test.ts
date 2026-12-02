@@ -42,7 +42,7 @@ const insert = (table: string, row: Record<string, unknown>) => {
       (e: Error) => e.message,
     )
 }
-const base = { organization_id: ORG, created_by: USER, created_at: AT, updated_at: AT }
+const base = { created_by: USER, created_at: AT, updated_at: AT }
 const pipeline = (over: Record<string, unknown> = {}) => ({ id: P1, name: 'Sales', ...base, ...over })
 const stage = (over: Record<string, unknown> = {}) => ({
   id: S1,
@@ -89,8 +89,8 @@ describe('deals, pipelines and stages', () => {
       (await d1.prepare(`select "table" as t from pragma_foreign_key_list('${t}') order by 1`).all()).results!.map(
         (r) => (r as { t: string }).t,
       )
-    expect(await fks('pipelines')).toEqual(['organizations', 'principals'])
-    expect(await fks('pipeline_stages')).toEqual(['organizations', 'pipelines', 'principals'])
+    expect(await fks('pipelines')).toEqual(['principals'])
+    expect(await fks('pipeline_stages')).toEqual(['pipelines', 'principals'])
   })
 
   it('pipeline names are unique per organisation among live rows, case-insensitively; stage names within one pipeline', async () => {
@@ -139,15 +139,7 @@ describe('deals, pipelines and stages', () => {
     const fks = (
       await d1.prepare('select "table" as t from pragma_foreign_key_list(\'deals\') order by 1').all()
     ).results!.map((r) => (r as { t: string }).t)
-    expect(fks).toEqual([
-      'companies',
-      'organizations',
-      'pipeline_stages',
-      'pipeline_stages',
-      'pipelines',
-      'principals',
-      'principals',
-    ])
+    expect(fks).toEqual(['companies', 'pipeline_stages', 'pipeline_stages', 'pipelines', 'principals', 'principals'])
   })
 
   it('the composite foreign key refuses a deal whose pipeline_id disagrees with its stage, and leaves nothing (D9, D21a)', async () => {

@@ -325,7 +325,7 @@ describe('description per kind ([[CORE605]] D9)', () => {
 describe('withColumnFilters and its load checks (D6)', () => {
   const shape = {
     id: z.uuid(),
-    organization_id: z.uuid(),
+    organization_id: z.uuid(), // a control resource's column: never a filter (see resolveColumnFilters)
     name: z.string(),
     note: z.string().nullable(),
     n: z.number().int().nullable(),
@@ -422,7 +422,6 @@ describe('withColumnFilters and its load checks (D6)', () => {
       table: 'tags',
       record: z.object({
         id: z.uuid(),
-        organization_id: z.uuid(),
         name: z.string(),
         description: z.string().nullable(),
         created_by: z.uuid(),
@@ -441,6 +440,6 @@ describe('withColumnFilters and its load checks (D6)', () => {
       'name',
       'updated_at',
     ])
-    expect(COLUMN_KINDS.tags).toHaveProperty('organization_id')
+    expect(COLUMN_KINDS.tags).not.toHaveProperty('organization_id') // CORE799
   })
 })

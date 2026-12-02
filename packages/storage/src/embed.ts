@@ -26,13 +26,12 @@ export function checkEmbed(spec: EmbedSpec): void {
   if (!kinds) throw new Error(`embed: table "${spec.table}" is not modelled`)
   for (const c of [spec.key, ...spec.columns, ...spec.orderBy])
     if (!(c in kinds)) throw new Error(`embed: "${c}" is not a column of ${spec.table}`)
-  if (!('organization_id' in kinds)) throw new Error(`embed: ${spec.table} has no organization_id`)
   if (spec.scalar && spec.columns.length !== 1)
     throw new Error(`embed: a scalar embed of ${spec.table} names exactly one column`)
 }
 
 /**
- * The embed as a scalar subquery correlated on `child.<key> = parent.id AND child.organization_id = parent.organization_id`.
+ * The embed as a scalar subquery correlated on `child.<key> = parent.id`.
  * `ctx` is where it lands: 'select' (a record select, any value type is fine) or 'json' (nested inside `recordJson`'s object,
  * where D1 must see JSON, not text, hence the `json(...)` wrap).
  */
@@ -59,7 +58,7 @@ export function embedJson(
   }
   const pairs = spec.columns.map((c) => sql`${sql.lit(c)}, ${valueOf(c)}`)
   const order = sql.join(spec.orderBy.map((c) => ref(c)))
-  const where = sql`${ref(spec.key)} = ${sql.ref(`${parent}.id`)} and ${ref('organization_id')} = ${sql.ref(`${parent}.organization_id`)}`
+  const where = sql`${ref(spec.key)} = ${sql.ref(`${parent}.id`)}`
   if (qc.dialect === 'postgres') {
     const item = spec.scalar ? valueOf(spec.columns[0]!) : sql`jsonb_build_object(${sql.join(pairs)})`
     return sql`(select coalesce(jsonb_agg(${item} order by ${order}), '[]'::jsonb) from ${sql.table(spec.table)} where ${where})`

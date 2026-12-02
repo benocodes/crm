@@ -24,7 +24,6 @@ import { actionExecutions } from './definition.js'
 /** The stored row of an execution as the runner reads it (JSON columns parsed, timestamps ISO text). */
 export interface ExecutionRow {
   id: string
-  organization_id: string
   created_by: string
   authorised_by: string
   action_request_id: string | null
@@ -46,7 +45,6 @@ const text = (v: unknown): string | null => (v === null || v === undefined ? nul
 export function decodeRow(row: Row): ExecutionRow {
   return {
     id: String(row.id),
-    organization_id: String(row.organization_id),
     created_by: String(row.created_by),
     authorised_by: String(row.authorised_by),
     action_request_id: text(row.action_request_id),
@@ -61,18 +59,20 @@ export function decodeRow(row: Row): ExecutionRow {
   }
 }
 
-type Internal = { organizationId: string }
 /** The row is still claimed under THIS runner's token: the guard of every write after the claim. */
-const mine = (organizationId: string, id: string, token: string) =>
-  sql<SqlBool>`${AE('id')} = ${id} and ${AE('organization_id')} = ${organizationId} and ${AE('status')} = 'claimed' and ${AE('lease_token')} = ${token}`
+const mine = (id: string, token: string) =>
+  sql<SqlBool>`${AE('id')} = ${id} and ${AE('status')} = 'claimed' and ${AE('lease_token')} = ${token}`
 
 /**
  * Takes the lease on an execution that is due (queued, its time reached) or whose lease lapsed (claimed, `lease_until` passed): counts the attempt, sets
  * a lease of `leaseMs` and a fresh token. The `result` select asks for the row under THIS token, so a claim that lost the race to another runner gets nothing.
  */
-export function claimProgram(
-  d: Internal & { id: string; token: string; now: string; leaseUntil: string },
-): PreparedOperation<ExecutionRow | null> {
+export function claimProgram(d: {
+  id: string
+  token: string
+  now: string
+  leaseUntil: string
+}): PreparedOperation<ExecutionRow | null> {
   return defineOperation<ExecutionRow | null>({
     name: 'action_executions.claim',
     mutates: true,
@@ -90,7 +90,6 @@ export function claimProgram(
                 lease_token: d.token,
               })
               .where(sql<SqlBool>`${AE('id')} = ${d.id}`)
-              .where(sql<SqlBool>`${AE('organization_id')} = ${d.organizationId}`)
               .where(
                 sql<SqlBool>`((${AE('status')} = 'queued' and ${AE('next_attempt_at')} <= ${d.now}) or (${AE('status')} = 'claimed' and ${AE('lease_until')} <= ${d.now}))`,
               ),
@@ -111,7 +110,7 @@ export function claimProgram(
 }
 
 /** The dispatch stamp, in its own unit before the transport call: true when the lease is still this runner's, so the call may be made. */
-export function stampProgram(d: Internal & { id: string; token: string; now: string }): PreparedOperation<boolean> {
+export function stampProgram(d: { id: string; token: string; now: string }): PreparedOperation<boolean> {
   return defineOperation<boolean>({
     name: 'action_executions.stamp',
     mutates: true,
@@ -119,12 +118,7 @@ export function stampProgram(d: Internal & { id: string; token: string; now: str
     build: (_found, qc) =>
       unit({
         steps: [
-          step(
-            qc.db
-              .updateTable('action_executions')
-              .set({ dispatched_at: d.now })
-              .where(mine(d.organizationId, d.id, d.token)),
-          ),
+          step(qc.db.updateTable('action_executions').set({ dispatched_at: d.now }).where(mine(d.id, d.token))),
           step(
             qc.db
               .selectFrom('action_executions')
@@ -142,9 +136,13 @@ export function stampProgram(d: Internal & { id: string; token: string; now: str
 }
 
 /** Gives the lease back and schedules the next attempt; `keepDispatched` false clears the stamp (a definite not_sent, D53). True when the lease was still this runner's. */
-export function retryProgram(
-  d: Internal & { id: string; token: string; nextAt: string; keepDispatched: boolean; code: string },
-): PreparedOperation<boolean> {
+export function retryProgram(d: {
+  id: string
+  token: string
+  nextAt: string
+  keepDispatched: boolean
+  code: string
+}): PreparedOperation<boolean> {
   return defineOperation<boolean>({
     name: 'action_executions.retry',
     mutates: true,
@@ -163,7 +161,7 @@ export function retryProgram(
                 last_error_code: d.code,
                 ...(d.keepDispatched ? {} : { dispatched_at: null }),
               })
-              .where(mine(d.organizationId, d.id, d.token)),
+              .where(mine(d.id, d.token)),
           ),
           step(
             qc.db
@@ -237,7 +235,7 @@ export function finishProgram(d: {
                 ? { result: JSON.stringify(outcome.result) }
                 : { error_code: outcome.code, error_message: outcome.message }),
             } as never)
-            .where(mine(row.organization_id, row.id, d.token)),
+            .where(mine(row.id, d.token)),
           'first-mutation',
           { expect: 'affected' },
         ),
@@ -245,7 +243,6 @@ export function finishProgram(d: {
           eventStatement(qc, {
             id: d.ids.execution,
             at,
-            organizationId: row.organization_id,
             actorId: row.authorised_by,
             type: `action_execution.${done ? 'completed' : 'failed'}`,
             resourceType: 'action_execution',
@@ -273,7 +270,6 @@ export function finishProgram(d: {
                   : { error_code: outcome.code, error_message: outcome.message }),
               } as never)
               .where(sql<SqlBool>`${sql.ref('action_requests.id')} = ${row.action_request_id}`)
-              .where(sql<SqlBool>`${sql.ref('action_requests.organization_id')} = ${row.organization_id}`)
               .where(sql<SqlBool>`${sql.ref('action_requests.status')} = 'approved'`)
               .where(appliedPrev(qc)),
           ),
@@ -281,7 +277,6 @@ export function finishProgram(d: {
             eventStatement(qc, {
               id: d.ids.request,
               at,
-              organizationId: row.organization_id,
               actorId: row.authorised_by,
               type: `action_request.${done ? 'executed' : 'failed'}`,
               resourceType: 'action_request',
@@ -309,7 +304,7 @@ export function finishProgram(d: {
 }
 
 /** The ids of the executions due now: queued and at their time, or claimed with a lapsed lease, oldest first. Read-only. */
-export function dueProgram(d: Internal & { now: string; limit: number }): PreparedOperation<string[]> {
+export function dueProgram(d: { now: string; limit: number }): PreparedOperation<string[]> {
   return defineOperation<string[]>({
     name: 'action_executions.due',
     mutates: false,
@@ -318,7 +313,6 @@ export function dueProgram(d: Internal & { now: string; limit: number }): Prepar
         qc.db
           .selectFrom('action_executions')
           .select(AE('id').as('id') as never)
-          .where(sql<SqlBool>`${AE('organization_id')} = ${d.organizationId}`)
           .where(
             sql<SqlBool>`((${AE('status')} = 'queued' and ${AE('next_attempt_at')} <= ${d.now}) or (${AE('status')} = 'claimed' and ${AE('lease_until')} <= ${d.now}))`,
           )

@@ -375,7 +375,7 @@ type Metadata = {
 }
 
 /**
- * [[CORE199]] D6: every record field that is a column of a filterable kind, except `organization_id` (always the caller's), in record field order.
+ * [[CORE199]] D6: every record field that is a column of a filterable kind, except `organization_id` (the control resources' column, which no list filters on until the control database drops it, [[CORE796]] cycle 2), in record field order.
  * `filters` supplies per-column options (`schema`, `normalize`); a key there that is not such a column, a column named like a list parameter, and a
  * column named like a custom filter are load errors. Nullability is read from the record schema (a field that accepts null).
  */

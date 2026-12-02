@@ -203,10 +203,7 @@ export function engineSuite(engineName: EngineName): void {
       name: `${op.name}+fault-after-last`,
       build: (found, qc) => {
         const built = op.build(found, qc)
-        const fault = step(
-          sql`insert into "tasks" ("id", "organization_id") select null, "id" from "organizations"`.compile(qc.db),
-          'fault',
-        )
+        const fault = step(sql`insert into "tasks" ("id") select null`.compile(qc.db), 'fault')
         return unit({ ...built, steps: [...built.steps, fault] })
       },
     }

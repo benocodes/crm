@@ -155,8 +155,8 @@ describe('the registry satisfies the filter contract (CORE201 D10, D12, D18)', (
   it('the id filter and the organisation-leading unique indexes are the indexed ones the plan reader sees', () => {
     expect(base.plans['tasks.id']!.indexed).toBe(true)
     expect(base.plans['tasks.title']!.indexed).toBe(false)
-    expect(indexedOn(['SEARCH tasks USING INDEX tasks_x (organization_id=? AND id=?)'], 'tasks', 'id')).toBe(true)
-    expect(indexedOn(['SEARCH tasks USING INDEX tasks_x (organization_id=?)'], 'tasks', 'id')).toBe(false)
+    expect(indexedOn(['SEARCH tasks USING INDEX tasks_x (status=? AND id=?)'], 'tasks', 'id')).toBe(true)
+    expect(indexedOn(['SEARCH tasks USING INDEX tasks_x (status=?)'], 'tasks', 'id')).toBe(false)
     expect(indexedOn(['SCAN tasks'], 'tasks', 'id')).toBe(false)
   })
   it('checkFilterContract finds no violation in the registry as shipped', () => {

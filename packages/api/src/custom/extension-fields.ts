@@ -15,7 +15,7 @@ const notNull = (f: FieldDeclaration): boolean => f.required === true && f.defau
 
 /** D33: an extension field that is neither a reference nor unique has no index of its own, so `eq` reads the organisation's live rows. */
 const COST =
-  "no (organization_id, column, id) index (D33): only reference and unique extension fields are indexed, so eq reads the organisation's live rows"
+  "no index over the column (D33): only reference and unique extension fields are indexed, so eq reads the table's live rows"
 
 export function extendShapes(fields: ExtensionFields) {
   const names = Object.keys(fields)

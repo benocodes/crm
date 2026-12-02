@@ -198,7 +198,6 @@ function revertUnit(o: {
             eventStatement(qc, {
               id: eventId,
               at,
-              organizationId: o.organizationId,
               actorId: actor,
               type: 'agent.updated',
               resourceType: 'agent',
@@ -229,7 +228,6 @@ function revertUnit(o: {
             eventStatement(qc, {
               id: eventId,
               at,
-              organizationId: o.organizationId,
               actorId: actor,
               type: 'membership.deleted',
               resourceType: 'membership',

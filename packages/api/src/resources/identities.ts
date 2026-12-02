@@ -61,8 +61,8 @@ const changesOwner = (row: { own: unknown; contact_id: unknown }, values: Record
   const own = row.own === true || row.own === 1
   return own !== values.own || (row.contact_id ?? null) !== (values.contact_id ?? null)
 }
-const heldBy = (id: string, organizationId: string) =>
-  sql<SqlBool>`exists (select 1 from "connections" where "connections"."identity_id" = ${id} and "connections"."organization_id" = ${organizationId} and "connections"."deleted_at" is null)`
+const heldBy = (id: string) =>
+  sql<SqlBool>`exists (select 1 from "connections" where "connections"."identity_id" = ${id} and "connections"."deleted_at" is null)`
 
 /**
  * Identities on the prepared path ([[CORE36]]). Pure preparation: the owner rule, then the normalised value (the
@@ -110,9 +110,8 @@ export const identities = withColumnFilters(
         read: readMaybe(
           qc.db
             .selectFrom('identities')
-            .select(['identities.own', 'identities.contact_id', heldBy(id, env.organizationId).as('held')])
+            .select(['identities.own', 'identities.contact_id', heldBy(id).as('held')])
             .where('identities.id', '=', id)
-            .where('identities.organization_id', '=', env.organizationId)
             .where('identities.deleted_at', 'is', null),
         ),
         refuse: (row) => {
@@ -128,9 +127,7 @@ export const identities = withColumnFilters(
           if (changes && (row.held === true || row.held === 1)) throw new ApiError(409, 'identity_in_use', HELD_MESSAGE)
         },
         guard: (before) =>
-          op === 'delete' || changesOwner(before as never, values)
-            ? sql<SqlBool>`not ${heldBy(id, env.organizationId)}`
-            : null,
+          op === 'delete' || changesOwner(before as never, values) ? sql<SqlBool>`not ${heldBy(id)}` : null,
       }),
       conflicts: ({ qc, env, op, values }) => {
         if (op === 'create' && values.own === true && env.actor.kind !== 'user')
@@ -139,7 +136,6 @@ export const identities = withColumnFilters(
         const q = qc.db
           .selectFrom('identities')
           .select(['identities.contact_id', 'identities.own'])
-          .where('identities.organization_id', '=', env.organizationId)
           .where('identities.kind', '=', values.kind as IdentityKind)
           .where('identities.value', '=', values.value as string)
           .where('identities.deleted_at', 'is', null)

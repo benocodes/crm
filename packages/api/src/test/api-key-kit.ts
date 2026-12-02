@@ -162,9 +162,9 @@ export async function openApiKeyKit(options: ApiKeyKitOptions = {}): Promise<Api
         e.d1!.prepare('INSERT INTO principals (id, kind, created_at) VALUES (?, ?, ?)').bind(id, 'agent', at),
         e
           .d1!.prepare(
-            'INSERT INTO agents (id, created_at, updated_at, organization_id, name, scopes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO agents (id, created_at, updated_at, name, scopes, created_by) VALUES (?, ?, ?, ?, ?, ?)',
           )
-          .bind(id, at, at, e.organizationId, `agent-${id.slice(-4)}`, '[]', e.userId),
+          .bind(id, at, at, `agent-${id.slice(-4)}`, '[]', e.userId),
       ])
       return id
     },

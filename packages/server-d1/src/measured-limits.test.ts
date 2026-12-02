@@ -207,7 +207,6 @@ describe('measured limits (local Miniflare, one request = one invocation)', () =
     const insert = async (table: string, row: Record<string, unknown>) => {
       const full: Record<string, unknown> = {
         id: uuidv7(now),
-        organization_id: orgId,
         created_by: creator,
         created_at: now.toISOString(),
         ...row,
@@ -281,12 +280,12 @@ describe('measured limits (local Miniflare, one request = one invocation)', () =
     const huge = (await send('POST', '/api/v1/contacts', { name: 'Huge' })).json
     const stamp = now.toISOString()
     const insertIdentity = w.d1.prepare(
-      'insert into identities (id, created_at, updated_at, organization_id, created_by, kind, value, contact_id, own) values (?, ?, ?, ?, ?, ?, ?, ?, 0)',
+      'insert into identities (id, created_at, updated_at, created_by, kind, value, contact_id, own) values (?, ?, ?, ?, ?, ?, ?, 0)',
     )
     for (let from = 0; from < HUGE; from += 100)
       await w.d1.batch(
         Array.from({ length: 100 }, (_, j) =>
-          insertIdentity.bind(uuidv7(now), stamp, stamp, orgId, creator, 'email', `h${from + j}@huge.test`, huge.id),
+          insertIdentity.bind(uuidv7(now), stamp, stamp, creator, 'email', `h${from + j}@huge.test`, huge.id),
         ),
       )
     await measure('contact-delete-4000', () => send('DELETE', `/api/v1/contacts/${huge.id}`))
@@ -296,7 +295,7 @@ describe('measured limits (local Miniflare, one request = one invocation)', () =
     for (let from = 0; from <= HUGE; from += 100)
       await w.d1.batch(
         Array.from({ length: Math.min(100, HUGE + 1 - from) }, (_, j) =>
-          insertIdentity.bind(uuidv7(now), stamp, stamp, orgId, creator, 'email', `o${from + j}@over.test`, over.id),
+          insertIdentity.bind(uuidv7(now), stamp, stamp, creator, 'email', `o${from + j}@over.test`, over.id),
         ),
       )
     const refused = await send('DELETE', `/api/v1/contacts/${over.id}`)
@@ -466,23 +465,23 @@ describe('search index cost (CORE194 D14)', () => {
             st.push(
               d
                 .prepare(
-                  'INSERT INTO companies (id, organization_id, created_by, created_at, updated_at, name, domain) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                  'INSERT INTO companies (id, created_by, created_at, updated_at, name, domain) VALUES (?, ?, ?, ?, ?, ?)',
                 )
-                .bind(sid(j + 1), ORG, USER, AT, AT, `Co ${text(2)}`, `d${j}.example`),
+                .bind(sid(j + 1), USER, AT, AT, `Co ${text(2)}`, `d${j}.example`),
             )
             st.push(
               d
                 .prepare(
-                  'INSERT INTO notes (id, organization_id, created_by, created_at, updated_at, title, content) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                  'INSERT INTO notes (id, created_by, created_at, updated_at, title, content) VALUES (?, ?, ?, ?, ?, ?)',
                 )
-                .bind(sid(j + 1), ORG, USER, AT, AT, text(3), text(150)),
+                .bind(sid(j + 1), USER, AT, AT, text(3), text(150)),
             )
             st.push(
               d
                 .prepare(
-                  'INSERT INTO tasks (id, organization_id, created_by, created_at, updated_at, title, description) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                  'INSERT INTO tasks (id, created_by, created_at, updated_at, title, description) VALUES (?, ?, ?, ?, ?, ?)',
                 )
-                .bind(sid(j + 1), ORG, USER, AT, AT, text(4), text(20)),
+                .bind(sid(j + 1), USER, AT, AT, text(4), text(20)),
             )
           }
           await d.batch(st)
@@ -509,9 +508,8 @@ describe('search index cost (CORE194 D14)', () => {
           sid(Math.floor(n / 2) + 1),
         )
         const ins = await meta(
-          'INSERT INTO notes (id, organization_id, created_by, created_at, updated_at, title, content) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO notes (id, created_by, created_at, updated_at, title, content) VALUES (?, ?, ?, ?, ?, ?)',
           sid(90_000),
-          ORG,
           USER,
           AT,
           AT,

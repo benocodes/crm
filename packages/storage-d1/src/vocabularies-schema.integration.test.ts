@@ -10,7 +10,7 @@ const ORG = '0190b2c4-0000-7000-8000-00000000a001'
 const USER = '0190b2c4-0000-7000-8000-00000000b001'
 const AT = '2026-12-01T09:00:00.000Z'
 const id = (n: number) => `0190b2c4-0000-7000-8000-${String(n).padStart(12, '0')}`
-const base = { organization_id: ORG, created_by: USER, created_at: AT }
+const base = { created_by: USER, created_at: AT }
 
 /** Per table: its key column, the rows genesis seeds, and every column that references it with the key's name. Written out, not read from the code. */
 const VOCABULARIES = [

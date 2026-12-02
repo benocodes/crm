@@ -54,13 +54,12 @@ export const tags = withColumnFilters(
       create,
       update,
       filters: { name: { schema: z.string().trim().min(1).max(100) }, created_by: { schema: z.uuid() } },
-      conflicts: ({ qc, env, id, values }) => {
+      conflicts: ({ qc, id, values }) => {
         const name = values.name
         if (typeof name !== 'string') return []
         let q = qc.db
           .selectFrom('tags')
           .select('tags.id')
-          .where('tags.organization_id', '=', env.organizationId)
           .where('tags.name', '=', name)
           .where('tags.deleted_at', 'is', null)
         if (id) q = q.where('tags.id', '!=', id)

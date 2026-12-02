@@ -89,7 +89,7 @@ const all = async <T = Record<string, unknown>>(sqlText: string, ...binds: unkno
   ).results ?? []) as T[]
 const count = async (table: string) =>
   ((await d1.prepare(`select count(*) as n from "${table}"`).first()) as { n: number }).n
-const base = { organization_id: ORG, created_by: USER, created_at: AT }
+const base = { created_by: USER, created_at: AT }
 const conn = (over: Record<string, unknown> = {}) => ({
   id: CONN,
   ...base,

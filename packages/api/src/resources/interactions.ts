@@ -54,13 +54,13 @@ export const interactions = withColumnFilters(
           schema: z.uuid(),
           normalize: lower,
           where: (_qc, value) =>
-            sql<boolean>`exists (select 1 from "interaction_participants" as "p" where "p"."interaction_id" = "interactions"."id" and "p"."organization_id" = "interactions"."organization_id" and "p"."identity_id" = ${value as string})`,
+            sql<boolean>`exists (select 1 from "interaction_participants" as "p" where "p"."interaction_id" = "interactions"."id" and "p"."identity_id" = ${value as string})`,
         },
         contact_id: {
           schema: z.uuid(),
           normalize: lower,
           where: (_qc, value) =>
-            sql<boolean>`exists (select 1 from "interaction_participants" as "p" join "identities" as "i" on "i"."id" = "p"."identity_id" and "i"."organization_id" = "p"."organization_id" where "p"."interaction_id" = "interactions"."id" and "p"."organization_id" = "interactions"."organization_id" and "i"."contact_id" = ${value as string} and "i"."deleted_at" is null)`,
+            sql<boolean>`exists (select 1 from "interaction_participants" as "p" join "identities" as "i" on "i"."id" = "p"."identity_id" where "p"."interaction_id" = "interactions"."id" and "i"."contact_id" = ${value as string} and "i"."deleted_at" is null)`,
         },
       },
     }),

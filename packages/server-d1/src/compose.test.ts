@@ -297,7 +297,6 @@ describe('the none:smoked1 marker (OPS4 D18)', () => {
 describe('message content through BODIES (CORE58 P12)', () => {
   const seed = async () => {
     const r = await boot()
-    const orgId = ((await w.d1.prepare('select organization_id as o from deployment').first()) as { o: string }).o
     // A user: the seeded sources name a connection, and a connection's owner is a user (CHN140 D27, D31).
     const creator = uuidv7(NOW)
     await w.d1.batch([
@@ -311,7 +310,6 @@ describe('message content through BODIES (CORE58 P12)', () => {
     const insert = async (table: string, row: Record<string, unknown>) => {
       const full: Record<string, unknown> = {
         id: uuidv7(NOW),
-        organization_id: orgId,
         created_by: creator,
         created_at: NOW.toISOString(),
         ...(['identities', 'connections'].includes(table) ? { updated_at: NOW.toISOString() } : {}),

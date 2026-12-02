@@ -957,21 +957,18 @@ try {
   const sha = 'a'.repeat(64)
   const thread = crypto.randomUUID()
   await d1
-    .prepare(
-      'insert into threads (id, organization_id, created_by, created_at, channel, subject) values (?, ?, ?, ?, ?, ?)',
-    )
-    .bind(thread, org, by, at, 'email', 'Smoke')
+    .prepare('insert into threads (id, created_by, created_at, channel, subject) values (?, ?, ?, ?, ?)')
+    .bind(thread, by, at, 'email', 'Smoke')
     .run()
   const addMessage = async (externalId: string) => {
     const id = crypto.randomUUID()
     const contentKey = await messageContentPrefix(org, 'email', externalId)
     await d1
       .prepare(
-        `insert into messages (id, organization_id, created_by, created_at, thread_id, channel, kind, external_id, author, occurred_at, preview, content_key, version) values (?, ?, ?, ?, ?, 'email', 'message', ?, ?, ?, 'Smoke', ?, 1)`,
+        `insert into messages (id, created_by, created_at, thread_id, channel, kind, external_id, author, occurred_at, preview, content_key, version) values (?, ?, ?, ?, 'email', 'message', ?, ?, ?, 'Smoke', ?, 1)`,
       )
       .bind(
         id,
-        org,
         by,
         at,
         thread,
@@ -990,9 +987,9 @@ try {
   const storageKey = `orgs/${org}/files/${fileId}`
   await d1
     .prepare(
-      `insert into files (id, organization_id, created_by, created_at, name, mime_type, size_bytes, sha256, storage_key) values (?, ?, ?, ?, 'smoke.pdf', 'application/pdf', 256, ?, ?)`,
+      `insert into files (id, created_by, created_at, name, mime_type, size_bytes, sha256, storage_key) values (?, ?, ?, 'smoke.pdf', 'application/pdf', 256, ?, ?)`,
     )
-    .bind(fileId, org, by, at, sha, storageKey)
+    .bind(fileId, by, at, sha, storageKey)
     .run()
   const bytes = Uint8Array.from({ length: 256 }, (_, i) => i)
   await bodies.put(fileBlobKey(storageKey), bytes)

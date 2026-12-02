@@ -99,8 +99,8 @@ export async function openActionKit(
       const id = uuidv7()
       if (kind === 'user') {
         await seedPrincipal(raw, { id, kind: 'user' })
-        await seedMembership(raw, { organizationId: kit.organizationId, userId: id, role: 'member' })
-      } else await seedAgent(raw, { id, organizationId: kit.organizationId, createdBy: kit.owner.id, name })
+        await seedMembership(raw, { userId: id, role: 'member' })
+      } else await seedAgent(raw, { id, createdBy: kit.owner.id, name })
       const a: Actor = { id, kind, scopes }
       known.set(name, a)
       return a
@@ -151,7 +151,7 @@ export async function openActionKit(
       const ids = { organizationId: uuidv7(), userId: uuidv7() }
       await seedDeployment(raw, { organizationId: ids.organizationId, externalId: 'org_action' })
       await seedPrincipal(raw, { id: ids.userId, kind: 'user' })
-      await seedMembership(raw, { organizationId: ids.organizationId, userId: ids.userId, role: 'owner' })
+      await seedMembership(raw, { userId: ids.userId, role: 'owner' })
       kit.organizationId = ids.organizationId
       kit.owner = { id: ids.userId, kind: 'user', scopes: ALL_DECLARED }
       const binding = d1Binding(d1, {

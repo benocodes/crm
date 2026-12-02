@@ -14,7 +14,6 @@ import { bootstrapD1, NOW, openWorkerPair, type WorkerPair } from './test/kit.js
 // recorder. The HTTP reset request is real (`POST /auth/request-password-reset`), and so are the owner-issued link (`users.issue_reset_link`) and the reset the emailed link completes.
 let w: WorkerPair
 let kit: AuthKit
-let orgId: string
 let email: FakeEmail
 const declared = createVibaseRegistry().declaredScopes()
 const OLD = 'a long enough password 123'
@@ -100,7 +99,7 @@ async function human(role: 'owner' | 'member', address = `${role}@x.test`, name 
   const { userId, cookie } = await kit.signUp(address, name)
   const id = uuidv7(NOW)
   await seedPrincipal(w.d1, { id, kind: 'user', email: address, authProvider: 'better-auth', authSubject: userId })
-  await seedMembership(w.d1, { organizationId: orgId, userId: id, role })
+  await seedMembership(w.d1, { userId: id, role })
   return { id, email: address, subject: userId, cookie, session: () => kit.sessionJwt(cookie) }
 }
 const issueLink = (wk: ReturnType<typeof worker>, tok: string, userId: string) =>
@@ -120,12 +119,11 @@ beforeEach(async () => {
     w.d1,
     MIGRATIONS.map((m) => m.name),
   )
-  const r = await bootstrapD1(
+  await bootstrapD1(
     w.d1,
     { organizationName: 'Acme', email: 'boot@x.test', agentName: 'bot', authProvider: 'none', authOrgId: 'org_acme' },
     { now: NOW, newId: () => uuidv7(NOW), control: openControlDb(w.control) },
   )
-  orgId = r.organizationId
   kit = authKit(w.control, { scopes: declared })
   email = fakeEmail()
   scheduled = []

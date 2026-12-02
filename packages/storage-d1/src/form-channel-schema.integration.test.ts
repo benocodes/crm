@@ -160,7 +160,7 @@ const insert = (table: string, row: Record<string, unknown>) => {
     ...Object.values(row),
   )
 }
-const base = { organization_id: ORG, created_at: AT, created_by: USER }
+const base = { created_at: AT, created_by: USER }
 const msg = (n: number, over: Record<string, unknown> = {}) => ({
   id: id(n),
   ...base,
@@ -187,7 +187,7 @@ describe('the form channel on the source tables', () => {
       ['message_sources', 'provider_message_id', 'x'],
       ['thread_sources', 'provider_thread_id', 'x'],
     ] as const) {
-      expect(await run(`update ${table} set ${col} = ? where organization_id = ?`, val, ORG)).toMatch(/append_only/)
+      expect(await run(`update ${table} set ${col} = ?`, val)).toMatch(/append_only/)
     }
   })
 
@@ -204,7 +204,6 @@ describe('the channel and source-key constraints', () => {
         id: agentId,
         created_at: AT,
         updated_at: AT,
-        organization_id: ORG,
         name: 'form agent',
         scopes: '[]',
         created_by: USER,
@@ -215,7 +214,6 @@ describe('the channel and source-key constraints', () => {
         id: agentId,
         created_at: AT,
         updated_at: AT,
-        organization_id: ORG,
         created_by: USER,
         name: `Form ${agentId}`,
         public_id: `frm_${agentId === FORM ? 'a' : 'b'}${'0'.repeat(25)}`,

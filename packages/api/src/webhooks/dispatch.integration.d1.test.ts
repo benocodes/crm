@@ -85,9 +85,9 @@ describe('dispatch core (D4, D20)', () => {
       stmts.push(
         k.e
           .d1!.prepare(
-            "INSERT INTO events (id, created_at, organization_id, type, resource_type, resource_id, actor_id) VALUES (?, ?, ?, 'task.created', 'task', ?, ?)",
+            "INSERT INTO events (id, created_at, type, resource_type, resource_id, actor_id) VALUES (?, ?, 'task.created', 'task', ?, ?)",
           )
-          .bind(id, AT, k.e.organizationId, uuidv7(), k.e.userId),
+          .bind(id, AT, uuidv7(), k.e.userId),
       )
     }
     await k.e.d1!.batch(stmts)

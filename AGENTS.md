@@ -339,9 +339,10 @@ plan and size) and shared code must not drift from it:
 
 Carried over from the predecessor product, where each cost real time. Add new ones through `retrospect`, not ad hoc.
 
-1. **Tenancy is the organisation.** Every tenant table has `organization_id` and `user_id`/actor
-   attribution. Postgres enforces it with RLS in the same migration as the table; a D1 deployment is one
-   organisation, enforced by the schema ([[CORE35]] D18). See `api-routes` ("Tenancy per engine").
+1. **Tenancy is the organisation.** On D1 the database is the tenant: no CRM table has `organization_id`
+   (only the `deployment` marker does), the binding refuses another organisation before any SQL, and every
+   tenant table keeps `created_by` attribution ([[CORE796]] D8). Parked Postgres keeps `organization_id` and RLS.
+   See `api-routes` ("Tenancy per engine").
 2. **The test harness must not mask tenancy**, and must not leave persistent state on the shared test
    database. See `writing-tests`.
 3. **Catching `23505` inside a transaction does not save it**: the transaction is already aborted. Use

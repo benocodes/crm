@@ -154,7 +154,6 @@ async function claimWave(
             d.binding,
             internal(a.organizationId),
             readAgentsAndEvents({
-              organizationId: a.organizationId,
               agentIds: [...new Set(claimed.rows.map((r) => r.agentId))],
               eventIds: [...new Set(claimed.rows.map((r) => r.eventId))],
             }),

@@ -13,7 +13,6 @@ import {
 // [[CHN428]]: the submitter (D8, a matrix) and the mapper's content (D13, D15), pure.
 const FORM: FormIngress = {
   form_id: '0190b2c4-0000-7000-8000-0000000f0001',
-  organization_id: '0190b2c4-0000-7000-8000-000000000001',
   name: 'Website contact',
   enabled: true,
   allowed_origins: ['https://site.test'],

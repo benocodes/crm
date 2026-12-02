@@ -278,7 +278,7 @@ export function engineSuite(engineName: EngineName): void {
             createOperation(identities, f.env(), { kind: 'email', value: 'x@foreign.test', contact_id: contact.id }),
           )
           const foreignInsert = (table: string, row: Record<string, unknown>) =>
-            e.insert(table, { ...row, organization_id: f.organizationId, created_by: f.userId })
+            e.insert(table, { ...row, created_by: f.userId })
           await seedConversation(foreignInsert, { participants: [{ identityId: identity.id, role: 'from' }] })
           expect(ids(await list(interactions, { identity_id: identity.id }))).toEqual([])
           expect(ids(await list(interactions, { contact_id: contact.id }))).toEqual([])
@@ -302,7 +302,6 @@ export function engineSuite(engineName: EngineName): void {
                 step(
                   eventSet(qc, {
                     at: '2026-10-28T10:00:00.000Z',
-                    organizationId: e.organizationId,
                     actorId: e.userId,
                     type: `${def.eventName}.updated`,
                     resourceType: def.eventName,
@@ -434,10 +433,9 @@ export function engineSuite(engineName: EngineName): void {
       if (name === 'postgres') {
         it("another organisation's file is invalid_reference", async () => {
           const f = await foreignTenant(e)
-          const foreign = await seedConversation(
-            (t, row) => e.insert(t, { ...row, organization_id: f.organizationId, created_by: f.userId }),
-            { attachments: 1 },
-          )
+          const foreign = await seedConversation((t, row) => e.insert(t, { ...row, created_by: f.userId }), {
+            attachments: 1,
+          })
           const P = await parent()
           const err = await k.fail((env) => createOperation(def(), env, { [col]: P, file_id: foreign.fileIds[0] }))
           expect([err.status, err.code]).toEqual([400, 'invalid_reference'])

@@ -45,8 +45,8 @@ export function d1Backend(options: { setup?: (d1: D1Like) => Promise<void> } = {
             const t: ContractTenant = { organizationId: uuidv7(), userId: uuidv7(), agentId: uuidv7() }
             await seedDeployment(d1, { organizationId: t.organizationId, externalId: CONTRACT_ORG_LINK })
             await seedPrincipal(d1, { id: t.userId, kind: 'user' })
-            await seedMembership(d1, { organizationId: t.organizationId, userId: t.userId, role: 'owner' })
-            await seedAgent(d1, { id: t.agentId, organizationId: t.organizationId, createdBy: t.userId })
+            await seedMembership(d1, { userId: t.userId, role: 'owner' })
+            await seedAgent(d1, { id: t.agentId, createdBy: t.userId })
             const binding = d1Binding(d1, {
               organizationId: t.organizationId,
               authProvider: 'clerk',
@@ -82,7 +82,7 @@ export function d1Backend(options: { setup?: (d1: D1Like) => Promise<void> } = {
           const d1 = byOrg.get(t.organizationId)!.d1
           const userId = uuidv7()
           await seedPrincipal(d1, { id: userId, kind: 'user' })
-          return { userId, membershipId: await seedMembership(d1, { organizationId: t.organizationId, userId, role }) }
+          return { userId, membershipId: await seedMembership(d1, { userId, role }) }
         },
         async insert(t, table, row) {
           const d1 = byOrg.get(t.organizationId)!.d1

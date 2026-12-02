@@ -84,7 +84,6 @@ export function engineSuite(engineName: EngineName): void {
           subject: 'Hello',
           created_by: e.userId,
           created_at: NOW,
-          organization_id: e.organizationId,
         })
 
         const [message] = await e.rows('messages')
@@ -178,15 +177,7 @@ export function engineSuite(engineName: EngineName): void {
           'interaction.created',
         ])
         const evs = await e.rows('events')
-        expect(
-          evs.every(
-            (r) =>
-              r.created_at === NOW &&
-              r.actor_id === e.userId &&
-              r.organization_id === e.organizationId &&
-              r.before === null,
-          ),
-        ).toBe(true)
+        expect(evs.every((r) => r.created_at === NOW && r.actor_id === e.userId && r.before === null)).toBe(true)
         expect(events.map((r) => r.type)).toEqual(evs.map((r) => r.type))
         const byType = (t: string) => evs.find((r) => r.type === t)!
         expect(byType('message.created').after.attachments).toEqual([

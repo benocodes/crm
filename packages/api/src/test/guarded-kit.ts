@@ -56,7 +56,7 @@ export async function guardViolations(d1: D1Like): Promise<string[]> {
   for (const r of RESOURCES) {
     for (const d of await all(
       d1,
-      `select code__c, count(*) as n from "${r}" where deleted_at is null and code__c is not null group by organization_id, code__c having n > 1`,
+      `select code__c, count(*) as n from "${r}" where deleted_at is null and code__c is not null group by code__c having n > 1`,
     ))
       out.push(`${r}: two live rows hold code ${String(d.code__c)}`)
     const nulls = await all(d1, `select id from "${r}" where lvl__c is null`)

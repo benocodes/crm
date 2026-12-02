@@ -38,8 +38,7 @@ export async function markRequested(
             qc.db
               .updateTable('connection_sync_state')
               .set({ sync_requested_at: at })
-              .where('connection_id', '=', connectionId)
-              .where('organization_id', '=', d.organizationId),
+              .where('connection_id', '=', connectionId),
           ),
         ],
         events: [],
@@ -71,8 +70,8 @@ export async function dueConnections(d: Pick<RequestDeps, 'binding' | 'organizat
     reads: (qc) => ({
       due: readSet(
         sql`select c.id as id from connections c
-          join connection_sync_state s on s.connection_id = c.id and s.organization_id = c.organization_id
-          where c.organization_id = ${d.organizationId} and c.deleted_at is null and c.status = 'active'
+          join connection_sync_state s on s.connection_id = c.id
+          where c.deleted_at is null and c.status = 'active'
             and not (s.lease_until is not null and s.lease_until >= ${at})
             and (s.last_success_at is null or s.last_success_at <= ${stale} or (s.lease_until is not null and s.lease_until < ${at})
               or (s.sync_requested_at is not null and (s.last_success_at is null or s.sync_requested_at > s.last_success_at)))

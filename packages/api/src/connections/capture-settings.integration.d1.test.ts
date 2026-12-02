@@ -112,18 +112,18 @@ describe('the connection record embeds the settings (D3)', () => {
 })
 
 // A read-only operation wrapping the read, to run it through the real plan phase the way a prepared program composes it.
-const run = async (connectionId: string, organizationId = e.organizationId): Promise<CaptureSettings | null> =>
+const run = async (connectionId: string): Promise<CaptureSettings | null> =>
   (
     await e.run(
       defineOperation<CaptureSettings | null>({
         name: 'test.capture_settings',
         mutates: false,
-        reads: (qc) => ({ settings: captureSettingsRead(qc, organizationId, connectionId).read }),
+        reads: (qc) => ({ settings: captureSettingsRead(qc, connectionId).read }),
         build: (found, qc) =>
           unit({
             steps: [],
             events: [],
-            decode: () => captureSettingsRead(qc, organizationId, connectionId).decode(found.maybe('settings')),
+            decode: () => captureSettingsRead(qc, connectionId).decode(found.maybe('settings')),
           }),
       }),
     )
@@ -177,14 +177,13 @@ describe('captureSettingsRead (D11, D12)', () => {
     expect((await run(other.id))!.blocked_domains).toEqual(['a.example', 'both.example', 'not-mine.example'])
   })
 
-  it('is null for an unknown connection, a soft-deleted one and another organisation’s id', async () => {
-    const c = await seedConnection()
+  it('is null for an unknown connection, and a soft-deleted one', async () => {
+    await seedConnection()
     const gone = await seedConnection()
     await label(gone.id, 'INBOX')
     await e.update('connections', gone.id, { deleted_at: SEED_AT })
     expect(await run('0190b2c4-0000-7000-8000-0000000000ff')).toBeNull()
     expect(await run(gone.id)).toBeNull()
-    expect(await run(c.id, '0190b2c4-0000-7000-8000-0000000000fe')).toBeNull()
   })
 
   it('is plain data (structuredClone survives), and one query per call whatever the list sizes', async () => {
@@ -200,7 +199,7 @@ describe('captureSettingsRead (D11, D12)', () => {
         name: 'test.one_read',
         mutates: false,
         reads: (qc) => {
-          const reads = { settings: captureSettingsRead(qc, e.organizationId, c.id).read }
+          const reads = { settings: captureSettingsRead(qc, c.id).read }
           keys = Object.keys(reads)
           return reads
         },

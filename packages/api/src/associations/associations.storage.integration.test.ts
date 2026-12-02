@@ -56,7 +56,6 @@ describe('associations.create', () => {
       a_id: c[1],
       b_type: 'tasks',
       b_id: t[1],
-      organization_id: e.organizationId,
     })
     // the other order too
     const c2 = await a.ent.contact()
@@ -142,7 +141,7 @@ describe('associations.create', () => {
     expect(await a.edges(false)).toHaveLength(0)
   })
 
-  it('refuses a missing, soft-deleted or other-organisation endpoint as 400 invalid_reference', async () => {
+  it('refuses a missing or soft-deleted endpoint as 400 invalid_reference', async () => {
     const c = await a.ent.contact()
     const gone = await a.ent.contact()
     await a.k.deleteContact(gone[1])
@@ -160,9 +159,6 @@ describe('associations.create', () => {
       const err = await a.fail('associations.create', { body: body(x, y) })
       expect([err.status, err.code], `${x} ${y}`).toEqual([400, 'invalid_reference'])
     }
-    // an endpoint that exists, seen from another organisation, does not exist
-    const other = await a.fail('associations.create', { body: body(c, t) }, { organizationId: uuidv7() })
-    expect([other.status, other.code]).toEqual([400, 'invalid_reference'])
     expect(await a.edges(false)).toHaveLength(0)
     expect(await a.events()).toHaveLength(0)
   })

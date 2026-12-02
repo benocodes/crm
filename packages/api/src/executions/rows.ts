@@ -9,7 +9,6 @@ import { COLUMN_KINDS, bind, type ColumnKind, type QueryContext } from '@vibase/
 export interface NewExecution {
   id: string
   at: string
-  organizationId: string
   createdBy: string
   authorisedBy: string
   actionRequestId: string | null
@@ -34,7 +33,6 @@ export function executionColumns(e: NewExecution): Record<string, string | numbe
     id: e.id,
     created_at: e.at,
     updated_at: e.at,
-    organization_id: e.organizationId,
     created_by: e.createdBy,
     authorised_by: e.authorisedBy,
     action_request_id: e.actionRequestId,

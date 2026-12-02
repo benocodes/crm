@@ -74,7 +74,6 @@ export async function seedMembership(
   d1: D1Like,
   opts: {
     id?: string
-    organizationId: string
     userId: string
     role: 'owner' | 'member'
     createdBy?: string
@@ -85,9 +84,9 @@ export async function seedMembership(
   const at = opts.at ?? SEED_AT
   await d1
     .prepare(
-      'INSERT INTO memberships (id, created_at, updated_at, organization_id, user_id, role, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO memberships (id, created_at, updated_at, user_id, role, created_by) VALUES (?, ?, ?, ?, ?, ?)',
     )
-    .bind(id, at, at, opts.organizationId, opts.userId, opts.role, opts.createdBy ?? opts.userId)
+    .bind(id, at, at, opts.userId, opts.role, opts.createdBy ?? opts.userId)
     .run()
   return id
 }
@@ -97,7 +96,6 @@ export async function seedAgent(
   d1: D1Like,
   opts: {
     id: string
-    organizationId: string
     createdBy: string
     name?: string
     scopes?: readonly string[]
@@ -108,17 +106,7 @@ export async function seedAgent(
   await d1.batch([
     d1.prepare('INSERT INTO principals (id, kind, created_at) VALUES (?, ?, ?)').bind(opts.id, 'agent', at),
     d1
-      .prepare(
-        'INSERT INTO agents (id, created_at, updated_at, organization_id, name, scopes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      )
-      .bind(
-        opts.id,
-        at,
-        at,
-        opts.organizationId,
-        opts.name ?? 'seeded-agent',
-        JSON.stringify(opts.scopes ?? []),
-        opts.createdBy,
-      ),
+      .prepare('INSERT INTO agents (id, created_at, updated_at, name, scopes, created_by) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(opts.id, at, at, opts.name ?? 'seeded-agent', JSON.stringify(opts.scopes ?? []), opts.createdBy),
   ])
 }

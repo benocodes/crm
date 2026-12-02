@@ -72,7 +72,7 @@ describe('isolation on D1: one organisation per database (D18)', () => {
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe('organization_forbidden')
   })
 
-  it('the schema refuses a second organisation and any tenant row for it', async () => {
+  it('the schema refuses a second organisation (no tenant row carries one any more, CORE799 799.3)', async () => {
     const second = uuidv7()
     const fail = async (q: string, ...p: unknown[]) =>
       String(
@@ -89,14 +89,6 @@ describe('isolation on D1: one organisation per database (D18)', () => {
       await fail(
         "insert into organizations (id, created_at, updated_at, name) values (?, '2026-10-22T08:00:00.000Z', '2026-10-22T08:00:00.000Z', 'x')",
         second,
-      ),
-    ).toMatch(/FOREIGN KEY/i)
-    expect(
-      await fail(
-        "insert into tasks (id, organization_id, title, created_by, created_at, updated_at) values (?, ?, 't', ?, '2026-10-22T08:00:00.000Z', '2026-10-22T08:00:00.000Z')",
-        uuidv7(),
-        second,
-        e.userId,
       ),
     ).toMatch(/FOREIGN KEY/i)
   })

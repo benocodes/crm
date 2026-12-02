@@ -43,13 +43,12 @@ const program = defineOperation<string>({
         step(
           qc.db
             .insertInto('events')
-            .columns(['id', 'organization_id', 'type', 'resource_type', 'resource_id', 'actor_id', 'created_at'])
+            .columns(['id', 'type', 'resource_type', 'resource_id', 'actor_id', 'created_at'])
             .expression((eb) =>
               eb
                 .selectFrom('tasks')
                 .select([
                   bind(qc, 'uuid', EVENT).as('id'),
-                  'tasks.organization_id as organization_id',
                   bind(qc, 'text', 'task.updated').as('type'),
                   bind(qc, 'text', 'task').as('resource_type'),
                   'tasks.id as resource_id',

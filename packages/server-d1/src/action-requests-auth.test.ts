@@ -93,10 +93,8 @@ async function seedKey(org: string, scopes: string[]): Promise<string> {
   const agentId = uuidv7(NOW)
   await w.d1.prepare("insert into principals (id, kind, created_at) values (?, 'agent', ?)").bind(agentId, at).run()
   await w.d1
-    .prepare(
-      'insert into agents (id, created_at, updated_at, organization_id, name, scopes, created_by) values (?, ?, ?, ?, ?, ?, ?)',
-    )
-    .bind(agentId, at, at, org, 'keyed', JSON.stringify(scopes), system)
+    .prepare('insert into agents (id, created_at, updated_at, name, scopes, created_by) values (?, ?, ?, ?, ?, ?)')
+    .bind(agentId, at, at, 'keyed', JSON.stringify(scopes), system)
     .run()
   const secret = await generateApiKey((n) => crypto.getRandomValues(new Uint8Array(n)))
   // [[CORE329]]: keys live in the control plane only.

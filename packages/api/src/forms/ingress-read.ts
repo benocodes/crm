@@ -7,7 +7,6 @@ import { readMaybe, StorageError, type QueryContext, type Read, type Row } from 
  */
 export interface FormIngress {
   form_id: string
-  organization_id: string
   name: string
   enabled: boolean
   allowed_origins: string[]
@@ -35,7 +34,6 @@ export function formIngressRead(
     .selectFrom('forms')
     .select([
       'forms.id as form_id',
-      'forms.organization_id',
       'forms.name',
       'forms.enabled',
       'forms.email_field',
@@ -43,10 +41,10 @@ export function formIngressRead(
       'forms.name_field',
       'forms.consent_text',
       'forms.challenge',
-      sql<string>`(select json_group_array("form_allowed_origins"."origin" order by "form_allowed_origins"."origin") from "form_allowed_origins" where "form_allowed_origins"."form_id" = "forms"."id" and "form_allowed_origins"."organization_id" = "forms"."organization_id")`.as(
+      sql<string>`(select json_group_array("form_allowed_origins"."origin" order by "form_allowed_origins"."origin") from "form_allowed_origins" where "form_allowed_origins"."form_id" = "forms"."id")`.as(
         'allowed_origins',
       ),
-      sql<string>`(select json_group_array("form_tags"."tag_id" order by "form_tags"."tag_id") from "form_tags" join "tags" on "tags"."id" = "form_tags"."tag_id" where "form_tags"."form_id" = "forms"."id" and "form_tags"."organization_id" = "forms"."organization_id" and "tags"."deleted_at" is null)`.as(
+      sql<string>`(select json_group_array("form_tags"."tag_id" order by "form_tags"."tag_id") from "form_tags" join "tags" on "tags"."id" = "form_tags"."tag_id" where "form_tags"."form_id" = "forms"."id" and "tags"."deleted_at" is null)`.as(
         'tag_ids',
       ),
     ])
@@ -65,7 +63,6 @@ export function decodeFormIngress(row: Row | null): FormIngress | null {
   if (!row) return null
   return {
     form_id: String(row.form_id),
-    organization_id: String(row.organization_id),
     name: String(row.name),
     enabled: row.enabled === true || row.enabled === 1 || row.enabled === '1',
     allowed_origins: list(row.allowed_origins),

@@ -28,7 +28,7 @@ const USER = '0190b2c4-0000-7000-8000-00000000b001'
 const AT = '2026-11-30T09:00:00.000Z'
 const id = (n: number) => `0190b2c4-0000-7000-8000-0000000000${String(n).padStart(2, '0')}`
 const CONTACT_A = id(1)
-const base = { organization_id: ORG, created_at: AT, created_by: USER }
+const base = { created_at: AT, created_by: USER }
 const ident = (n: number, over: Record<string, unknown>) => ({
   id: id(n),
   ...base,
