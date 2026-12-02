@@ -133,7 +133,9 @@ describe('the link resources are gone ([[CORE805]] D11, 805.3)', () => {
 
   it('the catalogue and the schema have neither table, neither their indexes', async () => {
     const found = await k.d1
-      .prepare("SELECT name FROM sqlite_master WHERE name LIKE '%contact\\_files%' ESCAPE '\\' OR name LIKE '%company\\_files%' ESCAPE '\\'")
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE name LIKE '%contact\\_files%' ESCAPE '\\' OR name LIKE '%company\\_files%' ESCAPE '\\'",
+      )
       .all()
     expect(found.results).toEqual([])
     const schema = await k.call(owner, 'GET', '/meta/v1/schema')

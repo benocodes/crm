@@ -173,9 +173,9 @@ describe('CORE25 load-time checks (embeds, custom filters, the files reference)'
   it('a live reference to files is refused: files has no deleted_at', () => {
     const link = (live: boolean) =>
       ({
-        name: 'contact_files',
-        eventName: 'contact_file',
-        table: 'contact_files' as const,
+        name: 'message_attachments',
+        eventName: 'message_attachment',
+        table: 'message_attachments' as const,
         record: z.object({ id: z.uuid(), file_id: z.uuid() }),
         references: { file_id: { table: 'files', live } },
       }) as never

@@ -2073,8 +2073,8 @@
       ]
     },
     {
-      "name": "contact-files-links",
-      "about": "a contact links to a file (contact_file.created), a second live link for the pair is 409 link_exists (no 500, ON CONFLICT backstop), a file the organisation does not hold is 400 invalid_reference, delete emits contact_file.deleted, the pair can be linked again, a deleted link deletes 404, filters list the links",
+      "name": "file-on-contact-association",
+      "about": "a contact links to a file through an association (association.created), a second live link for the pair is refused, a file the organisation does not hold is refused, the link lists from both ends, delete emits association.deleted, the pair can be linked again, a deleted link deletes 404",
       "steps": [
         {
           "as": "user",
@@ -2165,32 +2165,40 @@
           "as": "user",
           "at": "2026-10-22T09:02:00.000Z",
           "method": "POST",
-          "path": "/api/v1/contact-files",
+          "path": "/api/v1/associations",
           "request": {
-            "contact_id": "{k}",
-            "file_id": "{f}"
+            "a_type": "contacts",
+            "a_id": "{k}",
+            "b_type": "files",
+            "b_id": "{f}"
           },
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000067",
-            "contact_id": "0190b2c4-0000-7000-8000-000001000065",
-            "file_id": "0190b2c4-0000-7000-8000-000001000030",
+            "a_type": "contacts",
+            "a_id": "0190b2c4-0000-7000-8000-000001000065",
+            "b_type": "files",
+            "b_id": "0190b2c4-0000-7000-8000-000001000030",
+            "relation": "related_to",
             "created_by": "0190b2c4-0000-7000-8000-00000000b001",
             "created_at": "2026-10-22T09:02:00.000Z",
             "updated_at": "2026-10-22T09:02:00.000Z"
           },
           "events": [
             {
-              "type": "contact_file.created",
-              "resource_type": "contact_file",
+              "type": "association.created",
+              "resource_type": "association",
               "resource_id": "0190b2c4-0000-7000-8000-000001000067",
               "actor_id": "0190b2c4-0000-7000-8000-00000000b001",
               "created_at": "2026-10-22T09:02:00.000Z",
               "before": null,
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000067",
-                "file_id": "0190b2c4-0000-7000-8000-000001000030",
-                "contact_id": "0190b2c4-0000-7000-8000-000001000065",
+                "a_id": "0190b2c4-0000-7000-8000-000001000065",
+                "b_id": "0190b2c4-0000-7000-8000-000001000030",
+                "a_type": "contacts",
+                "b_type": "files",
+                "relation": "related_to",
                 "created_at": "2026-10-22T09:02:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:02:00.000Z"
@@ -2202,16 +2210,18 @@
           "as": "user",
           "at": "2026-10-22T09:03:00.000Z",
           "method": "POST",
-          "path": "/api/v1/contact-files",
+          "path": "/api/v1/associations",
           "request": {
-            "contact_id": "{k}",
-            "file_id": "{f}"
+            "a_type": "contacts",
+            "a_id": "{k}",
+            "b_type": "files",
+            "b_id": "{f}"
           },
           "status": 409,
           "response": {
             "error": {
-              "code": "link_exists",
-              "message": "a live link to file 0190b2c4-0000-7000-8000-000001000030 already exists (0190b2c4-0000-7000-8000-000001000067)"
+              "code": "association_exists",
+              "message": "an association between these records already exists (0190b2c4-0000-7000-8000-000001000067)"
             }
           },
           "events": []
@@ -2220,10 +2230,12 @@
           "as": "user",
           "at": "2026-10-22T09:04:00.000Z",
           "method": "POST",
-          "path": "/api/v1/contact-files",
+          "path": "/api/v1/associations",
           "request": {
-            "contact_id": "{k}",
-            "file_id": "0190b2c4-0000-7000-8000-00000000dead"
+            "a_type": "contacts",
+            "a_id": "{k}",
+            "b_type": "files",
+            "b_id": "0190b2c4-0000-7000-8000-00000000dead"
           },
           "status": 400,
           "response": {
@@ -2238,16 +2250,21 @@
           "as": "user",
           "at": "2026-10-22T09:05:00.000Z",
           "method": "GET",
-          "path": "/api/v1/contact-files/{l}",
+          "path": "/api/v1/associations?type=contacts&id={k}",
           "request": null,
           "status": 200,
           "response": {
-            "id": "0190b2c4-0000-7000-8000-000001000067",
-            "contact_id": "0190b2c4-0000-7000-8000-000001000065",
-            "file_id": "0190b2c4-0000-7000-8000-000001000030",
-            "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-            "created_at": "2026-10-22T09:02:00.000Z",
-            "updated_at": "2026-10-22T09:02:00.000Z"
+            "data": [
+              {
+                "id": "0190b2c4-0000-7000-8000-000001000067",
+                "relation": "related_to",
+                "neighbour_type": "files",
+                "neighbour_id": "0190b2c4-0000-7000-8000-000001000030",
+                "created_by": "0190b2c4-0000-7000-8000-00000000b001",
+                "created_at": "2026-10-22T09:02:00.000Z"
+              }
+            ],
+            "next_cursor": null
           },
           "events": []
         },
@@ -2255,18 +2272,18 @@
           "as": "user",
           "at": "2026-10-22T09:06:00.000Z",
           "method": "GET",
-          "path": "/api/v1/contact-files?contact_id={k}",
+          "path": "/api/v1/associations?type=files&id={f}",
           "request": null,
           "status": 200,
           "response": {
             "data": [
               {
                 "id": "0190b2c4-0000-7000-8000-000001000067",
-                "contact_id": "0190b2c4-0000-7000-8000-000001000065",
-                "file_id": "0190b2c4-0000-7000-8000-000001000030",
+                "relation": "related_to",
+                "neighbour_type": "contacts",
+                "neighbour_id": "0190b2c4-0000-7000-8000-000001000065",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "created_at": "2026-10-22T09:02:00.000Z",
-                "updated_at": "2026-10-22T09:02:00.000Z"
+                "created_at": "2026-10-22T09:02:00.000Z"
               }
             ],
             "next_cursor": null
@@ -2277,21 +2294,24 @@
           "as": "agent",
           "at": "2026-10-22T09:07:00.000Z",
           "method": "DELETE",
-          "path": "/api/v1/contact-files/{l}",
+          "path": "/api/v1/associations/{l}",
           "request": null,
           "status": 204,
           "response": null,
           "events": [
             {
-              "type": "contact_file.deleted",
-              "resource_type": "contact_file",
+              "type": "association.deleted",
+              "resource_type": "association",
               "resource_id": "0190b2c4-0000-7000-8000-000001000067",
               "actor_id": "0190b2c4-0000-7000-8000-00000000c001",
               "created_at": "2026-10-22T09:07:00.000Z",
               "before": {
                 "id": "0190b2c4-0000-7000-8000-000001000067",
-                "file_id": "0190b2c4-0000-7000-8000-000001000030",
-                "contact_id": "0190b2c4-0000-7000-8000-000001000065",
+                "a_id": "0190b2c4-0000-7000-8000-000001000065",
+                "b_id": "0190b2c4-0000-7000-8000-000001000030",
+                "a_type": "contacts",
+                "b_type": "files",
+                "relation": "related_to",
                 "created_at": "2026-10-22T09:02:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:02:00.000Z"
@@ -2303,75 +2323,73 @@
         {
           "as": "user",
           "at": "2026-10-22T09:08:00.000Z",
-          "method": "GET",
-          "path": "/api/v1/contact-files?file_id={f}",
-          "request": null,
-          "status": 200,
-          "response": {
-            "data": [],
-            "next_cursor": null
-          },
-          "events": []
-        },
-        {
-          "as": "user",
-          "at": "2026-10-22T09:09:00.000Z",
           "method": "POST",
-          "path": "/api/v1/contact-files",
+          "path": "/api/v1/associations",
           "request": {
-            "contact_id": "{k}",
-            "file_id": "{f}"
+            "a_type": "contacts",
+            "a_id": "{k}",
+            "b_type": "files",
+            "b_id": "{f}"
           },
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000074",
-            "contact_id": "0190b2c4-0000-7000-8000-000001000065",
-            "file_id": "0190b2c4-0000-7000-8000-000001000030",
+            "a_type": "contacts",
+            "a_id": "0190b2c4-0000-7000-8000-000001000065",
+            "b_type": "files",
+            "b_id": "0190b2c4-0000-7000-8000-000001000030",
+            "relation": "related_to",
             "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-            "created_at": "2026-10-22T09:09:00.000Z",
-            "updated_at": "2026-10-22T09:09:00.000Z"
+            "created_at": "2026-10-22T09:08:00.000Z",
+            "updated_at": "2026-10-22T09:08:00.000Z"
           },
           "events": [
             {
-              "type": "contact_file.created",
-              "resource_type": "contact_file",
+              "type": "association.created",
+              "resource_type": "association",
               "resource_id": "0190b2c4-0000-7000-8000-000001000074",
               "actor_id": "0190b2c4-0000-7000-8000-00000000b001",
-              "created_at": "2026-10-22T09:09:00.000Z",
+              "created_at": "2026-10-22T09:08:00.000Z",
               "before": null,
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000074",
-                "file_id": "0190b2c4-0000-7000-8000-000001000030",
-                "contact_id": "0190b2c4-0000-7000-8000-000001000065",
-                "created_at": "2026-10-22T09:09:00.000Z",
+                "a_id": "0190b2c4-0000-7000-8000-000001000065",
+                "b_id": "0190b2c4-0000-7000-8000-000001000030",
+                "a_type": "contacts",
+                "b_type": "files",
+                "relation": "related_to",
+                "created_at": "2026-10-22T09:08:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:09:00.000Z"
+                "updated_at": "2026-10-22T09:08:00.000Z"
               }
             }
           ]
         },
         {
           "as": "user",
-          "at": "2026-10-22T09:10:00.000Z",
+          "at": "2026-10-22T09:09:00.000Z",
           "method": "DELETE",
-          "path": "/api/v1/contact-files/{l2}",
+          "path": "/api/v1/associations/{l2}",
           "request": null,
           "status": 204,
           "response": null,
           "events": [
             {
-              "type": "contact_file.deleted",
-              "resource_type": "contact_file",
+              "type": "association.deleted",
+              "resource_type": "association",
               "resource_id": "0190b2c4-0000-7000-8000-000001000074",
               "actor_id": "0190b2c4-0000-7000-8000-00000000b001",
-              "created_at": "2026-10-22T09:10:00.000Z",
+              "created_at": "2026-10-22T09:09:00.000Z",
               "before": {
                 "id": "0190b2c4-0000-7000-8000-000001000074",
-                "file_id": "0190b2c4-0000-7000-8000-000001000030",
-                "contact_id": "0190b2c4-0000-7000-8000-000001000065",
-                "created_at": "2026-10-22T09:09:00.000Z",
+                "a_id": "0190b2c4-0000-7000-8000-000001000065",
+                "b_id": "0190b2c4-0000-7000-8000-000001000030",
+                "a_type": "contacts",
+                "b_type": "files",
+                "relation": "related_to",
+                "created_at": "2026-10-22T09:08:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:09:00.000Z"
+                "updated_at": "2026-10-22T09:08:00.000Z"
               },
               "after": null
             }
@@ -2379,15 +2397,15 @@
         },
         {
           "as": "user",
-          "at": "2026-10-22T09:11:00.000Z",
+          "at": "2026-10-22T09:10:00.000Z",
           "method": "DELETE",
-          "path": "/api/v1/contact-files/{l}",
+          "path": "/api/v1/associations/{l}",
           "request": null,
           "status": 404,
           "response": {
             "error": {
               "code": "not_found",
-              "message": "contact_file not found"
+              "message": "association not found"
             }
           },
           "events": []
@@ -2395,8 +2413,8 @@
       ]
     },
     {
-      "name": "company-files-links",
-      "about": "the same for companies: create, link_exists, invalid_reference for an unknown company, delete with its event, relink; the old link stays deleted, the new one reads",
+      "name": "file-on-company-association",
+      "about": "the same for companies: create, duplicate, missing file, list from both ends, delete with its event, relink",
       "steps": [
         {
           "as": "user",
@@ -2484,32 +2502,40 @@
           "as": "user",
           "at": "2026-10-22T09:02:00.000Z",
           "method": "POST",
-          "path": "/api/v1/company-files",
+          "path": "/api/v1/associations",
           "request": {
-            "company_id": "{c}",
-            "file_id": "{f}"
+            "a_type": "companies",
+            "a_id": "{c}",
+            "b_type": "files",
+            "b_id": "{f}"
           },
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000067",
-            "company_id": "0190b2c4-0000-7000-8000-000001000065",
-            "file_id": "0190b2c4-0000-7000-8000-000001000030",
+            "a_type": "companies",
+            "a_id": "0190b2c4-0000-7000-8000-000001000065",
+            "b_type": "files",
+            "b_id": "0190b2c4-0000-7000-8000-000001000030",
+            "relation": "related_to",
             "created_by": "0190b2c4-0000-7000-8000-00000000b001",
             "created_at": "2026-10-22T09:02:00.000Z",
             "updated_at": "2026-10-22T09:02:00.000Z"
           },
           "events": [
             {
-              "type": "company_file.created",
-              "resource_type": "company_file",
+              "type": "association.created",
+              "resource_type": "association",
               "resource_id": "0190b2c4-0000-7000-8000-000001000067",
               "actor_id": "0190b2c4-0000-7000-8000-00000000b001",
               "created_at": "2026-10-22T09:02:00.000Z",
               "before": null,
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000067",
-                "file_id": "0190b2c4-0000-7000-8000-000001000030",
-                "company_id": "0190b2c4-0000-7000-8000-000001000065",
+                "a_id": "0190b2c4-0000-7000-8000-000001000065",
+                "b_id": "0190b2c4-0000-7000-8000-000001000030",
+                "a_type": "companies",
+                "b_type": "files",
+                "relation": "related_to",
                 "created_at": "2026-10-22T09:02:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:02:00.000Z"
@@ -2521,16 +2547,18 @@
           "as": "user",
           "at": "2026-10-22T09:03:00.000Z",
           "method": "POST",
-          "path": "/api/v1/company-files",
+          "path": "/api/v1/associations",
           "request": {
-            "company_id": "{c}",
-            "file_id": "{f}"
+            "a_type": "companies",
+            "a_id": "{c}",
+            "b_type": "files",
+            "b_id": "{f}"
           },
           "status": 409,
           "response": {
             "error": {
-              "code": "link_exists",
-              "message": "a live link to file 0190b2c4-0000-7000-8000-000001000030 already exists (0190b2c4-0000-7000-8000-000001000067)"
+              "code": "association_exists",
+              "message": "an association between these records already exists (0190b2c4-0000-7000-8000-000001000067)"
             }
           },
           "events": []
@@ -2539,10 +2567,12 @@
           "as": "user",
           "at": "2026-10-22T09:04:00.000Z",
           "method": "POST",
-          "path": "/api/v1/company-files",
+          "path": "/api/v1/associations",
           "request": {
-            "company_id": "0190b2c4-0000-7000-8000-00000000dead",
-            "file_id": "{f}"
+            "a_type": "companies",
+            "a_id": "{c}",
+            "b_type": "files",
+            "b_id": "0190b2c4-0000-7000-8000-00000000dead"
           },
           "status": 400,
           "response": {
@@ -2557,18 +2587,18 @@
           "as": "user",
           "at": "2026-10-22T09:05:00.000Z",
           "method": "GET",
-          "path": "/api/v1/company-files?company_id={c}",
+          "path": "/api/v1/associations?type=companies&id={c}",
           "request": null,
           "status": 200,
           "response": {
             "data": [
               {
                 "id": "0190b2c4-0000-7000-8000-000001000067",
-                "company_id": "0190b2c4-0000-7000-8000-000001000065",
-                "file_id": "0190b2c4-0000-7000-8000-000001000030",
+                "relation": "related_to",
+                "neighbour_type": "files",
+                "neighbour_id": "0190b2c4-0000-7000-8000-000001000030",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "created_at": "2026-10-22T09:02:00.000Z",
-                "updated_at": "2026-10-22T09:02:00.000Z"
+                "created_at": "2026-10-22T09:02:00.000Z"
               }
             ],
             "next_cursor": null
@@ -2578,22 +2608,47 @@
         {
           "as": "user",
           "at": "2026-10-22T09:06:00.000Z",
+          "method": "GET",
+          "path": "/api/v1/associations?type=files&id={f}",
+          "request": null,
+          "status": 200,
+          "response": {
+            "data": [
+              {
+                "id": "0190b2c4-0000-7000-8000-000001000067",
+                "relation": "related_to",
+                "neighbour_type": "companies",
+                "neighbour_id": "0190b2c4-0000-7000-8000-000001000065",
+                "created_by": "0190b2c4-0000-7000-8000-00000000b001",
+                "created_at": "2026-10-22T09:02:00.000Z"
+              }
+            ],
+            "next_cursor": null
+          },
+          "events": []
+        },
+        {
+          "as": "agent",
+          "at": "2026-10-22T09:07:00.000Z",
           "method": "DELETE",
-          "path": "/api/v1/company-files/{l}",
+          "path": "/api/v1/associations/{l}",
           "request": null,
           "status": 204,
           "response": null,
           "events": [
             {
-              "type": "company_file.deleted",
-              "resource_type": "company_file",
+              "type": "association.deleted",
+              "resource_type": "association",
               "resource_id": "0190b2c4-0000-7000-8000-000001000067",
-              "actor_id": "0190b2c4-0000-7000-8000-00000000b001",
-              "created_at": "2026-10-22T09:06:00.000Z",
+              "actor_id": "0190b2c4-0000-7000-8000-00000000c001",
+              "created_at": "2026-10-22T09:07:00.000Z",
               "before": {
                 "id": "0190b2c4-0000-7000-8000-000001000067",
-                "file_id": "0190b2c4-0000-7000-8000-000001000030",
-                "company_id": "0190b2c4-0000-7000-8000-000001000065",
+                "a_id": "0190b2c4-0000-7000-8000-000001000065",
+                "b_id": "0190b2c4-0000-7000-8000-000001000030",
+                "a_type": "companies",
+                "b_type": "files",
+                "relation": "related_to",
                 "created_at": "2026-10-22T09:02:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:02:00.000Z"
@@ -2604,70 +2659,91 @@
         },
         {
           "as": "user",
-          "at": "2026-10-22T09:07:00.000Z",
+          "at": "2026-10-22T09:08:00.000Z",
           "method": "POST",
-          "path": "/api/v1/company-files",
+          "path": "/api/v1/associations",
           "request": {
-            "company_id": "{c}",
-            "file_id": "{f}"
+            "a_type": "companies",
+            "a_id": "{c}",
+            "b_type": "files",
+            "b_id": "{f}"
           },
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000074",
-            "company_id": "0190b2c4-0000-7000-8000-000001000065",
-            "file_id": "0190b2c4-0000-7000-8000-000001000030",
+            "a_type": "companies",
+            "a_id": "0190b2c4-0000-7000-8000-000001000065",
+            "b_type": "files",
+            "b_id": "0190b2c4-0000-7000-8000-000001000030",
+            "relation": "related_to",
             "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-            "created_at": "2026-10-22T09:07:00.000Z",
-            "updated_at": "2026-10-22T09:07:00.000Z"
+            "created_at": "2026-10-22T09:08:00.000Z",
+            "updated_at": "2026-10-22T09:08:00.000Z"
           },
           "events": [
             {
-              "type": "company_file.created",
-              "resource_type": "company_file",
+              "type": "association.created",
+              "resource_type": "association",
               "resource_id": "0190b2c4-0000-7000-8000-000001000074",
               "actor_id": "0190b2c4-0000-7000-8000-00000000b001",
-              "created_at": "2026-10-22T09:07:00.000Z",
+              "created_at": "2026-10-22T09:08:00.000Z",
               "before": null,
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000074",
-                "file_id": "0190b2c4-0000-7000-8000-000001000030",
-                "company_id": "0190b2c4-0000-7000-8000-000001000065",
-                "created_at": "2026-10-22T09:07:00.000Z",
+                "a_id": "0190b2c4-0000-7000-8000-000001000065",
+                "b_id": "0190b2c4-0000-7000-8000-000001000030",
+                "a_type": "companies",
+                "b_type": "files",
+                "relation": "related_to",
+                "created_at": "2026-10-22T09:08:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:07:00.000Z"
+                "updated_at": "2026-10-22T09:08:00.000Z"
               }
             }
           ]
         },
         {
           "as": "user",
-          "at": "2026-10-22T09:08:00.000Z",
-          "method": "GET",
-          "path": "/api/v1/company-files/{l}",
+          "at": "2026-10-22T09:09:00.000Z",
+          "method": "DELETE",
+          "path": "/api/v1/associations/{l2}",
+          "request": null,
+          "status": 204,
+          "response": null,
+          "events": [
+            {
+              "type": "association.deleted",
+              "resource_type": "association",
+              "resource_id": "0190b2c4-0000-7000-8000-000001000074",
+              "actor_id": "0190b2c4-0000-7000-8000-00000000b001",
+              "created_at": "2026-10-22T09:09:00.000Z",
+              "before": {
+                "id": "0190b2c4-0000-7000-8000-000001000074",
+                "a_id": "0190b2c4-0000-7000-8000-000001000065",
+                "b_id": "0190b2c4-0000-7000-8000-000001000030",
+                "a_type": "companies",
+                "b_type": "files",
+                "relation": "related_to",
+                "created_at": "2026-10-22T09:08:00.000Z",
+                "created_by": "0190b2c4-0000-7000-8000-00000000b001",
+                "updated_at": "2026-10-22T09:08:00.000Z"
+              },
+              "after": null
+            }
+          ]
+        },
+        {
+          "as": "user",
+          "at": "2026-10-22T09:10:00.000Z",
+          "method": "DELETE",
+          "path": "/api/v1/associations/{l}",
           "request": null,
           "status": 404,
           "response": {
             "error": {
               "code": "not_found",
-              "message": "company_file not found"
+              "message": "association not found"
             }
-          },
-          "events": []
-        },
-        {
-          "as": "user",
-          "at": "2026-10-22T09:09:00.000Z",
-          "method": "GET",
-          "path": "/api/v1/company-files/{l2}",
-          "request": null,
-          "status": 200,
-          "response": {
-            "id": "0190b2c4-0000-7000-8000-000001000074",
-            "company_id": "0190b2c4-0000-7000-8000-000001000065",
-            "file_id": "0190b2c4-0000-7000-8000-000001000030",
-            "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-            "created_at": "2026-10-22T09:07:00.000Z",
-            "updated_at": "2026-10-22T09:07:00.000Z"
           },
           "events": []
         }

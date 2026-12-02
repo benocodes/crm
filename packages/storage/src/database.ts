@@ -214,15 +214,6 @@ export interface FilesTable {
   sha256: string
   storage_key: string
 }
-export interface ContactFilesTable {
-  id: string
-  created_at: Timestamp
-  updated_at: Timestamp
-  created_by: string
-  deleted_at: NullableTimestamp
-  contact_id: string
-  file_id: string
-}
 /** [[CORE74]] ([[CORE62]] D17): a Markdown note; D1 only (no Postgres table). */
 export interface NotesTable {
   id: string
@@ -402,15 +393,6 @@ export interface AssociationsTable {
   b_id: string
   relation: 'related_to'
 }
-export interface CompanyFilesTable {
-  id: string
-  created_at: Timestamp
-  updated_at: Timestamp
-  created_by: string
-  deleted_at: NullableTimestamp
-  company_id: string
-  file_id: string
-}
 export interface InteractionParticipantsTable {
   id: string
   created_at: Timestamp
@@ -536,8 +518,6 @@ export interface StorageDatabase {
   messages: MessagesTable
   interactions: InteractionsTable
   files: FilesTable
-  contact_files: ContactFilesTable
-  company_files: CompanyFilesTable
   associations: AssociationsTable
   notes: NotesTable
   tags: TagsTable
@@ -744,24 +724,6 @@ export const COLUMN_KINDS = {
     size_bytes: 'integer',
     sha256: 'text',
     storage_key: 'text',
-  },
-  contact_files: {
-    id: 'uuid',
-    created_at: 'timestamp',
-    updated_at: 'timestamp',
-    created_by: 'uuid',
-    deleted_at: 'timestamp',
-    contact_id: 'uuid',
-    file_id: 'uuid',
-  },
-  company_files: {
-    id: 'uuid',
-    created_at: 'timestamp',
-    updated_at: 'timestamp',
-    created_by: 'uuid',
-    deleted_at: 'timestamp',
-    company_id: 'uuid',
-    file_id: 'uuid',
   },
   notes: {
     id: 'uuid',

@@ -31,7 +31,12 @@ beforeEach(async () => {
     .run()
 })
 const all = async (sql: string, ...binds: unknown[]) =>
-  ((await d1.prepare(sql).bind(...binds).all()).results ?? []) as Record<string, unknown>[]
+  ((
+    await d1
+      .prepare(sql)
+      .bind(...binds)
+      .all()
+  ).results ?? []) as Record<string, unknown>[]
 
 describe('record_links', () => {
   it('has exactly the spec columns in order', async () => {
@@ -89,8 +94,7 @@ describe('record_links', () => {
     for (const p of [await plan('contacts', CONTACT), await plan('files', FILE)]) {
       expect(p).toMatch(/idx_associations_a/)
       expect(p).toMatch(/idx_associations_b/)
-      expect(p).not.toMatch(/SCAN (associations|a)\b(?! USING)/)
-      expect(p).not.toMatch(/SCAN .*(?<!USING INDEX \w+)$/m)
+      expect(p).not.toMatch(/\bSCAN\b/)
     }
   })
 })

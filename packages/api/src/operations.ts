@@ -23,9 +23,7 @@ import { Registry, type AnyResource, type TenantOperation } from './registry.js'
 import { agents } from './resources/agents.js'
 import { createBuiltIns, defaultBuiltIns } from './resources/built-ins.js'
 import type { ExtendDeclarations } from './custom/extend.js'
-import { companyFiles } from './resources/company-files.js'
 import { connections } from './resources/connections.js'
-import { contactFiles } from './resources/contact-files.js'
 import { files } from './resources/files.js'
 import { identities } from './resources/identities.js'
 import { interactions } from './resources/interactions.js'
@@ -84,13 +82,7 @@ export function createVibaseRegistry(
   )
   for (const op of connectionOperations(options.connections ?? null)) registry.register(op)
   for (const op of dealOperations(b)) registry.register(op)
-  registry
-    .registerResource(threads)
-    .registerResource(messages)
-    .registerResource(interactions)
-    .registerResource(files)
-    .registerResource(contactFiles)
-    .registerResource(companyFiles)
+  registry.registerResource(threads).registerResource(messages).registerResource(interactions).registerResource(files)
   assertNeighbours(endpointTypesOf(registry.resources()))
   for (const op of associationOperations(() => registry.resources())) registry.register(op)
   for (const op of contentOperations()) registry.register(op)

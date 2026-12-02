@@ -107,19 +107,6 @@ export const fixtures: Record<string, ContractFixture> = {
   messages: { make: async (kit) => ({ id: (await kit.capture()).captured[0]!.message_id }) },
   interactions: { make: async (kit) => ({ id: (await kit.capture()).captured[0]!.interaction_id }) },
   files: { make: async (kit) => ({ id: await storedFileId(kit) }) },
-  contact_files: {
-    input: async (kit) => ({
-      contact_id: (await kit.post('/api/v1/contacts', { name: 'Linked' })).id,
-      file_id: await storedFileId(kit),
-    }),
-  },
-  company_files: {
-    input: async (kit) => ({
-      company_id: (await kit.post('/api/v1/companies', { name: 'Linked co', domain: `l-${randomUUID()}.example.com` }))
-        .id,
-      file_id: await storedFileId(kit),
-    }),
-  },
 }
 
 /** A fresh pipeline with one open stage, through the public API; returns the stage id. */

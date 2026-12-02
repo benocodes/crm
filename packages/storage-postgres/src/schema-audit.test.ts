@@ -82,7 +82,7 @@ describe('schema audit normalisers', () => {
     ])
   })
   it('D1 check names: none, when every named CHECK is a canonical _uuid or _timestamp one', () => {
-    expect(d1CheckNames(createTable('0001_genesis.sql', 'contact_files'))).toEqual([])
+    expect(d1CheckNames(createTable('0001_genesis.sql', 'threads'))).toEqual([])
   })
 })
 

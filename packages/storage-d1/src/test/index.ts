@@ -171,8 +171,6 @@ export async function clearD1(d1: D1Like): Promise<void> {
     'pipeline_stages',
     'pipelines',
     'notes',
-    'contact_files',
-    'company_files',
     'messages',
     'files',
     'threads',

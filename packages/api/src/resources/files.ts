@@ -4,7 +4,7 @@ import { withColumnSorts } from '../storage/sorts.js'
 import { withColumnFilters } from '../storage/column-filters.js'
 
 /**
- * Read-only ([[CORE25]] D26), `files:read`: the file's metadata. `storage_key` is not in the record (the bytes are
+ * Read-only ([[CORE25]] D26), `files:read`: the file's metadata; linked to contacts and companies through associations ([[CORE805]]). `storage_key` is not in the record (the bytes are
  * served by the content operation of [[CORE58]]). `size_bytes` is a JSON number on both engines (Postgres stores bigint).
  */
 export const files = withColumnFilters(
@@ -14,6 +14,9 @@ export const files = withColumnFilters(
       name: 'files',
       eventName: 'file',
       table: 'files',
+      // [[CORE805]] D10: a file on a contact or a company is one association; a file is live when its row exists (no `deleted_at`).
+      associable: true,
+      neighbours: ['contacts', 'companies'],
       scopeResource: 'files',
       operations: ['list', 'get'],
       record: z.object({

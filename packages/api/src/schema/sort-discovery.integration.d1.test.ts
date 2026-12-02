@@ -123,7 +123,7 @@ describe('indexed is the plan fact (CORE187 D16)', () => {
     }
     expect(n).toBeGreaterThan(60)
   })
-  it('literals: messages.occurred_at and tasks.id are indexed; messages.created_at, contacts.name, contacts.last_contacted_at are not; contact_files.id is, now that no index leads with organization_id (CORE798)', async () => {
+  it('literals: messages.occurred_at and tasks.id are indexed; messages.created_at, contacts.name, contacts.last_contacted_at are not; files.id is, now that no index leads with organization_id (CORE798)', async () => {
     const doc = (await rest()).body
     const entry = (table: string, sort: string) => tableOf(doc, table).resource.sorts.find((s: any) => s.name === sort)
     expect(entry('messages', 'occurred_at').indexed).toBe(true)
@@ -131,7 +131,7 @@ describe('indexed is the plan fact (CORE187 D16)', () => {
     expect(entry('messages', 'created_at').indexed).toBe(false)
     expect(entry('contacts', 'name').indexed).toBe(false)
     expect(entry('contacts', 'last_contacted_at').indexed).toBe(false)
-    expect(entry('contact_files', 'id').indexed).toBe(true)
+    expect(entry('files', 'id').indexed).toBe(true)
   })
 })
 

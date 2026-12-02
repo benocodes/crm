@@ -1,6 +1,6 @@
 // The schema conventions checker ([[CORE679]] D1): a pure function from catalogue rows (`sqlite_master`, `pragma table_xinfo`,
 // `foreign_key_list`, `index_list`, `index_xinfo`) and an exemption list to the problems it finds, each named by the rule it breaks
-// (C1 `id_check`, C2 `timestamp_check`, C3 `check_named`, C9 `org_free_keys` ([[CORE798]], [[CORE803]] 803.4), C6 `index_named`, C7 `strict`, C8 `keyword_case`).
+// (C1 `id_check`, C2 `timestamp_check`, C3 `check_named`, C9 `org_free_keys` ([[CORE798]], [[CORE803]] 803.4), C6 `index_named`, C7 `strict`, C8 `keyword_case`, C10 `view_admitted`: a view is admitted by name, [[CORE805]]).
 // C4 (a declared limit is a database limit) needs the declarations in `@vibase/api`: it is a test there ([[CORE683]] D6,
 // `declarations/length-checks.integration.d1.test.ts`); here C3 holds a `_length` CHECK to the canonical shape whatever its bounds
 // ([[CORE679]] plan, row 679.20).
@@ -14,6 +14,7 @@ export type ConventionRule =
   | 'index_named'
   | 'strict'
   | 'keyword_case'
+  | 'view_admitted'
   | 'exemption_stale'
 
 export interface ConventionProblem {
@@ -74,6 +75,8 @@ export interface Catalogue {
   /** Every `type = 'index'` row, autoindexes (sql null) included. */
   readonly indexes: readonly CatalogueObject[]
   readonly triggers: readonly CatalogueObject[]
+  /** Every `type = 'view'` row. */
+  readonly views: readonly CatalogueObject[]
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -255,6 +258,9 @@ const EXCLUDED_PREFIXES = ['auth_', '_cf_', 'sqlite_']
 function isVirtual(sql: string): boolean {
   return /^\s*CREATE\s+VIRTUAL\s+TABLE/i.test(sql)
 }
+
+/** The views the CRM database may hold ([[CORE805]] D14, 805.4): `record_links` only. */
+export const ADMITTED_VIEWS: readonly string[] = ['record_links']
 
 export function checkConventions(
   catalogue: Catalogue,
@@ -486,6 +492,11 @@ export function checkConventions(
   for (const ix of catalogue.indexes) if (!excluded(ix.tbl_name)) keywordCase(ix.name, ix.sql)
   for (const tr of catalogue.triggers) if (!excluded(tr.tbl_name)) keywordCase(tr.name, tr.sql)
 
+  // C10 ------------------------------------------------------------------------------------------------------------------
+  for (const v of catalogue.views)
+    if (!ADMITTED_VIEWS.includes(v.name))
+      add('view_admitted', v.name, `a view is admitted by name: only ${ADMITTED_VIEWS.join(', ')} ([[CORE805]] D14)`)
+
   return problems
 }
 
@@ -542,6 +553,7 @@ export async function readCatalogue(d1: D1Like): Promise<Catalogue> {
     tables,
     indexes: master.filter((r) => r.type === 'index').map(({ name, tbl_name, sql }) => ({ name, tbl_name, sql })),
     triggers: master.filter((r) => r.type === 'trigger').map(({ name, tbl_name, sql }) => ({ name, tbl_name, sql })),
+    views: master.filter((r) => r.type === 'view').map(({ name, tbl_name, sql }) => ({ name, tbl_name, sql })),
   }
 }
 

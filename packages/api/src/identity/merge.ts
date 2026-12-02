@@ -20,7 +20,6 @@ import {
 } from '@vibase/storage'
 import { ApiError } from '../errors.js'
 import { eventSetStatement, eventStatement } from '../outbox.js'
-import { contactFiles } from '../resources/contact-files.js'
 import { actionRequests } from '../action-requests/definition.js'
 import { contacts as defaultContacts, type ContactRecord } from '../resources/contacts.js'
 import { identities } from '../resources/identities.js'
@@ -50,7 +49,6 @@ export type ContactReference = {
 /** Every FK to contacts(id) except the exemptions. [[AGT8]] appends its entries here. */
 export const CONTACT_REFERENCES: readonly ContactReference[] = [
   { def: identities, table: 'identities', column: 'contact_id', liveOnly: true },
-  { def: contactFiles, table: 'contact_files', column: 'contact_id', liveOnly: true, uniqueWith: ['file_id'] },
   // [[AGT8]] D19: pending context follows the merge; `arguments` is an opaque document and is never rewritten.
   { def: actionRequests, table: 'action_requests', column: 'contact_id', liveOnly: false },
 ]

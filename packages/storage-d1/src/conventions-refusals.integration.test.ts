@@ -124,30 +124,6 @@ const keyed: KeyedCase[] = [
     }),
   },
   {
-    table: 'contact_files',
-    column: 'contact_id',
-    valid: CONTACT,
-    row: (v) => ({ id: fresh(), ...base, updated_at: AT, contact_id: v, file_id: FILE }),
-  },
-  {
-    table: 'contact_files',
-    column: 'file_id',
-    valid: FILE,
-    row: (v) => ({ id: fresh(), ...base, updated_at: AT, contact_id: CONTACT2, file_id: v }),
-  },
-  {
-    table: 'company_files',
-    column: 'company_id',
-    valid: COMPANY,
-    row: (v) => ({ id: fresh(), ...base, updated_at: AT, company_id: v, file_id: FILE }),
-  },
-  {
-    table: 'company_files',
-    column: 'file_id',
-    valid: FILE,
-    row: (v) => ({ id: fresh(), ...base, updated_at: AT, company_id: COMPANY2, file_id: v }),
-  },
-  {
     table: 'connection_watches',
     column: 'connection_id',
     valid: CONNECTION,

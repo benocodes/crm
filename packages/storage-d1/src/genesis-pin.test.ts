@@ -11,7 +11,7 @@ import { CONTROL_MIGRATIONS_DIR, MIGRATIONS_DIR } from './test/index.js'
 // manifest test, but not this one, so every genesis edit is visible. wrangler records applied migrations by name, so an edited genesis never
 // re-runs on an instance that has it, which would silently keep the old schema. An edit therefore re-pins its hash here in the same commit and
 // adds a changeset saying that existing installs must be reinstalled. The freeze ([[OPS681]]) returns by user ruling once there are users.
-const PINNED_CRM_GENESIS_SHA256 = '96aa332ab258ab36e831dcfd1f384da742eb27d4a2c95d1d3e5e500d2d977b18'
+const PINNED_CRM_GENESIS_SHA256 = '16315eaeb4989f0a4ed7195b80e5d113d1dded37f7ef461be682f5a5eb1404f3'
 const PINNED_CONTROL_GENESIS_SHA256 = '6878f2697c4d35f7bff2cb65a469c217b855c69a7aa5cf99deb15d7440d5eaea'
 
 const NAME = '0001_genesis.sql'

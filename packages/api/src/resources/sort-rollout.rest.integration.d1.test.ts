@@ -39,8 +39,6 @@ const EXPECTED: Record<string, string[]> = {
   messages: ['id', 'created_at', 'occurred_at'],
   interactions: ['id', 'created_at', 'occurred_at'],
   files: ['id', 'created_at', 'name'],
-  contact_files: ['id', 'created_at', 'updated_at'],
-  company_files: ['id', 'created_at', 'updated_at'],
   memberships: ['id', 'created_at', 'updated_at'],
   agents: ['id', 'created_at', 'updated_at', 'name'],
   action_requests: ['id', 'created_at', 'updated_at', 'expires_at', 'decided_at'],
@@ -152,40 +150,6 @@ const specs: ListSpec[] = [
         sha256: 'a'.repeat(64),
         storage_key: `files/${i}`,
       })),
-  },
-  {
-    name: 'contact_files',
-    nullable: [],
-    seed: async () => {
-      await e.insert('contacts', { id: id(1), name: 'c' })
-      for (const i of ROWS)
-        await e.insert('files', {
-          id: id(200 + i),
-          name: `f${i}`,
-          mime_type: 'text/plain',
-          size_bytes: 1,
-          sha256: 'a'.repeat(64),
-          storage_key: `cf/${i}`,
-        })
-      await insertAll('contact_files', (i) => ({ contact_id: id(1), file_id: id(200 + i) }))
-    },
-  },
-  {
-    name: 'company_files',
-    nullable: [],
-    seed: async () => {
-      await e.insert('companies', { id: id(1), name: 'c' })
-      for (const i of ROWS)
-        await e.insert('files', {
-          id: id(200 + i),
-          name: `f${i}`,
-          mime_type: 'text/plain',
-          size_bytes: 1,
-          sha256: 'a'.repeat(64),
-          storage_key: `cf/${i}`,
-        })
-      await insertAll('company_files', (i) => ({ company_id: id(1), file_id: id(200 + i) }))
-    },
   },
   {
     name: 'memberships',

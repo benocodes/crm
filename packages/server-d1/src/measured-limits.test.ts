@@ -211,8 +211,7 @@ describe('measured limits (local Miniflare, one request = one invocation)', () =
         created_at: now.toISOString(),
         ...row,
       }
-      if (['contact_files', 'company_files', 'identities', 'connections'].includes(table))
-        full.updated_at ??= now.toISOString()
+      if (['identities', 'connections'].includes(table)) full.updated_at ??= now.toISOString()
       const cols = Object.keys(full)
       const vals = cols.map((c) =>
         typeof full[c] === 'boolean'
@@ -261,9 +260,11 @@ describe('measured limits (local Miniflare, one request = one invocation)', () =
     const files = (await seedConversation(insert, { attachments: 100, interaction: false })).fileIds
     const survivor = (await send('POST', '/api/v1/contacts', { name: 'Survivor' })).json
     const source = (await send('POST', '/api/v1/contacts', {})).json
-    for (const f of files) await send('POST', '/api/v1/contact-files', { contact_id: source.id, file_id: f })
-    for (const f of files.slice(0, 50))
-      await send('POST', '/api/v1/contact-files', { contact_id: survivor.id, file_id: f })
+    // [[CORE805]]: a file on a contact is an association (a_type 'contacts' sorts before 'files').
+    const fileLink = (contactId: string, fileId: string) =>
+      send('POST', '/api/v1/associations', { a_type: 'contacts', a_id: contactId, b_type: 'files', b_id: fileId })
+    for (const f of files) await fileLink(source.id, f)
+    for (const f of files.slice(0, 50)) await fileLink(survivor.id, f)
     await measure('merge-100-links', () =>
       send('POST', `/api/v1/contacts/${survivor.id}/merge`, { source_id: source.id }),
     )
@@ -272,7 +273,7 @@ describe('measured limits (local Miniflare, one request = one invocation)', () =
     const moreFiles = (await seedConversation(insert, { attachments: 100, interaction: false })).fileIds
     for (let i = 0; i < 100; i++)
       await send('POST', '/api/v1/identities', { kind: 'email', value: `lk${i}@measure.test`, contact_id: linked.id })
-    for (const f of moreFiles) await send('POST', '/api/v1/contact-files', { contact_id: linked.id, file_id: f })
+    for (const f of moreFiles) await fileLink(linked.id, f)
     await measure('contact-delete-100-with-links', () => send('DELETE', `/api/v1/contacts/${linked.id}`))
 
     // CORE573 D15: a contact with HUGE live identities (HUGE is CASCADE_MAX_SET_SIZE: a 5,000 set failed on D1 with SQLITE_TOOBIG, the event set's 2,268,891 bound bytes, so the cap is 4,000 (573.15)), seeded by batched direct inserts on the unmetered D1, deleted in one request.
@@ -417,7 +418,9 @@ describe('measured limits (local Miniflare, one request = one invocation)', () =
 
   it('the messaging scenarios really ran at their sizes', async () => {
     expect(await count('select count(*) as n from messages')).toBe(229) // 50 listed + the content scenarios' one + 50 interactions + the two attachment sets + the capture chunks' 1 and 100, the pipeline's 25
-    expect(await count('select count(*) as n from contact_files where deleted_at is not null')).toBe(50 + 100) // 50 duplicates, then the 100 of the deleted contact
+    expect(
+      await count("select count(*) as n from associations where b_type = 'files' and deleted_at is not null"),
+    ).toBe(50 + 100) // 50 duplicates, then the 100 of the deleted contact
   })
 })
 
