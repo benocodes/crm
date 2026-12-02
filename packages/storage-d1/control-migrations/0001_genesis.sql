@@ -1,7 +1,7 @@
 -- Genesis schema for the control-plane D1 database ([[CORE678]]).
 -- The Better Auth block comes first and stays exactly as its generator emits it ([[CORE678]] D6). Below it this file is written by hand to the schema conventions of [[CORE679]]
 -- (the CRM database's style, [[CORE683]] D9), in the order of [[CORE796]] D27: a table's columns are the key, its own columns, then created_by, created_at, updated_at, updated_by,
--- deleted_at where it has them; its constraints are checks, foreign keys, uniques; each table follows every table it references, with its indexes and triggers directly after it.
+-- deleted_at where it has them - its constraints are checks, foreign keys, uniques - each table follows every table it references, with its indexes and triggers directly after it.
 
 CREATE TABLE "auth_users" ("id" text not null primary key, "name" text not null, "email" text not null unique, "email_verified" integer not null, "image" text, "created_at" date not null, "updated_at" date not null);
 

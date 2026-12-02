@@ -12,7 +12,7 @@ import { CONTROL_MIGRATIONS_DIR, MIGRATIONS_DIR } from './test/index.js'
 // re-runs on an instance that has it, which would silently keep the old schema. An edit therefore re-pins its hash here in the same commit and
 // adds a changeset saying that existing installs must be reinstalled. The freeze ([[OPS681]]) returns by user ruling once there are users.
 const PINNED_CRM_GENESIS_SHA256 = '9e398125015c23f40bb939e2a1e83a5e5bb21aee3017aba27f836e3597f3819d'
-const PINNED_CONTROL_GENESIS_SHA256 = '1d5ecb807c56f71e24cc66cb61315e3d77915eb7fcb3c87711bcf0046af26003'
+const PINNED_CONTROL_GENESIS_SHA256 = '51facb449efa0de689e9730b9c1ddfcd6765829338e4fd8a8b7ba21e150ebb89'
 
 const NAME = '0001_genesis.sql'
 
