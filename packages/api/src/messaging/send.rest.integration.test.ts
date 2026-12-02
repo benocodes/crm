@@ -373,7 +373,7 @@ it('retracted and foreign-connection messages cannot replace the authorised anch
   const tombstone = uuidv7()
   await k.d1
     .prepare(
-      'insert into messages (id,created_at,created_by,thread_id,channel,kind,external_id,in_reply_to,author,occurred_at,preview,content_key,version,retracted_at) select ?,created_at,created_by,thread_id,channel,kind,?,in_reply_to,author,?,preview,content_key,version,? from messages where id=?',
+      'insert into messages (id,created_at,created_by,thread_id,channel,kind,external_id,in_reply_to,occurred_at,preview,content_key,version,retracted_at) select ?,created_at,created_by,thread_id,channel,kind,?,in_reply_to,?,preview,content_key,version,? from messages where id=?',
     )
     .bind(tombstone, 'retracted@example.test', '2026-11-06T09:50:00.000Z', k.now().toISOString(), old.message_id)
     .run()

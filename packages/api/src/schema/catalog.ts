@@ -210,7 +210,6 @@ export const CATALOG: Catalog = {
         kind: 'message or reaction.',
         external_id: "The channel's own id for the message (for email, the Message-ID header).",
         in_reply_to: 'The external id of the message this one replies to, if any.',
-        author: "Who wrote it, as JSON (the author's user id, name and whether it is a bot).",
         occurred_at: 'When the message was sent or received.',
         preview: 'A short plain-text excerpt of the body.',
         content_key:
@@ -234,11 +233,13 @@ export const CATALOG: Catalog = {
     },
     interaction_participants: {
       label: 'Interaction participants',
-      description: 'Who took part in an interaction, by identity and role.',
+      description:
+        'Who took part in an interaction, by identity and role, with the display name the channel gave for the address.',
       columns: {
         interaction_id: 'The interaction.',
         identity_id: 'The address that took part.',
         role: 'from, to, cc or bcc.',
+        name: 'The display name the channel gave for this address in this role (as written on the message); null when it gave none.',
       },
     },
     files: {

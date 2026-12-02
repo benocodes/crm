@@ -73,7 +73,6 @@ export interface CaptureMessage {
   /** Any ISO instant; written canonical via `codecs.timestamp.write`. */
   occurred_at: string
   subject: string | null
-  author: { user_id: string; user_name: string; full_name: string; is_bot: boolean }
   /** At most 200 characters (computed by the pipeline, D37). */
   preview: string
   /** Null iff `kind === 'reaction'`. */
@@ -417,12 +416,26 @@ export function recordMessages(
       // Participants (D24): one row per (interaction, role, kind, value).
       const participantRows = fresh.flatMap((r) => {
         const seen = new Set<string>()
-        const out: Array<{ id: string; interaction_id: string; role: string; kind: string; value: string }> = []
+        const out: Array<{
+          id: string
+          interaction_id: string
+          role: string
+          kind: string
+          value: string
+          name: string | null
+        }> = []
         for (const p of r.m.participants) {
           const k = `${p.role}|${KEY(p)}`
           if (seen.has(k)) continue
           seen.add(k)
-          out.push({ id: env.newId(), interaction_id: r.interaction_id, role: p.role, kind: p.kind, value: p.value })
+          out.push({
+            id: env.newId(),
+            interaction_id: r.interaction_id,
+            role: p.role,
+            kind: p.kind,
+            value: p.value,
+            name: cleanName(p.name) ?? null,
+          })
         }
         return out
       })
@@ -498,7 +511,6 @@ export function recordMessages(
           kind: 'text',
           external_id: 'text',
           in_reply_to: 'text',
-          author: 'json',
           occurred_at: 'timestamp',
           preview: 'text',
           content_key: 'text',
@@ -510,7 +522,6 @@ export function recordMessages(
           kind: r.m.kind,
           external_id: r.m.external_id,
           in_reply_to: r.m.in_reply_to,
-          author: r.m.author,
           occurred_at: r.occurred,
           preview: r.m.preview,
           content_key: r.m.content_key,
@@ -560,7 +571,7 @@ export function recordMessages(
       const participantSet = jsonRows(
         qc,
         'r',
-        { id: 'uuid', interaction_id: 'uuid', role: 'text', kind: 'text', value: 'text' },
+        { id: 'uuid', interaction_id: 'uuid', role: 'text', kind: 'text', value: 'text', name: 'text' },
         participantRows,
       )
       const messageSourceSet = jsonRows(
@@ -591,8 +602,8 @@ export function recordMessages(
         ...exactly(
           qc,
           step(
-            sql`insert into "messages" ("id", "created_at", "created_by", "thread_id", "channel", "kind", "external_id", "in_reply_to", "author", "occurred_at", "preview", "content_key", "content_sha256", "version", "retracted_at")
-              select ${R('id')}, ${stamp()}, ${actorP()}, ${R('thread_id')}, ${CH}, ${R('kind')}, ${R('external_id')}, ${R('in_reply_to')}, ${R('author')}, ${R('occurred_at')}, ${R('preview')}, ${R('content_key')}, ${R('content_sha256')}, ${bind(qc, 'integer', 1)}, ${bind(qc, 'timestamp', null)}
+            sql`insert into "messages" ("id", "created_at", "created_by", "thread_id", "channel", "kind", "external_id", "in_reply_to", "occurred_at", "preview", "content_key", "content_sha256", "version", "retracted_at")
+              select ${R('id')}, ${stamp()}, ${actorP()}, ${R('thread_id')}, ${CH}, ${R('kind')}, ${R('external_id')}, ${R('in_reply_to')}, ${R('occurred_at')}, ${R('preview')}, ${R('content_key')}, ${R('content_sha256')}, ${bind(qc, 'integer', 1)}, ${bind(qc, 'timestamp', null)}
               from ${messageSet} where true order by ${R('ord')}
               on conflict ("channel", "external_id") do nothing`.compile(qc.db),
           ),
@@ -611,8 +622,8 @@ export function recordMessages(
         ...exactly(
           qc,
           step(
-            sql`insert into "interaction_participants" ("id", "created_at", "created_by", "interaction_id", "identity_id", "role")
-              select ${R('id')}, ${stamp()}, ${actorP()}, ${R('interaction_id')}, "i"."id", ${R('role')}
+            sql`insert into "interaction_participants" ("id", "created_at", "created_by", "interaction_id", "identity_id", "role", "name")
+              select ${R('id')}, ${stamp()}, ${actorP()}, ${R('interaction_id')}, "i"."id", ${R('role')}, ${R('name')}
               from ${participantSet}
               join "identities" as "i" on "i"."kind" = ${R('kind')} and "i"."value" = ${R('value')} and "i"."deleted_at" is null
               order by ${R('ord')}`.compile(qc.db),

@@ -72,7 +72,11 @@ describe('mail capture stores a name for every role', () => {
     })
   })
   it('an address with no phrase stores null; a blank or whitespace phrase stores null', async () => {
-    await capture([email('jane@acme.test', 'from'), email('bob@acme.test', 'to', '   '), email('cc@acme.test', 'cc', '')])
+    await capture([
+      email('jane@acme.test', 'from'),
+      email('bob@acme.test', 'to', '   '),
+      email('cc@acme.test', 'cc', ''),
+    ])
     expect(await stored()).toEqual({ 'from:jane@acme.test': null, 'to:bob@acme.test': null, 'cc:cc@acme.test': null })
   })
   it('a 600-character phrase is cut to 500, and an astral character at the boundary leaves no lone half', async () => {
@@ -84,8 +88,8 @@ describe('mail capture stores a name for every role', () => {
     const s = await stored()
     expect(s['from:jane@acme.test']).toBe('n'.repeat(500))
     const cut = s['to:bob@acme.test']!
-    expect([...cut].length).toBeLessThanOrEqual(500)
-    expect(cut.isWellFormed()).toBe(true)
+    // unit 500 falls between the halves of the 250th emoji: the cut keeps `a` and 249 whole emoji, nothing else (no replacement character)
+    expect(cut).toBe(`a${'😀'.repeat(249)}`)
     expect(cut.startsWith('a😀')).toBe(true)
   })
   it('a phrase with invisible characters is stored stripped, equal to the contact name capture derives', async () => {

@@ -22,7 +22,7 @@ To copy it: take `src/`, `wrangler.jsonc` and `.dev.vars.example`. Nothing under
 
 ## Set up (no Cloudflare account needed to try it locally)
 
-1. In your Vibase, create an agent for the Workflow with the scopes `interactions:read`, `messages:read`, `connections:read`,
+1. In your Vibase, create an agent for the Workflow with the scopes `interactions:read`, `identities:read`, `messages:read`, `connections:read`,
    `action_requests:read` and `messages:request_approval`, and an API key for it. Add `messages:write` instead of
    `messages:request_approval` only if you want the Workflow to send directly (change `propose-reply` to `POST /api/v1/messages/send`).
 2. Copy `.dev.vars.example` to `.dev.vars` and set `VIBASE_URL` and `VIBASE_API_KEY`.

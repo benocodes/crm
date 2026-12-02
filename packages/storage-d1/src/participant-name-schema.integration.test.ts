@@ -61,12 +61,17 @@ describe('senders as participants (D17)', () => {
   })
 
   it('interaction_participants.name is nullable text: null and 1 to 500 characters are accepted, empty and 501 are refused', async () => {
-    const column = (await all<{ name: string; notnull: number; type: string }>(
-      'pragma table_info(interaction_participants)',
-    )).find((c) => c.name === 'name')
+    const column = (
+      await all<{ name: string; notnull: number; type: string }>('pragma table_info(interaction_participants)')
+    ).find((c) => c.name === 'name')
     expect(column).toMatchObject({ notnull: 0, type: 'TEXT' })
 
-    await run(`INSERT INTO threads (id, created_by, created_at, channel, subject) VALUES (?, ?, ?, 'email', 's')`, THREAD, USER, AT)
+    await run(
+      `INSERT INTO threads (id, created_by, created_at, channel, subject) VALUES (?, ?, ?, 'email', 's')`,
+      THREAD,
+      USER,
+      AT,
+    )
     await run(
       `INSERT INTO messages (id, created_by, created_at, thread_id, channel, kind, external_id, occurred_at, preview, content_key, version) VALUES (?, ?, ?, ?, 'email', 'message', 'e1', ?, 'hi', 'orgs/x/', 1)`,
       MSG,

@@ -18,7 +18,6 @@ const fresh = () => ({
   kind: 'message',
   external_id: 'x@y',
   in_reply_to: null,
-  author: { user_id: 'a@b.c', user_name: 'a@b.c', full_name: 'A', is_bot: false },
   occurred_at: '2026-10-22T09:00:00.000Z',
   preview: 'the body excerpt',
   version: 1,

@@ -133,7 +133,6 @@ describe('promotion (group 3)', () => {
       kind: 'message',
       external_id: 's@y',
       in_reply_to: null,
-      author: { user_id: e.userId },
       occurred_at: '2026-10-22T09:00:00.000Z',
       preview: 'hi',
       content_key: 'orgs/x/',

@@ -3,6 +3,7 @@
 /** The scopes the Workflow's agent needs; the guide and the setup instructions list the same ones. */
 export const REQUIRED_SCOPES = [
   'interactions:read',
+  'identities:read',
   'messages:read',
   'connections:read',
   'action_requests:read',

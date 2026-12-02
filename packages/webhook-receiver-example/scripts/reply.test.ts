@@ -62,9 +62,17 @@ describe('workflow: an inbound email interaction (D21)', () => {
     vibase.identities.set(IDS.otherIdentity, { id: IDS.otherIdentity, kind: 'email', value: 'copied@example.test' })
     await run()
     expect((proposals(vibase)[0]!.body as any).arguments.to).toEqual(['customer@example.test'])
-    expect(vibase.requests.filter((r) => r.path.startsWith('/api/v1/messages/') && !r.path.endsWith('/content'))).toEqual(
-      [],
-    )
+    expect(
+      vibase.requests.filter((r) => r.path.startsWith('/api/v1/messages/') && !r.path.endsWith('/content')),
+    ).toEqual([])
+  })
+  it('an interaction with no from participant is skipped, proposing nothing', async () => {
+    const { vibase, run } = setup()
+    vibase.interactions.get(IDS.interaction)!.participants = [
+      { identity_id: IDS.mailboxIdentity, role: 'to', name: null },
+    ]
+    expect(await run()).toEqual({ outcome: 'skipped', reason: 'no_sender' })
+    expect(proposals(vibase)).toHaveLength(0)
   })
   it('an outbound interaction creates no proposal', async () => {
     const { vibase, run } = setup()

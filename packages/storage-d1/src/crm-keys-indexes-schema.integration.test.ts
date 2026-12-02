@@ -145,7 +145,6 @@ describe('refusals still hold on the plain keys', () => {
     channel: 'email',
     kind: 'message',
     external_id: ext,
-    author: '{}',
     occurred_at: AT,
     preview: '',
     content_key: 'c',

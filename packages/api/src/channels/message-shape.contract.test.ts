@@ -22,7 +22,6 @@ function fixtureMapper(): VibaseMessage {
     threadId: 'gmail:abc:t1',
     text: 'hello',
     formatted: { type: 'root', children: [{ type: 'paragraph', children: [{ type: 'text', value: 'hello' }] }] },
-    author: { userId: 'u', userName: 'u', fullName: 'U', isBot: false, isMe: false },
     metadata: { dateSent: new Date(0), edited: false },
     attachments: [{ type: 'file', name: 'a.pdf', mimeType: 'application/pdf', size: 3, fetchMetadata: { id: '1' } }],
   }
@@ -39,15 +38,6 @@ const messageSchema = z.object({
   threadId: z.string().min(1),
   text: z.string(),
   formatted: z.object({ type: z.literal('root'), children: z.array(z.object({ type: z.string() }).loose()) }).loose(),
-  author: z
-    .object({
-      userId: z.string(),
-      userName: z.string(),
-      fullName: z.string(),
-      isBot: z.union([z.boolean(), z.literal('unknown')]),
-      isMe: z.boolean(),
-    })
-    .strict(),
   metadata: z.object({ dateSent: z.date(), edited: z.boolean() }).loose(),
   attachments: z.array(
     z

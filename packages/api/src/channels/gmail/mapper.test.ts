@@ -52,13 +52,6 @@ describe('ids and facts', () => {
     ])
     expect(out.message.id).toBe(`gmail:${mb}:plain`)
     expect(out.message.threadId).toBe(`gmail:${mb}:t-plain`)
-    expect(out.message.author).toEqual({
-      userId: 'jane@acme.test',
-      userName: 'jane@acme.test',
-      fullName: 'Jane Roe',
-      isBot: false,
-      isMe: false,
-    })
     expect(out.message.metadata).toMatchObject({ edited: false })
     expect(out.message.metadata.dateSent.toISOString()).toBe('2026-10-22T09:00:00.000Z')
     expect(out.message.text).toBe(toPlainText(out.message.formatted))
@@ -100,7 +93,6 @@ describe('ids and facts', () => {
   it('sent_by_connection comes from the SENT label, and a self-addressed message keeps both roles', () => {
     const { out } = map('selfAddressed')
     expect(out.facts.sent_by_connection).toBe(true)
-    expect(out.message.author.isMe).toBe(true)
     expect(map('plain').out.facts.sent_by_connection).toBe(false)
   })
 
@@ -152,7 +144,6 @@ describe('headers: RFC 2047 words, quoting, roles', () => {
       { kind: 'email', value: 'andre@acme.test', name: 'André', role: 'cc' },
       { kind: 'email', value: 'hidden@acme.test', role: 'bcc' },
     ])
-    expect(out.message.author.fullName).toBe('Jörg Müller')
   })
 
   it('a message without a Subject has a null subject', () => {

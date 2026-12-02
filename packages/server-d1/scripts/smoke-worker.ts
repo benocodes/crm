@@ -965,18 +965,9 @@ try {
     const contentKey = await messageContentPrefix(org, 'email', externalId)
     await d1
       .prepare(
-        `insert into messages (id, created_by, created_at, thread_id, channel, kind, external_id, author, occurred_at, preview, content_key, version) values (?, ?, ?, ?, 'email', 'message', ?, ?, ?, 'Smoke', ?, 1)`,
+        `insert into messages (id, created_by, created_at, thread_id, channel, kind, external_id, occurred_at, preview, content_key, version) values (?, ?, ?, ?, 'email', 'message', ?, ?, 'Smoke', ?, 1)`,
       )
-      .bind(
-        id,
-        by,
-        at,
-        thread,
-        externalId,
-        JSON.stringify({ user_id: 'j@smoke.test', user_name: 'j@smoke.test', full_name: 'J', is_bot: false }),
-        at,
-        contentKey,
-      )
+      .bind(id, by, at, thread, externalId, at, contentKey)
       .run()
     return { id, contentKey }
   }

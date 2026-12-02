@@ -40,7 +40,7 @@ const all = async <T = Record<string, unknown>>(sqlText: string, ...binds: unkno
   ).results ?? []) as T[]
 const insertMessage = (rowId: string, extra = '', vals: unknown[] = []) =>
   run(
-    `INSERT INTO messages (id, created_by, created_at, thread_id, channel, kind, external_id, author, occurred_at, preview, content_key, version${extra}) VALUES (?, ?, ?, ?, 'email', 'message', ?, '{}', ?, 'hi', 'orgs/x/', 1${vals.map(() => ', ?').join('')})`,
+    `INSERT INTO messages (id, created_by, created_at, thread_id, channel, kind, external_id, occurred_at, preview, content_key, version${extra}) VALUES (?, ?, ?, ?, 'email', 'message', ?, ?, 'hi', 'orgs/x/', 1${vals.map(() => ', ?').join('')})`,
     rowId,
     USER,
     AT,

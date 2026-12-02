@@ -201,7 +201,6 @@ describe('integer columns (CORE25 P5)', () => {
     expect(kinds.files?.size_bytes).toBe('integer')
     expect(kinds.messages?.version).toBe('integer')
     expect(kinds.message_attachments?.position).toBe('integer')
-    expect(kinds.messages?.author).toBe('json')
     expect(kinds.message_attachments?.inline).toBe('boolean')
   })
 })

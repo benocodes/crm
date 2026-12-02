@@ -45,7 +45,6 @@ const outbound = (to: string, at: string) =>
       captureMessage(e.organizationId, {
         occurred_at: at,
         sent_by_connection: true,
-        author: { user_id: OWNER, user_name: OWNER, full_name: 'Owner', is_bot: false },
         participants: [
           { kind: 'email', value: OWNER, role: 'from' },
           { kind: 'email', value: to, role: 'to' },
@@ -60,7 +59,6 @@ const inbound = (from: string, at: string) =>
     messages: [
       captureMessage(e.organizationId, {
         occurred_at: at,
-        author: { user_id: from, user_name: from, full_name: from, is_bot: false },
         participants: [
           { kind: 'email', value: from, role: 'from' },
           { kind: 'email', value: OWNER, role: 'to' },

@@ -324,13 +324,11 @@ export function mapGmailMessage(input: MapperInput): ChannelMessage | { skip: st
   })
 
   const prefix = `gmail:${base64Url(conn.mailbox)}`
-  const fullName = from?.name ?? from?.value.split('@')[0] ?? ''
   const message: VibaseMessage = {
     id: `${prefix}:${resource.id}`,
     threadId: `${prefix}:${resource.threadId}`,
     text: toPlainText(formatted),
     formatted,
-    author: { userId: from?.value ?? '', userName: from?.value ?? '', fullName, isBot: false, isMe: sent },
     metadata: { dateSent: occurred, edited: false },
     attachments: attachments.map((a) => a.attachment),
   }
