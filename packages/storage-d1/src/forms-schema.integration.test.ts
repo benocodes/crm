@@ -81,9 +81,10 @@ const fresh = async (over: Record<string, unknown> = {}) => {
 }
 
 describe('forms', () => {
-  it('creates forms, form_allowed_origins and form_tags', async () => {
-    for (const t of ['forms', 'form_allowed_origins', 'form_tags'])
+  it('creates forms and form_allowed_origins, and no form_tags', async () => {
+    for (const t of ['forms', 'form_allowed_origins'])
       expect(await all('select name from sqlite_master where type = ? and name = ?', 'table', t), t).toHaveLength(1)
+    expect(await all("select name from sqlite_master where name like '%form\\_tags%' escape '\\'")).toEqual([])
   })
 
   it('forms.id references agents (id): a form row with no agent row is refused, with one it is accepted', async () => {
@@ -170,7 +171,7 @@ describe('forms', () => {
   })
 })
 
-describe('form_allowed_origins and form_tags (constraints)', () => {
+describe('form_allowed_origins (constraints)', () => {
   let f: string
   beforeAll(async () => {
     const row = await fresh({ name: 'Children', public_id: PID('h') })
@@ -184,14 +185,6 @@ describe('form_allowed_origins and form_tags (constraints)', () => {
     created_at: AT,
     ...over,
   })
-  const tag = (over: Record<string, unknown> = {}) => ({
-    id: id(71),
-    form_id: f,
-    tag_id: id(80),
-    created_at: AT,
-    ...over,
-  })
-
   it('form_allowed_origins: unique per form, composite foreign key, id and timestamp checks', async () => {
     expect(await insert('form_allowed_origins', origin())).toBeNull()
     expect(await insert('form_allowed_origins', origin({ id: id(72) }))).toMatch(/UNIQUE/)
@@ -201,21 +194,5 @@ describe('form_allowed_origins and form_tags (constraints)', () => {
     ).toMatch(/FOREIGN KEY/)
     expect(await insert('form_allowed_origins', origin({ id: 'nope', origin: 'https://y.example' }))).toMatch(/CHECK/)
     expect(await insert('form_allowed_origins', origin({ id: id(74), origin: '', created_at: AT }))).toMatch(/CHECK/)
-  })
-
-  it('form_tags: unique per form and tag, composite foreign key to forms, plain foreign key to tags', async () => {
-    expect(await insert('form_tags', tag())).toMatch(/FOREIGN KEY/)
-    expect(
-      await insert('tags', {
-        id: id(80),
-        created_at: AT,
-        updated_at: AT,
-        name: 'Lead',
-        created_by: USER,
-      }),
-    ).toBeNull()
-    expect(await insert('form_tags', tag())).toBeNull()
-    expect(await insert('form_tags', tag({ id: id(72) }))).toMatch(/UNIQUE/)
-    expect(await insert('form_tags', tag({ id: id(73), form_id: id(99) }))).toMatch(/FOREIGN KEY/)
   })
 })

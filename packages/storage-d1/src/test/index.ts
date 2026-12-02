@@ -153,7 +153,6 @@ export async function clearD1(d1: D1Like): Promise<void> {
     'action_requests',
     'events',
     // forms: the child tables first; the form itself (its id is an agents row) follows the two source tables, which name it ([[CHN424]], [[CHN421]])
-    'form_tags',
     'form_allowed_origins',
     'interaction_participants',
     'message_attachments',

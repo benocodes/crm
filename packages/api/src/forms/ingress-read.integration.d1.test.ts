@@ -36,8 +36,6 @@ const seedForm = async (over: Record<string, unknown> = {}, publicId?: string) =
   })
   return { id, publicId: pid, row }
 }
-const tag = async (over: Record<string, unknown> = {}) =>
-  (await e.insert('tags', { name: `Tag ${++n}`, ...over })).id as string
 const run = async (publicId: string): Promise<FormIngress | null> =>
   (
     await e.run(
@@ -52,12 +50,10 @@ const run = async (publicId: string): Promise<FormIngress | null> =>
   ).value
 
 describe('formIngressRead (D14)', () => {
-  it('the exact shape for a form with origins and tags, tag_ids and origins sorted', async () => {
+  it('the exact shape for a form with origins, origins sorted, and no tag_ids key', async () => {
     const f = await seedForm({ phone_field: 'phone', consent_text: 'We store it.' })
     await e.insert('form_allowed_origins', { form_id: f.id, origin: 'https://b.example' })
     await e.insert('form_allowed_origins', { form_id: f.id, origin: 'https://a.example' })
-    const [t1, t2] = [await tag(), await tag()]
-    for (const t of [t2, t1]) await e.insert('form_tags', { form_id: f.id, tag_id: t })
     expect(await run(f.publicId)).toEqual({
       form_id: f.id,
       name: 'Seed 1',
@@ -68,22 +64,19 @@ describe('formIngressRead (D14)', () => {
       name_field: 'name',
       challenge: 'turnstile',
       consent_text: 'We store it.',
-      tag_ids: [t1, t2].sort(),
     })
   })
 
-  it('tag_ids lists live tags only: a soft-deleted tag is absent', async () => {
-    const f = await seedForm()
-    const [t1, t2] = [await tag(), await tag({ deleted_at: SEED_AT })]
-    for (const t of [t1, t2]) await e.insert('form_tags', { form_id: f.id, tag_id: t })
-    expect((await run(f.publicId))!.tag_ids).toEqual([t1])
+  it('type-level: the read type has no tag_ids (CORE806 D13)', () => {
+    // @ts-expect-error a form's ingress read carries no tags
+    const key: keyof FormIngress = 'tag_ids'
+    expect(key).toBe('tag_ids')
   })
 
-  it('empty state: a form with neither origins nor tags reads empty lists', async () => {
+  it('empty state: a form with no origins reads an empty list', async () => {
     const f = await seedForm({ email_field: null, phone_field: 'p', name_field: null })
     expect(await run(f.publicId)).toMatchObject({
       allowed_origins: [],
-      tag_ids: [],
       email_field: null,
       phone_field: 'p',
     })

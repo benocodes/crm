@@ -647,16 +647,6 @@ CREATE TABLE form_allowed_origins (
   CONSTRAINT form_allowed_origins_unique UNIQUE (form_id, origin)
 ) STRICT;
 
-CREATE TABLE form_tags (
-  id TEXT PRIMARY KEY NOT NULL
-    CONSTRAINT form_tags_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  form_id TEXT NOT NULL,
-  tag_id TEXT NOT NULL REFERENCES tags (id),
-  created_at TEXT NOT NULL CONSTRAINT form_tags_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
-  CONSTRAINT form_tags_form_fk FOREIGN KEY (form_id) REFERENCES forms (id),
-  CONSTRAINT form_tags_unique UNIQUE (form_id, tag_id)
-) STRICT;
-
 CREATE TABLE channels (
   channel TEXT PRIMARY KEY NOT NULL
 ) STRICT;

@@ -3,7 +3,7 @@ title: Website forms
 description: Post a contact form from your own site straight into your instance, with an optional Turnstile check, and know every answer the endpoint gives.
 ---
 
-A form turns a website's contact form into a conversation in your instance. A person or an agent creates the form in the workspace (`forms.create`: its name, which field is the email, which the name, the consent wording, the origins allowed to post to it, and the tags to add). The form gets a **public id**, `frm_` followed by 26 characters. Your site posts to that id. There is nothing to install on the site beyond the HTML or the few lines of JavaScript below.
+A form turns a website's contact form into a conversation in your instance. A person or an agent creates the form in the workspace (`forms.create`: its name, which field is the email, which the name, the consent wording, and the origins allowed to post to it). The form gets a **public id**, `frm_` followed by 26 characters. Your site posts to that id. There is nothing to install on the site beyond the HTML or the few lines of JavaScript below.
 
 This endpoint is for browsers. It is not in the API reference and not an MCP tool: agents read what arrives through the normal tools (`threads`, `messages`, `interactions`, filtered on `channel` = `form`) or through a webhook on `interaction.created`.
 
@@ -121,3 +121,7 @@ Answers before the origin is checked (`405`, `413`, `415`, `429`, `404`, and the
 Each form has a `challenge` setting: `none` or `turnstile`. A new form is `none`: anyone may post from an allowed origin, behind the honeypot, the blocklist and the rate limits. That suits an open lead form, and a visitor never meets a challenge. A form that has been a target of spam can be set to `turnstile` (`vibase forms update <id> --challenge turnstile`). Forms created before this setting existed keep `turnstile`.
 
 On a `turnstile` form the endpoint fails closed: every submission needs a valid Turnstile token, and the check runs on your instance with its Turnstile secret (`TURNSTILE_SECRET_KEY`, set with `wrangler secret put`). The token must have been issued for the hostname of the page that posts, so create the widget for your site's domain. For a trial, Cloudflare publishes test keys: the always-pass secret `1x0000000000000000000000000000000AA` accepts only the token `XXXX.DUMMY.TOKEN.XXXX` and answers for `example.com`, so a test form must be on an allowed origin of `https://example.com`.
+
+## Tagging by form
+
+A form adds no tags to the people who submit it. To tag them, do it outside Vibase, from the record the submission leaves. A submission is captured as an `interaction.created` event whose record has `channel` `form`, and whose `created_by` is the form's `id`: each form is an agent with the form's own id, and every capture from it is attributed to that agent. A workflow or an agent that reads these events (scope `events:read`) can, for the submitter's contact, call `associations.create` with `a_type` `contacts`, the contact's id, `b_type` `tags` and the tag's id. It needs the scopes `associations:write`, `contacts:read` and `tags:read`.

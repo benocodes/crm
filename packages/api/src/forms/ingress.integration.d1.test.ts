@@ -129,7 +129,6 @@ async function seedForm(over: Record<string, unknown> = {}, origins: string[] = 
   for (const origin of origins) await e.insert('form_allowed_origins', { form_id: id, origin })
   return { id, publicId }
 }
-const tag = async () => (await e.insert('tags', { name: `Tag ${++n}` })).id as string
 
 const urlencoded = (fields: Record<string, string | string[]>): string => {
   const p = new URLSearchParams()
@@ -643,8 +642,6 @@ describe('uniform answers and writes (D4, D18)', () => {
 
   it('a capture failure is 503 temporarily_unavailable, with CORS and the objects cleaned', async () => {
     const s = await seedForm()
-    const tagId = await tag()
-    await e.insert('form_tags', { form_id: s.id, tag_id: tagId })
     objects.failWrites(() => true)
     const res = await form(s, good)
     expect(res.status).toBe(503)
@@ -653,10 +650,8 @@ describe('uniform answers and writes (D4, D18)', () => {
     expect((await e.rows('messages')).length).toBe(0)
   })
 
-  it('no error message names a contact, an identity or a tag', async () => {
+  it('no error message names a contact or an identity', async () => {
     const s = await seedForm()
-    const t = await tag()
-    await e.insert('form_tags', { form_id: s.id, tag_id: t })
     await form(s, good)
     const bad = [
       await form(s, { nothing: 'x' }),
@@ -666,7 +661,6 @@ describe('uniform answers and writes (D4, D18)', () => {
     for (const r of bad) {
       const text = await r.text()
       expect(text).not.toContain('jane@acme.test')
-      expect(text).not.toContain(t)
     }
   })
 })

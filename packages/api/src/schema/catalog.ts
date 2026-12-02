@@ -395,15 +395,6 @@ export const CATALOG: Catalog = {
         origin: 'An exact origin such as https://example.com; unique per form, no wildcards.',
       },
     },
-    form_tags: {
-      label: 'Form tags',
-      description:
-        'The tags a form gives its submitters, one row each; none by default. A tag deleted later keeps its row and is no longer applied. Carried in the form record as tag_ids, replaced whole by forms.create and forms.update.',
-      columns: {
-        form_id: 'The form this tag belongs to.',
-        tag_id: 'The tag applied to a submitter; unique per form.',
-      },
-    },
     action_requests: {
       label: 'Action requests',
       description:

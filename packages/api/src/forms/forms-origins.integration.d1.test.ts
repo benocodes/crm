@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { StorageDatabase as Database } from '@vibase/storage'
 import { createApp } from '../rest/app.js'
 import { openD1Engine, type Engine } from '../test/engines.js'
 import { SEED_AT } from '../test/insert.js'
 import { fakeUserAuthenticator, mintTestUserToken } from '../test/user-auth.js'
 
-// [[CHN424]]: a form's allowed origins (D8) and tags (D9) on forms.create/update/get/list and in form.* events (D11, D13 list parts).
-// Fixtures are direct inserts (tags, seeded forms); the writes under test go through the REST surface.
+// [[CHN424]]: a form's allowed origins (D8; its tags, D9, went with CORE806) on forms.create/update/get/list and in form.* events (D11, D13 list parts).
+// Fixtures are direct inserts (seeded forms); the writes under test go through the REST surface.
 let e: Engine
 let app: ReturnType<typeof createApp>
 beforeAll(async () => {
@@ -23,7 +24,7 @@ const call = async (method: string, path: string, body?: unknown) => {
   const token = mintTestUserToken({
     userId: e.userId,
     organizationId: e.organizationId,
-    scopes: ['forms:read', 'forms:write', 'events:read'],
+    scopes: ['forms:read', 'forms:write', 'events:read', 'schema:read'],
     kind: 'user',
   })
   const res = await app.request(`https://vibase.test${path}`, {
@@ -42,13 +43,9 @@ const del = (id: string) => call('DELETE', `${PATH}/${id}`)
 const refusal = (r: { status: number; body: any }) => [r.status, r.body?.error?.code]
 const formEvents = async () => (await e.events()).filter((x: any) => String(x.type).startsWith('form.'))
 const UNKNOWN = '0190b2c4-0000-7000-8000-00000000dead'
-let n = 0
-const tag = async (over: Record<string, unknown> = {}) =>
-  (await e.insert('tags', { name: `Tag ${++n}`, ...over })).id as string
 const state = async () => ({
   forms: await e.rows('forms'),
   origins: await e.rows('form_allowed_origins'),
-  tags: await e.rows('form_tags'),
   events: (await e.events()).length,
   agents: (await e.rows('agents')).length,
 })
@@ -124,15 +121,14 @@ describe('2. origins written and replaced', () => {
     const r = await create({ name: 'F', allowed_origins: ['https://b.example', 'https://a.example'] })
     expect(r.status).toBe(201)
     expect(r.body.allowed_origins).toEqual(['https://a.example', 'https://b.example'])
-    expect(r.body.tag_ids).toEqual([])
     expect((await get(r.body.id)).body).toEqual(r.body)
     expect((await call('GET', PATH)).body.data).toEqual([r.body])
   })
 
   it('create without lists defaults both to []; [] is accepted', async () => {
     const a = await create({ name: 'A' })
-    expect(a.body).toMatchObject({ allowed_origins: [], tag_ids: [] })
-    const b = await create({ name: 'B', allowed_origins: [], tag_ids: [] })
+    expect(a.body).toMatchObject({ allowed_origins: [] })
+    const b = await create({ name: 'B', allowed_origins: [] })
     expect(b.status).toBe(201)
     expect(await e.rows('form_allowed_origins')).toEqual([])
   })
@@ -180,72 +176,77 @@ describe('2. origins written and replaced', () => {
   })
 })
 
-describe('3. tags written and validated', () => {
-  it('stores live tags and the record is sorted', async () => {
-    const [t1, t2, t3] = [await tag(), await tag(), await tag()]
-    const r = await create({ name: 'F', tag_ids: [t3, t1, t2] })
-    expect(r.status, JSON.stringify(r.body)).toBe(201)
-    expect(r.body.tag_ids).toEqual([t1, t2, t3].sort())
-    expect((await e.rows('form_tags')).map((x) => x.tag_id).sort()).toEqual([t1, t2, t3].sort())
-    expect((await get(r.body.id)).body.tag_ids).toEqual([t1, t2, t3].sort())
+describe('3. forms take and return no tags (CORE806 D13, 806.4)', () => {
+  // The forms input schemas are strict, so `tag_ids` is an unknown field like any other: 400 validation_error, nothing written.
+  it('premise: the forms input schemas are strict, so any unknown field is a 400 validation_error', async () => {
+    const a = await create({ name: 'Premise' })
+    expect(refusal(await create({ name: 'F', not_a_field: [] }))).toEqual([400, 'validation_error'])
+    expect(refusal(await patch(a.body.id, { not_a_field: [] }))).toEqual([400, 'validation_error'])
   })
 
-  it('an unknown tag and a soft-deleted tag are each 400 invalid_reference with nothing written', async () => {
-    const gone = await tag({ deleted_at: SEED_AT })
-    for (const bad of [UNKNOWN, gone]) {
-      const t = await tag()
-      const base = await state()
-      expect(refusal(await create({ name: 'F', tag_ids: [t, bad] }))).toEqual([400, 'invalid_reference'])
-      expect(await state()).toEqual(base)
-      const a = await create({ name: `A${bad}` })
-      const mid = await state()
-      expect(refusal(await patch(a.body.id, { tag_ids: [bad] }))).toEqual([400, 'invalid_reference'])
-      expect(await state()).toEqual(mid)
+  it('forms.create with tag_ids (empty or not) is 400 validation_error and writes nothing', async () => {
+    const base = await state()
+    for (const tag_ids of [[], [UNKNOWN]])
+      expect(refusal(await create({ name: 'F', tag_ids }))).toEqual([400, 'validation_error'])
+    expect(await state()).toEqual(base)
+  })
+
+  it('forms.update with tag_ids (empty or not) is 400 validation_error and writes nothing', async () => {
+    const a = await create({ name: 'A' })
+    const base = await state()
+    for (const tag_ids of [[], [UNKNOWN]])
+      expect(refusal(await patch(a.body.id, { tag_ids }))).toEqual([400, 'validation_error'])
+    expect(await state()).toEqual(base)
+  })
+
+  it('the record and the form.* events carry no tag_ids key', async () => {
+    const a = await create({ name: 'A', allowed_origins: ['https://a.example'] })
+    expect(Object.keys(a.body)).not.toContain('tag_ids')
+    const u = await patch(a.body.id, { enabled: false })
+    expect(Object.keys(u.body)).not.toContain('tag_ids')
+    expect(Object.keys((await get(a.body.id)).body)).not.toContain('tag_ids')
+    await del(a.body.id)
+    for (const ev of await formEvents()) {
+      for (const side of [ev.before, ev.after]) if (side) expect(Object.keys(side)).not.toContain('tag_ids')
     }
   })
 
-  it('a non-uuid is 400 validation_error, a repeated id is refused naming its index, 21 are refused, 20 accepted', async () => {
-    const t = await tag()
-    expect(refusal(await create({ name: 'F', tag_ids: ['nope'] }))).toEqual([400, 'validation_error'])
-    const dup = await create({ name: 'F', tag_ids: [t, t] })
-    expect(refusal(dup)).toEqual([400, 'validation_error'])
-    expect(dup.body.error.message).toContain('tag_ids[1]')
-    const ids: string[] = []
-    for (let i = 0; i < 21; i++) ids.push(await tag())
-    expect(refusal(await create({ name: 'F', tag_ids: ids }))).toEqual([400, 'validation_error'])
-    expect((await create({ name: 'G', tag_ids: ids.slice(0, 20) })).status).toBe(201)
+  it('schema.get lists no form_tags and its forms entries name no tag; the forms operations name no tag and no invalid_reference', async () => {
+    const schema = await call('GET', '/meta/v1/schema')
+    expect(schema.status).toBe(200)
+    expect(schema.body.tables.map((t: any) => t.name)).not.toContain('form_tags')
+    const formTables = schema.body.tables.filter((t: any) => String(t.name).startsWith('form'))
+    expect(formTables.length).toBeGreaterThan(0)
+    expect(JSON.stringify(formTables)).not.toMatch(/tag/i)
+    const doc = (await (await app.request('https://vibase.test/meta/v1/openapi.json')).json()) as any
+    const formPaths = Object.entries(doc.paths).filter(([p]) => p.startsWith('/meta/v1/forms'))
+    expect(formPaths.length).toBeGreaterThan(0)
+    // the OpenAPI `tags` key groups operations by resource: it is not a record tag
+    const text = JSON.stringify(formPaths, (k, v) => (k === 'tags' ? undefined : v))
+    expect(text).not.toMatch(/tag|invalid_reference/i)
   })
 
-  it('update: lists replace, [] clears, absent keeps; an unknown form with a bad tag is 404 (P2 order)', async () => {
-    const [t1, t2] = [await tag(), await tag()]
-    const a = await create({ name: 'A', tag_ids: [t1] })
-    expect((await patch(a.body.id, { tag_ids: [t2] })).body.tag_ids).toEqual([t2])
-    expect((await patch(a.body.id, { enabled: false })).body.tag_ids).toEqual([t2])
-    expect((await patch(a.body.id, { tag_ids: [] })).body.tag_ids).toEqual([])
-    expect(await e.rows('form_tags')).toEqual([])
-    expect(refusal(await patch(UNKNOWN, { tag_ids: [UNKNOWN] }))).toEqual([404, 'not_found'])
-    expect(refusal(await patch(UNKNOWN, { allowed_origins: ['bad'] }))).toEqual([400, 'validation_error'])
+  it('type-level: the portable Database type has no form_tags key (CORE806 D12)', () => {
+    // @ts-expect-error form_tags is not a table of the portable Database type
+    const key: keyof Database = 'form_tags'
+    expect(key).toBe('form_tags')
   })
 
-  it('a tag deleted after it was written stays in forms.get tag_ids, and re-sending it is invalid_reference (P4)', async () => {
-    const [t1, t2] = [await tag(), await tag()]
-    const a = await create({ name: 'A', tag_ids: [t1, t2] })
-    await e.update('tags', t1, { deleted_at: SEED_AT })
-    expect((await get(a.body.id)).body.tag_ids).toEqual([t1, t2].sort())
-    expect(refusal(await patch(a.body.id, { tag_ids: [t1, t2] }))).toEqual([400, 'invalid_reference'])
-    expect((await patch(a.body.id, { tag_ids: [t2] })).body.tag_ids).toEqual([t2])
+  it('there is no form_tags table or index', async () => {
+    const found = await e
+      .d1!.prepare("SELECT name FROM sqlite_master WHERE name LIKE '%form\\_tags%' ESCAPE '\\'")
+      .all()
+    expect(found.results).toEqual([])
   })
 })
 
 describe('4. atomicity and drift', () => {
   it('a refused create or update (each P2 refusal) leaves child rows and the log unchanged', async () => {
-    const a = await create({ name: 'A', allowed_origins: ['https://a.example'], tag_ids: [await tag()] })
+    const a = await create({ name: 'A', allowed_origins: ['https://a.example'] })
     const before = await state()
     const bads: unknown[] = [
       { allowed_origins: ['bad'] },
       { allowed_origins: ['https://x.example', 'https://x.example'] },
-      { tag_ids: [UNKNOWN] },
-      { allowed_origins: ['https://new.example'], tag_ids: [UNKNOWN] },
       { name: 'A', allowed_origins: ['https://new.example'], phone_field: 'email' },
     ]
     for (const b of bads) {
@@ -276,43 +277,37 @@ describe('4. atomicity and drift', () => {
         consent_text: null,
       })
     })
-    const r = await create({ name: 'Raced', allowed_origins: ['https://a.example'], tag_ids: [await tag()] })
+    const r = await create({ name: 'Raced', allowed_origins: ['https://a.example'] })
     expect(refusal(r)).toEqual([409, 'conflict'])
     const after = await state()
     expect(after.origins).toEqual(before.origins)
-    expect(after.tags).toEqual(before.tags)
     expect(after.events).toBe(before.events)
   })
 
   it('an update whose form stamp drifts between plan and commit applies no child-row change and no event', async () => {
-    const t = await tag()
-    const a = await create({ name: 'A', allowed_origins: ['https://old.example'], tag_ids: [t] })
+    const a = await create({ name: 'A', allowed_origins: ['https://old.example'] })
     const before = await state()
     e.betweenPlanAndCommit(async () => {
       await e.update('forms', a.body.id, { updated_at: '2026-10-22T09:00:00.000Z' })
     })
-    const r = await patch(a.body.id, { allowed_origins: ['https://new.example'], tag_ids: [] })
+    const r = await patch(a.body.id, { allowed_origins: ['https://new.example'] })
     expect(refusal(r)).toEqual([409, 'conflict'])
     expect(await originRows(a.body.id)).toEqual(['https://old.example'])
-    expect((await e.rows('form_tags')).map((x) => x.tag_id)).toEqual([t])
     expect((await e.events()).length).toBe(before.events)
   })
 
-  it('soft delete keeps both child tables, and form.deleted carries both lists', async () => {
-    const t = await tag()
-    const a = await create({ name: 'A', allowed_origins: ['https://a.example'], tag_ids: [t] })
+  it('soft delete keeps the origins table, and form.deleted carries the list', async () => {
+    const a = await create({ name: 'A', allowed_origins: ['https://a.example'] })
     expect((await del(a.body.id)).status).toBe(204)
     expect(await originRows(a.body.id)).toEqual(['https://a.example'])
-    expect((await e.rows('form_tags')).map((x) => x.tag_id)).toEqual([t])
     const gone = (await formEvents()).find((x: any) => x.type === 'form.deleted')!
-    expect(gone.before).toMatchObject({ allowed_origins: ['https://a.example'], tag_ids: [t] })
+    expect(gone.before).toMatchObject({ allowed_origins: ['https://a.example'] })
   })
 })
 
 describe('5. events', () => {
   it('form.created, form.updated and form.deleted before/after equal forms.get, lists included; an update with the same lists still emits form.updated', async () => {
-    const t = await tag()
-    const a = await create({ name: 'A', allowed_origins: ['https://a.example'], tag_ids: [t] })
+    const a = await create({ name: 'A', allowed_origins: ['https://a.example'] })
     const created = (await formEvents()).find((x: any) => x.type === 'form.created')!
     expect(created.after).toEqual(a.body)
     const u1 = await patch(a.body.id, { allowed_origins: ['https://b.example', 'https://a.example'] })

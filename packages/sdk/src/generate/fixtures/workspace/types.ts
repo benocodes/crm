@@ -6075,13 +6075,13 @@ export interface paths {
         };
         /**
          * List forms
-         * @description The workspace forms: name, public id, enabled flag, field mapping, consent text, allowed origins and tag ids. Filter by enabled or by public_id (exact). Example: vibase forms list --enabled true
+         * @description The workspace forms: name, public id, enabled flag, field mapping, consent text and allowed origins. Filter by enabled or by public_id (exact). Example: vibase forms list --enabled true
          */
         get: operations["forms.list"];
         put?: never;
         /**
          * Create a form
-         * @description Human only, and only an owner: create a form and its agent. The public id is minted and returned; name must be unique among live forms (409 form_name_exists); the mapping defaults to email and name and needs email_field or phone_field; challenge (none by default, or turnstile to require Cloudflare Turnstile), allowed_origins (at most 20 normalised https origins, none by default: no browser origin is admitted) and tag_ids (at most 20 live tags) are optional; 400 invalid_reference for a tag that is not live; 403 user_required for an agent. Example: vibase forms create --name "Website contact" --allowed-origins '["https://example.com"]'
+         * @description Human only, and only an owner: create a form and its agent. The public id is minted and returned; name must be unique among live forms (409 form_name_exists); the mapping defaults to email and name and needs email_field or phone_field; challenge (none by default, or turnstile to require Cloudflare Turnstile), allowed_origins (at most 20 normalised https origins, none by default: no browser origin is admitted) are optional; 403 user_required for an agent. Example: vibase forms create --name "Website contact" --allowed-origins '["https://example.com"]'
          */
         post: operations["forms.create"];
         delete?: never;
@@ -6113,7 +6113,7 @@ export interface paths {
         head?: never;
         /**
          * Update a form
-         * @description Human only, and only an owner: change a form (name, enabled, the field mapping, consent text, challenge, allowed origins, tag ids). A list replaces the whole set ([] clears it) and an absent list is left as it is. A new name also renames the agent of the form (an agent.updated event before form.updated). At least one field; the merged mapping must still have an identity field and no two equal fields; the public id never changes. Example: vibase forms update <id> --enabled false
+         * @description Human only, and only an owner: change a form (name, enabled, the field mapping, consent text, challenge, allowed origins). A list replaces the whole set ([] clears it) and an absent list is left as it is. A new name also renames the agent of the form (an agent.updated event before form.updated). At least one field; the merged mapping must still have an identity field and no two equal fields; the public id never changes. Example: vibase forms update <id> --enabled false
          */
         patch: operations["forms.update"];
         trace?: never;
@@ -7522,8 +7522,6 @@ export interface operations {
                             challenge: "none" | "turnstile";
                             /** @description The browser origins allowed to post to the form, stored normalised (https://example.com, no path), sorted. Empty: no browser origin is admitted. */
                             allowed_origins: string[];
-                            /** @description The tags a submitter is given, sorted. Each was a live tag when written; a tag deleted since stays listed here and is skipped when a submission is applied. */
-                            tag_ids: string[];
                             /**
                              * Format: uuid
                              * @description The owner who created the form.
@@ -7587,11 +7585,6 @@ export interface operations {
                      * @default []
                      */
                     allowed_origins?: string[];
-                    /**
-                     * @description The tags given to a submitter (at most 20 distinct ids), each a live tag when written. An update replaces the whole list.
-                     * @default []
-                     */
-                    tag_ids?: string[];
                 };
             };
         };
@@ -7629,8 +7622,6 @@ export interface operations {
                         challenge: "none" | "turnstile";
                         /** @description The browser origins allowed to post to the form, stored normalised (https://example.com, no path), sorted. Empty: no browser origin is admitted. */
                         allowed_origins: string[];
-                        /** @description The tags a submitter is given, sorted. Each was a live tag when written; a tag deleted since stays listed here and is skipped when a submission is applied. */
-                        tag_ids: string[];
                         /**
                          * Format: uuid
                          * @description The owner who created the form.
@@ -7687,8 +7678,6 @@ export interface operations {
                         challenge: "none" | "turnstile";
                         /** @description The browser origins allowed to post to the form, stored normalised (https://example.com, no path), sorted. Empty: no browser origin is admitted. */
                         allowed_origins: string[];
-                        /** @description The tags a submitter is given, sorted. Each was a live tag when written; a tag deleted since stays listed here and is skipped when a submission is applied. */
-                        tag_ids: string[];
                         /**
                          * Format: uuid
                          * @description The owner who created the form.
@@ -7748,8 +7737,6 @@ export interface operations {
                     challenge?: "none" | "turnstile";
                     /** @description The browser origins allowed to post to the form (at most 20): https origins such as https://example.com, or http for localhost, 127.0.0.1 and [::1]; no path, query, fragment, userinfo or wildcard. Stored normalised and sorted; an update replaces the whole list. */
                     allowed_origins?: string[];
-                    /** @description The tags given to a submitter (at most 20 distinct ids), each a live tag when written. An update replaces the whole list. */
-                    tag_ids?: string[];
                 };
             };
         };
@@ -7787,8 +7774,6 @@ export interface operations {
                         challenge: "none" | "turnstile";
                         /** @description The browser origins allowed to post to the form, stored normalised (https://example.com, no path), sorted. Empty: no browser origin is admitted. */
                         allowed_origins: string[];
-                        /** @description The tags a submitter is given, sorted. Each was a live tag when written; a tag deleted since stays listed here and is skipped when a submission is applied. */
-                        tag_ids: string[];
                         /**
                          * Format: uuid
                          * @description The owner who created the form.

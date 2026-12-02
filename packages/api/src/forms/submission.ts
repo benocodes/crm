@@ -5,10 +5,8 @@ import {
   defineOperation,
   execute,
   exactly,
-  jsonRows,
   memberOf,
   readMaybe,
-  readSet,
   recordColumns,
   step,
   unit,
@@ -34,8 +32,7 @@ import type { ObjectStore } from '../objects/store.js'
 import { defaultBuiltIns, type BuiltIns } from '../resources/built-ins.js'
 import type { ContactRecord } from '../resources/contacts.js'
 import { ScopeSet } from '../scopes.js'
-import { associations } from '../associations/definition.js'
-import { afterOf, columnsOf, toRecord } from '../storage/crud.js'
+import { columnsOf, toRecord } from '../storage/crud.js'
 import { columnKindsOf, type PreparedEnv } from '../storage/definition.js'
 import { recordMessages, type CaptureMessage, type CaptureResult } from '../messaging/capture.js'
 import { messageBodyKey, messageContentPrefix, messageOriginalKey } from '../messaging/r2-keys.js'
@@ -128,13 +125,13 @@ export async function formSubmitterBlocked(
 // ---- the program: recordMessages plus the contact additions (D14, P3) --------------------------------------
 
 const C = 'c_'
-const READ = { contact: 'form:contact', links: 'form:links' } as const
+const READ = { contact: 'form:contact' } as const
 
 /**
- * `recordMessages` for one form message with the two additions of D14 composed after it in the same unit (428.4 P3): the name fill of an existing
- * contact whose name is null, and the form's live tags not yet linked. Event order: resolve's, capture's (thread, message, file, interaction), then
- * `contact.updated`, then each `association.created` in tag id order. Both additions are guarded in SQL and counted, so a concurrent writer between plan
- * and commit makes the unit fail as drift and the retry plans again: a name written meanwhile is never overwritten, a link added meanwhile is never doubled.
+ * `recordMessages` for one form message with the addition of D14 composed after it in the same unit (428.4 P3): the name fill of an existing
+ * contact whose name is null. Event order: resolve's, capture's (thread, message, file, interaction), then `contact.updated`. A form links no tag
+ * ([[CORE806]] D12): tagging by form is done outside Vibase. The fill is guarded in SQL and counted, so a concurrent writer between plan
+ * and commit makes the unit fail as drift and the retry plans again: a name written meanwhile is never overwritten.
  */
 function formUnitProgram(
   env: PreparedEnv,
@@ -170,15 +167,7 @@ function formUnitProgram(
           and "contacts"."deleted_at" is null and "contacts"."merged_into_id" is null
         where "identities"."kind" = ${submitter.kind} and "identities"."value" = ${submitter.value}
           and "identities"."deleted_at" is null`.compile(qc.db)
-      boundIds(qc, form.tag_ids)
-      const links = sql`
-        select "associations"."b_id" as "tag_id" from "identities"
-        join "associations" on "associations"."a_type" = 'contacts'
-          and "associations"."a_id" = "identities"."contact_id" and "associations"."b_type" = 'tags' and "associations"."relation" = 'related_to'
-          and "associations"."deleted_at" is null and ${memberOf(qc, 'associations', 'b_id', form.tag_ids)}
-        where "identities"."kind" = ${submitter.kind} and "identities"."value" = ${submitter.value}
-          and "identities"."deleted_at" is null`.compile(qc.db)
-      return { ...capture.reads(qc), [READ.contact]: readMaybe(contact), [READ.links]: readSet(links) }
+      return { ...capture.reads(qc), [READ.contact]: readMaybe(contact) }
     },
     build(found: Found, qc: QueryContext): Unit<CaptureResult> {
       const base = capture.build(found, qc)
@@ -189,12 +178,7 @@ function formUnitProgram(
 
       // Fill: an existing contact with a null name takes the submission's name; a promoted or new contact already got it from resolve.
       const fill = before !== null && before.name === null && submitter.name !== undefined ? before : null
-      // Links: every live tag of the form the contact does not hold. A new, promoted or unattached-then-promoted contact holds none.
-      const holds = new Set(known ? found.all(READ.links).map((r) => String(r.tag_id)) : [])
-      const own = row !== null && (row.own === true || row.own === 1)
-      const toLink = own ? [] : form.tag_ids.filter((t) => !holds.has(t)).map((tag_id) => ({ id: env.newId(), tag_id }))
       const fillEvent = fill ? env.newId() : null
-      const linkEvents = toLink.map((l) => ({ eventId: env.newId(), resourceId: l.id, before: null }))
 
       const steps: Step[] = [...base.steps]
       const events: EventReceipt[] = [...base.events]
@@ -225,46 +209,6 @@ function formUnitProgram(
           ),
         )
         events.push({ id: fillEvent, type: 'contact.updated', resourceType: 'contact', resourceId: fill.id })
-      }
-      if (toLink.length > 0) {
-        const set = jsonRows(qc, 'r', { id: 'uuid', tag_id: 'uuid' }, toLink)
-        const R = (c: string) => sql.ref(`r.${c}`)
-        // The contact is whichever the identity holds at commit (a new contact exists only inside this unit). `contacts` sorts before `tags`, so the
-        // contact is the `a` end ([[CORE62]] D2, canonical order by type). Skips a link that exists live or a tag no longer live; `exactly` then drifts.
-        steps.push(
-          ...exactly(
-            qc,
-            step(
-              sql`insert into "associations" ("id", "created_at", "updated_at", "created_by", "a_type", "a_id", "b_type", "b_id", "relation")
-                select ${R('id')}, ${bind(qc, 'timestamp', at)}, ${bind(qc, 'timestamp', at)}, ${bind(qc, 'uuid', actor)}, 'contacts', "i"."contact_id", 'tags', ${R('tag_id')}, 'related_to'
-                from ${set}
-                join "identities" as "i" on "i"."kind" = ${submitter.kind} and "i"."value" = ${submitter.value}
-                  and "i"."deleted_at" is null and "i"."contact_id" is not null
-                where not exists (select 1 from "associations" as "a" where "a"."a_type" = 'contacts' and "a"."a_id" = "i"."contact_id"
-                    and "a"."b_type" = 'tags' and "a"."b_id" = ${R('tag_id')} and "a"."relation" = 'related_to' and "a"."deleted_at" is null)
-                  and exists (select 1 from "tags" where "tags"."id" = ${R('tag_id')} and "tags"."deleted_at" is null)
-                order by ${R('ord')}`.compile(qc.db),
-            ),
-            toLink.length,
-          ),
-          step(
-            eventSetStatement(qc, {
-              at,
-              actorId: actor,
-              type: 'association.created',
-              resourceType: 'association',
-              after: afterOf(associations),
-              rows: linkEvents,
-            }),
-          ),
-        )
-        for (const e of linkEvents)
-          events.push({
-            id: e.eventId,
-            type: 'association.created',
-            resourceType: 'association',
-            resourceId: e.resourceId,
-          })
       }
       return unit({ steps, events, decode: base.decode })
     },

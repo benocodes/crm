@@ -43,7 +43,6 @@ async function seedForm(over: Partial<FormIngress> = {}): Promise<FormIngress> {
     name_field: 'name',
     consent_text: null,
     challenge: 'turnstile',
-    tag_ids: [],
     ...over,
   }
   await e.insert('forms', {
@@ -280,91 +279,58 @@ describe('the contact is added to, never changed (D14, P3)', () => {
     expect(await eventTypes()).not.toContain('contact.updated')
   })
 
-  it("the form's live tags are linked (contact a, tag b), association.created each in tag id order, after contact.updated", async () => {
-    const [t1, t2] = [await tag(), await tag()].sort()
-    const form = await seedForm({ tag_ids: [t1!, t2!] })
-    const { contact } = await seedContact()
-    await submit(form, [f('email', 'jane@acme.test'), f('name', 'Jane')])
-    const links = await e.rows('associations')
-    expect(links.map((r) => [r.a_type, r.a_id, r.b_type, r.b_id, r.relation, r.created_by, r.deleted_at])).toEqual([
-      ['contacts', contact.id, 'tags', t1, 'related_to', form.form_id, null],
-      ['contacts', contact.id, 'tags', t2, 'related_to', form.form_id, null],
-    ])
-    expect(await eventTypes()).toEqual([
-      'thread.created',
-      'message.created',
-      'interaction.created',
-      'contact.updated',
-      'association.created',
-      'association.created',
-    ])
-    const created = (await e.rows('events')).filter((r) => r.type === 'association.created')
-    expect(created.map((r) => r.resource_id)).toEqual(links.map((r) => r.id))
-  })
-
-  it("a linked tag is visible through the REST read: the contact list's tag_id filter finds it (the association types are table names, [[CHN432]] E2E finding)", async () => {
-    const t1 = await tag()
-    const other = await tag()
-    const form = await seedForm({ tag_ids: [t1] })
-    const { contact } = await seedContact()
-    await submit(form, [f('email', 'jane@acme.test')])
-    const app = createApp({ storage: () => e.binding, userAuthenticator: fakeUserAuthenticator() })
-    const token = mintTestUserToken({
-      userId: form.form_id,
-      organizationId: e.organizationId,
-      scopes: ['contacts:read', 'tags:read', 'associations:read'],
-    })
-    const ids = async (tagId: string) =>
-      (
-        (await (
-          await app.request(`/api/v1/contacts?tag_id=${tagId}`, { headers: { authorization: `Bearer ${token}` } })
-        ).json()) as {
-          data: Array<{ id: string }>
-        }
-      ).data.map((r) => r.id)
-    expect(await ids(t1)).toEqual([contact.id])
-    expect(await ids(other)).toEqual([])
-  })
-
-  it('an existing live link is left alone (no event); a soft-deleted one is linked afresh', async () => {
-    const [t1, t2] = [await tag(), await tag()].sort()
-    const form = await seedForm({ tag_ids: [t1!, t2!] })
-    const { contact } = await seedContact({ name: 'Existing' })
-    await e.insert('associations', {
-      a_type: 'contacts',
-      a_id: contact.id,
-      b_type: 'tags',
-      b_id: t1,
-      relation: 'related_to',
-    })
-    await e.insert('associations', {
-      a_type: 'contacts',
-      a_id: contact.id,
-      b_type: 'tags',
-      b_id: t2,
-      relation: 'related_to',
-      deleted_at: SEED_AT,
-    })
-    await submit(form, [f('email', 'jane@acme.test')])
-    const live = (await e.rows('associations')).filter((r) => r.deleted_at === null)
-    expect(live.map((r) => r.b_id).sort()).toEqual([t1, t2])
-    expect((await e.rows('events')).filter((r) => r.type === 'association.created')).toHaveLength(1)
-  })
-
-  it('a new contact gets every live tag of the form in the same unit', async () => {
+  it('a known contact that already holds tags: no association is written or changed, and exactly resolve, capture and contact.updated are emitted (CORE806 D12)', async () => {
     const t = await tag()
-    const form = await seedForm({ tag_ids: [t] })
+    const form = await seedForm()
+    const { contact } = await seedContact()
+    await e.insert('associations', {
+      a_type: 'contacts',
+      a_id: contact.id,
+      b_type: 'tags',
+      b_id: t,
+      relation: 'related_to',
+    })
+    const before = await e.rows('associations')
+    await submit(form, [f('email', 'jane@acme.test'), f('name', 'Jane')])
+    expect(await e.rows('associations')).toEqual(before)
+    expect(await eventTypes()).toEqual(['thread.created', 'message.created', 'interaction.created', 'contact.updated'])
+  })
+
+  it('a new contact gets no tag and no association event', async () => {
+    const form = await seedForm()
     await submit(form, [f('email', 'new@acme.test'), f('name', 'New')])
-    const identity = (await e.rows('identities'))[0]!
-    expect(await e.rows('associations')).toEqual([expect.objectContaining({ a_id: identity.contact_id, b_id: t })])
+    expect(await e.rows('associations')).toEqual([])
     expect(await eventTypes()).toEqual([
       'contact.created',
       'identity.created',
       'thread.created',
       'message.created',
       'interaction.created',
-      'association.created',
     ])
+  })
+
+  it('tagging by form outside Vibase (the guide recipe): interaction.created is channel form with created_by the form id, and a holder of associations:write links a tag', async () => {
+    const form = await seedForm()
+    const { contact } = await seedContact({ name: 'Existing' })
+    await submit(form, [f('email', 'jane@acme.test')])
+    const created = (await e.rows('events')).find((r) => r.type === 'interaction.created')!
+    expect(created.after).toMatchObject({ channel: 'form', created_by: form.form_id })
+    expect(created.actor_id).toBe(form.form_id)
+    const t = await tag()
+    const app = createApp({ storage: () => e.binding, userAuthenticator: fakeUserAuthenticator() })
+    const token = mintTestUserToken({
+      userId: e.agentId,
+      organizationId: e.organizationId,
+      scopes: ['associations:write', 'contacts:read', 'tags:read'],
+      kind: 'agent',
+    })
+    const res = await app.request('https://vibase.test/api/v1/associations', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ a_type: 'contacts', a_id: contact.id, b_type: 'tags', b_id: t, relation: 'related_to' }),
+    })
+    expect(res.status, await res.clone().text()).toBe(201)
+    expect(await e.rows('associations')).toEqual([expect.objectContaining({ a_id: contact.id, b_id: t })])
   })
 
   it('an unattached identity is promoted: a contact named from the submission, identity.updated', async () => {
@@ -388,9 +354,8 @@ describe('the contact is added to, never changed (D14, P3)', () => {
     ])
   })
 
-  it("a workspace member's own address: the interaction is captured inbound; no contact, no fill, no tag link", async () => {
-    const t = await tag()
-    const form = await seedForm({ tag_ids: [t] })
+  it("a workspace member's own address: the interaction is captured inbound; no contact, no fill", async () => {
+    const form = await seedForm()
     await e.insert('identities', { kind: 'email', value: 'staff@acme.test', contact_id: null, own: true })
     await submit(form, [f('email', 'staff@acme.test'), f('name', 'Staff Person')])
     // [[CORE574]] P2: a form submission's external id is minted by the vault, so it stores no content fingerprint
@@ -400,17 +365,6 @@ describe('the contact is added to, never changed (D14, P3)', () => {
     expect(await e.rows('associations')).toEqual([])
     expect(await e.rows('identities')).toEqual([expect.objectContaining({ own: true, contact_id: null })])
     expect(await eventTypes()).toEqual(['thread.created', 'message.created', 'interaction.created'])
-  })
-
-  it('a stale form tag (deleted after the ingress read) is never linked: the unit refuses it and the submission is temporarily_unavailable', async () => {
-    const t = await tag()
-    const form = await seedForm({ tag_ids: [t] })
-    await e.update('tags', t, { deleted_at: SEED_AT })
-    await expect(submit(form, [f('email', 'jane@acme.test')])).rejects.toMatchObject({
-      code: 'temporarily_unavailable',
-    })
-    expect(await e.rows('associations')).toEqual([])
-    expect(await e.rows('messages')).toEqual([])
   })
 })
 
