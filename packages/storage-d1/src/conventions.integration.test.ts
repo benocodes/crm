@@ -57,6 +57,7 @@ describe('the CRM reference tables ([[CORE773]] D11)', () => {
       (t) =>
         !/^(_cf_|sqlite_)/.test(t.name) &&
         t.name !== 'd1_migrations' &&
+        t.name !== 'search_keys' &&
         !/^(companies|contacts|deals|notes|tasks)_search(_|$)/.test(t.name),
     )
 

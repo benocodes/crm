@@ -254,6 +254,8 @@ const KEYWORDS = new Set(
 )
 
 const EXCLUDED_PREFIXES = ['auth_', '_cf_', 'sqlite_']
+/** Search-index machinery ([[CORE813]] 813.22): the map from a record id to its FTS5 rowid; it has no UUID key, attribution or event, and no operation reads it. */
+const EXCLUDED_NAMES = ['d1_migrations', 'search_keys']
 
 function isVirtual(sql: string): boolean {
   return /^\s*CREATE\s+VIRTUAL\s+TABLE/i.test(sql)
@@ -273,7 +275,7 @@ export function checkConventions(
   // D3: what is outside the rules.
   const virtualNames = catalogue.tables.filter((t) => isVirtual(t.sql)).map((t) => t.name)
   const excluded = (name: string): boolean =>
-    name === 'd1_migrations' ||
+    EXCLUDED_NAMES.includes(name) ||
     EXCLUDED_PREFIXES.some((p) => name.startsWith(p)) ||
     virtualNames.some((v) => name === v || name.startsWith(`${v}_`))
   const tables = catalogue.tables.filter((t) => !excluded(t.name))

@@ -322,3 +322,137 @@ describe('D21: the closed event log', () => {
     await seed()
   })
 })
+
+describe('813.22: keyed search writes (search_keys)', () => {
+  beforeAll(async () => {
+    await clearD1(d1)
+    await seed()
+  })
+  const keyOf = async (recordId: string) =>
+    (await all('SELECT n FROM search_keys WHERE id = ?', recordId))[0]?.n as number | undefined
+  const rowidOf = async (table: string, recordId: string) =>
+    (await all(`SELECT rowid AS r FROM "${table}" WHERE id = ?`, recordId))[0]?.r as number | undefined
+
+  it('(a) every trigger statement that deletes from a search table keys on rowid through search_keys, and none filters it by id', async () => {
+    const triggers = await all(
+      "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND sql LIKE '%\\_search%' ESCAPE '\\'",
+    )
+    expect(triggers).toHaveLength(18)
+    let deletes = 0
+    for (const t of triggers) {
+      for (const m of String(t.sql).matchAll(/DELETE FROM (\w+_search)\b([^;]*);/g)) {
+        deletes++
+        expect(m[2], `${t.name}: ${m[0]}`).toMatch(
+          /^\s*WHERE rowid = \(SELECT n FROM search_keys WHERE id = [a-z_.]+\)\s*$/,
+        )
+      }
+    }
+    expect(deletes).toBeGreaterThanOrEqual(12)
+  })
+
+  it('(a) each of the six tables stores a record at rowid = its search_keys.n', async () => {
+    await contact(21, 'Keyed Contact')
+    await identity(221, 21, 'keyed@c.test')
+    await run(
+      'INSERT INTO companies (id, created_by, created_at, updated_at, name) VALUES (?, ?, ?, ?, ?)',
+      id(22),
+      USER,
+      AT,
+      AT,
+      'Keyed Co',
+    )
+    await run(
+      'INSERT INTO notes (id, created_by, created_at, updated_at, title, content) VALUES (?, ?, ?, ?, ?, ?)',
+      id(23),
+      USER,
+      AT,
+      AT,
+      'Keyed note',
+      'body',
+    )
+    await run(
+      'INSERT INTO tasks (id, created_by, created_at, updated_at, title) VALUES (?, ?, ?, ?, ?)',
+      id(24),
+      USER,
+      AT,
+      AT,
+      'Keyed task',
+    )
+    await run(
+      'INSERT INTO pipelines (id, created_by, created_at, updated_at, name) VALUES (?, ?, ?, ?, ?)',
+      id(791),
+      USER,
+      AT,
+      AT,
+      'P',
+    )
+    await run(
+      'INSERT INTO pipeline_stages (id, created_by, created_at, updated_at, pipeline_id, name, kind, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      id(792),
+      USER,
+      AT,
+      AT,
+      id(791),
+      'S',
+      'open',
+      0,
+    )
+    await run(
+      'INSERT INTO deals (id, created_by, created_at, updated_at, name, pipeline_id, stage_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      id(25),
+      USER,
+      AT,
+      AT,
+      'Keyed deal',
+      id(791),
+      id(792),
+    )
+    for (const [table, rec] of [
+      ['contacts_search', 21],
+      ['companies_search', 22],
+      ['notes_search', 23],
+      ['tasks_search', 24],
+      ['deals_search', 25],
+    ] as const) {
+      const n = await keyOf(id(rec))
+      expect(n, table).toBeDefined()
+      expect(await rowidOf(table, id(rec)), table).toBe(n)
+    }
+    expect(await all('SELECT id FROM search_keys ORDER BY id')).toHaveLength(5)
+  })
+
+  it('(c) a soft delete keeps the key, re-indexing reuses it, a hard delete removes it', async () => {
+    const n = await keyOf(id(22))
+    await run('UPDATE companies SET deleted_at = ? WHERE id = ?', DEL, id(22))
+    expect(await rows('companies_search')).toEqual([])
+    expect(await keyOf(id(22))).toBe(n)
+    await run('UPDATE companies SET deleted_at = NULL WHERE id = ?', id(22))
+    expect(await rowidOf('companies_search', id(22))).toBe(n)
+    await run('DELETE FROM companies WHERE id = ?', id(22))
+    expect(await keyOf(id(22))).toBeUndefined()
+    expect(await rows('companies_search')).toEqual([])
+  })
+
+  it('(c) a contact inserted already deleted gets no key until it is live; identity moves keep both rows keyed', async () => {
+    await contact(31, 'Born Deleted', DEL)
+    expect(await keyOf(id(31))).toBeUndefined()
+    await run('UPDATE contacts SET deleted_at = NULL WHERE id = ?', id(31))
+    expect(await rowidOf('contacts_search', id(31))).toBe(await keyOf(id(31)))
+    await identity(232, 31, 'move@keys.test')
+    await run('UPDATE identities SET contact_id = ? WHERE id = ?', id(21), id(232))
+    expect(await hits('contacts_search', 'keys.test')).toEqual([id(21)])
+    expect(await rowidOf('contacts_search', id(21))).toBe(await keyOf(id(21)))
+    expect(await rowidOf('contacts_search', id(31))).toBe(await keyOf(id(31)))
+    // a no-op move (same contact) must not collide on the rowid
+    await run('UPDATE identities SET value = ? WHERE id = ?', 'same@keys.test', id(232))
+    expect(await hits('contacts_search', 'same@keys')).toEqual([id(21)])
+  })
+
+  it('(c) clearD1 leaves search_keys and every search table empty', async () => {
+    await clearD1(d1)
+    expect(await all('SELECT n FROM search_keys')).toEqual([])
+    for (const t of ['companies', 'contacts', 'deals', 'notes', 'tasks'])
+      expect(await rows(`${t}_search`), t).toEqual([])
+    await seed()
+  })
+})

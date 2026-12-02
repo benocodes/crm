@@ -536,10 +536,11 @@ describe('search index cost (CORE194 D14)', () => {
       await grow(500, 1500)
       const large = await measure(1500)
       console.info('CORE194 search cost', JSON.stringify({ small, large }))
-      // shape: a match reads on the order of its page, an indexed edit or delete reads about the whole index, an unindexed update reads a handful
+      // shape: a match reads on the order of its page, an indexed edit or delete reads a handful (keyed, CORE813), an unindexed update reads a handful
       expect(large.matchRare[1]).toBeLessThan(20)
-      expect(large.editReads).toBeGreaterThan(small.editReads)
-      expect(large.editReads).toBeGreaterThanOrEqual(1500)
+      // CORE813 813.22: the delete is by rowid through search_keys, so an indexed edit no longer reads the whole index (it read about 1,500 at N = 1,500): it reads the same handful at both sizes.
+      expect(large.editReads).toBe(small.editReads)
+      expect(large.editReads).toBeLessThan(20)
       expect(large.stampReads).toBeLessThan(20)
 
       // size: the payload bytes of the FTS5 shadow tables (pragma page_count and dbstat are not available in workerd): `_data` holds the
@@ -647,6 +648,15 @@ describe('contacts search index cost (CORE813 813.3)', () => {
             role: k === 1 ? ('from' as const) : ('to' as const),
           })),
         })
+        // The capture's own resolve read scans identities (about two rows per identity, with or without the search triggers: unrelated to them); the triggers run in the write unit, so that batch's reads are measured apart.
+        let unitRead = 0
+        const batch0 = m.d1.batch.bind(m.d1)
+        ;(m.d1 as { batch: unknown }).batch = async (sts: Parameters<typeof batch0>[0]) => {
+          const r = await batch0(sts)
+          if (r.some((x) => (x.meta as { rows_written?: number } | undefined)?.rows_written))
+            unitRead += r.reduce((a, x) => a + ((x.meta as { rows_read?: number } | undefined)?.rows_read ?? 0), 0)
+          return r
+        }
         m.start()
         await execute(
           binding,
@@ -658,7 +668,7 @@ describe('contacts search index cost (CORE813 813.3)', () => {
           }),
         )
         const taken = m.take()
-        const capture = { read: taken.rowsRead, written: taken.rowsWritten }
+        const capture = { read: taken.rowsRead, written: taken.rowsWritten, writeUnitRead: unitRead }
         return { n, identityInsert: insert, contactRename: rename, captureFourNew: capture }
       }
       await grow(0, 1500)
@@ -666,6 +676,10 @@ describe('contacts search index cost (CORE813 813.3)', () => {
       await grow(1500, 10_000)
       const large = await measure(10_000)
       console.info('CORE813 contacts search cost', JSON.stringify({ small, large }))
+      // 813.23: none of the three grows with the contact count (the search deletes are by rowid through search_keys, 813.22).
+      expect(large.identityInsert.rows_read - small.identityInsert.rows_read).toBeLessThanOrEqual(50)
+      expect(large.contactRename.rows_read - small.contactRename.rows_read).toBeLessThanOrEqual(50)
+      expect(large.captureFourNew.writeUnitRead - small.captureFourNew.writeUnitRead).toBeLessThanOrEqual(50)
       expect(large.n).toBe(10_000)
     } finally {
       await local.dispose()

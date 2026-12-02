@@ -41,6 +41,7 @@ export const HIDDEN_TABLES: readonly string[] = [
   'connection_watches',
   'connection_sync_state',
   'connection_sync_cursors',
+  'search_keys',
 ]
 
 /** D6: a column's default label is its name with `_` as spaces and the first letter capitalised (`due_at` -> "Due at"). */

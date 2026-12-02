@@ -193,8 +193,10 @@ export async function clearD1(d1: D1Like): Promise<void> {
   const rest = [...tables].filter((t) => !order.includes(t))
   // Virtual (search) tables go last: an identity or contact delete fires triggers that touch `contacts_search`, so emptying it first would leave rows behind.
   const virtualLast = [
-    ...rest.filter((t) => !virtual.includes(t)),
+    ...rest.filter((t) => !virtual.includes(t) && t !== 'search_keys'),
     ...known,
+    // `search_keys` after the source tables, whose delete triggers remove their keys; the virtual tables after it.
+    ...rest.filter((t) => t === 'search_keys'),
     ...rest.filter((t) => virtual.includes(t)),
   ]
   const statements = virtualLast.map((t) => d1.prepare(`DELETE FROM "${t}"`))

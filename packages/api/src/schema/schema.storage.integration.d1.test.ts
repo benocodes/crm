@@ -40,6 +40,7 @@ const HIDDEN = [
   'connection_watches',
   'connection_sync_state',
   'connection_sync_cursors',
+  'search_keys',
 ]
 const PRESENT = [
   'events',
