@@ -37,7 +37,7 @@ CLOUDFLARE_ACCOUNT_ID=your_cloudflare_account_id
 CLOUDFLARE_API_TOKEN=your_cloudflare_api_token
 ```
 
-Setup generates a missing `AUTH_SECRET` (the key that signs sessions) and the two instance keys, `CREDENTIALS_KEY` and `OAUTH_STATE_SECRET`, when the Worker does not have them. It appends each one to the file before it puts it on the Worker, and never prints it. Keep the file and back it up: a rerun reads the secrets from it, and losing `CREDENTIALS_KEY` makes stored credentials unreadable.
+Setup generates a missing `AUTH_SECRET` (the key that signs sessions) and the two instance keys, `CREDENTIALS_KEY` and `OAUTH_STATE_SECRET`, when the Worker does not have them. It appends each one to the file before it puts it on the Worker, and never prints it. Keep the file and back it up: an install that stopped and resumes reads the secrets from it, and losing `CREDENTIALS_KEY` makes stored credentials unreadable.
 
 ## Set up without init
 
@@ -48,6 +48,8 @@ vibase-server setup --env mycompany --api-host crm.mycompany.com --owner-email o
 ```
 
 After init, `setup --env mycompany` is the whole command: the host, the provider and the owner email come from the settings file, and a flag that differs from them is refused.
+
+`setup` installs a new instance or resumes an unfinished install; it refuses once there is an owner or a custom schema. After that, use `status` to look, `upgrade` or `redeploy --schema` to deploy, `change-host` to move to another host, `owner-reset` for a lost owner login, and the API or `vibase` for agents and keys. `--rotate-secrets` and `--operator-agent` act at install only, and `setup` refuses `--change-host` (`change-host` is its own command). On `--auth none` with `--operator-agent`, a run that fails after bootstrap is finished with `vibase-server redeploy --env <name>`: bootstrap wrote the owner, so setup refuses.
 
 ## Skip the questions
 

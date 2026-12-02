@@ -298,8 +298,12 @@ for (const [frontEnd, run] of Object.entries(FRONT_ENDS)) {
       await expectWorkerAccepts({ CREDENTIALS_KEY: put[CK], OAUTH_STATE_SECRET: put[OSS] })
     })
 
+    const NONE_TAIL =
+      frontEnd === 'setup:remote'
+        ? 'add them and re-run setup'
+        : 'Gmail on --auth none is set at install only; setup accepts a re-run only before there is an owner or a custom schema'
     it.each([
-      ['none', 'add them and re-run setup'],
+      ['none', NONE_TAIL],
       ['better-auth', 'add it later on https://<host>/app/accounts'],
     ] as const)(
       'D13: --auth %s, a file with the two keys and no Google client is gmail off, and the line says "%s"',

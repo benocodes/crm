@@ -36,10 +36,20 @@ export const GMAIL_CORE_NAMES = [
 ] as const
 /**
  * [[OPS494]] D6, [[CHN737]] D13: the header line when Gmail is off, in both setup front-ends. After the install, an owner sets Gmail up in the instance's own app. `--auth none` has no signed-in
- * owner (D7), so there Gmail stays the deployment's and the line names the re-run (750.16).
+ * owner (D7), so there Gmail stays the deployment's: `setup:remote` names the re-run (750.16, D9), `vibase-server setup` says it is set at install only (745.7).
  */
-export const gmailOffLine = (file: string, opts: Pick<SetupOptions, 'auth' | 'apiHost'>): string =>
-  `gmail: off (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set in ${file}): ${opts.auth === 'none' ? 'add them and re-run setup' : `add it later on https://${opts.apiHost}/app/accounts`}`
+export const gmailOffLine = (
+  file: string,
+  opts: Pick<SetupOptions, 'auth' | 'apiHost'>,
+  frontEnd: 'vibase-server' | 'setup:remote' = 'setup:remote',
+): string => {
+  const off = `gmail: off (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set in ${file}): `
+  if (opts.auth !== 'none') return `${off}add it later on https://${opts.apiHost}/app/accounts`
+  // [[OPS723]] D10, 745.7: `vibase-server setup` installs only, so on `--auth none` Gmail is set at install; `setup:remote` is the operator's tool and keeps its re-runs (D9).
+  return frontEnd === 'vibase-server'
+    ? `${off}Gmail on --auth none is set at install only; setup accepts a re-run only before there is an owner or a custom schema`
+    : `${off}add them and re-run setup`
+}
 
 export interface Gmail {
   /** Secret values by name (stdin of `secret bulk` only). */
