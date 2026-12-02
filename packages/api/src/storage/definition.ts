@@ -110,6 +110,8 @@ export type EmbedDecl<Child extends Table = Table> = {
   readonly orderBy: readonly ColumnOf<Child>[]
   /** One column, rendered as the bare value (`string[]`) instead of an object ([[CHN406]] D3). */
   readonly scalar?: boolean
+  /** The child table soft-deletes: lifted rows are left out of the embed ([[CORE817]] D22). */
+  readonly live?: boolean
 }
 /** Embed field name -> child table, as inferred from the `embed` declaration. */
 export type EmbedMap = Readonly<Record<string, Table>>
@@ -234,6 +236,11 @@ export interface PreparedResource<T extends CrudTable = CrudTable, R extends { i
    * Checked in `prepare`, after the scope and before the body is read, so it comes before any `400`.
    */
   readonly humanOnly?: string
+  /**
+   * [[CORE817]] D22: the resource whose `write` scope also passes the gate of this definition's generated writes (create and delete here): the definition's `override` and `hold`
+   * then decide the authority per row. The definition's own `write` stays the declared scope.
+   */
+  readonly alsoWrittenBy?: string
   /** [[CHN410]] D13: the long description of a generated operation, where the summary is not enough (a CLI-shaped example for a resource the CLI derives); absent: none, as before. */
   readonly descriptions?: Partial<Record<CrudAction, string>>
   /**

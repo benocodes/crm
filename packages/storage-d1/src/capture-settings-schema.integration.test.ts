@@ -135,7 +135,8 @@ describe('the capture-settings constraints hold whatever writes (one drift case 
   it('blocked_senders.connection_id: refuses an unknown connection; one live row per (scope, kind, value) for null, A and B; a lifted row frees its slot', async () => {
     const OTHER = id(13)
     expect(await insert('connections', conn({ id: OTHER, account_id: 'sub-other' }))).toBeNull()
-    const row = (n: number, over: Record<string, unknown> = {}) => workspace({ id: id(n), value: 'scoped.example', ...over })
+    const row = (n: number, over: Record<string, unknown> = {}) =>
+      workspace({ id: id(n), value: 'scoped.example', ...over })
     expect(await insert('blocked_senders', row(70, { connection_id: id(99) }))).toMatch(/FOREIGN KEY/)
     expect(await insert('blocked_senders', row(71))).toBeNull()
     expect(await insert('blocked_senders', row(72, { connection_id: LIVE }))).toBeNull()

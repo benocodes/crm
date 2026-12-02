@@ -117,7 +117,8 @@ export function isVisible(op: Operation, principal: Principal, workspace: boolea
   if (op.kind === 'account') return principal.actor.kind === 'user' || (op.agents === true && workspace)
   if (principal.organizationForbidden || principal.organizationId === null) return false
   if (op.kind === 'control') return principal.scopes.has(op.scope)
-  if (op.scope !== null) return principal.scopes.has(op.scope)
+  if (op.scope !== null)
+    return principal.scopes.has(op.scope) || (op.alsoScope !== undefined && principal.scopes.has(op.alsoScope))
   // [[AGT8]] D7: a decision command has the target's authority; it is shown to a caller holding that action on any resource.
   const action = op.authority === 'write' ? ':write' : op.authority === 'read' ? ':read' : ':request_approval'
   return principal.scopes.toStrings().some((s) => s.endsWith(action))

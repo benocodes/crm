@@ -94,8 +94,8 @@ function blocklistCandidates(address: string): { address: string; domains: strin
 }
 
 /**
- * D17: whether the submitter's address, or its domain by [[CHN407]]'s rule (the domain or a subdomain of it), is on the WORKSPACE blocklist's live
- * entries. A connection's own entries never apply (`connection_blocked_senders` is not read). A phone is never blocked. A read, made once before the
+ * D17: whether the submitter's address, or its domain by [[CHN407]]'s rule (the domain or a subdomain of it), is on the instance-wide blocklist's live
+ * entries (`connection_id` null). A mailbox's own entries never apply to a form. A phone is never blocked. A read, made once before the
  * unit and not again inside it (P2, 428.3).
  */
 export async function formSubmitterBlocked(
@@ -111,7 +111,7 @@ export async function formSubmitterBlocked(
     reads: (qc) => {
       boundIds(qc, domains)
       const hit = sql`select 1 as "hit" from "blocked_senders"
-        where "blocked_senders"."deleted_at" is null and (
+        where "blocked_senders"."deleted_at" is null and "blocked_senders"."connection_id" is null and (
           ("blocked_senders"."kind" = 'address' and "blocked_senders"."value" = ${address})
           or ("blocked_senders"."kind" = 'domain' and ${memberOf(qc, 'blocked_senders', 'value', domains)}))
         limit 1`.compile(qc.db)

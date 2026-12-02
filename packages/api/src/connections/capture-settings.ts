@@ -3,7 +3,7 @@ import { readMaybe, StorageError, type QueryContext, type Read, type Row } from 
 
 /**
  * The effective capture settings of one connection ([[CHN406]] D11): the plain data [[CHN407]] (capture filters) and [[CORE408]] (contact
- * policy) read, so neither redefines the blocklist union. The two blocked lists are the live workspace entries and the connection's own,
+ * policy) read, so neither redefines the blocklist union. The two blocked lists are the live instance-wide entries and the connection's own (one table, [[CORE817]] D22),
  * deduplicated and sorted; a connection with no label row captures `INBOX` and `SENT` (a slip that left none must not stop capture silently).
  */
 export interface CaptureSettings {
@@ -29,14 +29,12 @@ export function captureSettingsRead(
   connectionId: string,
 ): { read: Read; decode: (row: Row | null) => CaptureSettings | null } {
   if (qc.dialect !== 'd1') throw new StorageError('captureSettingsRead is D1 only')
-  // The union is of two bound lookups (not correlated: a FROM subquery cannot see the outer row), so `union` deduplicates the value in both lists.
+  // [[CORE817]] D22: one table; the live rows that are instance-wide (null connection_id) or this mailbox's own. `distinct` keeps a value that is both once.
   const blocked = (kind: 'address' | 'domain') =>
     sql<string>`(select json_group_array(v order by v) from (
-      select "blocked_senders"."value" as v from "blocked_senders"
+      select distinct "blocked_senders"."value" as v from "blocked_senders"
         where "blocked_senders"."kind" = ${kind} and "blocked_senders"."deleted_at" is null
-      union
-      select "connection_blocked_senders"."value" from "connection_blocked_senders"
-        where "connection_blocked_senders"."connection_id" = ${connectionId} and "connection_blocked_senders"."kind" = ${kind}
+          and ("blocked_senders"."connection_id" is null or "blocked_senders"."connection_id" = ${connectionId})
     ))`
   const query = qc.db
     .selectFrom('connections')

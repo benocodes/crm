@@ -300,7 +300,7 @@ async function executeOperation(
       input,
     )
   }
-  if (op.scope !== null && !scopes.has(op.scope)) {
+  if (op.scope !== null && !scopes.has(op.scope) && !(op.alsoScope && scopes.has(op.alsoScope))) {
     // The one refusal path of REST and MCP alike: a caller that can propose this call is told how ([[AGT8]] D42).
     const hint = await proposalHint(op, env, input)
     // [[CORE662]] D8: and, when a new sign-in would fix it, told so after any proposal hint.

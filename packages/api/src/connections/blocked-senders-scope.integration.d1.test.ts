@@ -149,10 +149,9 @@ describe('authority per row (796.37): the matrix', () => {
       400,
       'validation_error',
     ])
-    expect(refusal(await create(CALLERS.memberOwnsA!, { kind: 'domain', value: 'x.example', connection_id: 'nope' }))).toEqual([
-      400,
-      'validation_error',
-    ])
+    expect(
+      refusal(await create(CALLERS.memberOwnsA!, { kind: 'domain', value: 'x.example', connection_id: 'nope' })),
+    ).toEqual([400, 'validation_error'])
   })
 
   it('create on an unknown or disconnected connection is 404; its owner can still lift its entries after disconnect', async () => {
@@ -168,10 +167,9 @@ describe('authority per row (796.37): the matrix', () => {
       ),
     ).toEqual([404, 'not_found'])
     await e.update('connections', a, { deleted_at: SEED_AT })
-    expect(refusal(await create(CALLERS.ownerOwnsA!, { kind: 'domain', value: 'y.example', connection_id: a }))).toEqual([
-      404,
-      'not_found',
-    ])
+    expect(
+      refusal(await create(CALLERS.ownerOwnsA!, { kind: 'domain', value: 'y.example', connection_id: a })),
+    ).toEqual([404, 'not_found'])
     expect(refusal(await del(CALLERS.memberNotOwn!, row.id as string))).toEqual([403, 'not_connection_owner'])
     expect((await del(CALLERS.memberOwnsA!, row.id as string)).status).toBe(204)
     expect(refusal(await del(CALLERS.memberOwnsA!, row.id as string))).toEqual([404, 'not_found'])
@@ -194,7 +192,11 @@ describe('authority per row (796.37): the matrix', () => {
     const a = await seedConnection()
     const b = await seedConnection()
     const mk = (connection_id?: string) =>
-      create(CALLERS.ownerOwnsA!, { kind: 'domain', value: 'spam.example', ...(connection_id ? { connection_id } : {}) })
+      create(CALLERS.ownerOwnsA!, {
+        kind: 'domain',
+        value: 'spam.example',
+        ...(connection_id ? { connection_id } : {}),
+      })
     const g = await mk()
     const ra = await mk(a)
     const rb = await mk(b)

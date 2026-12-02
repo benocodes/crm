@@ -5,6 +5,7 @@ import {
   assertStep,
   codecs,
   defineOperation,
+  readAll,
   readMaybe,
   step,
   ts,
@@ -13,10 +14,11 @@ import {
   type Step,
 } from '@vibase/storage'
 import { eventStatement } from '../outbox.js'
+import { blockedSenders } from '../resources/blocked-senders.js'
 import { connections, type ConnectionRecord } from '../resources/connections.js'
 import { parseInput } from '../resources/define.js'
 import { CONNECTION_PROVIDERS } from '../vocabularies.js'
-import { afterOf, beforeRead, receipt, resultStep, toRecord } from '../storage/crud.js'
+import { afterOf, beforeRead, receipt, resultStep, selectRecord, toRecord } from '../storage/crud.js'
 import { parseCaptureUpdate, updateBody } from './capture-input.js'
 import { stopWatch } from '../channels/gmail/watch.js'
 import { ApiError } from '../errors.js'
@@ -136,7 +138,7 @@ export function connectionOperations(runtime: ConnectionsRuntime | null): Tenant
       summary:
         "Change a connection's capture settings: which labels are captured, who is blocked, who becomes a contact",
       description:
-        'Human only, and only the connection\'s owner: send any of capture_labels, blocked_senders, exclude_group_addresses, exclude_personal_domains and contact_creation; a list replaces the whole list and a field you leave out is untouched. Answers 200 with the connection record. Works on a connection that needs a reconnect too. Anything not listed (owner, status, provider) is refused with 400. 403 user_required for an agent; 404 for an unknown or disconnected connection; 403 not_connection_owner for someone else\'s. Example: vibase connections update <id> --contact-creation sent --capture-labels \'["INBOX","Label_1"]\'',
+        "Human only, and only the connection's owner: send any of capture_labels, blocked_senders, exclude_group_addresses, exclude_personal_domains and contact_creation; a list replaces the whole list and a field you leave out is untouched; blocked_senders is the mailbox's own entries (rows of blocked_senders with this connection_id): an entry kept stays, one removed is lifted, one added is created, each with its event, and anyone who reads blocked senders can see them. Answers 200 with the connection record. Works on a connection that needs a reconnect too. Anything not listed (owner, status, provider) is refused with 400. 403 user_required for an agent; 404 for an unknown or disconnected connection; 403 not_connection_owner for someone else's. Example: vibase connections update <id> --contact-creation sent --capture-labels '[\"INBOX\",\"Label_1\"]'",
       tags: ['connections'],
       method: 'patch',
       path: '/connections/{id}',
@@ -163,7 +165,17 @@ export function connectionOperations(runtime: ConnectionsRuntime | null): Tenant
         return defineOperation<ConnectionRecord>({
           name: 'connections.update',
           mutates: true,
-          reads: (qc) => ({ before: beforeRead(connections, qc, env, id) }),
+          reads: (qc) => ({
+            before: beforeRead(connections, qc, env, id),
+            // The connection's live blocked-sender rows, the base of the diff ([[CORE817]] 817.9).
+            ...(change.blocked_senders
+              ? {
+                  blocked: readAll(
+                    selectRecord(blockedSenders, qc, env).where('blocked_senders.connection_id', '=', id as never),
+                  ),
+                }
+              : {}),
+          }),
           build: (found, qc) => {
             const row = found.maybe('before')
             if (!row) throw new ApiError(404, 'not_found', 'connection not found')
@@ -179,29 +191,86 @@ export function connectionOperations(runtime: ConnectionsRuntime | null): Tenant
                 .where(sql<SqlBool>`${sql.ref('connections.owner_id')} = ${actor}`)
                 .where(sql<SqlBool>`${ts.exact(qc, 'connections.updated_at')} = ${String(__stamp)}`)
             const writes: Step[] = []
-            const replace = (
-              table: 'connection_capture_labels' | 'connection_blocked_senders',
-              rows: Array<Record<string, unknown>>,
-            ) => {
-              writes.push(step(qc.db.deleteFrom(table).where('connection_id', '=', id)))
-              for (const r of rows)
+            const events: ReturnType<typeof receipt>[] = []
+            if (change.capture_labels) {
+              writes.push(step(qc.db.deleteFrom('connection_capture_labels').where('connection_id', '=', id)))
+              for (const label_id of change.capture_labels)
                 writes.push(
                   step(
-                    qc.db.insertInto(table).values({
+                    qc.db.insertInto('connection_capture_labels').values({
                       id: env.newId(),
                       connection_id: id,
                       created_at: at,
-                      ...r,
+                      label_id,
                     } as never),
                   ),
                 )
             }
-            if (change.capture_labels)
-              replace(
-                'connection_capture_labels',
-                change.capture_labels.map((label_id) => ({ label_id })),
-              )
-            if (change.blocked_senders) replace('connection_blocked_senders', change.blocked_senders)
+            if (change.blocked_senders) {
+              // [[CORE817]] 817.9: a diff through blocked_senders' own rows. A kept entry keeps its row and gets no event; a removed one is soft-deleted with blocked_sender.deleted;
+              // an added one is a new row (created_by the actor) with blocked_sender.created. Each event statement follows its write, which it reads as `appliedPrev`.
+              const key = (e: { kind: unknown; value: unknown }) => `${String(e.kind)}\u0000${String(e.value)}`
+              const current = found.all('blocked').map((r) => toRecord(blockedSenders, r))
+              const wanted = new Set(change.blocked_senders.map(key))
+              const have = new Set(current.map(key))
+              for (const old of current.filter((c) => !wanted.has(key(c)))) {
+                const eventId = env.newId()
+                writes.push(
+                  step(
+                    qc.db
+                      .updateTable('blocked_senders')
+                      .set({ deleted_at: at, updated_at: at })
+                      .where('blocked_senders.id', '=', old.id)
+                      .where('blocked_senders.deleted_at', 'is', null) as never,
+                    undefined,
+                    { expect: 'affected' },
+                  ),
+                  step(
+                    eventStatement(qc, {
+                      id: eventId,
+                      at,
+                      actorId: actor,
+                      type: 'blocked_sender.deleted',
+                      resourceType: 'blocked_sender',
+                      resourceId: old.id,
+                      before: old,
+                      after: null,
+                    }),
+                  ),
+                )
+                events.push(receipt(blockedSenders, eventId, 'deleted', old.id))
+              }
+              for (const entry of change.blocked_senders.filter((c) => !have.has(key(c)))) {
+                const rowId = env.newId()
+                const eventId = env.newId()
+                writes.push(
+                  step(
+                    qc.db.insertInto('blocked_senders').values({
+                      id: rowId,
+                      connection_id: id,
+                      kind: entry.kind,
+                      value: entry.value,
+                      created_by: actor,
+                      created_at: at,
+                      updated_at: at,
+                    } as never),
+                  ),
+                  step(
+                    eventStatement(qc, {
+                      id: eventId,
+                      at,
+                      actorId: actor,
+                      type: 'blocked_sender.created',
+                      resourceType: 'blocked_sender',
+                      resourceId: rowId,
+                      before: null,
+                      after: afterOf(blockedSenders),
+                    }),
+                  ),
+                )
+                events.push(receipt(blockedSenders, eventId, 'created', rowId))
+              }
+            }
             const scalars = {
               ...(change.exclude_group_addresses !== undefined
                 ? { exclude_group_addresses: change.exclude_group_addresses }
@@ -238,7 +307,7 @@ export function connectionOperations(runtime: ConnectionsRuntime | null): Tenant
                 ),
                 resultStep(connections, qc, env, id, eventId),
               ],
-              events: [receipt(connections, eventId, 'updated', id)],
+              events: [...events, receipt(connections, eventId, 'updated', id)],
               decode: (rows) => {
                 if (rows.length === 0) throw new UnitDriftError('connections.update')
                 return toRecord(connections, rows[0]!)
