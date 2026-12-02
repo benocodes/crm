@@ -89,7 +89,6 @@ export function engineSuite(engineName: EngineName): void {
         )
         expect(a).toEqual({
           id: a.id,
-          organization_id: e.organizationId,
           name: 'Bot',
           scopes: ['tasks:read', 'tasks:write'],
           disabled_at: null,

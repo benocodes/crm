@@ -145,7 +145,6 @@ export function engineSuite(engineName: EngineName): void {
         expect(evs.map((x) => x.type)).toEqual(['membership.updated'])
         expect(evs[0]!.before).toEqual({
           id: before.id,
-          organization_id: e.organizationId,
           user_id: e.user2Id,
           role: 'member',
           created_by: before.created_by,
@@ -310,7 +309,6 @@ export function engineSuite(engineName: EngineName): void {
         expect(evs.map((x) => x.type)).toEqual(['membership.created', 'membership.updated', 'membership.deleted'])
         const rec = (m: RawRow) => ({
           id: m.id,
-          organization_id: m.organization_id,
           user_id: m.user_id,
           role: m.role,
           created_by: m.created_by,

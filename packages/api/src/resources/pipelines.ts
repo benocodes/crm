@@ -8,7 +8,6 @@ import { withColumnFilters } from '../storage/column-filters.js'
 
 export type PipelineRecord = {
   id: string
-  organization_id: string
   name: string
   created_by: string
   created_at: string
@@ -17,7 +16,6 @@ export type PipelineRecord = {
 
 const record = z.object({
   id: z.uuid(),
-  organization_id: z.uuid(),
   name: z.string(),
   created_by: z.uuid(),
   created_at: z.string(),

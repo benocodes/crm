@@ -14,7 +14,6 @@ import { tagIdFilter, tagNameFilter } from './tag-filter.js'
 
 export type ContactRecord = {
   id: string
-  organization_id: string
   name: string | null
   company_id: string | null
   owner_id: string | null

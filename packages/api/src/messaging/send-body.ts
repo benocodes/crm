@@ -57,13 +57,13 @@ export function requireSendStore(store: ObjectStore | undefined): ObjectStore {
 }
 
 /** Only authorised get operations call this object stage. Rows, audit producers and all other responses keep descriptors. */
-export async function hydrateSendRecord(value: unknown, store: ObjectStore): Promise<unknown> {
+export async function hydrateSendRecord(value: unknown, store: ObjectStore, organizationId: string): Promise<unknown> {
   const r = value as Record<string, unknown>
   if (r.operation !== 'messages.send') return value
   const result = { ...r }
   for (const field of ['arguments', 'edited_arguments']) {
     const args = r[field] as Record<string, unknown> | null | undefined
-    if (args) result[field] = { ...args, body: await readSendBody(store, String(r.organization_id), args.body) }
+    if (args) result[field] = { ...args, body: await readSendBody(store, organizationId, args.body) }
   }
   return result
 }

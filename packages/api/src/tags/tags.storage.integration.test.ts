@@ -49,20 +49,11 @@ describe('tags validation and shape (D3, D4, D5, D13)', () => {
   it('creates a tag in the record shape, trimmed, attributed to the caller', async () => {
     const t = await create({ name: '  Prospects  ', description: ' GTM list ' })
     expect(t).toMatchObject({
-      organization_id: e.organizationId,
       created_by: e.userId,
       name: 'Prospects',
       description: 'GTM list',
     })
-    expect(Object.keys(t).sort()).toEqual([
-      'created_at',
-      'created_by',
-      'description',
-      'id',
-      'name',
-      'organization_id',
-      'updated_at',
-    ])
+    expect(Object.keys(t).sort()).toEqual(['created_at', 'created_by', 'description', 'id', 'name', 'updated_at'])
     expect((await create({ name: 'No description' })).description).toBeNull()
   })
 

@@ -93,7 +93,6 @@ describe('the projection (D57)', () => {
         'id',
         'idempotency_key',
         'operation',
-        'organization_id',
         'result',
         'status',
         'updated_at',

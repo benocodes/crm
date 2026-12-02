@@ -78,12 +78,9 @@ export function lookupUserOperation(a: Lookup): PreparedOperation<UserLogin | nu
           qc.db
             .selectFrom('memberships')
             .innerJoin('users', 'users.id', 'memberships.user_id')
-            .innerJoin('organizations', 'organizations.id', 'memberships.organization_id')
             .select(['memberships.role', 'memberships.deleted_at', 'memberships.updated_at'])
             .where('users.auth_provider', '=', a.provider)
             .where('users.auth_subject', '=', a.subject)
-            .where('organizations.auth_provider', '=', a.provider)
-            .where('organizations.auth_org_id', '=', a.organizationExternalId)
             .orderBy('memberships.updated_at', 'desc')
             .orderBy('memberships.id', 'desc')
             .limit(1),
@@ -99,7 +96,8 @@ export function lookupUserOperation(a: Lookup): PreparedOperation<UserLogin | nu
           const user = found.maybe(USER)
           if (!user) return null
           const org = found.maybe(ORG)
-          const latest = found.maybe(LATEST)
+          // [[CORE796]] D7: the one organisation row stands for the join the read no longer makes: no row for this claim, no membership of it.
+          const latest = org ? found.maybe(LATEST) : null
           return {
             userId: user.id as string,
             linkedOrganizationId: (org?.id as string | undefined) ?? null,

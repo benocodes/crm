@@ -8,7 +8,6 @@ import { withColumnFilters } from '../storage/column-filters.js'
 
 export type TagRecord = {
   id: string
-  organization_id: string
   name: string
   description: string | null
   created_by: string
@@ -18,7 +17,6 @@ export type TagRecord = {
 
 const record = z.object({
   id: z.uuid(),
-  organization_id: z.uuid(),
   name: z.string(),
   description: z.string().nullable(),
   created_by: z.uuid(),

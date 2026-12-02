@@ -102,7 +102,6 @@ const orgRecord = (row: Row) =>
 const memberRecord = (row: Row) =>
   membershipRecord.parse({
     id: row.id,
-    organization_id: row.organization_id,
     user_id: row.user_id,
     role: row.role,
     created_by: row.created_by,
@@ -173,10 +172,7 @@ export function repairOperation(a: RepairArgs): PreparedOperation<string> {
       [MEMBERSHIP]: readMaybe(
         qc.db
           .selectFrom('memberships')
-          .innerJoin('organizations', 'organizations.id', 'memberships.organization_id')
           .select(recordColumns(qc, 'memberships', MEMBERSHIP_COLUMNS))
-          .where('organizations.auth_provider', '=', a.provider)
-          .where('organizations.auth_org_id', '=', a.externalId)
           .where('memberships.user_id', '=', a.userId)
           .where('memberships.deleted_at', 'is', null),
       ),
@@ -184,7 +180,8 @@ export function repairOperation(a: RepairArgs): PreparedOperation<string> {
     }),
     build: (found, qc) => {
       const org = found.maybe(ORG)
-      const live = found.maybe(MEMBERSHIP)
+      // [[CORE796]] D7: the membership read names no organisation; the one organisation row (ORG) stands for the old join.
+      const live = org ? found.maybe(MEMBERSHIP) : null
       if (!org && a.fetchedName === null) throw new Error('directory: a linked organisation disappeared during repair')
       const orgId = (org?.id as string | undefined) ?? a.newOrganizationId
       if (org && live && live.role === a.role) return unit({ steps: [], events: [], decode: () => orgId })
@@ -353,11 +350,8 @@ export function reconcileOperation(a: ReconcileArgs): PreparedOperation<Reconcil
         [LIVE]: readSet(
           qc.db
             .selectFrom('memberships')
-            .innerJoin('organizations', 'organizations.id', 'memberships.organization_id')
             .innerJoin('users', 'users.id', 'memberships.user_id')
             .select([...recordColumns(qc, 'memberships', MEMBERSHIP_COLUMNS), 'users.auth_subject as subject'])
-            .where('organizations.auth_provider', '=', a.provider)
-            .where('organizations.auth_org_id', '=', a.externalId)
             .where('memberships.deleted_at', 'is', null)
             .orderBy('memberships.id'),
         ),
@@ -392,7 +386,7 @@ export function reconcileOperation(a: ReconcileArgs): PreparedOperation<Reconcil
           : [...wanted].flatMap(([subject, role]) =>
               idBySubject.has(subject) ? [{ subject, userId: idBySubject.get(subject)!, role }] : [],
             )
-      const live = found.all(LIVE)
+      const live = org ? found.all(LIVE) : []
       const liveBySubject = new Map(live.map((m) => [m.subject as string | null, m]))
       const keep = new Set(desired.map((d) => d.subject))
       const toDelete = live.filter((m) => m.subject === null || !keep.has(m.subject as string))

@@ -12,7 +12,6 @@ import { prepareCreate, prepareUpdate } from '../storage/prepare.js'
 
 export const agentRecord = z.object({
   id: z.uuid(),
-  organization_id: z.uuid(),
   name: z.string(),
   scopes: z.array(z.string()),
   disabled_at: z.string().nullable(),

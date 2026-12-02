@@ -20,7 +20,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Acme",
             "domain": "acme.com",
             "owner_id": null,
@@ -46,7 +45,6 @@
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:00:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -64,7 +62,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000003",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Other",
             "domain": "other.com",
             "owner_id": null,
@@ -90,7 +87,6 @@
                 "created_at": "2026-10-22T09:01:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:01:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -143,7 +139,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Acme Inc",
             "domain": "acme.com",
             "owner_id": null,
@@ -168,7 +163,6 @@
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:00:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               },
               "after": {
@@ -179,7 +173,6 @@
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:04:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -214,7 +207,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000009",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "No domain",
             "domain": null,
             "owner_id": null,
@@ -240,7 +232,6 @@
                 "created_at": "2026-10-22T09:06:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000c001",
                 "updated_at": "2026-10-22T09:06:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -257,7 +248,6 @@
             "data": [
               {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "name": "Acme Inc",
                 "domain": "acme.com",
                 "owner_id": null,
@@ -283,7 +273,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000009",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Renamed",
             "domain": null,
             "owner_id": null,
@@ -308,7 +297,6 @@
                 "created_at": "2026-10-22T09:06:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000c001",
                 "updated_at": "2026-10-22T09:06:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               },
               "after": {
@@ -319,7 +307,6 @@
                 "created_at": "2026-10-22T09:06:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000c001",
                 "updated_at": "2026-10-22T09:08:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -349,7 +336,6 @@
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:04:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               },
               "after": null
@@ -368,7 +354,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000013",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Acme again",
             "domain": "acme.com",
             "owner_id": null,
@@ -394,7 +379,6 @@
                 "created_at": "2026-10-22T09:10:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:10:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -426,7 +410,6 @@
             "data": [
               {
                 "id": "0190b2c4-0000-7000-8000-000001000003",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "name": "Other",
                 "domain": "other.com",
                 "owner_id": null,
@@ -437,7 +420,6 @@
               },
               {
                 "id": "0190b2c4-0000-7000-8000-000001000009",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "name": "Renamed",
                 "domain": null,
                 "owner_id": null,
@@ -448,7 +430,6 @@
               },
               {
                 "id": "0190b2c4-0000-7000-8000-000001000013",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "name": "Acme again",
                 "domain": "acme.com",
                 "owner_id": null,
@@ -480,7 +461,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Acme",
             "domain": "acme.com",
             "owner_id": null,
@@ -506,7 +486,6 @@
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:00:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -524,7 +503,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000003",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "One",
             "company_id": "0190b2c4-0000-7000-8000-000001000001",
             "owner_id": null,
@@ -552,7 +530,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:01:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -570,7 +547,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000005",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Two",
             "company_id": "0190b2c4-0000-7000-8000-000001000001",
             "owner_id": null,
@@ -598,7 +574,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:02:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -616,7 +591,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000007",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Gone",
             "company_id": "0190b2c4-0000-7000-8000-000001000001",
             "owner_id": null,
@@ -644,7 +618,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:03:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -675,7 +648,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:03:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               },
               "after": null
@@ -706,7 +678,6 @@
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:00:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               },
               "after": null
@@ -727,7 +698,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:01:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               },
               "after": {
@@ -739,7 +709,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:05:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             },
@@ -759,7 +728,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:02:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               },
               "after": {
@@ -771,7 +739,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:05:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -786,7 +753,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000003",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "One",
             "company_id": null,
             "owner_id": null,
@@ -841,7 +807,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": null,
             "company_id": null,
             "owner_id": null,
@@ -869,7 +834,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:00:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -886,7 +850,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000003",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Acme",
             "domain": null,
             "owner_id": null,
@@ -912,7 +875,6 @@
                 "created_at": "2026-10-22T09:01:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:01:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -930,7 +892,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000005",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Padded",
             "company_id": "0190b2c4-0000-7000-8000-000001000003",
             "owner_id": null,
@@ -958,7 +919,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:02:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -1027,7 +987,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Named",
             "company_id": "0190b2c4-0000-7000-8000-000001000003",
             "owner_id": null,
@@ -1054,7 +1013,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:00:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               },
               "after": {
@@ -1066,7 +1024,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:06:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -1081,7 +1038,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000005",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Padded",
             "company_id": "0190b2c4-0000-7000-8000-000001000003",
             "owner_id": null,
@@ -1105,7 +1061,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000005",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": null,
             "company_id": null,
             "owner_id": null,
@@ -1132,7 +1087,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:02:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               },
               "after": {
@@ -1144,7 +1098,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:08:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -1161,7 +1114,6 @@
             "data": [
               {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "name": "Named",
                 "company_id": "0190b2c4-0000-7000-8000-000001000003",
                 "owner_id": null,
@@ -1200,7 +1152,6 @@
                 "created_at": "2026-10-22T09:01:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:01:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               },
               "after": null
@@ -1221,7 +1172,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:06:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               },
               "after": {
@@ -1233,7 +1183,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:10:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -1267,7 +1216,6 @@
             "data": [
               {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "name": "Named",
                 "company_id": null,
                 "owner_id": null,
@@ -1279,7 +1227,6 @@
               },
               {
                 "id": "0190b2c4-0000-7000-8000-000001000005",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "name": null,
                 "company_id": null,
                 "owner_id": null,
@@ -1311,7 +1258,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Ori",
             "company_id": null,
             "owner_id": null,
@@ -1339,7 +1285,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:00:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -1358,7 +1303,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000003",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "kind": "email",
             "value": "ori@example.com",
             "contact_id": "0190b2c4-0000-7000-8000-000001000001",
@@ -1384,8 +1328,7 @@
                 "contact_id": "0190b2c4-0000-7000-8000-000001000001",
                 "created_at": "2026-10-22T09:01:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:01:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:01:00.000Z"
               }
             }
           ]
@@ -1403,7 +1346,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000005",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "kind": "phone",
             "value": "+14155550100",
             "contact_id": "0190b2c4-0000-7000-8000-000001000001",
@@ -1429,8 +1371,7 @@
                 "contact_id": "0190b2c4-0000-7000-8000-000001000001",
                 "created_at": "2026-10-22T09:02:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:02:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:02:00.000Z"
               }
             }
           ]
@@ -1448,7 +1389,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000007",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "kind": "email",
             "value": "old@example.com",
             "contact_id": "0190b2c4-0000-7000-8000-000001000001",
@@ -1474,8 +1414,7 @@
                 "contact_id": "0190b2c4-0000-7000-8000-000001000001",
                 "created_at": "2026-10-22T09:03:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:03:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:03:00.000Z"
               }
             }
           ]
@@ -1504,8 +1443,7 @@
                 "contact_id": "0190b2c4-0000-7000-8000-000001000001",
                 "created_at": "2026-10-22T09:03:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:03:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:03:00.000Z"
               },
               "after": null
             }
@@ -1536,7 +1474,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:00:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               },
               "after": null
@@ -1556,8 +1493,7 @@
                 "contact_id": "0190b2c4-0000-7000-8000-000001000001",
                 "created_at": "2026-10-22T09:01:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:01:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:01:00.000Z"
               },
               "after": null
             },
@@ -1576,8 +1512,7 @@
                 "contact_id": "0190b2c4-0000-7000-8000-000001000001",
                 "created_at": "2026-10-22T09:02:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:02:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:02:00.000Z"
               },
               "after": null
             }
@@ -1607,7 +1542,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000013",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": null,
             "company_id": null,
             "owner_id": null,
@@ -1635,7 +1569,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:07:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -1654,7 +1587,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000015",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "kind": "email",
             "value": "ori@example.com",
             "contact_id": "0190b2c4-0000-7000-8000-000001000013",
@@ -1680,8 +1612,7 @@
                 "contact_id": "0190b2c4-0000-7000-8000-000001000013",
                 "created_at": "2026-10-22T09:08:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:08:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:08:00.000Z"
               }
             }
           ]
@@ -1718,7 +1649,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "X",
             "company_id": null,
             "owner_id": null,
@@ -1746,7 +1676,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:00:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -1763,7 +1692,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000003",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Y",
             "company_id": null,
             "owner_id": null,
@@ -1791,7 +1719,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:01:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -1810,7 +1737,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000005",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "kind": "email",
             "value": "ori@example.com",
             "contact_id": "0190b2c4-0000-7000-8000-000001000001",
@@ -1836,8 +1762,7 @@
                 "contact_id": "0190b2c4-0000-7000-8000-000001000001",
                 "created_at": "2026-10-22T09:02:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:02:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:02:00.000Z"
               }
             }
           ]
@@ -1855,7 +1780,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000007",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "kind": "email",
             "value": "me@us.com",
             "contact_id": null,
@@ -1881,8 +1805,7 @@
                 "contact_id": null,
                 "created_at": "2026-10-22T09:03:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:03:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:03:00.000Z"
               }
             }
           ]
@@ -2012,7 +1935,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000005",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "kind": "email",
             "value": "ori@example.com",
             "contact_id": "0190b2c4-0000-7000-8000-000001000003",
@@ -2037,8 +1959,7 @@
                 "contact_id": "0190b2c4-0000-7000-8000-000001000001",
                 "created_at": "2026-10-22T09:02:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:02:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:02:00.000Z"
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000005",
@@ -2048,8 +1969,7 @@
                 "contact_id": "0190b2c4-0000-7000-8000-000001000003",
                 "created_at": "2026-10-22T09:02:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:10:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:10:00.000Z"
               }
             }
           ]
@@ -2065,7 +1985,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000005",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "kind": "email",
             "value": "ori@example.com",
             "contact_id": null,
@@ -2090,8 +2009,7 @@
                 "contact_id": "0190b2c4-0000-7000-8000-000001000003",
                 "created_at": "2026-10-22T09:02:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:10:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:10:00.000Z"
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000005",
@@ -2101,8 +2019,7 @@
                 "contact_id": null,
                 "created_at": "2026-10-22T09:02:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:11:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:11:00.000Z"
               }
             }
           ]
@@ -2133,7 +2050,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000005",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "kind": "email",
             "value": "ori@example.com",
             "contact_id": null,
@@ -2190,7 +2106,6 @@
             "data": [
               {
                 "id": "0190b2c4-0000-7000-8000-000001000005",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "kind": "email",
                 "value": "ori@example.com",
                 "contact_id": null,
@@ -2230,7 +2145,6 @@
             "data": [
               {
                 "id": "0190b2c4-0000-7000-8000-000001000005",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "kind": "email",
                 "value": "ori@example.com",
                 "contact_id": null,
@@ -2241,7 +2155,6 @@
               },
               {
                 "id": "0190b2c4-0000-7000-8000-000001000007",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "kind": "email",
                 "value": "me@us.com",
                 "contact_id": null,
@@ -2292,8 +2205,7 @@
                 "contact_id": null,
                 "created_at": "2026-10-22T09:02:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:11:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:11:00.000Z"
               },
               "after": null
             }
@@ -2314,7 +2226,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": null,
             "company_id": null,
             "owner_id": null,
@@ -2342,7 +2253,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:00:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -2440,7 +2350,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000003",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "kind": "phone",
             "value": "+442079460958",
             "contact_id": "0190b2c4-0000-7000-8000-000001000001",
@@ -2466,8 +2375,7 @@
                 "contact_id": "0190b2c4-0000-7000-8000-000001000001",
                 "created_at": "2026-10-22T09:05:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:05:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:05:00.000Z"
               }
             }
           ]
@@ -2483,7 +2391,6 @@
             "data": [
               {
                 "id": "0190b2c4-0000-7000-8000-000001000003",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "kind": "phone",
                 "value": "+442079460958",
                 "contact_id": "0190b2c4-0000-7000-8000-000001000001",
@@ -2523,7 +2430,6 @@
               {
                 "identity": {
                   "id": "0190b2c4-0000-7000-8000-000001000002",
-                  "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                   "kind": "email",
                   "value": "ori@example.com",
                   "contact_id": "0190b2c4-0000-7000-8000-000001000001",
@@ -2534,7 +2440,6 @@
                 },
                 "contact": {
                   "id": "0190b2c4-0000-7000-8000-000001000001",
-                  "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                   "name": "Ori",
                   "company_id": null,
                   "owner_id": null,
@@ -2566,7 +2471,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:00:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             },
@@ -2586,8 +2490,7 @@
                 "contact_id": "0190b2c4-0000-7000-8000-000001000001",
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:00:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:00:00.000Z"
               }
             }
           ]
@@ -2626,7 +2529,6 @@
               {
                 "identity": {
                   "id": "0190b2c4-0000-7000-8000-000001000006",
-                  "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                   "kind": "email",
                   "value": "new@example.com",
                   "contact_id": "0190b2c4-0000-7000-8000-000001000005",
@@ -2637,7 +2539,6 @@
                 },
                 "contact": {
                   "id": "0190b2c4-0000-7000-8000-000001000005",
-                  "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                   "name": null,
                   "company_id": null,
                   "owner_id": null,
@@ -2652,7 +2553,6 @@
               {
                 "identity": {
                   "id": "0190b2c4-0000-7000-8000-000001000002",
-                  "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                   "kind": "email",
                   "value": "ori@example.com",
                   "contact_id": "0190b2c4-0000-7000-8000-000001000001",
@@ -2663,7 +2563,6 @@
                 },
                 "contact": {
                   "id": "0190b2c4-0000-7000-8000-000001000001",
-                  "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                   "name": "Ori",
                   "company_id": null,
                   "owner_id": null,
@@ -2678,7 +2577,6 @@
               {
                 "identity": {
                   "id": "0190b2c4-0000-7000-8000-000001000008",
-                  "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                   "kind": "phone",
                   "value": "+442079460958",
                   "contact_id": "0190b2c4-0000-7000-8000-000001000007",
@@ -2689,7 +2587,6 @@
                 },
                 "contact": {
                   "id": "0190b2c4-0000-7000-8000-000001000007",
-                  "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                   "name": "Phone",
                   "company_id": null,
                   "owner_id": null,
@@ -2704,7 +2601,6 @@
               {
                 "identity": {
                   "id": "0190b2c4-0000-7000-8000-000001000006",
-                  "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                   "kind": "email",
                   "value": "new@example.com",
                   "contact_id": "0190b2c4-0000-7000-8000-000001000005",
@@ -2715,7 +2611,6 @@
                 },
                 "contact": {
                   "id": "0190b2c4-0000-7000-8000-000001000005",
-                  "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                   "name": null,
                   "company_id": null,
                   "owner_id": null,
@@ -2747,7 +2642,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000c001",
                 "updated_at": "2026-10-22T09:01:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             },
@@ -2768,7 +2662,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000c001",
                 "updated_at": "2026-10-22T09:01:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             },
@@ -2788,8 +2681,7 @@
                 "contact_id": "0190b2c4-0000-7000-8000-000001000005",
                 "created_at": "2026-10-22T09:01:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000c001",
-                "updated_at": "2026-10-22T09:01:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:01:00.000Z"
               }
             },
             {
@@ -2808,8 +2700,7 @@
                 "contact_id": "0190b2c4-0000-7000-8000-000001000007",
                 "created_at": "2026-10-22T09:01:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000c001",
-                "updated_at": "2026-10-22T09:01:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:01:00.000Z"
               }
             }
           ]
@@ -2827,7 +2718,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000013",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "kind": "email",
             "value": "me@us.com",
             "contact_id": null,
@@ -2853,8 +2743,7 @@
                 "contact_id": null,
                 "created_at": "2026-10-22T09:02:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:02:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:02:00.000Z"
               }
             }
           ]
@@ -2878,7 +2767,6 @@
               {
                 "identity": {
                   "id": "0190b2c4-0000-7000-8000-000001000013",
-                  "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                   "kind": "email",
                   "value": "me@us.com",
                   "contact_id": null,
@@ -2948,7 +2836,6 @@
             "data": [
               {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "name": "Ori",
                 "company_id": null,
                 "owner_id": null,
@@ -2960,7 +2847,6 @@
               },
               {
                 "id": "0190b2c4-0000-7000-8000-000001000005",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "name": null,
                 "company_id": null,
                 "owner_id": null,
@@ -2972,7 +2858,6 @@
               },
               {
                 "id": "0190b2c4-0000-7000-8000-000001000007",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "name": "Phone",
                 "company_id": null,
                 "owner_id": null,
@@ -3004,7 +2889,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Acme",
             "domain": null,
             "owner_id": null,
@@ -3030,7 +2914,6 @@
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:00:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -3047,7 +2930,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000003",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Survivor",
             "company_id": null,
             "owner_id": null,
@@ -3075,7 +2957,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:01:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -3092,7 +2973,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000005",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": null,
             "company_id": "0190b2c4-0000-7000-8000-000001000001",
             "owner_id": null,
@@ -3120,7 +3000,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:02:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -3137,7 +3016,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000007",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Third",
             "company_id": null,
             "owner_id": null,
@@ -3165,7 +3043,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:03:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -3184,7 +3061,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000009",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "kind": "email",
             "value": "r1@example.com",
             "contact_id": "0190b2c4-0000-7000-8000-000001000005",
@@ -3210,8 +3086,7 @@
                 "contact_id": "0190b2c4-0000-7000-8000-000001000005",
                 "created_at": "2026-10-22T09:04:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:04:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:04:00.000Z"
               }
             }
           ]
@@ -3229,7 +3104,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000011",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "kind": "email",
             "value": "r2@example.com",
             "contact_id": "0190b2c4-0000-7000-8000-000001000005",
@@ -3255,8 +3129,7 @@
                 "contact_id": "0190b2c4-0000-7000-8000-000001000005",
                 "created_at": "2026-10-22T09:05:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:05:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:05:00.000Z"
               }
             }
           ]
@@ -3285,8 +3158,7 @@
                 "contact_id": "0190b2c4-0000-7000-8000-000001000005",
                 "created_at": "2026-10-22T09:05:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:05:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:05:00.000Z"
               },
               "after": null
             }
@@ -3337,7 +3209,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000003",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Survivor",
             "company_id": "0190b2c4-0000-7000-8000-000001000001",
             "owner_id": null,
@@ -3364,8 +3235,7 @@
                 "contact_id": "0190b2c4-0000-7000-8000-000001000005",
                 "created_at": "2026-10-22T09:04:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:04:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:04:00.000Z"
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000009",
@@ -3375,8 +3245,7 @@
                 "contact_id": "0190b2c4-0000-7000-8000-000001000003",
                 "created_at": "2026-10-22T09:04:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:09:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:09:00.000Z"
               }
             },
             {
@@ -3395,7 +3264,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:01:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               },
               "after": {
@@ -3407,7 +3275,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:09:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             },
@@ -3427,7 +3294,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:02:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               },
               "after": {
@@ -3439,7 +3305,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:09:00.000Z",
                 "merged_into_id": "0190b2c4-0000-7000-8000-000001000003",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -3471,7 +3336,6 @@
             "data": [
               {
                 "id": "0190b2c4-0000-7000-8000-000001000009",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "kind": "email",
                 "value": "r1@example.com",
                 "contact_id": "0190b2c4-0000-7000-8000-000001000003",
@@ -3513,7 +3377,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000007",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Third",
             "company_id": "0190b2c4-0000-7000-8000-000001000001",
             "owner_id": null,
@@ -3545,8 +3408,7 @@
                 "contact_id": "0190b2c4-0000-7000-8000-000001000003",
                 "created_at": "2026-10-22T09:04:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:09:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:09:00.000Z"
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000009",
@@ -3556,8 +3418,7 @@
                 "contact_id": "0190b2c4-0000-7000-8000-000001000007",
                 "created_at": "2026-10-22T09:04:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
-                "updated_at": "2026-10-22T09:13:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "updated_at": "2026-10-22T09:13:00.000Z"
               }
             },
             {
@@ -3576,7 +3437,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:03:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               },
               "after": {
@@ -3588,7 +3448,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:13:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             },
@@ -3608,7 +3467,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:09:00.000Z",
                 "merged_into_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               },
               "after": {
@@ -3620,7 +3478,6 @@
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:13:00.000Z",
                 "merged_into_id": "0190b2c4-0000-7000-8000-000001000007",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -3637,7 +3494,6 @@
             "data": [
               {
                 "id": "0190b2c4-0000-7000-8000-000001000009",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "kind": "email",
                 "value": "r1@example.com",
                 "contact_id": "0190b2c4-0000-7000-8000-000001000007",

@@ -361,7 +361,7 @@ async function sendWave(
             scopes: agentScopeSet(d.registry, row.scopes),
             actor: { id: row.agentId, kind: 'agent' as const },
           }
-          const body = JSON.stringify(eventRecord(organizationId, eventFor(d.registry, caller, row.event)))
+          const body = JSON.stringify(eventRecord(eventFor(d.registry, caller, row.event)))
           const timestamp = Math.floor(d.clock().getTime() / 1000)
           const signature = await signatureHeader({ secrets: opened as string[], id: row.eventId, timestamp, body })
           const headers = {

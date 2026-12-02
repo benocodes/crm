@@ -94,6 +94,9 @@ describe('signing and body (D7, D8, D12)', () => {
     const got = await s.k.owner('GET', `/api/v1/events/${event}`)
     expect(got.status).toBe(200)
     expect(JSON.parse(c.body)).toEqual(got.body)
+    // [[CORE796]] D6: the payload names no organization at any depth.
+    expect(c.body).not.toContain('organization_id')
+    expect(JSON.stringify(got.body)).not.toContain('organization_id')
     // The library verifies the bytes that were sent, at the fake clock's time.
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(s.now())

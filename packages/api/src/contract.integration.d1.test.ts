@@ -22,6 +22,7 @@ import { tags } from './resources/tags.js'
 import { tasks } from './resources/tasks.js'
 import { fixtures } from './test/fixtures.js'
 import { runContractSuite } from './test/contract.js'
+import { noOrganizationOnWire } from './test/no-organization-on-wire.js'
 import { d1Backend } from './test/d1-backend.js'
 import { PROJECTS_KEY, createCustomTables, projectsDefinition } from './test/custom-objects.js'
 
@@ -79,5 +80,6 @@ runContractSuite({
     // [[CORE315]]: a test-declared custom object, served by the generic layer; D1 only (its table is created per tenant by `setup`, nothing applies it in production yet).
     [PROJECTS_KEY]: { input: async () => ({ name: 'Contract project' }), patch: async () => ({ stage: 'active' }) },
   },
+  checks: [noOrganizationOnWire],
   backend: d1Backend({ setup: (d1) => createCustomTables(d1) }),
 })

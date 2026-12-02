@@ -6,7 +6,6 @@ import { withColumnFilters } from '../storage/column-filters.js'
 
 export type NoteRecord = {
   id: string
-  organization_id: string
   title: string | null
   content: string
   created_by: string
@@ -16,7 +15,6 @@ export type NoteRecord = {
 
 const record = z.object({
   id: z.uuid(),
-  organization_id: z.uuid(),
   title: z.string().nullable(),
   content: z.string(),
   created_by: z.uuid(),

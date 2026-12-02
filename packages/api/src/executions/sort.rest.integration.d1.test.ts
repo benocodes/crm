@@ -151,7 +151,6 @@ describe('sorted walks under visibility: sort x order (CORE188 D1, D3, D4)', () 
         'id',
         'idempotency_key',
         'operation',
-        'organization_id',
         'result',
         'status',
         'updated_at',

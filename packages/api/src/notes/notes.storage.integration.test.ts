@@ -58,16 +58,8 @@ describe('notes validation (D17)', () => {
 describe('notes events and attribution (D8, D17)', () => {
   it('create, update and delete each emit exactly one note.* event with the editor as actor', async () => {
     const n = await create({ title: 't', content: 'c' })
-    expect(n).toMatchObject({ organization_id: e.organizationId, created_by: e.userId, title: 't', content: 'c' })
-    expect(Object.keys(n).sort()).toEqual([
-      'content',
-      'created_at',
-      'created_by',
-      'id',
-      'organization_id',
-      'title',
-      'updated_at',
-    ])
+    expect(n).toMatchObject({ created_by: e.userId, title: 't', content: 'c' })
+    expect(Object.keys(n).sort()).toEqual(['content', 'created_at', 'created_by', 'id', 'title', 'updated_at'])
     const upd = await a.call('notes.update', { params: { id: n.id }, body: { content: 'edited' } }, { as: 'agent' })
     expect(upd).toMatchObject({ content: 'edited', created_by: e.userId })
     await a.call('notes.delete', { params: { id: n.id } })
@@ -85,9 +77,12 @@ describe('notes events and attribution (D8, D17)', () => {
 
   it('created_by and organization_id come from the caller and the deployment, and an update leaves them unchanged', async () => {
     const n = await create({ content: 'c' }, { as: 'agent' })
-    expect(n).toMatchObject({ created_by: e.agentId, organization_id: e.organizationId })
+    expect(n).toMatchObject({ created_by: e.agentId })
+    expect(n).not.toHaveProperty('organization_id')
+    expect((await e.rows('notes'))[0]).toMatchObject({ organization_id: e.organizationId })
     const after = await a.call('notes.update', { params: { id: n.id }, body: { title: 'x' } })
-    expect(after).toMatchObject({ created_by: e.agentId, organization_id: e.organizationId })
+    expect(after).toMatchObject({ created_by: e.agentId })
+    expect(after).not.toHaveProperty('organization_id')
     expect((await e.rows('notes'))[0]).toMatchObject({ created_by: e.agentId })
   })
 

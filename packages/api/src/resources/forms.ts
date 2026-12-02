@@ -40,7 +40,6 @@ import { agents, type AgentRecord } from './agents.js'
 
 export type FormRecord = {
   id: string
-  organization_id: string
   name: string
   public_id: string
   enabled: boolean
@@ -65,7 +64,6 @@ const record = z.object({
   id: z
     .uuid()
     .describe("The form's id; also the id of the form's agent, which every capture from the form is attributed to."),
-  organization_id: z.uuid(),
   name: z.string().describe('The form name, unique among live forms ignoring ASCII case.'),
   public_id: z
     .string()

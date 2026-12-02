@@ -8,7 +8,6 @@ import { withColumnFilters } from '../storage/column-filters.js'
 
 export type PipelineStageRecord = {
   id: string
-  organization_id: string
   pipeline_id: string
   name: string
   kind: 'open' | 'won' | 'lost'
@@ -22,7 +21,6 @@ const KINDS = ['open', 'won', 'lost'] as const
 
 const record = z.object({
   id: z.uuid(),
-  organization_id: z.uuid(),
   pipeline_id: z.uuid(),
   name: z.string(),
   kind: z.enum(KINDS),

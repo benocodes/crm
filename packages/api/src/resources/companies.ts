@@ -16,7 +16,6 @@ import { tagIdFilter, tagNameFilter } from './tag-filter.js'
 
 export type CompanyRecord = {
   id: string
-  organization_id: string
   name: string
   domain: string | null
   owner_id: string | null

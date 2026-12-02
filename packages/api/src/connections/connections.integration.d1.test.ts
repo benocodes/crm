@@ -126,7 +126,6 @@ describe('connections.list and connections.get (D42)', () => {
       'identity_id',
       'last_error_code',
       'last_synced_at',
-      'organization_id',
       'owner_id',
       'provider',
       'status',

@@ -14,7 +14,6 @@ import { tagIdFilter, tagNameFilter } from './tag-filter.js'
 
 export type TaskRecord = {
   id: string
-  organization_id: string
   title: string
   description: string | null
   status: 'open' | 'done'

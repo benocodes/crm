@@ -132,7 +132,6 @@ describe('1. agents.update refuses a form principal (matrix: body shape x form s
         'disabled_at',
         'id',
         'name',
-        'organization_id',
         'scopes',
         'updated_at',
       ].sort(),

@@ -8,7 +8,6 @@ import { withColumnFilters } from '../storage/column-filters.js'
 
 export type BlockedSenderRecord = {
   id: string
-  organization_id: string
   kind: 'address' | 'domain'
   value: string
   created_by: string
@@ -18,7 +17,6 @@ export type BlockedSenderRecord = {
 
 const record = z.object({
   id: z.uuid(),
-  organization_id: z.uuid(),
   kind: z
     .enum(['address', 'domain'])
     .describe('address: one sender (user@example.com); domain: every sender at a bare domain (example.com).'),

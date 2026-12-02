@@ -195,7 +195,6 @@ describe('role change (memberships.update)', () => {
     expect(after.updated_at > before.updated_at).toBe(true)
     expect(up.json).toEqual({
       id: mid,
-      organization_id: orgId,
       user_id: member.id,
       role: 'owner',
       created_by: before.created_by,
