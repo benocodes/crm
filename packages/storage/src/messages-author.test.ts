@@ -19,7 +19,7 @@ describe('the portable type after D17', () => {
       external_id: 'e',
       in_reply_to: null,
       // @ts-expect-error author left the portable type
-      author: {},
+      author: '{}',
       occurred_at: '2026-12-02T00:00:00.000Z' as never,
       preview: 'p',
       content_key: null,
