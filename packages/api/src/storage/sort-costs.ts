@@ -36,6 +36,7 @@ export const STATED_SORT_COSTS: readonly StatedSortCost[] = [
   { list: 'agents', sort: 'name', reason: COLUMN },
   { list: 'agents', sort: 'updated_at', reason: COLUMN },
   { list: 'blocked_senders', sort: 'created_at', reason: COLUMN },
+  { list: 'blocked_senders', sort: 'kind', reason: COLUMN },
   { list: 'blocked_senders', sort: 'updated_at', reason: COLUMN },
   { list: 'blocked_senders', sort: 'value', reason: COLUMN },
   { list: 'forms', sort: 'created_at', reason: COLUMN },

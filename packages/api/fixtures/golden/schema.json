@@ -1663,7 +1663,7 @@
                     {
                       "name": "kind",
                       "kind": "text",
-                      "indexed": true
+                      "indexed": false
                     },
                     {
                       "name": "value",
@@ -1685,7 +1685,7 @@
                       "custom": false,
                       "kind": "uuid",
                       "operators": ["eq", "neq", "in", "is"],
-                      "indexed": true,
+                      "indexed": false,
                       "description": "Filter by connection_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: connection_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send connection_id=eq.<value> for a literal."
                     },
                     {
@@ -1693,7 +1693,7 @@
                       "custom": false,
                       "kind": "text",
                       "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "like", "ilike"],
-                      "indexed": true,
+                      "indexed": false,
                       "description": "Filter by kind (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: kind=ilike.*acme*. A range is two conditions: kind=gte.a&kind=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send kind=eq.<value> for a literal."
                     },
                     {

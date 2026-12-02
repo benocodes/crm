@@ -6003,7 +6003,7 @@ export interface paths {
         head?: never;
         /**
          * Change a connection's capture settings: which labels are captured, who is blocked, who becomes a contact
-         * @description Human only, and only the connection's owner: send any of capture_labels, blocked_senders, exclude_group_addresses, exclude_personal_domains and contact_creation; a list replaces the whole list and a field you leave out is untouched. Answers 200 with the connection record. Works on a connection that needs a reconnect too. Anything not listed (owner, status, provider) is refused with 400. 403 user_required for an agent; 404 for an unknown or disconnected connection; 403 not_connection_owner for someone else's. Example: vibase connections update <id> --contact-creation sent --capture-labels '["INBOX","Label_1"]'
+         * @description Human only, and only the connection's owner: send any of capture_labels, blocked_senders, exclude_group_addresses, exclude_personal_domains and contact_creation; a list replaces the whole list and a field you leave out is untouched; blocked_senders is the mailbox's own entries (rows of blocked_senders with this connection_id): an entry kept stays, one removed is lifted, one added is created, each with its event, and anyone who reads blocked senders can see them. Answers 200 with the connection record. Works on a connection that needs a reconnect too. Anything not listed (owner, status, provider) is refused with 400. 403 user_required for an agent; 404 for an unknown or disconnected connection; 403 not_connection_owner for someone else's. Example: vibase connections update <id> --contact-creation sent --capture-labels '["INBOX","Label_1"]'
          */
         patch: operations["connections.update"];
         trace?: never;
@@ -6017,13 +6017,13 @@ export interface paths {
         };
         /**
          * List blocked_senders
-         * @description The workspace blocklist: addresses and domains whose mail no mailbox of the workspace captures. Filter by kind or by value (exact, lowercase). Example: vibase blocked-senders list --kind domain
+         * @description The blocklist: addresses and domains whose mail is not captured, for the whole instance (connection_id null) or for one mailbox. Everyone who can read blocked senders sees every entry, a mailbox's included. Filter by kind or by value (exact, lowercase). Example: vibase blocked-senders list --kind domain
          */
         get: operations["blocked_senders.list"];
         put?: never;
         /**
          * Create a blocked_sender
-         * @description Human only, and only an owner: block an address or a domain for every mailbox of the workspace. The value is stored lowercase; a domain is a bare hostname such as example.com (subdomains are not matched here). 409 blocked_sender_exists when the entry is already live; 403 user_required for an agent. Example: vibase blocked-senders create --kind domain --value spam.example
+         * @description Human only. Block an address or a domain: for the whole instance (leave connection_id out; needs blocked_senders:write, an owner) or for one mailbox (set connection_id; needs connections:write and that you own the connection, whatever else you hold). The value is stored lowercase; a domain is a bare hostname such as example.com (subdomains are not matched here). 409 blocked_sender_exists when the entry is already live in the same scope; 403 user_required for an agent; 404 for an unknown or disconnected connection; 403 not_connection_owner for someone else's. Example: vibase blocked-senders create --kind domain --value spam.example
          */
         post: operations["blocked_senders.create"];
         delete?: never;
@@ -6048,7 +6048,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a blocked_sender
-         * @description Human only, and only an owner: lift an entry (soft delete). 404 for an unknown or already lifted entry; 403 user_required for an agent. Example: vibase blocked-senders delete <id>
+         * @description Human only. Lift an entry (soft delete): an instance-wide one needs blocked_senders:write, a mailbox's needs connections:write and that you own the connection (still allowed after it is disconnected). 404 for an unknown or already lifted entry; 403 user_required for an agent; 403 not_connection_owner for someone else's mailbox. Example: vibase blocked-senders delete <id>
          */
         delete: operations["blocked_senders.delete"];
         options?: never;
@@ -7042,7 +7042,7 @@ export interface operations {
                             connected_at: string;
                             /** @description The Gmail label ids whose messages are captured, sorted; INBOX and SENT by default and never empty ([[CHN406]] D4). Change them with connections.update. */
                             capture_labels: string[];
-                            /** @description This connection's own blocked addresses and domains, sorted by kind then value (lowercase); none by default. The workspace list is separate (blocked_senders resource). */
+                            /** @description This connection's own blocked addresses and domains, sorted by kind then value (lowercase); none by default. They are the live blocked_senders rows with this connection_id, shown to anyone who can read the connection; instance-wide entries (no connection_id) are not listed here. */
                             blocked_senders: {
                                 /** @enum {string} */
                                 kind: "address" | "domain";
@@ -7121,7 +7121,7 @@ export interface operations {
                         connected_at: string;
                         /** @description The Gmail label ids whose messages are captured, sorted; INBOX and SENT by default and never empty ([[CHN406]] D4). Change them with connections.update. */
                         capture_labels: string[];
-                        /** @description This connection's own blocked addresses and domains, sorted by kind then value (lowercase); none by default. The workspace list is separate (blocked_senders resource). */
+                        /** @description This connection's own blocked addresses and domains, sorted by kind then value (lowercase); none by default. They are the live blocked_senders rows with this connection_id, shown to anyone who can read the connection; instance-wide entries (no connection_id) are not listed here. */
                         blocked_senders: {
                             /** @enum {string} */
                             kind: "address" | "domain";
@@ -7240,7 +7240,7 @@ export interface operations {
                         connected_at: string;
                         /** @description The Gmail label ids whose messages are captured, sorted; INBOX and SENT by default and never empty ([[CHN406]] D4). Change them with connections.update. */
                         capture_labels: string[];
-                        /** @description This connection's own blocked addresses and domains, sorted by kind then value (lowercase); none by default. The workspace list is separate (blocked_senders resource). */
+                        /** @description This connection's own blocked addresses and domains, sorted by kind then value (lowercase); none by default. They are the live blocked_senders rows with this connection_id, shown to anyone who can read the connection; instance-wide entries (no connection_id) are not listed here. */
                         blocked_senders: {
                             /** @enum {string} */
                             kind: "address" | "domain";
@@ -7280,6 +7280,8 @@ export interface operations {
                 value?: string | string[];
                 /** @description Filter by id (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send id=eq.<value> for a literal. */
                 id?: string | string[];
+                /** @description Filter by connection_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: connection_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send connection_id=eq.<value> for a literal. */
+                connection_id?: string | string[];
                 /** @description Filter by created_by (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: created_by=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send created_by=eq.<value> for a literal. */
                 created_by?: string | string[];
                 /** @description Filter by created_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: created_at=gte.2026-11-01. A range is two conditions: created_at=gte.2026-11-01&created_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send created_at=eq.<value> for a literal. */
@@ -7307,6 +7309,11 @@ export interface operations {
                         data: {
                             /** Format: uuid */
                             id: string;
+                            /**
+                             * Format: uuid
+                             * @description The connection (mailbox) this entry applies to; null: the entry applies to every mailbox and every form of the instance. Anyone who can read blocked senders sees every entry, a mailbox's included.
+                             */
+                            connection_id: string | null;
                             /**
                              * @description address: one sender (user@example.com); domain: every sender at a bare domain (example.com).
                              * @enum {string}
@@ -7346,6 +7353,11 @@ export interface operations {
                     kind: "address" | "domain";
                     /** @description An address (user@example.com) or a bare domain (example.com); stored lowercase. */
                     value: string;
+                    /**
+                     * Format: uuid
+                     * @description Omit to block for the whole instance (needs blocked_senders:write). Set it to one connection to block only that mailbox: you must own the connection (connections:write), whatever else you hold.
+                     */
+                    connection_id?: string;
                 };
             };
         };
@@ -7359,6 +7371,11 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
+                        /**
+                         * Format: uuid
+                         * @description The connection (mailbox) this entry applies to; null: the entry applies to every mailbox and every form of the instance. Anyone who can read blocked senders sees every entry, a mailbox's included.
+                         */
+                        connection_id: string | null;
                         /**
                          * @description address: one sender (user@example.com); domain: every sender at a bare domain (example.com).
                          * @enum {string}
@@ -7398,6 +7415,11 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
+                        /**
+                         * Format: uuid
+                         * @description The connection (mailbox) this entry applies to; null: the entry applies to every mailbox and every form of the instance. Anyone who can read blocked senders sees every entry, a mailbox's included.
+                         */
+                        connection_id: string | null;
                         /**
                          * @description address: one sender (user@example.com); domain: every sender at a bare domain (example.com).
                          * @enum {string}
@@ -9575,7 +9597,7 @@ export type WorkspaceOperations = {
   'blocked_senders.list': {
     namespace: 'blockedSenders'
     method: 'list'
-    args: WithFilters<ArgsOf<MetaDocument.operations['blocked_senders.list']>, { 'kind': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'value': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    args: WithFilters<ArgsOf<MetaDocument.operations['blocked_senders.list']>, { 'kind': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'value': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'connection_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
     result: ResultOf<MetaDocument.operations['blocked_senders.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['blocked_senders.list'], 200>>
     proposable: false

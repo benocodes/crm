@@ -106,6 +106,8 @@ export const STATED_FILTER_COSTS: readonly StatedFilterCost[] = [
   { list: 'connections', filter: 'created_by', reason: SMALL },
   { list: 'connections', filter: 'created_at', reason: SMALL },
   { list: 'connections', filter: 'updated_at', reason: SMALL },
+  { list: 'blocked_senders', filter: 'connection_id', reason: SMALL },
+  { list: 'blocked_senders', filter: 'kind', reason: SMALL },
   { list: 'blocked_senders', filter: 'value', reason: SMALL },
   { list: 'blocked_senders', filter: 'created_by', reason: SMALL },
   { list: 'blocked_senders', filter: 'created_at', reason: SMALL },

@@ -98,7 +98,7 @@ export function engineSuite(engineName: EngineName): void {
               step(
                 qc.db
                   .updateTable('tasks')
-                  .set({ status: 'done', updated_at: NOW.toISOString() })
+                  .set({ status: 'done', completed_at: NOW.toISOString(), updated_at: NOW.toISOString() })
                   .where(memberOf(qc, 'tasks', 'id', boundIds(qc, ids))),
                 'first-mutation',
               ),

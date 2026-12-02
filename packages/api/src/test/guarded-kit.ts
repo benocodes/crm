@@ -96,7 +96,4 @@ export const COVERED_WRITERS: Record<string, readonly string[]> = {
   'storage/crud.ts': ['contract-extended.integration.d1.test.ts'],
 }
 /** Modules whose write names its table through a variable the scan cannot read, and the reason none of them can write a `__c` row of the four tables. */
-export const EXCLUDED_DYNAMIC_WRITERS: Record<string, string> = {
-  'connections/operations.ts':
-    'replaces connection_capture_labels and connection_blocked_senders (a typed two-table union)',
-}
+export const EXCLUDED_DYNAMIC_WRITERS: Record<string, string> = {}
