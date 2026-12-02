@@ -86,13 +86,20 @@ export const actionExecutions = withColumnFilters(
 
 const notFound = () => new ApiError(404, 'not_found', 'action execution not found')
 
-/** The enqueued operations whose executions this caller may read ([[AGT8]] D57): the read scope each one declares. */
+/**
+ * The operations whose executions this caller may read ([[AGT8]] D57): for an enqueued operation the read scope it declares; [[CORE809]] D16: for a
+ * proposable operation that runs inline (its approval writes a done execution) the read scope of its own resource.
+ */
 export function readableOperations(registry: Registry, env: PreparedEnv): string[] {
   return registry
     .operations()
-    .filter(
-      (o): o is TenantOperation =>
-        o.kind === 'tenant' && o.execution !== undefined && env.scopes.has(o.execution.readScope),
+    .filter((o): o is TenantOperation => o.kind === 'tenant')
+    .filter((o) =>
+      o.execution !== undefined
+        ? env.scopes.has(o.execution.readScope)
+        : o.scope !== null &&
+          o.proposal?.eligible === true &&
+          env.scopes.has({ resource: o.scope.resource, action: 'read' }),
     )
     .map((o) => o.name)
 }

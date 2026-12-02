@@ -12,8 +12,8 @@ export interface ActionRequest {
   expires_at: string
   decided_at: string | null
   decision_reason: string | null
-  error_code: string | null
-  error_message: string | null
+  error_code?: string | null
+  error_message?: string | null
   created_by: string
   created_at: string
   /** [[AGT588]] D7: the vault's one-line account of the request; null on a request created before it existed, absent from an older vault. */

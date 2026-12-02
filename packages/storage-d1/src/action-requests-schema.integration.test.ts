@@ -80,12 +80,10 @@ describe('action_requests', () => {
     ).entries()) {
       expect(await insert('action_requests', req({ id: id(21 + i), status, ...decided })), status).toBeNull()
     }
-    expect(
-      await insert('action_requests', req({ id: id(30), status: 'executed', ...decided, executed_at: AT })),
-    ).toBeNull()
+    expect(await insert('action_requests', req({ id: id(30), status: 'executed', ...decided }))).toBeNull()
   })
 
-  it('only pending has no decision, and only executed has executed_at', async () => {
+  it('only pending has no decision', async () => {
     expect(await insert('action_requests', req({ id: id(31), status: 'rejected' }))).toMatch(/action_requests_decided/)
     expect(await insert('action_requests', req({ id: id(31), status: 'pending', ...decided }))).toMatch(
       /action_requests_decided/,
@@ -93,12 +91,19 @@ describe('action_requests', () => {
     expect(await insert('action_requests', req({ id: id(31), status: 'pending', decided_by: AGENT }))).toMatch(
       /action_requests_decided/,
     )
-    expect(await insert('action_requests', req({ id: id(31), status: 'executed', ...decided }))).toMatch(
-      /action_requests_executed/,
+  })
+
+  it('[[CORE809]] D15: the outcome is stored on action_executions only: no result, error or executed_at column, no executed check', async () => {
+    const cols = (await all<{ name: string }>(`SELECT name FROM pragma_table_info('action_requests')`)).map(
+      (c) => c.name,
     )
-    expect(
-      await insert('action_requests', req({ id: id(31), status: 'rejected', ...decided, executed_at: AT })),
-    ).toMatch(/action_requests_executed/)
+    for (const gone of ['result', 'error_code', 'error_message', 'executed_at']) expect(cols, gone).not.toContain(gone)
+    expect(cols).toEqual(expect.arrayContaining(['status', 'decided_by', 'decided_at', 'decision_reason']))
+    const ddl = (await all<{ sql: string }>(`SELECT sql FROM sqlite_master WHERE name = 'action_requests'`))[0]!.sql
+    expect(ddl).not.toContain('action_requests_executed')
+    // a status of executed no longer needs a timestamp, and the columns are refused as unknown
+    expect(await insert('action_requests', req({ id: id(32), status: 'executed', ...decided }))).toBeNull()
+    expect(await insert('action_requests', req({ id: id(33), executed_at: AT }))).toMatch(/executed_at/)
   })
 
   it('the partial unique index admits one pending request per (organisation, dedup_key); a decided one frees the key; null keys never collide', async () => {
@@ -136,7 +141,6 @@ describe('action_requests', () => {
       /action_requests_reason/,
     )
     expect(await insert('action_requests', req({ id: id(50), dedup_key: '' }))).toMatch(/action_requests_dedup_key/)
-    expect(await insert('action_requests', req({ id: id(50), result: 'nope' }))).toMatch(/action_requests_result/)
     expect(await insert('action_requests', req({ id: 'x' }))).toMatch(/CHECK/)
     expect(await insert('action_requests', req({ id: id(50), expires_at: 'tomorrow' }))).toMatch(/CHECK/)
   })

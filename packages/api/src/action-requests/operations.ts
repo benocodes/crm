@@ -463,10 +463,6 @@ function buildCreate(
         decided_at: null,
         decision_reason: null,
         superseded_by_id: null,
-        result: null,
-        error_code: null,
-        error_message: null,
-        executed_at: null,
         target_summary: targetSummary,
       }
       steps.push(
@@ -645,7 +641,11 @@ async function approveRequest(
   const inner = (await target.prepare(env, targetInput, noReads)) as PreparedOperation<unknown>
   const at = codecs.timestamp.write(env.now)
   const approvedEventId = env.newId()
+  const createdEventId = env.newId()
+  const completedEventId = env.newId()
   const executedEventId = env.newId()
+  const executionId = env.newId()
+  const hash = await inputHash(target.name, effective)
   return defineOperation<ActionRequestRecord>({
     name: 'action_requests.approve',
     mutates: true,
@@ -666,12 +666,53 @@ async function approveRequest(
         eventType: 'action_request.approved',
         gate: eventsPresent(built.events),
         set: {
-          executed_at: at,
-          result: JSON.stringify(resultOf),
           ...(body.edited_arguments !== undefined ? { edited_arguments: JSON.stringify(body.edited_arguments) } : {}),
           ...(body.decision_reason !== undefined ? { decision_reason: body.decision_reason } : {}),
         },
       })
+      // [[CORE809]] D16, 809.4, 809.6: the outcome lives on the execution, written in this unit gated on the decision's event, before the request's `executed` event.
+      const executionRow = {
+        id: executionId,
+        at,
+        createdBy: plan.record.created_by,
+        authorisedBy: env.actor.id,
+        actionRequestId: plan.record.id,
+        operation: target.name,
+        arguments: effective,
+        resolution: {},
+        clientRef: clientRefOf(executionId, undefined),
+        idempotencyKey: null,
+        inputHash: hash,
+        deadlineAt: codecs.timestamp.write(new Date(env.now.getTime() + DEADLINE_MS)),
+        done: { result: resultOf },
+      }
+      const execution = [
+        step(insertExecution(qc, executionRow, [eventExists(approvedEventId)], { onConflictNothing: false })),
+        step(
+          eventStatement(qc, {
+            id: createdEventId,
+            at,
+            actorId: env.actor.id,
+            type: 'action_execution.created',
+            resourceType: 'action_execution',
+            resourceId: executionId,
+            before: null,
+            after: afterOf(actionExecutions),
+          }),
+        ),
+        step(
+          eventStatement(qc, {
+            id: completedEventId,
+            at,
+            actorId: env.actor.id,
+            type: 'action_execution.completed',
+            resourceType: 'action_execution',
+            resourceId: executionId,
+            before: null,
+            after: afterOf(actionExecutions),
+          }),
+        ),
+      ]
       const executed = step(
         eventStatement(qc, {
           id: executedEventId,
@@ -691,12 +732,15 @@ async function approveRequest(
             s.label === 'result' ? { query: s.query, ...(s.expect ? { expect: s.expect } : {}) } : s,
           ),
           ...own,
+          ...execution,
           executed,
           resultStep(actionRequests, qc, env, plan.record.id, executedEventId),
         ],
         events: [
           ...built.events,
           receipt(actionRequests, approvedEventId, 'approved', plan.record.id),
+          receipt(actionExecutions, createdEventId, 'created', executionId),
+          receipt(actionExecutions, completedEventId, 'completed', executionId),
           receipt(actionRequests, executedEventId, 'executed', plan.record.id),
         ],
         decode: (rows) => {

@@ -210,9 +210,6 @@ export const STATED_FILTER_COSTS: readonly StatedFilterCost[] = [
   { list: 'action_requests', filter: 'decided_at', reason: COLUMN },
   { list: 'action_requests', filter: 'decision_reason', reason: COLUMN },
   { list: 'action_requests', filter: 'superseded_by_id', reason: COLUMN },
-  { list: 'action_requests', filter: 'error_code', reason: COLUMN },
-  { list: 'action_requests', filter: 'error_message', reason: COLUMN },
-  { list: 'action_requests', filter: 'executed_at', reason: COLUMN },
   { list: 'action_requests', filter: 'created_at', reason: COLUMN },
   { list: 'action_requests', filter: 'updated_at', reason: COLUMN },
   {

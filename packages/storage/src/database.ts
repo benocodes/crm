@@ -454,10 +454,6 @@ export interface ActionRequestsTable {
   decided_at: NullableTimestamp
   decision_reason: string | null
   superseded_by_id: string | null
-  result: JsonValue
-  error_code: string | null
-  error_message: string | null
-  executed_at: NullableTimestamp
   /** [[AGT588]] D7: the server-written one-line summary of the request as proposed; null on a request created before 0030. */
   target_summary: string | null
 }
@@ -924,11 +920,7 @@ export const COLUMN_KINDS = {
     decided_at: 'timestamp',
     decision_reason: 'text',
     superseded_by_id: 'uuid',
-    result: 'json',
-    error_code: 'text',
-    error_message: 'text',
     target_summary: 'text',
-    executed_at: 'timestamp',
   },
   action_executions: {
     connection_id: 'uuid',

@@ -1,4 +1,4 @@
-import { sql } from 'kysely'
+import { sql, type Expression } from 'kysely'
 import { z } from 'zod'
 import { definePreparedResource } from '../storage/definition.js'
 import { withColumnSorts } from '../storage/sorts.js'
@@ -15,6 +15,10 @@ export const ACTION_REQUEST_STATUSES = [
   'failed',
 ] as const
 export const evidenceItem = z.strictObject({ type: z.enum(['message', 'interaction']), id: z.uuid() })
+
+/** One scalar of the request's execution, read through the unique `idx_action_executions_request` link; `and` narrows to a finished state. */
+const execution = (column: string, parent: (c: string) => Expression<unknown>, and?: string) =>
+  sql`(select ${sql.raw(column)} from "action_executions" where "action_executions"."action_request_id" = ${parent('id')}${and ? sql` and ${sql.raw(and)}` : sql``})`
 
 const record = z.object({
   id: z.uuid(),
@@ -45,17 +49,24 @@ const record = z.object({
   superseded_by_id: z.uuid().nullable(),
   result: z
     .unknown()
+    .optional()
     .describe(
-      "What approval did: for an inline operation { events: [{ type, resource_type, resource_id }] }, the events it wrote; for a queued one the execution's result. Null until executed.",
+      "The execution's result, read from the execution: for an inline operation { events: [{ type, resource_type, resource_id }] }, the events it wrote; for a queued one what the provider returned. Null until the execution is done.",
     ),
-  error_code: z.string().nullable(),
-  error_message: z.string().nullable(),
-  executed_at: z.string().nullable(),
+  error_code: z.string().nullable().optional(),
+  error_message: z.string().nullable().optional(),
+  executed_at: z
+    .string()
+    .nullable()
+    .optional()
+    .describe('When the execution finished (its done_at); null until it is done, and for a failed one.'),
   execution_id: z
     .uuid()
     .nullable()
     .optional()
-    .describe('The execution a queued approval created; absent or null until then and for operations that run inline.'),
+    .describe(
+      'The execution the approval created (an inline one is already done, a queued one runs later); null until the request is approved.',
+    ),
   target_summary: z
     .string()
     .nullable()
@@ -114,8 +125,28 @@ export const actionRequests = withColumnFilters(
       derived: {
         execution_id: {
           kind: 'text',
+          expression: (_qc, parent) => execution('"action_executions"."id"', parent),
+        },
+        // [[CORE796]] D15, D16: the outcome is stored once, on the execution; the request reads it by the execution's own status, never the request's.
+        result: {
+          kind: 'json',
           expression: (_qc, parent) =>
-            sql`(select "action_executions"."id" from "action_executions" where "action_executions"."action_request_id" = ${parent('id')})`,
+            execution('"action_executions"."result"', parent, `"action_executions"."status" = 'done'`),
+        },
+        error_code: {
+          kind: 'text',
+          expression: (_qc, parent) =>
+            execution('"action_executions"."error_code"', parent, `"action_executions"."status" = 'failed'`),
+        },
+        error_message: {
+          kind: 'text',
+          expression: (_qc, parent) =>
+            execution('"action_executions"."error_message"', parent, `"action_executions"."status" = 'failed'`),
+        },
+        executed_at: {
+          kind: 'timestamp',
+          expression: (_qc, parent) =>
+            execution('"action_executions"."done_at"', parent, `"action_executions"."status" = 'done'`),
         },
         proposer_kind: {
           kind: 'text',

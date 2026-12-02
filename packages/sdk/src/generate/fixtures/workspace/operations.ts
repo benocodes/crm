@@ -292,9 +292,6 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "decided_at": "query",
       "decision_reason": "query",
       "superseded_by_id": "query",
-      "error_code": "query",
-      "error_message": "query",
-      "executed_at": "query",
       "target_summary": "query",
       "created_at": "query",
       "updated_at": "query",
@@ -473,52 +470,6 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
         "operators": [
           "eq",
           "neq",
-          "in",
-          "is"
-        ],
-        "max": 4
-      },
-      "error_code": {
-        "kind": "text",
-        "operators": [
-          "eq",
-          "neq",
-          "gt",
-          "gte",
-          "lt",
-          "lte",
-          "in",
-          "is",
-          "like",
-          "ilike"
-        ],
-        "max": 4
-      },
-      "error_message": {
-        "kind": "text",
-        "operators": [
-          "eq",
-          "neq",
-          "gt",
-          "gte",
-          "lt",
-          "lte",
-          "in",
-          "is",
-          "like",
-          "ilike"
-        ],
-        "max": 4
-      },
-      "executed_at": {
-        "kind": "timestamp",
-        "operators": [
-          "eq",
-          "neq",
-          "gt",
-          "gte",
-          "lt",
-          "lte",
           "in",
           "is"
         ],
