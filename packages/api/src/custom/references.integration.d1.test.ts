@@ -102,7 +102,7 @@ describe('D21: the DDL of a reference and of a unique field (P1)', () => {
       ].sort(),
     )
   })
-  it('a reference gets (organization_id, field, id) and a unique field only the partial unique index, and no second one', async () => {
+  it('a reference gets (field, id) and a unique field only the partial unique index, and no second one', async () => {
     const indexes = await rowsOf(`SELECT name, "unique", partial FROM pragma_index_list(?)`, PROJECTS_KEY)
     const columnsOf = async (name: string) =>
       (await rowsOf(`SELECT name FROM pragma_index_info(?) ORDER BY seqno`, name)).map((r) => r.name)
@@ -110,10 +110,10 @@ describe('D21: the DDL of a reference and of a unique field (P1)', () => {
     for (const i of indexes)
       byShape[(await columnsOf(i.name as string)).join(',')] = { unique: i.unique, partial: i.partial }
     for (const f of ['owner', 'company', 'deal', 'task', 'parent'])
-      expect(byShape[`organization_id,${f},id`], f).toEqual({ unique: 0, partial: 0 })
+      expect(byShape[`${f},id`], f).toEqual({ unique: 0, partial: 0 })
     for (const f of ['code', 'seq']) {
-      expect(byShape[`organization_id,${f}`], f).toEqual({ unique: 1, partial: 1 })
-      expect(byShape[`organization_id,${f},id`], `${f} gets no second index`).toBeUndefined()
+      expect(byShape[`${f}`], f).toEqual({ unique: 1, partial: 1 })
+      expect(byShape[`${f},id`], `${f} gets no second index`).toBeUndefined()
     }
     const [{ sql: text }] = await rowsOf(`SELECT sql FROM sqlite_master WHERE name = ?`, 'idx_projects__c_code_unique')
     expect(text).toMatch(/WHERE "deleted_at" IS NULL AND "code" IS NOT NULL/)

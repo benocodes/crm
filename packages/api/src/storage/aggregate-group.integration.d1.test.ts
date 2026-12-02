@@ -474,11 +474,11 @@ describe('discovery, cost and compatibility (D8, D1)', () => {
           .bind(...read.parameters)
           .all()
       ).results as Array<{ detail: string }>
-      // the table is read through the same constraints; which index serves them (a covering one may carry the group field) is the planner's choice
+      // the table is read through the same constraints; which index serves them, or none (a bare SCAN, or a scan of a covering index that carries the group field), is the planner's choice
       return rows
         .map((r) => r.detail)
         .filter((d) => /^(SEARCH|SCAN) /.test(d))
-        .map((d) => d.replace(/ USING (COVERING )?INDEX \S+/, ' USING INDEX'))
+        .map((d) => d.replace(/ USING (COVERING )?INDEX \S+/, ''))
     }
     for (const [list, group] of [
       ['deals', 'stage_id'],

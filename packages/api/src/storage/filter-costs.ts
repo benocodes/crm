@@ -14,25 +14,22 @@ export interface FilterExemption {
 }
 
 const COLUMN =
-  "no (organization_id, column, id) index (D12): eq reads the organisation's live rows, hundreds to low thousands outside mail"
+  "no (column, id) index (D12): eq reads the organisation's live rows, hundreds to low thousands outside mail"
 const MAIL =
-  "no index constrains this column (D12): eq reads the organisation's live rows of a mail table, the largest tables; a measured slow filter gets an (organization_id, column, id) index at the next migration (D12)"
-// Reasons that name an existing index are checked against the D1 migrations (every index and UNIQUE constraint of the table, partial ones included).
-/** An index can be searched by this column alone (organization_id is always bound), but the plan at the default order searches the (organization_id, id) index instead, to avoid a sort. */
-const kept = (index: string, shape: string) =>
-  `${index} ${shape} can be searched by this column alone, but the plan at the default order searches the (organization_id, id) index instead, to avoid a sort, so eq reads the organisation's live rows; the D12 remedy is an (organization_id, column, id) index`
+  "no index constrains this column (D12): eq reads the organisation's live rows of a mail table, the largest tables; a measured slow filter gets a (column, id) index at the next migration (D12)"
+// Reasons that name an index with its columns, `idx_name (a, b)`, are checked against the live catalogue (filter-contract test, CORE798): the index exists and starts with those columns.
 /** The only index with this column has columns before it: eq on this column alone cannot search it. */
 const behind = (index: string, shape: string, need: string, remedy: string) =>
   `${index} ${shape} has this column after ${need}, so eq on this column alone cannot search it and reads the organisation's live rows; add ${need} to the filter, or (D12) ${remedy}`
 /** The only indexes with this column are partial, and a bare eq does not imply their WHERE clause. */
 const partial = (index: string, shape: string, where: string) =>
-  `only the partial index ${index} ${shape} WHERE ${where} has this column, and a bare eq does not imply that condition, so eq reads the organisation's live rows; the D12 remedy is an (organization_id, column, id) index`
+  `only the partial index ${index} ${shape} WHERE ${where} has this column, and a bare eq does not imply that condition, so eq reads the organisation's live rows; the D12 remedy is a (column, id) index`
 const SMALL =
   'the table holds a handful of rows per workspace (D12) and no index constrains this column: eq reads them all'
-// [[CORE188]] D5: action_executions is read through `operation IN (the readable operations)`, so the planner searches the (organization_id, operation) index once
+// [[CORE188]] D5: action_executions is read through `operation IN (the readable operations)`, so the planner searches idx_action_executions_organization_operation (operation, id) once
 // per operation, and every other column is checked on those rows.
 const EXECUTION =
-  'the visibility predicate is operation IN (the readable operations): the planner searches the (organization_id, operation) index per operation and this column is checked on those rows'
+  'the visibility predicate is operation IN (the readable operations): the planner searches idx_action_executions_organization_operation (operation, id) per operation and this column is checked on those rows'
 
 export const STATED_FILTER_COSTS: readonly StatedFilterCost[] = [
   { list: 'tasks', filter: 'title', reason: COLUMN },
@@ -45,35 +42,14 @@ export const STATED_FILTER_COSTS: readonly StatedFilterCost[] = [
   { list: 'tasks', filter: 'created_at', reason: COLUMN },
   { list: 'tasks', filter: 'updated_at', reason: COLUMN },
   { list: 'companies', filter: 'name', reason: COLUMN },
-  {
-    list: 'companies',
-    filter: 'owner_id',
-    reason: kept('idx_companies_organization_id_owner_id', '(organization_id, owner_id)'),
-  },
   { list: 'companies', filter: 'created_by', reason: COLUMN },
   { list: 'companies', filter: 'created_at', reason: COLUMN },
   { list: 'companies', filter: 'updated_at', reason: COLUMN },
   { list: 'contacts', filter: 'name', reason: COLUMN },
-  {
-    list: 'contacts',
-    filter: 'company_id',
-    reason: kept('idx_contacts_organization_id_company_id', '(organization_id, company_id)'),
-  },
-  {
-    list: 'contacts',
-    filter: 'owner_id',
-    reason: kept('idx_contacts_organization_id_owner_id', '(organization_id, owner_id)'),
-  },
   { list: 'contacts', filter: 'merged_into_id', reason: COLUMN },
   { list: 'contacts', filter: 'created_by', reason: COLUMN },
   { list: 'contacts', filter: 'created_at', reason: COLUMN },
   { list: 'contacts', filter: 'updated_at', reason: COLUMN },
-  {
-    list: 'identities',
-    filter: 'kind',
-    reason: kept('idx_identities_address_unique', '(organization_id, kind, value) over live rows'),
-  },
-  { list: 'identities', filter: 'contact_id', reason: kept('idx_identities_contact_id', '(contact_id)') },
   { list: 'identities', filter: 'own', reason: COLUMN },
   { list: 'identities', filter: 'created_by', reason: COLUMN },
   { list: 'identities', filter: 'created_at', reason: COLUMN },
@@ -95,9 +71,9 @@ export const STATED_FILTER_COSTS: readonly StatedFilterCost[] = [
     filter: 'name',
     reason: behind(
       'idx_pipeline_stages_live_name',
-      '(organization_id, pipeline_id, name) over live rows',
+      '(pipeline_id, name) over live rows',
       'pipeline_id',
-      'an (organization_id, name, id) index',
+      'a (name, id) index',
     ),
   },
   { list: 'pipeline_stages', filter: 'kind', reason: COLUMN },
@@ -106,50 +82,24 @@ export const STATED_FILTER_COSTS: readonly StatedFilterCost[] = [
   { list: 'pipeline_stages', filter: 'created_at', reason: COLUMN },
   { list: 'pipeline_stages', filter: 'updated_at', reason: COLUMN },
   { list: 'deals', filter: 'name', reason: COLUMN },
-  {
-    list: 'deals',
-    filter: 'pipeline_id',
-    reason: kept('idx_deals_organization_id_pipeline_id', '(organization_id, pipeline_id)'),
-  },
-  {
-    list: 'deals',
-    filter: 'stage_id',
-    reason: kept('idx_deals_organization_id_stage_id', '(organization_id, stage_id)'),
-  },
   { list: 'deals', filter: 'amount_minor', reason: COLUMN },
   { list: 'deals', filter: 'currency', reason: COLUMN },
   { list: 'deals', filter: 'expected_close_date', reason: COLUMN },
-  {
-    list: 'deals',
-    filter: 'owner_id',
-    reason: kept('idx_deals_organization_id_owner_id', '(organization_id, owner_id)'),
-  },
-  {
-    list: 'deals',
-    filter: 'company_id',
-    reason: kept('idx_deals_organization_id_company_id', '(organization_id, company_id)'),
-  },
   { list: 'deals', filter: 'closed_at', reason: COLUMN },
   { list: 'deals', filter: 'created_by', reason: COLUMN },
   { list: 'deals', filter: 'created_at', reason: COLUMN },
   { list: 'deals', filter: 'updated_at', reason: COLUMN },
   {
     list: 'connections',
-    filter: 'provider',
-    reason: kept('idx_connections_live_account', '(organization_id, provider, account_id) over live rows'),
-  },
-  {
-    list: 'connections',
     filter: 'account_id',
     reason: behind(
       'idx_connections_live_account',
-      '(organization_id, provider, account_id) over live rows',
+      '(provider, account_id) over live rows',
       'provider',
-      'an (organization_id, account_id, id) index',
+      'an (account_id, id) index',
     ),
   },
   { list: 'connections', filter: 'identity_id', reason: SMALL },
-  { list: 'connections', filter: 'owner_id', reason: kept('idx_connections_owner', '(owner_id)') },
   { list: 'connections', filter: 'status', reason: SMALL },
   { list: 'connections', filter: 'connected_at', reason: SMALL },
   { list: 'connections', filter: 'exclude_group_addresses', reason: SMALL },
@@ -176,25 +126,15 @@ export const STATED_FILTER_COSTS: readonly StatedFilterCost[] = [
   { list: 'threads', filter: 'subject', reason: MAIL },
   { list: 'threads', filter: 'created_by', reason: MAIL },
   { list: 'threads', filter: 'created_at', reason: MAIL },
-  {
-    list: 'messages',
-    filter: 'thread_id',
-    reason: kept('idx_messages_thread_occurred', '(organization_id, thread_id, occurred_at, id)'),
-  },
-  {
-    list: 'messages',
-    filter: 'channel',
-    reason: kept('idx_messages_external_id_unique', '(organization_id, channel, external_id)'),
-  },
   { list: 'messages', filter: 'kind', reason: MAIL },
   {
     list: 'messages',
     filter: 'external_id',
     reason: behind(
       'idx_messages_external_id_unique',
-      '(organization_id, channel, external_id)',
+      '(channel, external_id)',
       'channel',
-      'an (organization_id, external_id, id) index',
+      'an (external_id, id) index',
     ),
   },
   { list: 'messages', filter: 'in_reply_to', reason: MAIL },
@@ -206,17 +146,11 @@ export const STATED_FILTER_COSTS: readonly StatedFilterCost[] = [
   { list: 'interactions', filter: 'kind', reason: MAIL },
   { list: 'interactions', filter: 'channel', reason: MAIL },
   { list: 'interactions', filter: 'direction', reason: MAIL },
-  {
-    list: 'interactions',
-    filter: 'thread_id',
-    reason: kept('idx_interactions_thread_occurred', '(organization_id, thread_id, occurred_at)'),
-  },
   { list: 'interactions', filter: 'created_by', reason: MAIL },
   { list: 'interactions', filter: 'created_at', reason: MAIL },
   { list: 'files', filter: 'name', reason: COLUMN },
   { list: 'files', filter: 'mime_type', reason: COLUMN },
   { list: 'files', filter: 'size_bytes', reason: COLUMN },
-  { list: 'files', filter: 'sha256', reason: kept('idx_files_sha256', '(organization_id, sha256)') },
   { list: 'files', filter: 'created_by', reason: COLUMN },
   { list: 'files', filter: 'created_at', reason: COLUMN },
   { list: 'contact_files', filter: 'created_by', reason: COLUMN },
@@ -266,39 +200,12 @@ export const STATED_FILTER_COSTS: readonly StatedFilterCost[] = [
       'auth_client_id IS NOT NULL',
     ),
   },
-  {
-    list: 'action_requests',
-    filter: 'operation',
-    reason: kept('idx_action_requests_organization_operation', '(organization_id, operation)'),
-  },
   { list: 'action_requests', filter: 'reason', reason: COLUMN },
   { list: 'action_requests', filter: 'target_summary', reason: COLUMN },
   {
     list: 'action_requests',
-    filter: 'contact_id',
-    reason: kept('idx_action_requests_contact', '(organization_id, contact_id) where contact_id is not null'),
-  },
-  {
-    list: 'action_requests',
-    filter: 'thread_id',
-    reason: kept('idx_action_requests_thread', '(organization_id, thread_id) where thread_id is not null'),
-  },
-  {
-    list: 'action_requests',
-    filter: 'interaction_id',
-    reason: kept(
-      'idx_action_requests_interaction',
-      '(organization_id, interaction_id) where interaction_id is not null',
-    ),
-  },
-  {
-    list: 'action_requests',
     filter: 'dedup_key',
-    reason: partial(
-      'idx_action_requests_pending_dedup',
-      '(organization_id, dedup_key)',
-      "status = 'pending' AND dedup_key IS NOT NULL",
-    ),
+    reason: partial('idx_action_requests_pending_dedup', '(dedup_key)', "status = 'pending' AND dedup_key IS NOT NULL"),
   },
   {
     list: 'action_requests',
@@ -312,23 +219,18 @@ export const STATED_FILTER_COSTS: readonly StatedFilterCost[] = [
   { list: 'action_requests', filter: 'error_code', reason: COLUMN },
   { list: 'action_requests', filter: 'error_message', reason: COLUMN },
   { list: 'action_requests', filter: 'executed_at', reason: COLUMN },
-  {
-    list: 'action_requests',
-    filter: 'created_by',
-    reason: kept('idx_action_requests_organization_created_by', '(organization_id, created_by)'),
-  },
   { list: 'action_requests', filter: 'created_at', reason: COLUMN },
   { list: 'action_requests', filter: 'updated_at', reason: COLUMN },
   {
     list: 'action_executions',
     filter: 'created_by',
-    reason: `${EXECUTION}; the only other index with this column, idx_action_executions_idempotency (organization_id, created_by, idempotency_key) WHERE idempotency_key IS NOT NULL, is partial`,
+    reason: `${EXECUTION}; the only other index with this column, idx_action_executions_idempotency (created_by, idempotency_key) WHERE idempotency_key IS NOT NULL, is partial`,
   },
   { list: 'action_executions', filter: 'authorised_by', reason: EXECUTION },
   {
     list: 'action_executions',
     filter: 'idempotency_key',
-    reason: `${EXECUTION}; the only index with this column, idx_action_executions_idempotency (organization_id, created_by, idempotency_key) WHERE idempotency_key IS NOT NULL, is partial and has it after created_by`,
+    reason: `${EXECUTION}; the only index with this column, idx_action_executions_idempotency (created_by, idempotency_key) WHERE idempotency_key IS NOT NULL, is partial and has it after created_by`,
   },
   { list: 'action_executions', filter: 'error_code', reason: EXECUTION },
   { list: 'action_executions', filter: 'error_message', reason: EXECUTION },

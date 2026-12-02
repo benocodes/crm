@@ -131,13 +131,13 @@ describe('schema.get on the migrated D1 (D9)', () => {
 })
 
 describe('foreign keys on the migrated D1 (D13)', () => {
-  it('contacts.company_id references companies.id; organization_id does not reference companies; the composite is kept as declared', async () => {
+  it('contacts.company_id references companies.id; organization_id does not reference companies; the key is plain (CORE798)', async () => {
     const doc = await getDoc()
     expect(column(doc, 'contacts', 'company_id').references).toEqual({ table: 'companies', column: 'id' })
     expect(column(doc, 'contacts', 'organization_id').references).toEqual({ table: 'organizations', column: 'id' })
     expect(table(doc, 'contacts').foreign_keys).toContainEqual({
-      columns: ['organization_id', 'company_id'],
-      references: { table: 'companies', columns: ['organization_id', 'id'] },
+      columns: ['company_id'],
+      references: { table: 'companies', columns: ['id'] },
       on_delete: 'NO ACTION',
     })
     expect(table(doc, 'contacts').foreign_keys).toContainEqual({
@@ -151,8 +151,8 @@ describe('foreign keys on the migrated D1 (D13)', () => {
     expect(column(doc, 'interactions', 'thread_id').references).toEqual({ table: 'threads', column: 'id' })
     expect(column(doc, 'interactions', 'message_id').references).toEqual({ table: 'messages', column: 'id' })
     expect(table(doc, 'interactions').foreign_keys).toContainEqual({
-      columns: ['organization_id', 'message_id', 'thread_id'],
-      references: { table: 'messages', columns: ['organization_id', 'id', 'thread_id'] },
+      columns: ['message_id', 'thread_id'],
+      references: { table: 'messages', columns: ['id', 'thread_id'] },
       on_delete: 'NO ACTION',
     })
   })

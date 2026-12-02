@@ -5,7 +5,7 @@ beforeAll(async () => {
   local = await openLocalD1(['G'])
 })
 afterAll(() => local.dispose())
-it('executions have a nullable composite organisation/connection FK', async () => {
+it('executions have a nullable plain connection FK (CORE798)', async () => {
   const d1 = local.bindings.G!
   const cols = (await d1.prepare("pragma table_info('action_executions')").all()).results as Array<{
     name: string
@@ -20,5 +20,5 @@ it('executions have a nullable composite organisation/connection FK', async () =
   }>
   const fk = fks.find((f) => f.from === 'connection_id')
   expect(fk).toMatchObject({ table: 'connections', to: 'id' })
-  expect(fks.find((f) => f.id === fk!.id && f.from === 'organization_id')).toMatchObject({ to: 'organization_id' })
+  expect(fks.filter((f) => f.id === fk!.id)).toHaveLength(1) // a plain key (CORE798)
 })

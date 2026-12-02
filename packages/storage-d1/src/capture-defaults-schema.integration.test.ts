@@ -80,12 +80,7 @@ describe('capture defaults on connections', () => {
       await all(
         "select name from sqlite_master where tbl_name = 'connections' and name not like 'sqlite_autoindex%' order by name",
       ),
-    ).toEqual([
-      { name: 'connections' },
-      { name: 'idx_connections_live_account' },
-      { name: 'idx_connections_organization_id_id' },
-      { name: 'idx_connections_owner' },
-    ])
+    ).toEqual([{ name: 'connections' }, { name: 'idx_connections_live_account' }, { name: 'idx_connections_owner' }])
 
     await connection(NEW, 'sub-new')
     expect(

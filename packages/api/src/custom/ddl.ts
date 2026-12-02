@@ -1,5 +1,5 @@
 // A custom object's table as a pure function of its declaration ([[CORE315]] D19). It mirrors a core table (migrations 0023's `forms`): STRICT, the UUID `id` and timestamp CHECKs, the organisation and creator keys, then
-// the declared fields, then the unique `(organization_id, id)` index. [[CORE683]] D10: it follows the schema conventions of [[CORE679]] (named CHECKs, the parenthesised nullable forms, the unique pair index), held by the live conventions checker;
+// the declared fields. [[CORE798]]: no key and no index names `organization_id`. [[CORE683]] D10: it follows the schema conventions of [[CORE679]] (named CHECKs, the parenthesised nullable forms, no index over the id pair, [[CORE798]]), held by the live conventions checker;
 // the canonical expressions below are a local copy of the checker's (`@vibase/storage-d1/test`), and a test proves the copy matches. Every identifier is quoted and every statement is idempotent (`IF NOT EXISTS`), so a run that stopped part-way is repaired by running it again (D30).
 // Nothing applies it in production in this cycle (T3, #542); tests run it against their own D1.
 import { TEXT_MAX, type FieldDeclaration, type ObjectDeclaration } from './declaration.js'
@@ -44,20 +44,20 @@ export const bagColumnDefinition = (key: string): string =>
 export const extensionColumnDefinition = (table: string, name: string, f: FieldDeclaration): string =>
   columnDefinition(table, name, { ...f, required: f.required === true && f.default !== undefined })
 
-/** The indexes a field needs ([[CORE541]] P1, D22): a reference gets `(organization_id, field, id)`, a unique field only the partial unique index over its live non-null rows. */
+/** The indexes a field needs ([[CORE541]] P1, D22): a reference gets `(field, id)`, a unique field only the partial unique index over its live non-null rows. */
 export function fieldIndexStatements(key: string, name: string, f: FieldDeclaration): string[] {
   const t = ident(key)
   const c = ident(name)
   if (f.kind === 'reference')
-    return [`CREATE INDEX IF NOT EXISTS ${ident(`idx_${key}_${name}_id`)} ON ${t} ("organization_id", ${c}, "id")`]
+    return [`CREATE INDEX IF NOT EXISTS ${ident(`idx_${key}_${name}_id`)} ON ${t} (${c}, "id")`]
   if (f.unique === true)
     return [
-      `CREATE UNIQUE INDEX IF NOT EXISTS ${ident(`idx_${key}_${name}_unique`)} ON ${t} ("organization_id", ${c}) WHERE "deleted_at" IS NULL AND ${c} IS NOT NULL`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS ${ident(`idx_${key}_${name}_unique`)} ON ${t} (${c}) WHERE "deleted_at" IS NULL AND ${c} IS NOT NULL`,
     ]
   return []
 }
 
-/** The statements that create the table and its indexes, in order ([[CORE541]] P1): a reference gets `(organization_id, field, id)`, a unique field only the partial unique index over its live non-null rows. */
+/** The statements that create the table and its indexes, in order ([[CORE541]] P1): a reference gets `(field, id)`, a unique field only the partial unique index over its live non-null rows. */
 export function createTableStatements(key: string, declaration: ObjectDeclaration): string[] {
   const t = ident(key)
   const columns = [
@@ -72,7 +72,6 @@ export function createTableStatements(key: string, declaration: ObjectDeclaratio
   ]
   return [
     `CREATE TABLE IF NOT EXISTS ${t} (\n  ${columns.join(',\n  ')}\n) STRICT`,
-    `CREATE UNIQUE INDEX IF NOT EXISTS ${ident(`idx_${key}_organization_id_id`)} ON ${t} ("organization_id", "id")`,
     ...Object.entries(declaration.fields).flatMap(([name, f]) => fieldIndexStatements(key, name, f)),
   ]
 }

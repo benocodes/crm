@@ -313,7 +313,7 @@ describe('the identity model slice (CORE36 C3)', () => {
     expect(names).toEqual(expect.arrayContaining(['companies', 'contacts', 'identities', 'unit_assertion']))
   })
 
-  it('keeps the foreign keys, composite and plain', async () => {
+  it('keeps the foreign keys, all plain (CORE798)', async () => {
     const fks = async (table: string) =>
       (
         await all<{ id: number; seq: number; table: string; from: string; to: string }>(
@@ -337,8 +337,8 @@ describe('the identity model slice (CORE36 C3)', () => {
     expect(await flat('contacts')).toEqual(
       [
         'created_by->principals.id',
-        'organization_id->contacts.organization_id+merged_into_id->contacts.id',
-        'organization_id->companies.organization_id+company_id->companies.id',
+        'merged_into_id->contacts.id',
+        'company_id->companies.id',
         'organization_id->organizations.id',
         'owner_id->principals.id',
       ].sort(),
@@ -347,7 +347,7 @@ describe('the identity model slice (CORE36 C3)', () => {
       [
         'created_by->principals.id',
         'kind->identity_kinds.kind',
-        'organization_id->contacts.organization_id+contact_id->contacts.id',
+        'contact_id->contacts.id',
         'organization_id->organizations.id',
       ].sort(),
     )
@@ -593,39 +593,39 @@ describe('the messaging slice (CORE25 C1)', () => {
     }
   })
 
-  it('has the composite foreign keys (organization_id first), organization cascade and principal reference', async () => {
+  it('has plain keys, the one composite (interactions_message_fk), organization cascade and principal reference (CORE798)', async () => {
     const want: Record<string, Array<[string, string, string]>> = {
-      messages: [['organization_id,thread_id', 'threads', 'organization_id,id']],
-      interactions: [
-        ['organization_id,thread_id', 'threads', 'organization_id,id'],
-        ['organization_id,message_id,thread_id', 'messages', 'organization_id,id,thread_id'],
-      ],
+      interactions: [['message_id,thread_id', 'messages', 'id,thread_id']],
+    }
+    // the keys that were composite with organization_id and are plain now: [column, target table]
+    const plain: Record<string, Array<[string, string]>> = {
+      messages: [['thread_id', 'threads']],
+      interactions: [['thread_id', 'threads']],
       contact_files: [
-        ['organization_id,contact_id', 'contacts', 'organization_id,id'],
-        ['organization_id,file_id', 'files', 'organization_id,id'],
+        ['contact_id', 'contacts'],
+        ['file_id', 'files'],
       ],
       company_files: [
-        ['organization_id,company_id', 'companies', 'organization_id,id'],
-        ['organization_id,file_id', 'files', 'organization_id,id'],
+        ['company_id', 'companies'],
+        ['file_id', 'files'],
       ],
       interaction_participants: [
-        ['organization_id,interaction_id', 'interactions', 'organization_id,id'],
-        ['organization_id,identity_id', 'identities', 'organization_id,id'],
+        ['interaction_id', 'interactions'],
+        ['identity_id', 'identities'],
       ],
       message_attachments: [
-        ['organization_id,message_id', 'messages', 'organization_id,id'],
-        ['organization_id,file_id', 'files', 'organization_id,id'],
+        ['message_id', 'messages'],
+        ['file_id', 'files'],
       ],
-      // 0010 (CHN140 D27) rebuilt both source tables with the connection key, 0024 (CHN421 D10) added the form key; the rest is 0004's.
       message_sources: [
-        ['organization_id,message_id', 'messages', 'organization_id,id'],
-        ['organization_id,connection_id', 'connections', 'organization_id,id'],
-        ['organization_id,form_id', 'forms', 'organization_id,id'],
+        ['message_id', 'messages'],
+        ['connection_id', 'connections'],
+        ['form_id', 'forms'],
       ],
       thread_sources: [
-        ['organization_id,thread_id', 'threads', 'organization_id,id'],
-        ['organization_id,connection_id', 'connections', 'organization_id,id'],
-        ['organization_id,form_id', 'forms', 'organization_id,id'],
+        ['thread_id', 'threads'],
+        ['connection_id', 'connections'],
+        ['form_id', 'forms'],
       ],
     }
     for (const t of ALL) {
@@ -658,6 +658,7 @@ describe('the messaging slice (CORE25 C1)', () => {
           ['created_by', 'principals', 'NO ACTION'],
           ['organization_id', 'organizations', 'CASCADE'],
           ...(vocabularies[t] ?? []).map(([from, table]) => [from, table, 'NO ACTION']),
+          ...(plain[t] ?? []).map(([from, table]) => [from, table, 'NO ACTION']),
         ].sort(),
       )
     }

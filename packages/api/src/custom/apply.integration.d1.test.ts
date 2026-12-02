@@ -97,7 +97,7 @@ describe('apply from empty, and idempotence', () => {
     expect(by.idx_projects__c_code_unique).toMatchObject({ unique: 1, partial: 1 })
     expect(by.idx_projects__c_company_id).toMatchObject({ unique: 0, partial: 0 })
     expect(by.idx_projects__c_client_id).toBeDefined()
-    expect(by.idx_projects__c_organization_id_id).toBeDefined()
+    expect(by.idx_projects__c_organization_id_id).toBeUndefined()
     expect(
       (await all(`select name from pragma_index_list('clients__c') where name = 'idx_clients__c_project_id'`)).length,
     ).toBe(1)

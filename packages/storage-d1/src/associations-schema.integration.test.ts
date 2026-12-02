@@ -95,7 +95,7 @@ describe('associations table (CORE62, 0005)', () => {
     expect(Object.keys(by).sort()).toEqual(['idx_associations_a', 'idx_associations_b', 'idx_associations_live_unique'])
     for (const sql of Object.values(by)) expect(sql).toMatch(/WHERE deleted_at IS NULL/i)
     expect(by.idx_associations_live_unique).toMatch(/UNIQUE/i)
-    for (const sql of Object.values(by)) expect(sql).toMatch(/\(organization_id, /)
+    for (const sql of Object.values(by)) expect(sql).not.toMatch(/organization_id/) // CORE798
   })
 
   it('stores a canonical row', async () => {

@@ -598,7 +598,7 @@ export function recordMessages(
             sql`insert into "messages" ("id", "created_at", "organization_id", "created_by", "thread_id", "channel", "kind", "external_id", "in_reply_to", "author", "occurred_at", "preview", "content_key", "content_sha256", "version", "retracted_at")
               select ${R('id')}, ${stamp()}, ${orgP()}, ${actorP()}, ${R('thread_id')}, ${CH}, ${R('kind')}, ${R('external_id')}, ${R('in_reply_to')}, ${R('author')}, ${R('occurred_at')}, ${R('preview')}, ${R('content_key')}, ${R('content_sha256')}, ${bind(qc, 'integer', 1)}, ${bind(qc, 'timestamp', null)}
               from ${messageSet} where true order by ${R('ord')}
-              on conflict ("organization_id", "channel", "external_id") do nothing`.compile(qc.db),
+              on conflict ("channel", "external_id") do nothing`.compile(qc.db),
           ),
           fresh.length,
         ),
@@ -627,13 +627,13 @@ export function recordMessages(
           sql`insert into "message_sources" ("id", "created_at", "organization_id", "created_by", "message_id", ${sourceCol}, "provider_message_id", "provider_thread_id")
             select ${R('id')}, ${stamp()}, ${orgP()}, ${actorP()}, ${R('message_id')}, ${T('uuid', source.id)}, ${R('pm')}, ${R('pt')}
             from ${messageSourceSet} where true order by ${R('ord')}
-            on conflict ("organization_id", ${sourceCol}, "provider_message_id") do nothing`.compile(qc.db),
+            on conflict (${sourceCol}, "provider_message_id") do nothing`.compile(qc.db),
         ),
         step(
           sql`insert into "thread_sources" ("id", "created_at", "organization_id", "created_by", "thread_id", ${sourceCol}, "provider_thread_id")
             select ${R('id')}, ${stamp()}, ${orgP()}, ${actorP()}, ${R('thread_id')}, ${T('uuid', source.id)}, ${R('pt')}
             from ${threadSourceSet} where true order by ${R('ord')}
-            on conflict ("organization_id", ${sourceCol}, "provider_thread_id") do nothing`.compile(qc.db),
+            on conflict (${sourceCol}, "provider_thread_id") do nothing`.compile(qc.db),
         ),
         ...(
           [

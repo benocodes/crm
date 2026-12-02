@@ -103,7 +103,7 @@ describe.each(LISTS)(
         expect(plans[name], `no sample fits ${name}`).toBeDefined()
       }
     })
-    it('with no filter it is one statement constrained by organization_id only, with no LIMIT', async () => {
+    it('with no filter it is one statement that scans the table (organization_id is a row filter, no index leads with it: CORE798), with no LIMIT', async () => {
       const { compiled, read, details } = await plan(op(), { ...extra, ...money })
       const bare = await plan(op(), {})
       expect(compiled.reads).toHaveLength(1)
@@ -111,7 +111,11 @@ describe.each(LISTS)(
       expect(compiled.mutates).toBe(false)
       expect(bare.read.sql).not.toMatch(/\blimit\b/i)
       expect(read.sql).not.toMatch(/\blimit\b/i)
-      expect(searchConstraints(bare.details, table), bare.details.join(' ; ')).toEqual(['organization_id'])
+      expect(searchConstraints(bare.details, table), bare.details.join(' ; ')).toBeNull()
+      expect(
+        bare.details.some((d) => d.startsWith(`SCAN ${table}`)),
+        bare.details.join(' ; '),
+      ).toBe(true)
       expect(details.length).toBeGreaterThan(0)
     })
     it('every column filter that discovery marks indexed is served by an index on that column in the aggregate plan', () => {

@@ -122,11 +122,11 @@ describe("D8's shapes on the live table (P3)", () => {
       )
       expect(await indexSql(`idx_${t}_ref_code__c_unique`), t).toMatch(
         new RegExp(
-          `^CREATE UNIQUE INDEX "idx_${t}_ref_code__c_unique" ON "${t}" \\("organization_id", "ref_code__c"\\) WHERE "deleted_at" IS NULL AND "ref_code__c" IS NOT NULL$`,
+          `^CREATE UNIQUE INDEX "idx_${t}_ref_code__c_unique" ON "${t}" \\("ref_code__c"\\) WHERE "deleted_at" IS NULL AND "ref_code__c" IS NOT NULL$`,
         ),
       )
-      expect(await indexSql(`idx_${t}_company_ref__c_id`), t).toMatch(/\("organization_id", "company_ref__c", "id"\)/)
-      expect(await indexSql(`idx_${t}_proj__c_id`), t).toMatch(/\("organization_id", "proj__c", "id"\)/)
+      expect(await indexSql(`idx_${t}_company_ref__c_id`), t).toMatch(/\("company_ref__c", "id"\)/)
+      expect(await indexSql(`idx_${t}_proj__c_id`), t).toMatch(/\("proj__c", "id"\)/)
     }
     const again = await applySchemaFile(d1, { projects__c: PROJECTS }, everywhere())
     expect(again).toEqual({ created: [], added: [], indexed: [], archived: [], refused: [], statements: 0 })
@@ -302,7 +302,7 @@ describe('the boundary and the snapshot (P5, P6)', () => {
       const idx =
         /^CREATE (?:UNIQUE )?INDEX IF NOT EXISTS "[^"]+__c[^"]*" ON "(?:contacts|companies|deals|tasks)" \(.*\)/.exec(s)
       expect(add !== null || idx !== null, s).toBe(true)
-      if (idx) expect(/\("organization_id", "[a-z0-9_]+__c"/.test(s), s).toBe(true)
+      if (idx) expect(/\("[a-z0-9_]+__c"/.test(s) && !s.includes('organization_id'), s).toBe(true)
     }
   })
   it('the four tables are never created or archived, with extend or without, also over a fully applied database', async () => {

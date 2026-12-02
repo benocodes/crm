@@ -259,9 +259,9 @@ describe('query plan of a sorted list (D10)', () => {
     }
     expect(text).toMatch(/SEARCH identities USING INDEX idx_identities_contact_id \(contact_id=\?\)/)
     expect(text).toMatch(
-      /SEARCH interaction_participants USING COVERING INDEX idx_interaction_participants_identity \(organization_id=\? AND identity_id=\?\)/,
+      /SEARCH interaction_participants USING INDEX idx_interaction_participants_identity \(identity_id=\?\)/,
     )
-    expect(text).toMatch(/SEARCH interactions USING INDEX \w+ \(organization_id=\? AND id=\?\)/)
+    expect(text).toMatch(/SEARCH interactions USING INDEX \w+ \(id=\?\)/)
   }
   it('a sorted first page and a sorted page behind a cursor (both directions) only SEARCH the three tables by index', async () => {
     const cursor = (sort: string, order: string, value: string | null) =>

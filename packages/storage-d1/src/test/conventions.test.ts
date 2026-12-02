@@ -35,10 +35,51 @@ const base = (t: string, extra = '') =>
 
 const providerId: ConventionExemption = { database: 'crm', table: 't', column: 'ext_id', reason: 'a provider id' }
 
-type Case = { name: string; sql: string[]; drop: string[]; expect: string[]; exemptions?: ConventionExemption[] }
+type Case = {
+  name: string
+  sql: string[]
+  drop: string[]
+  expect: string[]
+  exemptions?: ConventionExemption[]
+  /** Default 'crm'; C5 (the pair unique) still binds the control database only ([[CORE798]], 798.2). */
+  database?: 'crm' | 'control'
+}
 
 const cases: Case[] = [
   { name: 'a clean table', sql: [base('t')], drop: ['t'], expect: [] },
+  // C9 org_free_keys (CRM only, [[CORE798]])
+  {
+    name: 'C9 an index that leads with organization_id',
+    sql: [base('t'), 'CREATE INDEX idx_t_org ON t (organization_id, created_at)'],
+    drop: ['t'],
+    expect: ['org_free_keys idx_t_org'],
+  },
+  {
+    name: 'C9 a unique constraint that names organization_id',
+    sql: [base('t', 'UNIQUE (organization_id, created_at)')],
+    drop: ['t'],
+    expect: ['org_free_keys t'],
+  },
+  {
+    name: 'C9 a composite key (organization_id, x) -> p (organization_id, id)',
+    sql: [
+      `CREATE TABLE p (id TEXT PRIMARY KEY NOT NULL ${id('p', 'id')}, organization_id TEXT NOT NULL ${id('p', 'organization_id')}) STRICT`,
+      'CREATE UNIQUE INDEX idx_p_x ON p (id)',
+      `CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL ${id('t', 'id')}, organization_id TEXT NOT NULL ${id('t', 'organization_id')}, p_id TEXT NOT NULL, FOREIGN KEY (organization_id, p_id) REFERENCES p (organization_id, id)) STRICT`,
+    ],
+    drop: ['t', 'p'],
+    expect: ['org_free_keys t', 'org_id_unique t.organization_id+p_id'], // C5 still fires too: nothing backs the pair
+  },
+  {
+    name: "C9 allows the column's own single key onto organizations and a plain index without it",
+    sql: [
+      `CREATE TABLE organizations (id TEXT PRIMARY KEY NOT NULL ${id('organizations', 'id')}) STRICT`,
+      `CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL ${id('t', 'id')}, organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE, created_at TEXT NOT NULL ${ts('t', 'created_at')}) STRICT`,
+      'CREATE INDEX idx_t_created ON t (created_at)',
+    ],
+    drop: ['t', 'organizations'],
+    expect: [],
+  },
   // C1 id_check
   {
     name: 'C1 no check',
@@ -189,24 +230,28 @@ const cases: Case[] = [
   // C5 org_id_unique
   {
     name: 'C5 table constraint',
+    database: 'control',
     sql: [base('t', 'UNIQUE (organization_id, id)')],
     drop: ['t'],
     expect: ['org_id_unique t'],
   },
   {
     name: 'C5 non-unique index',
+    database: 'control',
     sql: [base('t'), 'CREATE INDEX idx_t_organization_id_id ON t (organization_id, id)'],
     drop: ['t'],
     expect: ['org_id_unique idx_t_organization_id_id'],
   },
   {
     name: 'C5 other name',
+    database: 'control',
     sql: [base('t'), 'CREATE UNIQUE INDEX idx_t_org ON t (organization_id, id)'],
     drop: ['t'],
     expect: ['org_id_unique idx_t_org'],
   },
   {
     name: 'C5 composite key onto a pair with no unique index',
+    database: 'control',
     sql: [
       base('p'),
       base(
@@ -219,6 +264,7 @@ const cases: Case[] = [
   },
   {
     name: 'C5 the canonical unique index backs a composite key (clean)',
+    database: 'control',
     sql: [
       base('p'),
       'CREATE UNIQUE INDEX idx_p_organization_id_id ON p (organization_id, id)',
@@ -233,7 +279,7 @@ const cases: Case[] = [
   // C6 index_named
   {
     name: 'C6',
-    sql: [base('t'), 'CREATE INDEX ix_t_org ON t (organization_id)'],
+    sql: [base('t'), 'CREATE INDEX ix_t_org ON t (created_at)'],
     drop: ['t'],
     expect: ['index_named ix_t_org'],
   },
@@ -313,11 +359,23 @@ const cases: Case[] = [
   },
 ]
 
+describe('C9 holds for the CRM database only', () => {
+  it('the control database may still name organization_id in an index', async () => {
+    await d1.prepare(base('t')).run()
+    await d1.prepare('CREATE INDEX idx_t_org ON t (organization_id, created_at)').run()
+    try {
+      expect(checkConventions(await readCatalogue(d1), [], 'control').map((p) => `${p.rule} ${p.object}`)).toEqual([])
+    } finally {
+      await d1.prepare('DROP TABLE IF EXISTS t').run()
+    }
+  })
+})
+
 describe('the conventions checker, one violating table per rule', () => {
   it.each(cases)('$name', async (c) => {
     for (const s of c.sql) await d1.prepare(s).run()
     try {
-      const problems = checkConventions(await readCatalogue(d1), c.exemptions ?? [], 'crm')
+      const problems = checkConventions(await readCatalogue(d1), c.exemptions ?? [], c.database ?? 'crm')
       expect(problems.map((p) => `${p.rule} ${p.object}`).sort()).toEqual([...c.expect].sort())
     } finally {
       for (const t of c.drop) {

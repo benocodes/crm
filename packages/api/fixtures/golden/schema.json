@@ -553,18 +553,18 @@
                     "on_delete": "NO ACTION"
                   },
                   {
-                    "columns": ["organization_id", "connection_id"],
+                    "columns": ["connection_id"],
                     "references": {
                       "table": "connections",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   },
                   {
-                    "columns": ["organization_id", "action_request_id"],
+                    "columns": ["action_request_id"],
                     "references": {
                       "table": "action_requests",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   }
@@ -625,7 +625,7 @@
                       "custom": false,
                       "kind": "text",
                       "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "like", "ilike"],
-                      "indexed": false,
+                      "indexed": true,
                       "description": "Filter by operation (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: operation=ilike.*acme*. A range is two conditions: operation=gte.a&operation=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send operation=eq.<value> for a literal."
                     },
                     {
@@ -649,7 +649,7 @@
                       "custom": false,
                       "kind": "uuid",
                       "operators": ["eq", "neq", "in", "is"],
-                      "indexed": false,
+                      "indexed": true,
                       "description": "Filter by contact_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: contact_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send contact_id=eq.<value> for a literal."
                     },
                     {
@@ -657,7 +657,7 @@
                       "custom": false,
                       "kind": "uuid",
                       "operators": ["eq", "neq", "in", "is"],
-                      "indexed": false,
+                      "indexed": true,
                       "description": "Filter by thread_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: thread_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send thread_id=eq.<value> for a literal."
                     },
                     {
@@ -665,7 +665,7 @@
                       "custom": false,
                       "kind": "uuid",
                       "operators": ["eq", "neq", "in", "is"],
-                      "indexed": false,
+                      "indexed": true,
                       "description": "Filter by interaction_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: interaction_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send interaction_id=eq.<value> for a literal."
                     },
                     {
@@ -753,7 +753,7 @@
                       "custom": false,
                       "kind": "uuid",
                       "operators": ["eq", "neq", "in"],
-                      "indexed": false,
+                      "indexed": true,
                       "description": "Filter by created_by (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: created_by=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send created_by=eq.<value> for a literal."
                     },
                     {
@@ -1215,34 +1215,34 @@
                     "on_delete": "NO ACTION"
                   },
                   {
-                    "columns": ["organization_id", "contact_id"],
+                    "columns": ["contact_id"],
                     "references": {
                       "table": "contacts",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   },
                   {
-                    "columns": ["organization_id", "thread_id"],
+                    "columns": ["thread_id"],
                     "references": {
                       "table": "threads",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   },
                   {
-                    "columns": ["organization_id", "interaction_id"],
+                    "columns": ["interaction_id"],
                     "references": {
                       "table": "interactions",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   },
                   {
-                    "columns": ["organization_id", "superseded_by_id"],
+                    "columns": ["superseded_by_id"],
                     "references": {
                       "table": "action_requests",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   }
@@ -1776,7 +1776,7 @@
                     {
                       "name": "id",
                       "kind": "uuid",
-                      "indexed": false
+                      "indexed": true
                     },
                     {
                       "name": "created_at",
@@ -2083,7 +2083,7 @@
                       "custom": false,
                       "kind": "uuid",
                       "operators": ["eq", "neq", "in", "is"],
-                      "indexed": false,
+                      "indexed": true,
                       "description": "Filter by owner_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: owner_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send owner_id=eq.<value> for a literal."
                     },
                     {
@@ -2336,7 +2336,7 @@
                     {
                       "name": "id",
                       "kind": "uuid",
-                      "indexed": false
+                      "indexed": true
                     },
                     {
                       "name": "created_at",
@@ -2538,18 +2538,18 @@
                     "on_delete": "NO ACTION"
                   },
                   {
-                    "columns": ["organization_id", "company_id"],
+                    "columns": ["company_id"],
                     "references": {
                       "table": "companies",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   },
                   {
-                    "columns": ["organization_id", "file_id"],
+                    "columns": ["file_id"],
                     "references": {
                       "table": "files",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   }
@@ -2660,10 +2660,10 @@
                     "on_delete": "CASCADE"
                   },
                   {
-                    "columns": ["organization_id", "connection_id"],
+                    "columns": ["connection_id"],
                     "references": {
                       "table": "connections",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   }
@@ -2761,10 +2761,10 @@
                     "on_delete": "CASCADE"
                   },
                   {
-                    "columns": ["organization_id", "connection_id"],
+                    "columns": ["connection_id"],
                     "references": {
                       "table": "connections",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   }
@@ -2846,7 +2846,7 @@
                       "custom": false,
                       "kind": "text",
                       "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "like", "ilike"],
-                      "indexed": false,
+                      "indexed": true,
                       "description": "Filter by provider (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: provider=ilike.*acme*. A range is two conditions: provider=gte.a&provider=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send provider=eq.<value> for a literal."
                     },
                     {
@@ -2870,7 +2870,7 @@
                       "custom": false,
                       "kind": "uuid",
                       "operators": ["eq", "neq", "in"],
-                      "indexed": false,
+                      "indexed": true,
                       "description": "Filter by owner_id (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: owner_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send owner_id=eq.<value> for a literal."
                     },
                     {
@@ -3215,10 +3215,10 @@
                     "on_delete": "NO ACTION"
                   },
                   {
-                    "columns": ["organization_id", "identity_id"],
+                    "columns": ["identity_id"],
                     "references": {
                       "table": "identities",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   },
@@ -3255,7 +3255,7 @@
                     {
                       "name": "id",
                       "kind": "uuid",
-                      "indexed": false
+                      "indexed": true
                     },
                     {
                       "name": "created_at",
@@ -3457,18 +3457,18 @@
                     "on_delete": "NO ACTION"
                   },
                   {
-                    "columns": ["organization_id", "contact_id"],
+                    "columns": ["contact_id"],
                     "references": {
                       "table": "contacts",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   },
                   {
-                    "columns": ["organization_id", "file_id"],
+                    "columns": ["file_id"],
                     "references": {
                       "table": "files",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   }
@@ -3550,7 +3550,7 @@
                       "custom": false,
                       "kind": "uuid",
                       "operators": ["eq", "neq", "in", "is"],
-                      "indexed": false,
+                      "indexed": true,
                       "description": "Filter by company_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: company_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send company_id=eq.<value> for a literal."
                     },
                     {
@@ -3558,7 +3558,7 @@
                       "custom": false,
                       "kind": "uuid",
                       "operators": ["eq", "neq", "in", "is"],
-                      "indexed": false,
+                      "indexed": true,
                       "description": "Filter by owner_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: owner_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send owner_id=eq.<value> for a literal."
                     },
                     {
@@ -3885,18 +3885,18 @@
                     "on_delete": "NO ACTION"
                   },
                   {
-                    "columns": ["organization_id", "company_id"],
+                    "columns": ["company_id"],
                     "references": {
                       "table": "companies",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   },
                   {
-                    "columns": ["organization_id", "merged_into_id"],
+                    "columns": ["merged_into_id"],
                     "references": {
                       "table": "contacts",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   }
@@ -3968,7 +3968,7 @@
                       "custom": false,
                       "kind": "uuid",
                       "operators": ["eq", "neq", "in"],
-                      "indexed": false,
+                      "indexed": true,
                       "description": "Filter by pipeline_id (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: pipeline_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send pipeline_id=eq.<value> for a literal."
                     },
                     {
@@ -3976,7 +3976,7 @@
                       "custom": false,
                       "kind": "uuid",
                       "operators": ["eq", "neq", "in"],
-                      "indexed": false,
+                      "indexed": true,
                       "description": "Filter by stage_id (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: stage_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send stage_id=eq.<value> for a literal."
                     },
                     {
@@ -4008,7 +4008,7 @@
                       "custom": false,
                       "kind": "uuid",
                       "operators": ["eq", "neq", "in", "is"],
-                      "indexed": false,
+                      "indexed": true,
                       "description": "Filter by owner_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: owner_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send owner_id=eq.<value> for a literal."
                     },
                     {
@@ -4016,7 +4016,7 @@
                       "custom": false,
                       "kind": "uuid",
                       "operators": ["eq", "neq", "in", "is"],
-                      "indexed": false,
+                      "indexed": true,
                       "description": "Filter by company_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: company_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send company_id=eq.<value> for a literal."
                     },
                     {
@@ -4420,10 +4420,10 @@
                     "on_delete": "NO ACTION"
                   },
                   {
-                    "columns": ["organization_id", "company_id"],
+                    "columns": ["company_id"],
                     "references": {
                       "table": "companies",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   }
@@ -4664,7 +4664,7 @@
                       "custom": false,
                       "kind": "text",
                       "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "like", "ilike"],
-                      "indexed": false,
+                      "indexed": true,
                       "description": "Filter by sha256 (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: sha256=ilike.*acme*. A range is two conditions: sha256=gte.a&sha256=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send sha256=eq.<value> for a literal."
                     },
                     {
@@ -4923,10 +4923,10 @@
                     "on_delete": "CASCADE"
                   },
                   {
-                    "columns": ["organization_id", "form_id"],
+                    "columns": ["form_id"],
                     "references": {
                       "table": "forms",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   }
@@ -5035,10 +5035,10 @@
                     "on_delete": "NO ACTION"
                   },
                   {
-                    "columns": ["organization_id", "form_id"],
+                    "columns": ["form_id"],
                     "references": {
                       "table": "forms",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   }
@@ -5457,7 +5457,7 @@
                       "custom": false,
                       "kind": "text",
                       "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "like", "ilike"],
-                      "indexed": false,
+                      "indexed": true,
                       "description": "Filter by kind (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: kind=ilike.*acme*. A range is two conditions: kind=gte.a&kind=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send kind=eq.<value> for a literal."
                     },
                     {
@@ -5473,7 +5473,7 @@
                       "custom": false,
                       "kind": "uuid",
                       "operators": ["eq", "neq", "in", "is"],
-                      "indexed": false,
+                      "indexed": true,
                       "description": "Filter by contact_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: contact_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send contact_id=eq.<value> for a literal."
                     },
                     {
@@ -5674,10 +5674,10 @@
                     "on_delete": "NO ACTION"
                   },
                   {
-                    "columns": ["organization_id", "contact_id"],
+                    "columns": ["contact_id"],
                     "references": {
                       "table": "contacts",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   },
@@ -5875,18 +5875,18 @@
                     "on_delete": "NO ACTION"
                   },
                   {
-                    "columns": ["organization_id", "interaction_id"],
+                    "columns": ["interaction_id"],
                     "references": {
                       "table": "interactions",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   },
                   {
-                    "columns": ["organization_id", "identity_id"],
+                    "columns": ["identity_id"],
                     "references": {
                       "table": "identities",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   }
@@ -5969,7 +5969,7 @@
                       "custom": false,
                       "kind": "uuid",
                       "operators": ["eq", "neq", "in", "is"],
-                      "indexed": false,
+                      "indexed": true,
                       "description": "Filter by thread_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: thread_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send thread_id=eq.<value> for a literal."
                     },
                     {
@@ -6184,18 +6184,18 @@
                     "on_delete": "NO ACTION"
                   },
                   {
-                    "columns": ["organization_id", "thread_id"],
+                    "columns": ["thread_id"],
                     "references": {
                       "table": "threads",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   },
                   {
-                    "columns": ["organization_id", "message_id", "thread_id"],
+                    "columns": ["message_id", "thread_id"],
                     "references": {
                       "table": "messages",
-                      "columns": ["organization_id", "id", "thread_id"]
+                      "columns": ["id", "thread_id"]
                     },
                     "on_delete": "NO ACTION"
                   },
@@ -6235,7 +6235,7 @@
                     {
                       "name": "id",
                       "kind": "uuid",
-                      "indexed": false
+                      "indexed": true
                     },
                     {
                       "name": "created_at",
@@ -6692,18 +6692,18 @@
                     "on_delete": "NO ACTION"
                   },
                   {
-                    "columns": ["organization_id", "message_id"],
+                    "columns": ["message_id"],
                     "references": {
                       "table": "messages",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   },
                   {
-                    "columns": ["organization_id", "file_id"],
+                    "columns": ["file_id"],
                     "references": {
                       "table": "files",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   }
@@ -6780,7 +6780,7 @@
                       "custom": false,
                       "kind": "uuid",
                       "operators": ["eq", "neq", "in"],
-                      "indexed": false,
+                      "indexed": true,
                       "description": "Filter by thread_id (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: thread_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send thread_id=eq.<value> for a literal."
                     },
                     {
@@ -6788,7 +6788,7 @@
                       "custom": false,
                       "kind": "text",
                       "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "like", "ilike"],
-                      "indexed": false,
+                      "indexed": true,
                       "description": "Filter by channel (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: channel=ilike.*acme*. A range is two conditions: channel=gte.a&channel=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send channel=eq.<value> for a literal."
                     },
                     {
@@ -7101,10 +7101,10 @@
                     "on_delete": "NO ACTION"
                   },
                   {
-                    "columns": ["organization_id", "thread_id"],
+                    "columns": ["thread_id"],
                     "references": {
                       "table": "threads",
-                      "columns": ["organization_id", "id"]
+                      "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
                   },
