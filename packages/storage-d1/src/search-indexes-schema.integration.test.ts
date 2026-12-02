@@ -50,9 +50,8 @@ const SPECS: Spec[] = [
     insert: (db, n, a, b, deleted = null) =>
       run(
         db,
-        'INSERT INTO companies (id, organization_id, created_by, created_at, updated_at, name, domain, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO companies (id, created_by, created_at, updated_at, name, domain, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
         id(n),
-        ORG,
         USER,
         AT,
         AT,
@@ -67,9 +66,8 @@ const SPECS: Spec[] = [
     insert: (db, n, a, b, deleted = null) =>
       run(
         db,
-        'INSERT INTO notes (id, organization_id, created_by, created_at, updated_at, title, content, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO notes (id, created_by, created_at, updated_at, title, content, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
         id(n),
-        ORG,
         USER,
         AT,
         AT,
@@ -84,9 +82,8 @@ const SPECS: Spec[] = [
     insert: (db, n, a, b, deleted = null) =>
       run(
         db,
-        'INSERT INTO tasks (id, organization_id, created_by, created_at, updated_at, title, description, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO tasks (id, created_by, created_at, updated_at, title, description, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
         id(n),
-        ORG,
         USER,
         AT,
         AT,
@@ -249,10 +246,8 @@ describe('write cost (D5, D14): the index is rewritten only when an indexed colu
       await d1.batch(
         Array.from({ length: 100 }, (_, j) =>
           d1
-            .prepare(
-              'INSERT INTO tasks (id, organization_id, created_by, created_at, updated_at, title) VALUES (?, ?, ?, ?, ?, ?)',
-            )
-            .bind(id(500 + i + j), ORG, USER, AT, AT, `Task number ${i + j}`),
+            .prepare('INSERT INTO tasks (id, created_by, created_at, updated_at, title) VALUES (?, ?, ?, ?, ?)')
+            .bind(id(500 + i + j), USER, AT, AT, `Task number ${i + j}`),
         ),
       )
     }

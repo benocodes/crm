@@ -17,7 +17,7 @@ export function gmailTransport(d: GmailTransportDeps): Transport {
     const op = defineOperation<Row | null>({
       name: 'gmail.send_connection',
       mutates: false,
-      reads: (qc) => ({ c: readMaybe(sendConnectionQuery(d.organizationId, id).compile(qc.db)) }),
+      reads: (qc) => ({ c: readMaybe(sendConnectionQuery(id).compile(qc.db)) }),
       build: (found) => unit({ steps: [], events: [], decode: () => found.maybe('c') }),
     })
     const c = (await execute(d.binding, { kind: 'internal', organizationId: d.organizationId }, op)).value

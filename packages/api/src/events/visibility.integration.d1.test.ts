@@ -50,12 +50,11 @@ const rawEvent = async (type: string, resourceType: string, extra: { before?: un
   const id = uuidv7()
   await e
     .d1!.prepare(
-      'INSERT INTO events (id, created_at, organization_id, type, resource_type, resource_id, actor_id, before, after) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO events (id, created_at, type, resource_type, resource_id, actor_id, before, after) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     )
     .bind(
       id,
       AT,
-      e.organizationId,
       type,
       resourceType,
       uuidv7(),

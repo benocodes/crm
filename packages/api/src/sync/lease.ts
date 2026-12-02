@@ -38,8 +38,7 @@ async function leaseUnit(
                 'connection_sync_state.lease_until',
                 'connection_sync_state.sync_requested_at',
               ])
-              .where('connection_sync_state.connection_id', '=', connectionId)
-              .where('connection_sync_state.organization_id', '=', d.organizationId),
+              .where('connection_sync_state.connection_id', '=', connectionId),
             'result',
           ),
         ],
@@ -71,7 +70,6 @@ export async function claimLease(d: LeaseDeps, connectionId: string, runId: stri
         .updateTable('connection_sync_state')
         .set({ lease_until: iso(now + LEASE_MS), run_id: runId })
         .where('connection_id', '=', connectionId)
-        .where('organization_id', '=', d.organizationId)
         .where(sql<SqlBool>`("lease_until" is null or "lease_until" < ${iso(now)} or "run_id" = ${runId})`),
     ),
   )
@@ -87,7 +85,6 @@ export async function extendLease(d: LeaseDeps, connectionId: string, runId: str
         .updateTable('connection_sync_state')
         .set({ lease_until: iso(now + LEASE_MS) })
         .where('connection_id', '=', connectionId)
-        .where('organization_id', '=', d.organizationId)
         .where('run_id', '=', runId),
     ),
   )
@@ -102,7 +99,6 @@ export async function releaseLease(d: LeaseDeps, connectionId: string, runId: st
         .updateTable('connection_sync_state')
         .set({ lease_until: null, run_id: null })
         .where('connection_id', '=', connectionId)
-        .where('organization_id', '=', d.organizationId)
         .where('run_id', '=', runId),
     ),
   )
@@ -134,7 +130,6 @@ export async function finishPass(
           run_id: sql<string | null>`case when ${keep ? 1 : 0} = 1 and ${wants} then "run_id" else null end` as never,
         })
         .where('connection_id', '=', connectionId)
-        .where('organization_id', '=', d.organizationId)
         .where('run_id', '=', runId),
     ),
   )

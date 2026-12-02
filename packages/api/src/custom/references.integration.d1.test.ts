@@ -91,7 +91,7 @@ async function targets(): Promise<
 describe('D21: the DDL of a reference and of a unique field (P1)', () => {
   it('a reference carries a single-column foreign key to its target with no ON DELETE', async () => {
     const fks = await rowsOf(`SELECT "from", "table", "to", on_delete FROM pragma_foreign_key_list(?)`, PROJECTS_KEY)
-    const own = fks.filter((f) => !['organization_id', 'created_by'].includes(f.from))
+    const own = fks.filter((f) => f.from !== 'created_by')
     expect(own.map((f) => [f.from, f.table, f.to, f.on_delete]).sort()).toEqual(
       [
         ['company', 'companies', 'id', 'NO ACTION'],
@@ -262,9 +262,9 @@ describe('D22: unique fields', () => {
       const id = '0190b2c4-0000-7000-8000-0000000000aa'
       await k.d1
         .prepare(
-          `INSERT INTO "${PROJECTS_KEY}" (id, organization_id, created_by, created_at, updated_at, name, code) VALUES (?, ?, ?, ?, ?, 'racer', 'R-1')`,
+          `INSERT INTO "${PROJECTS_KEY}" (id, created_by, created_at, updated_at, name, code) VALUES (?, ?, ?, ?, 'racer', 'R-1')`,
         )
-        .bind(id, k.organizationId, k.owner.id, '2026-11-06T09:00:00.000Z', '2026-11-06T09:00:00.000Z')
+        .bind(id, k.owner.id, '2026-11-06T09:00:00.000Z', '2026-11-06T09:00:00.000Z')
         .run()
     })
     expect(code(await make({ name: 'late', code: 'R-1' }))).toEqual([409, 'conflict'])

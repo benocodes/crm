@@ -23,7 +23,6 @@ afterAll(async () => {
 
 const tag = (over: Record<string, unknown> = {}) => ({
   id: id(1),
-  organization_id: ORG,
   created_by: USER,
   created_at: AT,
   updated_at: AT,
@@ -59,7 +58,7 @@ describe('tags', () => {
     const fks = (
       await d1.prepare('select "table" as t from pragma_foreign_key_list(\'tags\') order by 1').all()
     ).results!.map((r) => (r as { t: string }).t)
-    expect(fks).toEqual(['organizations', 'principals'])
+    expect(fks).toEqual(['principals'])
   })
 
   it('the name is unique per organisation among live rows, case-insensitively; a deleted row frees it', async () => {

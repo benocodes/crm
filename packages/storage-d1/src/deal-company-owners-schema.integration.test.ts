@@ -36,7 +36,7 @@ afterAll(async () => {
   await local.dispose()
 })
 
-const base = { organization_id: ORG, created_by: USER, created_at: AT, updated_at: AT }
+const base = { created_by: USER, created_at: AT, updated_at: AT }
 const insert = (table: string, row: Record<string, unknown>) => {
   const cols = Object.keys(row)
   return d1

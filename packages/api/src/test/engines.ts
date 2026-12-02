@@ -63,7 +63,7 @@ export interface Engine {
   rows(table: string): Promise<RawRow[]>
   /**
    * Inserts a row directly (setup only, bypassing the program under test) through the owner pool or D1. Fills
-   * `id`, `organization_id`, `created_by`, `created_at` and `updated_at` when the table has them and the row omits them.
+   * `id`, `created_by`, `created_at` and `updated_at` when the table has them and the row omits them.
    */
   insert(table: string, row: Record<string, unknown>): Promise<RawRow>
   /**
@@ -111,7 +111,6 @@ export function withDefaults(e: Engine, table: string, row: Record<string, unkno
   const kinds = kindsOf(table)
   const out = { ...row }
   if ('id' in kinds) out.id ??= uuidv7()
-  if ('organization_id' in kinds) out.organization_id ??= e.organizationId
   if ('created_by' in kinds) out.created_by ??= e.userId
   if ('created_at' in kinds) out.created_at ??= SEED_AT
   if ('updated_at' in kinds) out.updated_at ??= SEED_AT
@@ -205,22 +204,6 @@ export function interceptD1(real: D1Like, pending: { hook: (() => Promise<void>)
   } as D1Like
 }
 
-/**
- * [[CORE796]] D6: no stored event snapshot (`before`, `after`) names `organization_id`, whatever emitter wrote it. Every D1 suite built on this engine proves it for
- * the events it caused: the check runs before each reset and at close. A suite that inserts an event row by hand with the key puts it there itself.
- */
-async function assertNoOrganizationInEvents(d1: D1Like): Promise<void> {
-  const rows = (
-    await d1
-      .prepare(
-        `select type, resource_type from events where before like '%"organization_id"%' or after like '%"organization_id"%' limit 5`,
-      )
-      .all()
-  ).results as { type: string; resource_type: string }[]
-  if (rows.length > 0)
-    throw new Error(`stored event snapshots carry organization_id (CORE796 D6): ${rows.map((r) => r.type).join(', ')}`)
-}
-
 async function openD1(opts: { maxSetSize?: number; maxCascadeSetSize?: number }): Promise<Engine> {
   const local: LocalD1 = await openLocalD1(['ENGINE', 'CONTROL'], { control: ['CONTROL'] })
   const d1 = local.bindings.ENGINE!
@@ -237,7 +220,6 @@ async function openD1(opts: { maxSetSize?: number; maxCascadeSetSize?: number })
     d1,
     control,
     async reset() {
-      await assertNoOrganizationInEvents(d1)
       await clearD1(d1)
       await clearD1(control)
       const ids = { organizationId: uuidv7(), userId: uuidv7(), user2Id: uuidv7(), agentId: uuidv7() }
@@ -248,9 +230,9 @@ async function openD1(opts: { maxSetSize?: number; maxCascadeSetSize?: number })
       })
       await seedPrincipal(d1, { id: ids.userId, kind: 'user', authSubject: LINK.userSubject })
       await seedPrincipal(d1, { id: ids.user2Id, kind: 'user', authSubject: LINK.user2Subject })
-      await seedMembership(d1, { organizationId: ids.organizationId, userId: ids.userId, role: 'owner' })
-      await seedMembership(d1, { organizationId: ids.organizationId, userId: ids.user2Id, role: 'member' })
-      await seedD1Agent(d1, { id: ids.agentId, organizationId: ids.organizationId, createdBy: ids.userId })
+      await seedMembership(d1, { userId: ids.userId, role: 'owner' })
+      await seedMembership(d1, { userId: ids.user2Id, role: 'member' })
+      await seedD1Agent(d1, { id: ids.agentId, createdBy: ids.userId })
       pending.hook = null
       Object.assign(e, ids, {
         credentials: credentialStore(openControlDb(control), ids.organizationId),
@@ -264,7 +246,6 @@ async function openD1(opts: { maxSetSize?: number; maxCascadeSetSize?: number })
       })
     },
     close: async () => {
-      await assertNoOrganizationInEvents(d1)
       await local.dispose()
     },
     ...shared(() => e),
@@ -282,9 +263,9 @@ async function openD1(opts: { maxSetSize?: number; maxCascadeSetSize?: number })
       const at = row.at ?? '2026-10-22T08:00:00.000Z'
       await d1
         .prepare(
-          'insert into tasks (id, organization_id, title, status, completed_at, created_by, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?)',
+          'insert into tasks (id, title, status, completed_at, created_by, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?)',
         )
-        .bind(row.id, e.organizationId, row.title, row.status ?? 'open', row.completed_at ?? null, e.userId, at, at)
+        .bind(row.id, row.title, row.status ?? 'open', row.completed_at ?? null, e.userId, at, at)
         .run()
     },
     async rows(table) {
@@ -313,7 +294,7 @@ async function openD1(opts: { maxSetSize?: number; maxCascadeSetSize?: number })
         ...(opts.subject ? { authSubject: opts.subject } : {}),
         ...(opts.email ? { email: opts.email } : {}),
       })
-      const membershipId = await seedMembership(d1, { organizationId: e.organizationId, userId, role })
+      const membershipId = await seedMembership(d1, { userId, role })
       return { userId, membershipId }
     },
     async update(table, id, patch) {

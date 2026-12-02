@@ -272,7 +272,7 @@ export function engineSuite(engineName: EngineName): void {
     const orgRoles = (rows: RawRow[], org: string) =>
       Object.fromEntries(
         rows
-          .filter((m) => m.organization_id === org && m.deleted_at === null)
+          .filter((m) => (m.organization_id === undefined || m.organization_id === org) && m.deleted_at === null)
           .map((m) => [m.user_id as string, m.role as string]),
       )
 

@@ -29,10 +29,7 @@ describe('the CRM database follows the schema conventions', () => {
   })
 })
 
-// [[CORE721]] D13, [[CORE773]] D11: the CRM reference tables are the one class of table with no organisation and no attribution columns, besides the
-// identity tables and the runtime's assertion table. The list is the one `clearD1` reads; a new table with no `organization_id` joins one of the two.
-const OTHER_UNTENANTED = ['organizations', 'principals', 'unit_assertion', 'users']
-
+// [[CORE721]] D13, [[CORE773]] D11: the CRM reference tables are the one class of table with no attribution columns. The list is the one `clearD1` reads.
 describe('the CRM reference tables ([[CORE773]] D11)', () => {
   const crmTables = async () =>
     (await readCatalogue(local.bindings.CRM!)).tables.filter(
@@ -42,11 +39,11 @@ describe('the CRM reference tables ([[CORE773]] D11)', () => {
         !/^(companies|notes|tasks)_search(_|$)/.test(t.name),
     )
 
-  it('every table with no organization_id is a listed reference table or one of the named identity and runtime tables', async () => {
-    const untenanted = (await crmTables())
-      .filter((t) => !t.columns.some((c) => c.name === 'organization_id'))
+  it('only deployment has an organization_id column ([[CORE799]] D1)', async () => {
+    const withColumn = (await crmTables())
+      .filter((t) => t.columns.some((c) => c.name === 'organization_id'))
       .map((t) => t.name)
-    expect(untenanted.sort()).toEqual([...OTHER_UNTENANTED, ...CRM_REFERENCE_TABLES].sort())
+    expect(withColumn).toEqual(['deployment'])
   })
 
   it('each listed table is one TEXT key column, STRICT, with no key of its own, and holds rows', async () => {

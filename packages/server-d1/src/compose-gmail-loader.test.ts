@@ -247,9 +247,9 @@ describe.each(ORDERS)('%s: every path follows the answer of this use', (_label, 
     answer = configured(order[0])
     await w.d1
       .prepare(
-        'insert into connection_watches (connection_id, organization_id, created_by, created_at, address, expires_at) values (?, ?, ?, ?, ?, ?)',
+        'insert into connection_watches (connection_id, created_by, created_at, address, expires_at) values (?, ?, ?, ?, ?)',
       )
-      .bind(connection, org, owner, new Date().toISOString(), 'owner@vibase.test', '2030-01-01T00:00:00.000Z')
+      .bind(connection, owner, new Date().toISOString(), 'owner@vibase.test', '2030-01-01T00:00:00.000Z')
       .run()
     answer = configured(on)
     const res = await call('DELETE', `/meta/v1/connections/${connection}`)

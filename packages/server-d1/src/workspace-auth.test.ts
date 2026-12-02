@@ -341,10 +341,8 @@ describe('me.get for an API-key agent (spec me.get)', () => {
     await w.d1.prepare("insert into principals (id, kind, created_at) values (?, 'system', ?)").bind(sys, at).run()
     await w.d1.prepare("insert into principals (id, kind, created_at) values (?, 'agent', ?)").bind(agentId, at).run()
     await w.d1
-      .prepare(
-        'insert into agents (id, created_at, updated_at, organization_id, name, scopes, created_by) values (?, ?, ?, ?, ?, ?, ?)',
-      )
-      .bind(agentId, at, at, org.organizationId, 'operator', JSON.stringify(['tasks:read']), sys)
+      .prepare('insert into agents (id, created_at, updated_at, name, scopes, created_by) values (?, ?, ?, ?, ?, ?)')
+      .bind(agentId, at, at, 'operator', JSON.stringify(['tasks:read']), sys)
       .run()
     const { generateApiKey } = await import('@vibase/api')
     const secret = await generateApiKey((n) => crypto.getRandomValues(new Uint8Array(n)))

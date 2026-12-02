@@ -84,7 +84,6 @@ describe('agents.update: a write field that is not a column is a hook input only
   it.each(dialects)('disabled drives disabled_at and is never written as a column on %s', (dialect) => {
     const before = {
       id: AGENT,
-      organization_id: ORG,
       name: 'a',
       scopes: ['tasks:read'],
       disabled_at: null,

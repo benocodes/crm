@@ -106,7 +106,7 @@ async function owner(email = 'owner@x.test') {
   const { userId, cookie } = await kit.signUp(email)
   const id = uuidv7(NOW)
   await seedPrincipal(w.d1, { id, kind: 'user', email, authProvider: 'better-auth', authSubject: userId })
-  await seedMembership(w.d1, { organizationId: orgId, userId: id, role: 'owner' })
+  await seedMembership(w.d1, { userId: id, role: 'owner' })
   return { id, userId, cookie, session: () => kit.sessionJwt(cookie) }
 }
 

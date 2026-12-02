@@ -33,7 +33,6 @@ async function insertAgent(over: Record<string, unknown> = {}): Promise<string |
     id,
     created_at: AT,
     updated_at: AT,
-    organization_id: ORG,
     name: 'a',
     scopes: '[]',
     created_by: SYSTEM,

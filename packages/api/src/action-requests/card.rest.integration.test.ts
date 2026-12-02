@@ -96,10 +96,8 @@ describe('the summary per operation class (D8)', () => {
     const c = await prereq(k).connection()
     const thread = uuidv7()
     await k.d1
-      .prepare(
-        "insert into threads (id, organization_id, created_by, created_at, channel, subject) values (?, ?, ?, ?, 'email', ?)",
-      )
-      .bind(thread, k.organizationId, owner.id, '2026-11-06T09:00:00.000Z', 'Re: the offer')
+      .prepare("insert into threads (id, created_by, created_at, channel, subject) values (?, ?, ?, 'email', ?)")
+      .bind(thread, owner.id, '2026-11-06T09:00:00.000Z', 'Re: the offer')
       .run()
     const reply = { connection_id: c, mode: 'reply', thread_id: thread, to: ['ann@example.test'], body: 'ok' }
     expect(await summaryOf('messages.send', reply)).toBe(`Reply from ${MAILBOX} in "Re: the offer" to ann@example.test`)
@@ -113,10 +111,8 @@ describe('the summary per operation class (D8)', () => {
     const c = await prereq(k).connection()
     const thread = uuidv7()
     await k.d1
-      .prepare(
-        "insert into threads (id, organization_id, created_by, created_at, channel, subject) values (?, ?, ?, ?, 'email', ?)",
-      )
-      .bind(thread, k.organizationId, owner.id, '2026-11-06T09:00:00.000Z', 'Confidential deal terms')
+      .prepare("insert into threads (id, created_by, created_at, channel, subject) values (?, ?, ?, 'email', ?)")
+      .bind(thread, owner.id, '2026-11-06T09:00:00.000Z', 'Confidential deal terms')
       .run()
     const blind = await k.actor('blind-reply', 'agent', ['messages:request_approval', 'action_requests:read'])
     const reply = { connection_id: c, mode: 'reply', thread_id: thread, to: ['ann@example.test'], body: 'ok' }
@@ -269,9 +265,9 @@ describe('written once, as proposed (D7)', () => {
     const at = '2026-11-06T09:00:00.000Z'
     await k.d1
       .prepare(
-        "insert into action_requests (id, created_at, updated_at, organization_id, created_by, operation, arguments, status, reason, evidence, expires_at) values (?, ?, ?, ?, ?, 'tasks.update', '{}', 'pending', 'old', '[]', '2026-12-01T09:00:00.000Z')",
+        "insert into action_requests (id, created_at, updated_at, created_by, operation, arguments, status, reason, evidence, expires_at) values (?, ?, ?, ?, 'tasks.update', '{}', 'pending', 'old', '[]', '2026-12-01T09:00:00.000Z')",
       )
-      .bind(id, at, at, k.organizationId, owner.id)
+      .bind(id, at, at, owner.id)
       .run()
     const got = await k.call(owner, 'GET', `${AR}/${id}`)
     expect(got.body).toMatchObject({ id, operation: 'tasks.update', reason: 'old', target_summary: null })
@@ -355,9 +351,9 @@ describe('the proposer, in words (D9)', () => {
     const id = uuidv7()
     await k.d1
       .prepare(
-        "insert into action_requests (id, created_at, updated_at, organization_id, created_by, operation, arguments, status, reason, evidence, expires_at) values (?, ?, ?, ?, ?, 'tasks.update', ?, 'pending', 'sys', '[]', '2026-12-01T09:00:00.000Z')",
+        "insert into action_requests (id, created_at, updated_at, created_by, operation, arguments, status, reason, evidence, expires_at) values (?, ?, ?, ?, 'tasks.update', ?, 'pending', 'sys', '[]', '2026-12-01T09:00:00.000Z')",
       )
-      .bind(id, at, at, k.organizationId, sys, JSON.stringify({ id: t }))
+      .bind(id, at, at, sys, JSON.stringify({ id: t }))
       .run()
     const got = (await k.call(owner, 'GET', `${AR}/${id}`)).body
     expect(got).toMatchObject({ proposer_kind: 'system', proposer_name: null, proposer_acting_for: null })

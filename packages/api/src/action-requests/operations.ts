@@ -153,7 +153,6 @@ function transition(t: Transition): Step[] {
     .updateTable('action_requests')
     .set({ status: t.to, decided_by: t.by, decided_at: t.at, updated_at: t.at, ...(t.set ?? {}) } as never)
     .where(sql<SqlBool>`${AR('id')} = ${plan.record.id}`)
-    .where(sql<SqlBool>`${AR('organization_id')} = ${env.organizationId}`)
     .where(sql<SqlBool>`${AR('status')} = 'pending'`)
     .where(sql<SqlBool>`${ts.exact(qc, 'action_requests.updated_at')} = ${plan.stamp}`)
   if (t.gate) update = update.where(t.gate)
@@ -163,7 +162,6 @@ function transition(t: Transition): Step[] {
       eventStatement(qc, {
         id: t.eventId,
         at: t.at,
-        organizationId: env.organizationId,
         actorId: t.eventType === 'action_request.expired' ? t.by : env.actor.id,
         type: t.eventType,
         resourceType: 'action_request',
@@ -284,7 +282,6 @@ function buildCreate(
       .selectFrom(table as 'contacts')
       .select(sql<number>`1`.as('one'))
       .where(sql.ref(`${table}.id`) as never, '=', refId as never)
-      .where(sql.ref(`${table}.organization_id`) as never, '=', env.organizationId as never)
     if (hasDeleted) q = q.where(sql.ref(`${table}.deleted_at`) as never, 'is', null as never)
     return q
   }
@@ -301,8 +298,7 @@ function buildCreate(
           qc.db
             .selectFrom('interactions')
             .select('interactions.thread_id')
-            .where('interactions.id', '=', interactionId)
-            .where('interactions.organization_id', '=', env.organizationId),
+            .where('interactions.id', '=', interactionId),
         )
       evidence.forEach((e, i) => {
         reads[`ar:evidence:${i}`] = readMaybe(live(e.type === 'message' ? 'messages' : 'interactions', qc, e.id))
@@ -314,7 +310,6 @@ function buildCreate(
           .selectFrom(t.table as 'tasks')
           .selectAll()
           .where(sql.ref(`${t.table}.id`) as never, '=', targetId as never)
-          .where(sql.ref(`${t.table}.organization_id`) as never, '=', env.organizationId as never)
         if (t.live) q = q.where(sql.ref(`${t.table}.deleted_at`) as never, 'is', null as never)
         reads['ar:target'] = readMaybe(q)
       }
@@ -322,13 +317,13 @@ function buildCreate(
         // [[AGT588]] D8, D10: the summary of a send names the connection's mailbox and a reply's thread subject. Both are plain reads (a missing one is a gap in
         // the sentence, never a refusal: authorisation of the send is at approval, D11).
         reads['ar:mailbox'] = readMaybe(
-          sql<Row>`select "identities"."value" as mailbox from "connections" join "identities" on "identities"."id" = "connections"."identity_id" and "identities"."organization_id" = "connections"."organization_id" where "connections"."id" = ${String(body.arguments.connection_id)} and "connections"."organization_id" = ${env.organizationId} and "connections"."deleted_at" is null`.compile(
+          sql<Row>`select "identities"."value" as mailbox from "connections" join "identities" on "identities"."id" = "connections"."identity_id" where "connections"."id" = ${String(body.arguments.connection_id)} and "connections"."deleted_at" is null`.compile(
             qc.db,
           ),
         )
         if (typeof body.arguments.thread_id === 'string' && body.arguments.mode === 'reply')
           reads['ar:thread-subject'] = readMaybe(
-            sql<Row>`select "threads"."subject" as subject from "threads" where "threads"."id" = ${body.arguments.thread_id} and "threads"."organization_id" = ${env.organizationId}`.compile(
+            sql<Row>`select "threads"."subject" as subject from "threads" where "threads"."id" = ${body.arguments.thread_id}`.compile(
               qc.db,
             ),
           )
@@ -384,7 +379,7 @@ function buildCreate(
         steps.push(
           assertStep(
             qc,
-            sql<SqlBool>`not exists (select 1 from "action_requests" where ${AR('organization_id')} = ${env.organizationId} and ${AR('dedup_key')} = ${dedupKey} and ${AR('status')} = 'pending')`,
+            sql<SqlBool>`not exists (select 1 from "action_requests" where ${AR('dedup_key')} = ${dedupKey} and ${AR('status')} = 'pending')`,
           ),
         )
       if (holderExpired) {
@@ -419,7 +414,6 @@ function buildCreate(
               .updateTable('action_requests')
               .set({ status: 'superseded', decided_by: env.actor.id, decided_at: at, updated_at: at } as never)
               .where(sql<SqlBool>`${AR('id')} = ${holder!.record.id}`)
-              .where(sql<SqlBool>`${AR('organization_id')} = ${env.organizationId}`)
               .where(sql<SqlBool>`${AR('status')} = 'pending'`)
               .where(sql<SqlBool>`${ts.exact(qc, 'action_requests.updated_at')} = ${holder!.stamp}`),
             undefined,
@@ -451,7 +445,6 @@ function buildCreate(
       })
       const row = {
         id,
-        organization_id: env.organizationId,
         created_by: env.actor.id,
         created_at: at,
         updated_at: at,
@@ -484,7 +477,6 @@ function buildCreate(
           eventStatement(qc, {
             id: createdEventId,
             at,
-            organizationId: env.organizationId,
             actorId: env.actor.id,
             type: 'action_request.created',
             resourceType: 'action_request',
@@ -504,7 +496,6 @@ function buildCreate(
               .updateTable('action_requests')
               .set({ superseded_by_id: id } as never)
               .where(sql<SqlBool>`${AR('id')} = ${holder!.record.id}`)
-              .where(sql<SqlBool>`${AR('organization_id')} = ${env.organizationId}`)
               .where(sql<SqlBool>`${AR('status')} = 'superseded'`),
             undefined,
             { expect: 'affected' },
@@ -513,7 +504,6 @@ function buildCreate(
             eventStatement(qc, {
               id: supersededEventId,
               at,
-              organizationId: env.organizationId,
               actorId: env.actor.id,
               type: 'action_request.superseded',
               resourceType: 'action_request',
@@ -686,7 +676,6 @@ async function approveRequest(
         eventStatement(qc, {
           id: executedEventId,
           at,
-          organizationId: env.organizationId,
           actorId: env.actor.id,
           type: 'action_request.executed',
           resourceType: 'action_request',
@@ -762,8 +751,7 @@ async function queuedApproval(
               qc.db
                 .selectFrom('interactions')
                 .select('interactions.thread_id')
-                .where('interactions.id', '=', interactionId)
-                .where('interactions.organization_id', '=', env.organizationId),
+                .where('interactions.id', '=', interactionId),
             ),
           }
         : {},
@@ -802,7 +790,6 @@ async function queuedApproval(
               {
                 id: executionId,
                 at,
-                organizationId: env.organizationId,
                 createdBy: plan.record.created_by,
                 authorisedBy: env.actor.id,
                 actionRequestId: plan.record.id,
@@ -822,7 +809,6 @@ async function queuedApproval(
             eventStatement(qc, {
               id: createdEventId,
               at,
-              organizationId: env.organizationId,
               actorId: env.actor.id,
               type: 'action_execution.created',
               resourceType: 'action_execution',

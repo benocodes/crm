@@ -39,11 +39,7 @@ describe('agentScopeSet and the filters (D3, P2)', () => {
     const { readAgent } = await import('./crm-reads.js')
     const { execute } = await import('@vibase/storage')
     const facts = (
-      await execute(
-        s.k.e.binding,
-        { kind: 'internal', organizationId: s.k.e.organizationId },
-        readAgent(s.k.e.organizationId, agent),
-      )
+      await execute(s.k.e.binding, { kind: 'internal', organizationId: s.k.e.organizationId }, readAgent(agent))
     ).value
     expect(facts?.scopes).toEqual(WITH_META)
   })

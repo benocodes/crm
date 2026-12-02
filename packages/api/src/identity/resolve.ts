@@ -105,10 +105,8 @@ export function resolveProgram(
       const values = [...new Set(normalized.map((e) => e.value))]
       const known = sql`
         select ${sql.join(joinedColumns(qc, contacts))} from "identities"
-        left join "contacts" on "contacts"."id" = "identities"."contact_id" and "contacts"."organization_id" = "identities"."organization_id"
-        where "identities"."organization_id" = ${env.organizationId} and "identities"."deleted_at" is null and ${memberOf(qc, 'identities', 'value', values)}`.compile(
-        qc.db,
-      )
+        left join "contacts" on "contacts"."id" = "identities"."contact_id"
+        where "identities"."deleted_at" is null and ${memberOf(qc, 'identities', 'value', values)}`.compile(qc.db)
       return { [KNOWN]: readSet(known) }
     },
     build(found, qc): Unit<ResolveResult[]> {
@@ -200,7 +198,6 @@ export function resolveProgram(
         return unit({ steps: [], events: [], decode: () => finish(new Map()) })
 
       const actor = env.actor.id
-      const org = env.organizationId
       const contactRows = [
         ...withContact.map((f) => ({ id: f.contactId, name: f.name })),
         ...promoted.map((p) => ({ id: p.contactId, name: p.name })),
@@ -217,8 +214,8 @@ export function resolveProgram(
         const contactSet = jsonRows(qc, 'r', { id: 'uuid', name: 'text' }, contactRows)
         steps.push(
           step(
-            sql`insert into "contacts" ("id", "created_at", "updated_at", "organization_id", "created_by", "name")
-            select ${sql.ref('r.id')}, ${bind(qc, 'timestamp', at)}, ${bind(qc, 'timestamp', at)}, ${bind(qc, 'uuid', org)}, ${bind(qc, 'uuid', actor)}, ${sql.ref('r.name')}
+            sql`insert into "contacts" ("id", "created_at", "updated_at", "created_by", "name")
+            select ${sql.ref('r.id')}, ${bind(qc, 'timestamp', at)}, ${bind(qc, 'timestamp', at)}, ${bind(qc, 'uuid', actor)}, ${sql.ref('r.name')}
             from ${contactSet} order by ${sql.ref('r.ord')}`.compile(qc.db),
           ),
         )
@@ -232,8 +229,8 @@ export function resolveProgram(
         )
         steps.push(
           step(
-            sql`insert into "identities" ("id", "created_at", "updated_at", "organization_id", "created_by", "kind", "value", "contact_id", "own")
-            select ${sql.ref('r.id')}, ${bind(qc, 'timestamp', at)}, ${bind(qc, 'timestamp', at)}, ${bind(qc, 'uuid', org)}, ${bind(qc, 'uuid', actor)},
+            sql`insert into "identities" ("id", "created_at", "updated_at", "created_by", "kind", "value", "contact_id", "own")
+            select ${sql.ref('r.id')}, ${bind(qc, 'timestamp', at)}, ${bind(qc, 'timestamp', at)}, ${bind(qc, 'uuid', actor)},
               ${sql.ref('r.kind')}, ${sql.ref('r.value')}, ${sql.ref('r.contact_id')}, ${bind(qc, 'boolean', false)}
             from ${identitySet} order by ${sql.ref('r.ord')}`.compile(qc.db),
           ),
@@ -255,7 +252,7 @@ export function resolveProgram(
             step(
               sql`update "identities" set "contact_id" = (select ${sql.ref('r.contact_id')} from ${promoteSet()} where ${sql.ref('r.id')} = "identities"."id"),
                 "updated_at" = ${bind(qc, 'timestamp', at)}
-              where "identities"."organization_id" = ${bind(qc, 'uuid', org)} and "identities"."deleted_at" is null
+              where "identities"."deleted_at" is null
                 and "identities"."own" = ${bind(qc, 'boolean', false)} and "identities"."contact_id" is null
                 and "identities"."id" in (select ${sql.ref('r.id')} from ${promoteSet()})`.compile(qc.db),
             ),
@@ -272,7 +269,6 @@ export function resolveProgram(
           step(
             eventSetStatement(qc, {
               at,
-              organizationId: org,
               actorId: actor,
               type: 'contact.created',
               resourceType: 'contact',
@@ -289,7 +285,6 @@ export function resolveProgram(
           step(
             eventSetStatement(qc, {
               at,
-              organizationId: org,
               actorId: actor,
               type: 'identity.created',
               resourceType: 'identity',
@@ -303,7 +298,6 @@ export function resolveProgram(
           step(
             eventSetStatement(qc, {
               at,
-              organizationId: org,
               actorId: actor,
               type: 'identity.updated',
               resourceType: 'identity',
@@ -318,7 +312,7 @@ export function resolveProgram(
         step(
           sql`select ${sql.join(joinedColumns(qc, contacts))} from ${resultSet}
             join "identities" on "identities"."id" = ${sql.ref('r.id')}
-            left join "contacts" on "contacts"."id" = "identities"."contact_id" and "contacts"."organization_id" = "identities"."organization_id"
+            left join "contacts" on "contacts"."id" = "identities"."contact_id"
             order by ${sql.ref('r.ord')}`.compile(qc.db),
           'result',
         ),
@@ -404,7 +398,6 @@ export function ensureOwnProgram(
           eventStatement(qc, {
             id: eventId,
             at,
-            organizationId: env.organizationId,
             actorId: env.actor.id,
             type: `identity.${type}`,
             resourceType: 'identity',
@@ -425,7 +418,6 @@ export function ensureOwnProgram(
           id: newId,
           created_at: at,
           updated_at: at,
-          organization_id: env.organizationId,
           created_by: env.actor.id,
           kind: address.kind,
           value,
@@ -449,7 +441,6 @@ export function ensureOwnProgram(
         .updateTable('identities')
         .set({ contact_id: null, own: true, updated_at: at })
         .where(sql<SqlBool>`${sql.ref('identities.id')} = ${existing.id}`)
-        .where(sql<SqlBool>`${sql.ref('identities.organization_id')} = ${env.organizationId}`)
         .where(sql<SqlBool>`${sql.ref('identities.deleted_at')} is null`)
         .where(sql<SqlBool>`${ts.exact(qc, 'identities.updated_at')} = ${String(__stamp)}`)
       return unit({

@@ -59,13 +59,12 @@ export const pipelineStages = withColumnFilters(
       createOnly: { kind: '', pipeline_id: '' },
       filters: { pipeline_id: { schema: z.uuid() }, kind: { schema: z.enum(KINDS) } },
       references: { pipeline_id: { table: 'pipelines', live: true } },
-      conflicts: ({ qc, env, id, values }) => {
+      conflicts: ({ qc, id, values }) => {
         const name = values.name
         if (typeof name !== 'string') return []
         let q = qc.db
           .selectFrom('pipeline_stages')
           .select('pipeline_stages.id')
-          .where('pipeline_stages.organization_id', '=', env.organizationId)
           .where('pipeline_stages.name', '=', name)
           .where('pipeline_stages.deleted_at', 'is', null)
         // A create names its pipeline; an update does not (the pipeline is create-only), so it is the stage's own.
@@ -73,11 +72,7 @@ export const pipelineStages = withColumnFilters(
           q = q
             .where('pipeline_stages.id', '!=', id)
             .where('pipeline_stages.pipeline_id', '=', (eb) =>
-              eb
-                .selectFrom('pipeline_stages as own')
-                .select('own.pipeline_id')
-                .where('own.id', '=', id)
-                .where('own.organization_id', '=', env.organizationId),
+              eb.selectFrom('pipeline_stages as own').select('own.pipeline_id').where('own.id', '=', id),
             )
         } else {
           q = q.where('pipeline_stages.pipeline_id', '=', values.pipeline_id as string)

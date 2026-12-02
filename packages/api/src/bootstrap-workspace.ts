@@ -90,7 +90,6 @@ export function bootstrapWorkspaceOperation(
               id: a.agent.ids.agent,
               created_at: at,
               updated_at: at,
-              organization_id: a.organizationId,
               name: a.agent.name,
               scopes: [...a.agent.scopes],
               created_by: sys.id,

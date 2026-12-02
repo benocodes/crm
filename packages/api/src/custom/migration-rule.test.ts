@@ -67,9 +67,10 @@ describe('D10: core migrations leave the extensible tables additive (P8)', () =>
       if (b.length > 0) found[f.slice(0, 4)] = b
     }
     expect(Object.keys(found)).toEqual(Object.keys(KNOWN))
-    // Not vacuous: the scan really saw the four tables created and the cascading targets they reference.
+    // Not vacuous: the scan really saw the four tables created. No built-in references a table ON DELETE CASCADE any more ([[CORE799]]: the
+    // organizations cascade went with the column), so the cascading set is empty; the scratch case below proves the rule itself.
     expect([...created].sort()).toEqual(['companies', 'contacts', 'deals', 'tasks'])
-    expect(cascading.has('organizations')).toBe(true)
+    expect([...cascading]).toEqual([])
   })
   const scratch: [string, string, string][] = [
     [
@@ -82,8 +83,8 @@ describe('D10: core migrations leave the extensible tables additive (P8)', () =>
     ['renames a column of tasks', 'ALTER TABLE tasks RENAME COLUMN notes TO body;', 'renames a column of tasks'],
     [
       'drops a table a cascading key of tasks points at',
-      'CREATE TABLE tasks (id TEXT, organization_id TEXT REFERENCES organizations (id) ON DELETE CASCADE); DROP TABLE organizations;',
-      'drops or renames organizations',
+      'CREATE TABLE tasks (id TEXT, owner_id TEXT REFERENCES principals (id) ON DELETE CASCADE); DROP TABLE principals;',
+      'drops or renames principals',
     ],
     ['adds a __c column', 'ALTER TABLE companies ADD COLUMN note__c TEXT;', 'names a __c identifier'],
     ['names a __c table', 'CREATE TABLE projects__c (id TEXT);', 'names a __c identifier'],

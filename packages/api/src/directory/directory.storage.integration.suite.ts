@@ -47,7 +47,9 @@ export function engineSuite(engineName: EngineName): void {
     const events = async () => e.rows('events')
     const types = async () => (await events()).map((x) => x.type as string)
     const live = async (org = e.organizationId) =>
-      (await e.rows('memberships')).filter((m) => m.organization_id === org && m.deleted_at === null)
+      (await e.rows('memberships')).filter(
+        (m) => (m.organization_id === undefined || m.organization_id === org) && m.deleted_at === null,
+      )
     const membershipOf = async (userId: string) => (await e.rows('memberships')).find((m) => m.user_id === userId)!
     const lastUnit = (n: string) => kit.ran.filter((r) => r.name === n).at(-1)
     const quiet = () => vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -103,9 +105,8 @@ export function engineSuite(engineName: EngineName): void {
         })
         const sys = (await system())!
         expect(sys.created_at).toBe(NOW.toISOString())
-        const m = (await e.rows('memberships')).find((x) => x.user_id === e.userId && x.organization_id === id)!
+        const m = (await e.rows('memberships')).find((x) => x.user_id === e.userId)!
         expect(m).toMatchObject({
-          organization_id: id,
           role: 'owner',
           created_by: sys.id,
           created_at: NOW.toISOString(),
@@ -117,7 +118,6 @@ export function engineSuite(engineName: EngineName): void {
         expect(evs[0]).toMatchObject({
           resource_type: 'organization',
           resource_id: id,
-          organization_id: id,
           before: null,
           after: { id, name: 'Fresh org', created_at: NOW.toISOString(), updated_at: NOW.toISOString() },
         })
@@ -209,7 +209,6 @@ export function engineSuite(engineName: EngineName): void {
           await e.insert('users', { id: lone, email: 'lone@x.test', auth_provider: 'clerk', auth_subject: 'user_lone' })
           kit.armOn('directory.repair', async () => {
             await e.insert('memberships', {
-              organization_id: e.organizationId,
               user_id: lone,
               role: 'member',
               created_by: lone,

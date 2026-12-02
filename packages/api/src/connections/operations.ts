@@ -157,7 +157,6 @@ export function connectionOperations(runtime: ConnectionsRuntime | null): Tenant
           throw new ApiError(403, 'user_required', "changing a mailbox's settings needs a signed-in person")
         const id = String(parseInput(updateParams, input.params).id).toLowerCase()
         const change = parseCaptureUpdate(input.body)
-        const org = env.organizationId
         const actor = env.actor.id
         const eventId = env.newId()
         const at = codecs.timestamp.write(env.now)
@@ -176,7 +175,6 @@ export function connectionOperations(runtime: ConnectionsRuntime | null): Tenant
             const unchanged = <Q extends { where: (e: any) => Q }>(q: Q): Q =>
               q
                 .where(sql<SqlBool>`${sql.ref('connections.id')} = ${id}`)
-                .where(sql<SqlBool>`${sql.ref('connections.organization_id')} = ${org}`)
                 .where(sql<SqlBool>`${sql.ref('connections.deleted_at')} is null`)
                 .where(sql<SqlBool>`${sql.ref('connections.owner_id')} = ${actor}`)
                 .where(sql<SqlBool>`${ts.exact(qc, 'connections.updated_at')} = ${String(__stamp)}`)
@@ -185,15 +183,12 @@ export function connectionOperations(runtime: ConnectionsRuntime | null): Tenant
               table: 'connection_capture_labels' | 'connection_blocked_senders',
               rows: Array<Record<string, unknown>>,
             ) => {
-              writes.push(
-                step(qc.db.deleteFrom(table).where('connection_id', '=', id).where('organization_id', '=', org)),
-              )
+              writes.push(step(qc.db.deleteFrom(table).where('connection_id', '=', id)))
               for (const r of rows)
                 writes.push(
                   step(
                     qc.db.insertInto(table).values({
                       id: env.newId(),
-                      organization_id: org,
                       connection_id: id,
                       created_at: at,
                       ...r,
@@ -232,7 +227,6 @@ export function connectionOperations(runtime: ConnectionsRuntime | null): Tenant
                   eventStatement(qc, {
                     id: eventId,
                     at,
-                    organizationId: org,
                     actorId: actor,
                     type: 'connection.updated',
                     resourceType: 'connection',
@@ -281,7 +275,6 @@ export function connectionOperations(runtime: ConnectionsRuntime | null): Tenant
             'this deployment cannot sync mailboxes: Google or the sync Workflow is not configured',
           )
         const id = (input.params as { id: string }).id
-        const org = env.organizationId
         const at = env.now.toISOString()
         const instance = instanceId(id, env.newId())
         return defineOperation<{ requested_at: string; connection_id: string; instance_id: string }>({
@@ -293,7 +286,6 @@ export function connectionOperations(runtime: ConnectionsRuntime | null): Tenant
                 .selectFrom('connections')
                 .select('connections.status')
                 .where('connections.id', '=', id)
-                .where('connections.organization_id', '=', org)
                 .where('connections.deleted_at', 'is', null),
             ),
           }),
@@ -308,8 +300,7 @@ export function connectionOperations(runtime: ConnectionsRuntime | null): Tenant
                   qc.db
                     .updateTable('connection_sync_state')
                     .set({ sync_requested_at: at })
-                    .where('connection_id', '=', id)
-                    .where('organization_id', '=', org),
+                    .where('connection_id', '=', id),
                 ),
               ],
               events: [],
@@ -369,7 +360,6 @@ export function withDeleteCleanup(
       const inner = (await op.prepare(env, input, ctx)) as PreparedOperation<unknown>
       const use = await runtime?.load()
       const id = String((input.params as { id: string }).id).toLowerCase()
-      const org = env.organizationId
       const config = use?.push ? use.config : null
       const credential = config ? await credentialFor(id) : null
       const stop: Stop | null =
@@ -387,8 +377,7 @@ export function withDeleteCleanup(
                   qc.db
                     .selectFrom('connection_watches')
                     .select('connection_watches.connection_id')
-                    .where('connection_watches.connection_id', '=', id)
-                    .where('connection_watches.organization_id', '=', org),
+                    .where('connection_watches.connection_id', '=', id),
                 ),
               }
             : {}),

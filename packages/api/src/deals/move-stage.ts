@@ -47,7 +47,6 @@ export function moveStageOperation(
           .selectFrom('pipeline_stages')
           .select(['pipeline_stages.pipeline_id', 'pipeline_stages.kind'])
           .where('pipeline_stages.id', '=', stageId)
-          .where('pipeline_stages.organization_id', '=', env.organizationId)
           .where('pipeline_stages.deleted_at', 'is', null),
       ),
     }),
@@ -76,11 +75,10 @@ export function moveStageOperation(
         .updateTable('deals')
         .set({ stage_id: stageId, closed_at: closedAt, updated_at: at })
         .where('deals.id', '=', id)
-        .where('deals.organization_id', '=', env.organizationId)
         .where('deals.deleted_at', 'is', null)
         .where(sql<SqlBool>`${ts.exact(qc, 'deals.updated_at')} = ${String(__stamp)}`)
         .where(
-          sql<SqlBool>`exists (select 1 from "pipeline_stages" where "pipeline_stages"."id" = ${stageId} and "pipeline_stages"."organization_id" = ${env.organizationId} and "pipeline_stages"."deleted_at" is null and "pipeline_stages"."pipeline_id" = "deals"."pipeline_id")`,
+          sql<SqlBool>`exists (select 1 from "pipeline_stages" where "pipeline_stages"."id" = ${stageId} and "pipeline_stages"."deleted_at" is null and "pipeline_stages"."pipeline_id" = "deals"."pipeline_id")`,
         )
       return unit({
         steps: [
@@ -89,7 +87,6 @@ export function moveStageOperation(
             eventStatement(qc, {
               id: eventId,
               at,
-              organizationId: env.organizationId,
               actorId: env.actor.id,
               type: 'deal.stage_changed',
               resourceType: 'deal',

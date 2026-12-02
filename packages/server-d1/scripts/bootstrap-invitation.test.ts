@@ -144,10 +144,9 @@ describe('a re-run', () => {
 
   it('with an owner membership: nothing is issued and no row changes', async () => {
     await run({ 'owner-email': 'owner@x.test' })
-    const [org] = await rows(pair.d1, 'select id from organizations')
     const user = '0190b2c4-0000-7000-8000-00000000c001'
     await seedPrincipal(pair.d1, { id: user, kind: 'user', email: 'owner@x.test' })
-    await seedMembership(pair.d1, { organizationId: org!.id, userId: user, role: 'owner' })
+    await seedMembership(pair.d1, { userId: user, role: 'owner' })
     const before = JSON.stringify({ i: await invitations(), a: await audits() })
     const again = await run({ 'owner-email': 'owner@x.test' })
     expect(again.code).toBe(0)

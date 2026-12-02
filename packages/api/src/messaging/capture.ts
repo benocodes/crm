@@ -182,7 +182,6 @@ export function recordMessages(
 ): Program<CaptureResult> {
   validate(input)
   const at = codecs.timestamp.write(env.now)
-  const org = env.organizationId
   const actor = env.actor.id
   const source = input.source
   const CH = sql.lit(input.channel)
@@ -249,12 +248,10 @@ export function recordMessages(
       const hints = jsonRows(qc, 'h', { msg: 'text', rk: 'integer', hint: 'text' }, hintRows)
       const existing = sql`
         select "messages"."id" as "id", "messages"."thread_id" as "thread_id", "messages"."external_id" as "external_id", "messages"."content_sha256" as "content_sha256" from "messages"
-        where "messages"."organization_id" = ${org} and "messages"."channel" = ${CH} and ${memberOf(qc, 'messages', 'external_id', keys)}`.compile(
-        qc.db,
-      )
+        where "messages"."channel" = ${CH} and ${memberOf(qc, 'messages', 'external_id', keys)}`.compile(qc.db)
       const aliases = sql`
         select "thread_sources"."thread_id" as "thread_id", "thread_sources"."provider_thread_id" as "provider_thread_id" from "thread_sources"
-        where "thread_sources"."organization_id" = ${org} and ${sourceRef('thread_sources')} = ${source.id} and ${memberOf(qc, 'thread_sources', 'provider_thread_id', providerThreads)}`.compile(
+        where ${sourceRef('thread_sources')} = ${source.id} and ${memberOf(qc, 'thread_sources', 'provider_thread_id', providerThreads)}`.compile(
         qc.db,
       )
       // Per message the nearest hint that exists (lowest rank): a window function, portable to both dialects.
@@ -263,11 +260,11 @@ export function recordMessages(
           select "h"."msg" as "msg", "h"."rk" as "rk", "m"."thread_id" as "thread_id",
             row_number() over (partition by "h"."msg" order by "h"."rk") as "rn"
           from ${hints}
-          join "messages" as "m" on "m"."organization_id" = ${org} and "m"."channel" = ${CH} and "m"."external_id" = "h"."hint"
+          join "messages" as "m" on "m"."channel" = ${CH} and "m"."external_id" = "h"."hint"
         ) as "t" where "t"."rn" = 1`.compile(qc.db)
       const knownFiles = sql`
         select "files"."sha256" as "sha256", min("files"."storage_key") as "storage_key" from "files"
-        where "files"."organization_id" = ${org} and ${memberOf(qc, 'files', 'sha256', storedShas)}
+        where ${memberOf(qc, 'files', 'sha256', storedShas)}
         group by "files"."sha256"`.compile(qc.db)
       return {
         ...resolve.reads(qc),
@@ -454,7 +451,6 @@ export function recordMessages(
 
       const T = (kind: 'uuid' | 'timestamp', v: string) => bind(qc, kind, v)
       const stamp = () => T('timestamp', at)
-      const orgP = () => T('uuid', org)
       const actorP = () => T('uuid', actor)
 
       // P10: the one commit-time assertion, before our first INSERT, holding every clause the plan relied on.
@@ -463,7 +459,7 @@ export function recordMessages(
         column: 'external_id' | 'sha256',
         values: readonly string[],
       ) =>
-        sql<SqlBool>`not exists (select 1 from ${sql.table(table)} where ${sql.ref(`${table}.organization_id`)} = ${org} and ${table === 'messages' ? sql`${sql.ref('messages.channel')} = ${CH} and ` : sql``}${memberOf(qc, table, column as never, values)})`
+        sql<SqlBool>`not exists (select 1 from ${sql.table(table)} where ${table === 'messages' ? sql`${sql.ref('messages.channel')} = ${CH} and ` : sql``}${memberOf(qc, table, column as never, values)})`
       const aliasesAsPlanned = sql<SqlBool>`not exists (
         select 1 from ${jsonRows(
           qc,
@@ -472,7 +468,7 @@ export function recordMessages(
           providerThreads.map((pt) => ({ pt, thread_id: dbAliases.get(pt) ?? null })),
         )}
         where coalesce((select cast("thread_sources"."thread_id" as text) from "thread_sources"
-          where "thread_sources"."organization_id" = ${org} and ${sourceRef('thread_sources')} = ${source.id} and "thread_sources"."provider_thread_id" = "a"."pt"), '') <> coalesce("a"."thread_id", ''))`
+          where ${sourceRef('thread_sources')} = ${source.id} and "thread_sources"."provider_thread_id" = "a"."pt"), '') <> coalesce("a"."thread_id", ''))`
       const assertion = assertStep(
         qc,
         sql<SqlBool>`${noneStillPresent('messages', 'external_id', resolution.absent)} and ${aliasesAsPlanned} and ${noneStillPresent('files', 'sha256', newBlobShas)}`,
@@ -580,58 +576,58 @@ export function recordMessages(
         ...resolveSteps,
         assertion,
         step(
-          sql`insert into "threads" ("id", "created_at", "organization_id", "created_by", "channel", "subject")
-            select ${R('id')}, ${stamp()}, ${orgP()}, ${actorP()}, ${CH}, ${R('subject')} from ${threadSet} order by ${R('ord')}`.compile(
+          sql`insert into "threads" ("id", "created_at", "created_by", "channel", "subject")
+            select ${R('id')}, ${stamp()}, ${actorP()}, ${CH}, ${R('subject')} from ${threadSet} order by ${R('ord')}`.compile(
             qc.db,
           ),
           firstMutation,
         ),
         step(
-          sql`insert into "files" ("id", "created_at", "organization_id", "created_by", "name", "mime_type", "size_bytes", "sha256", "storage_key")
-            select ${R('id')}, ${stamp()}, ${orgP()}, ${actorP()}, ${R('name')}, ${R('mime_type')}, ${R('size_bytes')}, ${R('sha256')}, ${R('storage_key')} from ${fileSet} order by ${R('ord')}`.compile(
+          sql`insert into "files" ("id", "created_at", "created_by", "name", "mime_type", "size_bytes", "sha256", "storage_key")
+            select ${R('id')}, ${stamp()}, ${actorP()}, ${R('name')}, ${R('mime_type')}, ${R('size_bytes')}, ${R('sha256')}, ${R('storage_key')} from ${fileSet} order by ${R('ord')}`.compile(
             qc.db,
           ),
         ),
         ...exactly(
           qc,
           step(
-            sql`insert into "messages" ("id", "created_at", "organization_id", "created_by", "thread_id", "channel", "kind", "external_id", "in_reply_to", "author", "occurred_at", "preview", "content_key", "content_sha256", "version", "retracted_at")
-              select ${R('id')}, ${stamp()}, ${orgP()}, ${actorP()}, ${R('thread_id')}, ${CH}, ${R('kind')}, ${R('external_id')}, ${R('in_reply_to')}, ${R('author')}, ${R('occurred_at')}, ${R('preview')}, ${R('content_key')}, ${R('content_sha256')}, ${bind(qc, 'integer', 1)}, ${bind(qc, 'timestamp', null)}
+            sql`insert into "messages" ("id", "created_at", "created_by", "thread_id", "channel", "kind", "external_id", "in_reply_to", "author", "occurred_at", "preview", "content_key", "content_sha256", "version", "retracted_at")
+              select ${R('id')}, ${stamp()}, ${actorP()}, ${R('thread_id')}, ${CH}, ${R('kind')}, ${R('external_id')}, ${R('in_reply_to')}, ${R('author')}, ${R('occurred_at')}, ${R('preview')}, ${R('content_key')}, ${R('content_sha256')}, ${bind(qc, 'integer', 1)}, ${bind(qc, 'timestamp', null)}
               from ${messageSet} where true order by ${R('ord')}
               on conflict ("channel", "external_id") do nothing`.compile(qc.db),
           ),
           fresh.length,
         ),
         step(
-          sql`insert into "message_attachments" ("id", "created_at", "organization_id", "created_by", "message_id", "position", "file_id", "type", "name", "mime_type", "size_bytes", "inline", "content_id", "fetch_status", "fetch_metadata", "fetch_error")
-            select ${R('id')}, ${stamp()}, ${orgP()}, ${actorP()}, ${R('message_id')}, ${R('position')}, ${R('file_id')}, ${R('type')}, ${R('name')}, ${R('mime_type')}, ${R('size_bytes')}, ${R('inline')}, ${R('content_id')}, ${R('fetch_status')}, ${R('fetch_metadata')}, ${R('fetch_error')}
+          sql`insert into "message_attachments" ("id", "created_at", "created_by", "message_id", "position", "file_id", "type", "name", "mime_type", "size_bytes", "inline", "content_id", "fetch_status", "fetch_metadata", "fetch_error")
+            select ${R('id')}, ${stamp()}, ${actorP()}, ${R('message_id')}, ${R('position')}, ${R('file_id')}, ${R('type')}, ${R('name')}, ${R('mime_type')}, ${R('size_bytes')}, ${R('inline')}, ${R('content_id')}, ${R('fetch_status')}, ${R('fetch_metadata')}, ${R('fetch_error')}
             from ${attachmentSet} order by ${R('ord')}`.compile(qc.db),
         ),
         step(
-          sql`insert into "interactions" ("id", "created_at", "organization_id", "created_by", "kind", "channel", "direction", "occurred_at", "thread_id", "message_id")
-            select ${R('id')}, ${stamp()}, ${orgP()}, ${actorP()}, ${R('kind')}, ${CH}, ${R('direction')}, ${R('occurred_at')}, ${R('thread_id')}, ${R('message_id')}
+          sql`insert into "interactions" ("id", "created_at", "created_by", "kind", "channel", "direction", "occurred_at", "thread_id", "message_id")
+            select ${R('id')}, ${stamp()}, ${actorP()}, ${R('kind')}, ${CH}, ${R('direction')}, ${R('occurred_at')}, ${R('thread_id')}, ${R('message_id')}
             from ${interactionSet} order by ${R('ord')}`.compile(qc.db),
         ),
         ...exactly(
           qc,
           step(
-            sql`insert into "interaction_participants" ("id", "created_at", "organization_id", "created_by", "interaction_id", "identity_id", "role")
-              select ${R('id')}, ${stamp()}, ${orgP()}, ${actorP()}, ${R('interaction_id')}, "i"."id", ${R('role')}
+            sql`insert into "interaction_participants" ("id", "created_at", "created_by", "interaction_id", "identity_id", "role")
+              select ${R('id')}, ${stamp()}, ${actorP()}, ${R('interaction_id')}, "i"."id", ${R('role')}
               from ${participantSet}
-              join "identities" as "i" on "i"."organization_id" = ${org} and "i"."kind" = ${R('kind')} and "i"."value" = ${R('value')} and "i"."deleted_at" is null
+              join "identities" as "i" on "i"."kind" = ${R('kind')} and "i"."value" = ${R('value')} and "i"."deleted_at" is null
               order by ${R('ord')}`.compile(qc.db),
           ),
           participantRows.length,
         ),
         step(
-          sql`insert into "message_sources" ("id", "created_at", "organization_id", "created_by", "message_id", ${sourceCol}, "provider_message_id", "provider_thread_id")
-            select ${R('id')}, ${stamp()}, ${orgP()}, ${actorP()}, ${R('message_id')}, ${T('uuid', source.id)}, ${R('pm')}, ${R('pt')}
+          sql`insert into "message_sources" ("id", "created_at", "created_by", "message_id", ${sourceCol}, "provider_message_id", "provider_thread_id")
+            select ${R('id')}, ${stamp()}, ${actorP()}, ${R('message_id')}, ${T('uuid', source.id)}, ${R('pm')}, ${R('pt')}
             from ${messageSourceSet} where true order by ${R('ord')}
             on conflict (${sourceCol}, "provider_message_id") do nothing`.compile(qc.db),
         ),
         step(
-          sql`insert into "thread_sources" ("id", "created_at", "organization_id", "created_by", "thread_id", ${sourceCol}, "provider_thread_id")
-            select ${R('id')}, ${stamp()}, ${orgP()}, ${actorP()}, ${R('thread_id')}, ${T('uuid', source.id)}, ${R('pt')}
+          sql`insert into "thread_sources" ("id", "created_at", "created_by", "thread_id", ${sourceCol}, "provider_thread_id")
+            select ${R('id')}, ${stamp()}, ${actorP()}, ${R('thread_id')}, ${T('uuid', source.id)}, ${R('pt')}
             from ${threadSourceSet} where true order by ${R('ord')}
             on conflict (${sourceCol}, "provider_thread_id") do nothing`.compile(qc.db),
         ),
@@ -646,7 +642,6 @@ export function recordMessages(
           step(
             eventSetStatement(qc, {
               at,
-              organizationId: org,
               actorId: actor,
               type: `${eventName}.created`,
               resourceType: eventName,

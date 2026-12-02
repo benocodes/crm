@@ -30,25 +30,19 @@ export const membershipUpdateBody = z.strictObject({ role: z.enum(['owner', 'mem
  * [[CORE288]] P4: refuses, in the write's own statement, to leave the organisation with no live owner. True for the target row when it is not an owner, or another live owner exists at commit; the
  * plan-time read in `lastOwnerCheck` only chooses the answer (409), this predicate is what makes two owners removing each other leave one.
  */
-const notLastOwner = (env: PreparedEnv): Expression<SqlBool> =>
-  sql<SqlBool>`not ("memberships"."role" = 'owner' and not exists (select 1 from "memberships" "o" where "o"."organization_id" = ${env.organizationId} and "o"."role" = 'owner' and "o"."deleted_at" is null and "o"."id" <> "memberships"."id"))`
+const notLastOwner = (): Expression<SqlBool> =>
+  sql<SqlBool>`not ("memberships"."role" = 'owner' and not exists (select 1 from "memberships" "o" where "o"."role" = 'owner' and "o"."deleted_at" is null and "o"."id" <> "memberships"."id"))`
 
 type Membership = PreparedResource<'memberships', MembershipRecord>
 
 /** The membership definition with the last-owner predicate ANDed into its update and delete. `demoting` false: the write cannot lower an owner (a promotion or a no-op role). */
 const guarded = (def: Membership, demoting: boolean): Membership => ({
   ...def,
-  guards: (_eb: ExpressionBuilder<StorageDatabase, 'memberships'>, env: PreparedEnv) =>
-    demoting ? [notLastOwner(env)] : [],
+  guards: (_eb: ExpressionBuilder<StorageDatabase, 'memberships'>) => (demoting ? [notLastOwner()] : []),
 })
 
 /** Plan-time half of P4: a demotion or removal of the only live owner is `409 last_owner`, decided from one read in the same plan as the target row. */
-function lastOwnerCheck<T>(
-  inner: PreparedOperation<T>,
-  env: PreparedEnv,
-  id: string,
-  demoting: boolean,
-): PreparedOperation<T> {
+function lastOwnerCheck<T>(inner: PreparedOperation<T>, id: string, demoting: boolean): PreparedOperation<T> {
   return defineOperation<T>({
     name: inner.name,
     mutates: inner.mutates,
@@ -58,7 +52,6 @@ function lastOwnerCheck<T>(
         qc.db
           .selectFrom('memberships')
           .select('memberships.id')
-          .where('memberships.organization_id', '=', env.organizationId)
           .where('memberships.role', '=', 'owner')
           .where('memberships.deleted_at', 'is', null)
           .where('memberships.id', '<>', id)
@@ -87,7 +80,7 @@ export function updateMembershipOperation(
 ): PreparedOperation<MembershipRecord> {
   const { role } = parseInput(membershipUpdateBody, body) as z.infer<typeof membershipUpdateBody>
   const id = canonicalId(def, rawId)
-  return lastOwnerCheck(updateOperation(guarded(def, role === 'member'), env, id, { role }), env, id, role === 'member')
+  return lastOwnerCheck(updateOperation(guarded(def, role === 'member'), env, id, { role }), id, role === 'member')
 }
 
 /** `memberships.delete` ([[CORE288]] P1, P3, P4): the soft delete of the generic core, answering with the record it removed (the `membership.deleted` event's `before`). */
@@ -98,7 +91,7 @@ export function deleteMembershipOperation(
 ): PreparedOperation<MembershipRecord> {
   const id = canonicalId(def, rawId)
   const inner = deleteOperation(guarded(def, true), env, id)
-  const checked = lastOwnerCheck(inner, env, id, true)
+  const checked = lastOwnerCheck(inner, id, true)
   return defineOperation<MembershipRecord>({
     name: inner.name,
     mutates: true,
@@ -236,7 +229,6 @@ function resetTargetOperation(
           .select(['users.email as email', 'users.auth_subject as subject'])
           .where('users.id', '=', userId)
           .where('users.auth_provider', '=', BUILT_IN)
-          .where('memberships.organization_id', '=', env.organizationId)
           .where('memberships.deleted_at', 'is', null),
       ),
     }),

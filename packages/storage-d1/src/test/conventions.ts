@@ -465,30 +465,44 @@ export function checkConventions(
     }
   }
 
-  // C9 (CRM database only, [[CORE798]]): no index and no foreign key names organization_id. What stays until the column goes ([[CORE796]] cycle 1c): the marker's
-  // own unique, each table's single-column key onto organizations (id), and organizations' key onto the marker.
+  // C9 (CRM database only, [[CORE798]], [[CORE799]] 799.4): only `deployment` has an organization_id column, the only key onto
+  // `organizations` or `deployment` is organizations.id -> deployment (organization_id), no index or unique constraint names the column
+  // (the marker's own unique aside), and no index name contains "organization". C5 and the control database are the spec's cycle 2.
   if (database === 'crm') {
     for (const t of tables) {
-      for (const ix of t.indexes) {
-        if (!ix.columns.includes('organization_id') || (t.name === 'deployment' && ix.origin === 'u')) continue
+      if (t.name !== 'deployment' && t.columns.some((c) => c.name === 'organization_id'))
         add(
           'org_free_keys',
-          ix.origin === 'c' ? ix.name : t.name,
-          `an index or unique constraint on ${t.name} names organization_id`,
+          `${t.name}.organization_id`,
+          `${t.name} has an organization_id column: only deployment does`,
         )
+      for (const ix of t.indexes) {
+        if (ix.columns.includes('organization_id') && !(t.name === 'deployment' && ix.origin === 'u'))
+          add(
+            'org_free_keys',
+            ix.origin === 'c' ? ix.name : t.name,
+            `an index or unique constraint on ${t.name} names organization_id`,
+          )
+        if (ix.origin === 'c' && ix.name.replace(`idx_${t.name}_`, '').includes('organization'))
+          add('org_free_keys', ix.name, `the index name contains "organization"`)
       }
       const groups = new Map<number, CatalogueForeignKey[]>()
       for (const f of t.foreignKeys) groups.set(f.id, [...(groups.get(f.id) ?? []), f])
       for (const g of groups.values()) {
-        if (!g.some((f) => f.from === 'organization_id' || f.to === 'organization_id')) continue
-        const own =
-          g.length === 1 && g[0]!.from === 'organization_id' && g[0]!.table === 'organizations' && g[0]!.to === 'id'
-        const marker = t.name === 'organizations' && g.length === 1 && g[0]!.table === 'deployment'
-        if (!own && !marker)
+        const names = g.some((f) => f.from === 'organization_id' || f.to === 'organization_id')
+        const onto = g[0]!.table === 'organizations' || g[0]!.table === 'deployment'
+        if (!names && !onto) continue
+        const marker =
+          t.name === 'organizations' &&
+          g.length === 1 &&
+          g[0]!.from === 'id' &&
+          g[0]!.table === 'deployment' &&
+          g[0]!.to === 'organization_id'
+        if (!marker)
           add(
             'org_free_keys',
             t.name,
-            `a foreign key (${g.map((f) => f.from).join(', ')}) onto ${g[0]!.table} names organization_id`,
+            `a foreign key (${g.map((f) => f.from).join(', ')}) onto ${g[0]!.table} is not organizations.id -> deployment`,
           )
       }
     }

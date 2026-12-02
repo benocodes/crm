@@ -119,7 +119,6 @@ async function invite(
   if (agentId)
     await seedAgent(w.d1, {
       id: agentId,
-      organizationId: orgId,
       createdBy: systemId,
       name: 'owner-named',
       scopes: ['contacts:read', 'notes:read'],

@@ -22,7 +22,7 @@ const record = z.object({
   updated_at: z.string(),
 })
 
-// [[CORE62]] D17: a Markdown note. The body is stored as written (no trimming); `created_by` and `organization_id` are never input.
+// [[CORE62]] D17: a Markdown note. The body is stored as written (no trimming); `created_by` is never input.
 const fields = {
   title: z.string().trim().min(1).max(500).nullable().optional(),
   content: z.string().min(1).max(100_000),

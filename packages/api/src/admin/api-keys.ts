@@ -63,7 +63,7 @@ async function createKey(
     throw new ApiError(400, 'validation_error', 'expires_at must be in the future')
   const expiresAt = input.expires_at ? new Date(input.expires_at).toISOString() : null
   const secret = await generateApiKey(env.randomBytes)
-  const agent = await env.read(readAgentForKey(env.organizationId, agentId))
+  const agent = await env.read(readAgentForKey(agentId))
   if (!agent) throw new ApiError(400, 'invalid_reference', 'a referenced record does not exist')
   if (agent.formId !== null)
     throw new ApiError(409, 'form_principal', `managed by form ${agent.formId}; change the form`)

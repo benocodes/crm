@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { BASE, PAIRED_ORG, bundleWorker, startWorkerd, type Bundle, type Workerd } from '@vibase/auth/test'
+import { BASE, bundleWorker, startWorkerd, type Bundle, type Workerd } from '@vibase/auth/test'
 import { seedFirstPartyClient } from '@vibase/auth'
 import { createVibaseRegistry } from '@vibase/api'
 import { uuidv7 } from '@vibase/storage'
@@ -42,7 +42,7 @@ beforeAll(async () => {
     authProvider: 'better-auth',
     authSubject: userId,
   })
-  await seedMembership(w.d1, { organizationId: PAIRED_ORG, userId: human, role: 'owner' })
+  await seedMembership(w.d1, { userId: human, role: 'owner' })
 }, 180_000)
 afterAll(async () => {
   await w?.dispose()

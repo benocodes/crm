@@ -24,7 +24,7 @@ const record = z.object({
   updated_at: z.string(),
 })
 
-// [[CORE129]] D3-D5: no colour (a presentation concern); the name is trimmed, 1-100 characters; `created_by` and `organization_id` are never input.
+// [[CORE129]] D3-D5: no colour (a presentation concern); the name is trimmed, 1-100 characters; `created_by` is never input.
 const fields = {
   name: z.string().trim().min(1).max(100),
   description: z.string().trim().min(1).max(1000).nullable().optional(),
@@ -54,13 +54,12 @@ export const tags = withColumnFilters(
       create,
       update,
       filters: { name: { schema: z.string().trim().min(1).max(100) }, created_by: { schema: z.uuid() } },
-      conflicts: ({ qc, env, id, values }) => {
+      conflicts: ({ qc, id, values }) => {
         const name = values.name
         if (typeof name !== 'string') return []
         let q = qc.db
           .selectFrom('tags')
           .select('tags.id')
-          .where('tags.organization_id', '=', env.organizationId)
           .where('tags.name', '=', name)
           .where('tags.deleted_at', 'is', null)
         if (id) q = q.where('tags.id', '!=', id)

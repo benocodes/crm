@@ -13,8 +13,8 @@ import type { ExtendDeclarations } from './extend.js'
 import type { ObjectDeclaration } from './declaration.js'
 
 // [[CORE683]] D10 (obligation 5): the DDL a custom object and an `extend` write follows the schema conventions ([[CORE679]]): named CHECKs
-// (`<table>_<column>_uuid`, `_timestamp`, `_length`, `<table>_<column>` for the boolean), the parenthesised nullable forms and a unique
-// `(organization_id, id)` index. The checker of `@vibase/storage-d1/test` runs over a D1 with one object holding a field of every kind and an
+// (`<table>_<column>_uuid`, `_timestamp`, `_length`, `<table>_<column>` for the boolean), the parenthesised nullable forms and no
+// `organization_id` column, key or index ([[CORE799]]). The checker of `@vibase/storage-d1/test` runs over a D1 with one object holding a field of every kind and an
 // `extend` on each of the four built-ins. Planner rule P2 (683.3): the fixture gives an `_id`, `_at` suffix only to reference and timestamp
 // fields; a custom non-reference field named `x_id` is not refused (the checker never runs on an instance).
 let local: LocalD1
@@ -83,7 +83,8 @@ describe('custom-object and extension DDL meets the conventions', () => {
 
   it('names what it writes: no index names the organisation and each kind of CHECK carries its reserved name', async () => {
     const [table, ...indexes] = createTableStatements('things__c', PROJECTS)
-    // [[CORE798]]: no key and no index names organization_id, and there is no (organization_id, id) unique
+    // [[CORE798]], [[CORE799]]: no column, key or index names organization_id, and there is no (organization_id, id) unique
+    expect(table).not.toContain('organization_id')
     expect(indexes.filter((s) => s.includes('organization_id'))).toEqual([])
     expect(indexes.some((s) => s.includes('_organization_id_id'))).toBe(false)
     for (const name of [

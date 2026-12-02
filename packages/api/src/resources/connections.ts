@@ -88,7 +88,7 @@ const record = z.object({
 const fromMachinery =
   (table: 'connection_sync_cursors' | 'connection_sync_state', column: string) =>
   (_qc: QueryContext, parent: (column: string) => Expression<unknown>): Expression<unknown> =>
-    sql`(select ${sql.ref(`${table}.${column}`)} from ${sql.table(table)} where ${sql.ref(`${table}.connection_id`)} = ${parent('id')} and ${sql.ref(`${table}.organization_id`)} = ${parent('organization_id')})`
+    sql`(select ${sql.ref(`${table}.${column}`)} from ${sql.table(table)} where ${sql.ref(`${table}.connection_id`)} = ${parent('id')})`
 
 const derived = {
   last_synced_at: { kind: 'timestamp', expression: fromMachinery('connection_sync_cursors', 'last_synced_at') },
@@ -129,27 +129,17 @@ export const connections = withColumnFilters(
         },
       },
       record,
-      after: ({ qc, env, op, id }) => {
+      after: ({ qc, op, id }) => {
         if (op !== 'delete') return []
-        const org = env.organizationId
         return [
           {
-            query: qc.db
-              .deleteFrom('connection_watches')
-              .where('connection_id', '=', id)
-              .where('organization_id', '=', org),
+            query: qc.db.deleteFrom('connection_watches').where('connection_id', '=', id),
           },
           {
-            query: qc.db
-              .deleteFrom('connection_sync_state')
-              .where('connection_id', '=', id)
-              .where('organization_id', '=', org),
+            query: qc.db.deleteFrom('connection_sync_state').where('connection_id', '=', id),
           },
           {
-            query: qc.db
-              .deleteFrom('connection_sync_cursors')
-              .where('connection_id', '=', id)
-              .where('organization_id', '=', org),
+            query: qc.db.deleteFrom('connection_sync_cursors').where('connection_id', '=', id),
           },
         ]
       },

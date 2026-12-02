@@ -60,7 +60,6 @@ describe('formIngressRead (D14)', () => {
     for (const t of [t2, t1]) await e.insert('form_tags', { form_id: f.id, tag_id: t })
     expect(await run(f.publicId)).toEqual({
       form_id: f.id,
-      organization_id: e.organizationId,
       name: 'Seed 1',
       enabled: true,
       allowed_origins: ['https://a.example', 'https://b.example'],

@@ -33,7 +33,6 @@ let n = 100
 const put = (table: Resource, over: Record<string, unknown> = {}) => {
   const base: Record<string, unknown> = {
     id: id(++n),
-    organization_id: ORG,
     created_by: USER,
     created_at: AT,
     updated_at: AT,

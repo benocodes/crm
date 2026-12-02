@@ -45,8 +45,7 @@ export interface EndpointType {
   readonly type: string
   /** The read scope needed to see rows of the type (a thread's is `messages:read_metadata`). */
   readonly read: Scope
-  /** Whether rows have `organization_id` / `deleted_at` (threads and interactions have no `deleted_at`: they are live when they exist). */
-  readonly hasOrganization: boolean
+  /** Whether rows have `deleted_at` (threads and interactions have no `deleted_at`: they are live when they exist). */
   readonly softDeletes: boolean
   /** [[CORE129]] D8: the only types this one may be linked to; absent means any associable type. */
   readonly neighbours?: readonly string[]
@@ -63,7 +62,6 @@ export function endpointTypesOf(defs: readonly PreparedResource<any, any>[]): En
     out.set(def.table, {
       type: def.table,
       read: { resource: scopeResourceOf(def), action: readActionOf(def) },
-      hasOrganization: 'organization_id' in kinds,
       softDeletes: 'deleted_at' in kinds,
       ...(def.neighbours ? { neighbours: def.neighbours } : {}),
     })

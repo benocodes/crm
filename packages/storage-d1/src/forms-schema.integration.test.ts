@@ -53,7 +53,6 @@ const agent = async (agentId: string) => {
       id: agentId,
       created_at: AT,
       updated_at: AT,
-      organization_id: ORG,
       name: 'form agent',
       scopes: '[]',
       created_by: USER,
@@ -64,7 +63,6 @@ const form = (over: Record<string, unknown> = {}) => ({
   id: id(1),
   created_at: AT,
   updated_at: AT,
-  organization_id: ORG,
   created_by: USER,
   name: 'Website',
   public_id: PID('a'),
@@ -181,7 +179,6 @@ describe('form_allowed_origins and form_tags (constraints)', () => {
   })
   const origin = (over: Record<string, unknown> = {}) => ({
     id: id(70),
-    organization_id: ORG,
     form_id: f,
     origin: 'https://example.com',
     created_at: AT,
@@ -189,7 +186,6 @@ describe('form_allowed_origins and form_tags (constraints)', () => {
   })
   const tag = (over: Record<string, unknown> = {}) => ({
     id: id(71),
-    organization_id: ORG,
     form_id: f,
     tag_id: id(80),
     created_at: AT,
@@ -214,7 +210,6 @@ describe('form_allowed_origins and form_tags (constraints)', () => {
         id: id(80),
         created_at: AT,
         updated_at: AT,
-        organization_id: ORG,
         name: 'Lead',
         created_by: USER,
       }),

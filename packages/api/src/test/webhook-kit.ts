@@ -145,13 +145,12 @@ export async function openWebhookKit(
         e.d1!.prepare('INSERT INTO principals (id, kind, created_at) VALUES (?, ?, ?)').bind(id, 'agent', at),
         e
           .d1!.prepare(
-            'INSERT INTO agents (id, created_at, updated_at, organization_id, name, scopes, created_by, disabled_at, auth_provider, auth_client_id, delegated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO agents (id, created_at, updated_at, name, scopes, created_by, disabled_at, auth_provider, auth_client_id, delegated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           )
           .bind(
             id,
             at,
             at,
-            e.organizationId,
             over.name ?? `agent-${id.slice(-4)}`,
             JSON.stringify(scopes),
             e.userId,
@@ -186,12 +185,11 @@ export async function openWebhookKit(
       const json = (v: unknown) => (v === undefined || v === null ? null : JSON.stringify(v))
       await e
         .d1!.prepare(
-          'INSERT INTO events (id, created_at, organization_id, type, resource_type, resource_id, actor_id, before, after) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO events (id, created_at, type, resource_type, resource_id, actor_id, before, after) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         )
         .bind(
           id,
           '2026-11-12T09:00:00.000Z',
-          e.organizationId,
           type,
           over.resourceType ?? type.slice(0, type.indexOf('.')),
           over.resourceId ?? uuidv7(),

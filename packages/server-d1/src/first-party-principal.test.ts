@@ -95,14 +95,14 @@ async function setup(
       authProvider: 'better-auth',
       authSubject: sub,
     })
-    const m = await seedMembership(w.d1, { organizationId, userId: id, role })
+    const m = await seedMembership(w.d1, { userId: id, role })
     if (removed)
       await w.d1.prepare('update memberships set deleted_at = ? where id = ?').bind(NOW.toISOString(), m).run()
     return id
   }
   const agentAccount = async (sub: string, createdBy: string) => {
     const id = uuidv7(NOW)
-    await seedAgent(w.d1, { id, organizationId, createdBy, scopes: ['contacts:read', 'contacts:write'] })
+    await seedAgent(w.d1, { id, createdBy, scopes: ['contacts:read', 'contacts:write'] })
     await w.d1
       .prepare('update agents set auth_provider = ?, auth_subject = ? where id = ?')
       .bind('better-auth', sub, id)

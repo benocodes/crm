@@ -154,7 +154,7 @@ try {
     authSubject: OWNER_USER,
     emailVerified: true,
   })
-  await seedMembership(d1, { organizationId: org, userId: owner, role: 'owner' })
+  await seedMembership(d1, { userId: owner, role: 'owner' })
 
   const call = async (token: string, method: string, path: string, body?: unknown) => {
     const res = await mf!.dispatchFetch(BA_BASE + path, {
@@ -222,7 +222,7 @@ try {
   const subscriptions: Record<string, string> = {}
   for (const [name, a] of Object.entries(agents)) {
     a.key = 'vk_' + Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')
-    await seedAgent(d1, { id: a.id, organizationId: org, createdBy: owner, name: `agent-${name}`, scopes: a.scopes })
+    await seedAgent(d1, { id: a.id, createdBy: owner, name: `agent-${name}`, scopes: a.scopes })
     await mintControlKey(control, { organizationId: org, agentId: a.id, actorId: owner, key: a.key })
     const created = await call(ownerToken, 'POST', '/meta/v1/webhooks', {
       url: `http://receiver.test/${name}`,

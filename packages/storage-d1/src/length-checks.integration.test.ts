@@ -23,7 +23,7 @@ beforeAll(async () => {
   d1 = local.bindings.LEN!
   await seedDeployment(d1, { organizationId: ORG })
   await seedPrincipal(d1, { id: USER, kind: 'user' })
-  const base = { organization_id: ORG, created_by: USER, created_at: AT, updated_at: AT }
+  const base = { created_by: USER, created_at: AT, updated_at: AT }
   expect(await insert('pipelines', { id: PIPELINE, name: 'Sales', ...base })).toBeNull()
   expect(
     await insert('pipeline_stages', {
@@ -51,7 +51,7 @@ const insert = (table: string, row: Record<string, unknown>) => {
       (e: Error) => e.message,
     )
 }
-const common = { organization_id: ORG, created_by: USER, created_at: AT, updated_at: AT }
+const common = { created_by: USER, created_at: AT, updated_at: AT }
 // One valid row per table, the column under test replaced; `domain` gets a distinct value per row (live domains are unique).
 const row = (table: string, column: string, value: unknown): Record<string, unknown> => {
   switch (table) {

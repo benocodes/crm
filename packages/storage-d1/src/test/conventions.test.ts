@@ -25,8 +25,14 @@ afterAll(() => local.dispose())
 const id = (t: string, c: string) => `CONSTRAINT ${t}_${c}_uuid CHECK (${canonicalId(c)})`
 const ts = (t: string, c: string, nullable = false) =>
   `CONSTRAINT ${t}_${c}_timestamp CHECK (${canonicalTimestamp(c, nullable)})`
-/** A clean table `t` with an id, an organisation id (no key: the case has no `organizations`) and a timestamp; `extra` adds columns or constraints. */
+/** A clean table `t` with an id and a timestamp; `extra` adds columns or constraints. */
 const base = (t: string, extra = '') =>
+  `CREATE TABLE ${t} (
+  id TEXT PRIMARY KEY NOT NULL ${id(t, 'id')},
+  created_at TEXT NOT NULL ${ts(t, 'created_at')}${extra ? `,\n  ${extra}` : ''}
+) STRICT`
+/** The same with an organisation id (no key): the control database still has the column (C5, spec cycle 2); C9 refuses it in the CRM database. */
+const orgBase = (t: string, extra = '') =>
   `CREATE TABLE ${t} (
   id TEXT PRIMARY KEY NOT NULL ${id(t, 'id')},
   organization_id TEXT NOT NULL ${id(t, 'organization_id')},
@@ -47,45 +53,54 @@ type Case = {
 
 const cases: Case[] = [
   { name: 'a clean table', sql: [base('t')], drop: ['t'], expect: [] },
-  // C9 org_free_keys (CRM only, [[CORE798]])
+  // C9 org_free_keys (CRM only, [[CORE798]], [[CORE799]] 799.4)
+  {
+    name: 'C9 a CRM table with an organization_id column',
+    sql: [orgBase('t')],
+    drop: ['t'],
+    expect: ['org_free_keys t.organization_id'],
+  },
   {
     name: 'C9 an index that leads with organization_id',
-    sql: [base('t'), 'CREATE INDEX idx_t_org ON t (organization_id, created_at)'],
+    sql: [orgBase('t'), 'CREATE INDEX idx_t_org ON t (organization_id, created_at)'],
     drop: ['t'],
-    expect: ['org_free_keys idx_t_org'],
+    expect: ['org_free_keys idx_t_org', 'org_free_keys t.organization_id'],
   },
   {
     name: 'C9 a unique constraint that names organization_id',
-    sql: [base('t', 'UNIQUE (organization_id, created_at)')],
+    sql: [orgBase('t', 'UNIQUE (organization_id, created_at)')],
     drop: ['t'],
+    expect: ['org_free_keys t', 'org_free_keys t.organization_id'],
+  },
+  {
+    name: 'C9 a key onto organizations',
+    sql: [
+      `CREATE TABLE organizations (id TEXT PRIMARY KEY NOT NULL ${id('organizations', 'id')}) STRICT`,
+      base('t', `org_id TEXT NOT NULL REFERENCES organizations (id)`),
+    ],
+    drop: ['t', 'organizations'],
     expect: ['org_free_keys t'],
   },
   {
-    name: 'C9 a composite key (organization_id, x) -> p (organization_id, id)',
-    sql: [
-      `CREATE TABLE p (id TEXT PRIMARY KEY NOT NULL ${id('p', 'id')}, organization_id TEXT NOT NULL ${id('p', 'organization_id')}) STRICT`,
-      'CREATE UNIQUE INDEX idx_p_x ON p (id)',
-      `CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL ${id('t', 'id')}, organization_id TEXT NOT NULL ${id('t', 'organization_id')}, p_id TEXT NOT NULL, FOREIGN KEY (organization_id, p_id) REFERENCES p (organization_id, id)) STRICT`,
-    ],
-    drop: ['t', 'p'],
-    expect: ['org_free_keys t', 'org_id_unique t.organization_id+p_id'], // C5 still fires too: nothing backs the pair
+    name: 'C9 an index name that says organization',
+    sql: [base('t', 'a TEXT'), 'CREATE INDEX idx_t_organization_status ON t (a)'],
+    drop: ['t'],
+    expect: ['org_free_keys idx_t_organization_status'],
   },
   {
-    name: "C9 allows the column's own single key onto organizations and a plain index without it",
+    name: 'C9 allows deployment with the column, the marker key organizations.id -> deployment, and plain indexes',
     sql: [
-      `CREATE TABLE organizations (id TEXT PRIMARY KEY NOT NULL ${id('organizations', 'id')}) STRICT`,
-      `CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL ${id('t', 'id')}, organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE, created_at TEXT NOT NULL ${ts('t', 'created_at')}) STRICT`,
-      'CREATE INDEX idx_t_created ON t (created_at)',
+      `CREATE TABLE deployment (singleton INTEGER PRIMARY KEY NOT NULL, organization_id TEXT NOT NULL UNIQUE ${id('deployment', 'organization_id')}) STRICT`,
+      `CREATE TABLE organizations (id TEXT PRIMARY KEY NOT NULL REFERENCES deployment (organization_id), created_at TEXT NOT NULL ${ts('organizations', 'created_at')}) STRICT`,
+      'CREATE INDEX idx_organizations_created_at ON organizations (created_at)',
     ],
-    drop: ['t', 'organizations'],
+    drop: ['organizations', 'deployment'],
     expect: [],
   },
   // C1 id_check
   {
     name: 'C1 no check',
-    sql: [
-      `CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL, organization_id TEXT NOT NULL ${id('t', 'organization_id')}) STRICT`,
-    ],
+    sql: [`CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL) STRICT`],
     drop: ['t'],
     expect: ['id_check t.id'],
   },
@@ -104,7 +119,7 @@ const cases: Case[] = [
   {
     name: 'C1 short-form check',
     sql: [
-      `CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL CONSTRAINT t_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*'), organization_id TEXT NOT NULL ${id('t', 'organization_id')}) STRICT`,
+      `CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL CONSTRAINT t_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*')) STRICT`,
     ],
     drop: ['t'],
     expect: ['id_check t.id', 'check_named t_id_uuid'],
@@ -112,7 +127,7 @@ const cases: Case[] = [
   {
     name: 'C1 wrong text under a _uuid name',
     sql: [
-      `CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL CONSTRAINT t_id_uuid CHECK (length(id) = 36 AND id <> ''), organization_id TEXT NOT NULL ${id('t', 'organization_id')}) STRICT`,
+      `CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL CONSTRAINT t_id_uuid CHECK (length(id) = 36 AND id <> '')) STRICT`,
     ],
     drop: ['t'],
     expect: ['id_check t.id', 'check_named t_id_uuid'],
@@ -231,21 +246,21 @@ const cases: Case[] = [
   {
     name: 'C5 table constraint',
     database: 'control',
-    sql: [base('t', 'UNIQUE (organization_id, id)')],
+    sql: [orgBase('t', 'UNIQUE (organization_id, id)')],
     drop: ['t'],
     expect: ['org_id_unique t'],
   },
   {
     name: 'C5 non-unique index',
     database: 'control',
-    sql: [base('t'), 'CREATE INDEX idx_t_organization_id_id ON t (organization_id, id)'],
+    sql: [orgBase('t'), 'CREATE INDEX idx_t_organization_id_id ON t (organization_id, id)'],
     drop: ['t'],
     expect: ['org_id_unique idx_t_organization_id_id'],
   },
   {
     name: 'C5 other name',
     database: 'control',
-    sql: [base('t'), 'CREATE UNIQUE INDEX idx_t_org ON t (organization_id, id)'],
+    sql: [orgBase('t'), 'CREATE UNIQUE INDEX idx_t_org ON t (organization_id, id)'],
     drop: ['t'],
     expect: ['org_id_unique idx_t_org'],
   },
@@ -253,8 +268,8 @@ const cases: Case[] = [
     name: 'C5 composite key onto a pair with no unique index',
     database: 'control',
     sql: [
-      base('p'),
-      base(
+      orgBase('p'),
+      orgBase(
         't',
         'p_id TEXT NOT NULL, CONSTRAINT t_p_fk FOREIGN KEY (organization_id, p_id) REFERENCES p (organization_id, id)',
       ),
@@ -266,9 +281,9 @@ const cases: Case[] = [
     name: 'C5 the canonical unique index backs a composite key (clean)',
     database: 'control',
     sql: [
-      base('p'),
+      orgBase('p'),
       'CREATE UNIQUE INDEX idx_p_organization_id_id ON p (organization_id, id)',
-      base(
+      orgBase(
         't',
         'p_id TEXT NOT NULL, CONSTRAINT t_p_fk FOREIGN KEY (organization_id, p_id) REFERENCES p (organization_id, id)',
       ),
@@ -361,7 +376,7 @@ const cases: Case[] = [
 
 describe('C9 holds for the CRM database only', () => {
   it('the control database may still name organization_id in an index', async () => {
-    await d1.prepare(base('t')).run()
+    await d1.prepare(orgBase('t')).run()
     await d1.prepare('CREATE INDEX idx_t_org ON t (organization_id, created_at)').run()
     try {
       expect(checkConventions(await readCatalogue(d1), [], 'control').map((p) => `${p.rule} ${p.object}`)).toEqual([])

@@ -589,10 +589,9 @@ describe('6. re-runs and the one-time link (D7)', () => {
   it('owner exists: ok, nothing is issued, no row changes', async () => {
     const w = world()
     await fullRun(w)
-    const [org] = await rows(pair.d1, 'select id from organizations')
     const user = '0190b2c4-0000-7000-8000-00000000c001'
     await seedPrincipal(pair.d1, { id: user, kind: 'user', email: OWNER })
-    await seedMembership(pair.d1, { organizationId: org!.id, userId: user, role: 'owner' })
+    await seedMembership(pair.d1, { userId: user, role: 'owner' })
     const before = JSON.stringify({ i: await invitationRows(), a: await auditRows() })
     w.logs.length = 0
     const o = await run(w)
@@ -642,10 +641,9 @@ describe('6. re-runs and the one-time link (D7)', () => {
     it('owner exists: reports it and issues nothing', async () => {
       const w = world()
       await fullRun(w)
-      const [org] = await rows(pair.d1, 'select id from organizations')
       const user = '0190b2c4-0000-7000-8000-00000000c002'
       await seedPrincipal(pair.d1, { id: user, kind: 'user', email: OWNER })
-      await seedMembership(pair.d1, { organizationId: org!.id, userId: user, role: 'owner' })
+      await seedMembership(pair.d1, { userId: user, role: 'owner' })
       const rowsBefore = await invitationRows()
       w.logs.length = 0
       const o = await dry(w)

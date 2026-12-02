@@ -153,7 +153,7 @@ function engineSuite(): void {
       unit({
         steps: [
           step(
-            sql`insert into "tasks" ("id", "organization_id", "title", "status", "created_by", "created_at", "updated_at") values (${uuidv7()}, ${e.organizationId}, ${title}, 'open', ${e.userId}, ${NOW}, ${NOW})`.compile(
+            sql`insert into "tasks" ("id", "title", "status", "created_by", "created_at", "updated_at") values (${uuidv7()}, ${title}, 'open', ${e.userId}, ${NOW}, ${NOW})`.compile(
               qc.db,
             ),
             'first-mutation',

@@ -36,12 +36,11 @@ const all = async <T = Record<string, unknown>>(sqlText: string, ...binds: unkno
 
 const connection = (cid: string, account: string, extra = '') =>
   run(
-    `INSERT INTO connections (id, created_at, updated_at, organization_id, created_by, provider, account_id, identity_id, owner_id, status, granted_scopes, connected_at${extra ? ', exclude_group_addresses, exclude_personal_domains, contact_creation' : ''})
-     VALUES (?, ?, ?, ?, ?, 'google', ?, ?, ?, 'active', '["openid"]', ?${extra ? ", 0, 0, 'sent_and_received'" : ''})`,
+    `INSERT INTO connections (id, created_at, updated_at, created_by, provider, account_id, identity_id, owner_id, status, granted_scopes, connected_at${extra ? ', exclude_group_addresses, exclude_personal_domains, contact_creation' : ''})
+     VALUES (?, ?, ?, ?, 'google', ?, ?, ?, 'active', '["openid"]', ?${extra ? ", 0, 0, 'sent_and_received'" : ''})`,
     cid,
     AT,
     AT,
-    ORG,
     USER,
     account,
     IDENT,
@@ -52,18 +51,16 @@ const connection = (cid: string, account: string, extra = '') =>
 describe('capture defaults on connections', () => {
   it('keeps an explicit connection as written, and gives a new one the defaults (exclusions on, contact_creation sent)', async () => {
     await run(
-      `INSERT INTO identities (id, organization_id, created_by, created_at, updated_at, kind, value, contact_id, own) VALUES (?, ?, ?, ?, ?, 'email', 'ann@example.test', NULL, 1)`,
+      `INSERT INTO identities (id, created_by, created_at, updated_at, kind, value, contact_id, own) VALUES (?, ?, ?, ?, 'email', 'ann@example.test', NULL, 1)`,
       IDENT,
-      ORG,
       USER,
       AT,
       AT,
     )
     await connection(OLD, 'sub-old', 'explicit')
     await run(
-      `INSERT INTO connection_capture_labels (id, organization_id, connection_id, label_id, created_at) VALUES (?, ?, ?, 'INBOX', ?)`,
+      `INSERT INTO connection_capture_labels (id, connection_id, label_id, created_at) VALUES (?, ?, 'INBOX', ?)`,
       id(40),
-      ORG,
       OLD,
       AT,
     )

@@ -172,7 +172,7 @@ try {
   const actor = async (name: string, scopes: string[]) => {
     const id = uuidv7(),
       secret = 'vk_' + Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')
-    await seedAgent(d1, { id, organizationId: org, createdBy: owner, name, scopes })
+    await seedAgent(d1, { id, createdBy: owner, name, scopes })
     // [[CORE356]] P5: the key is minted on CONTROL_DB through the control store.
     await mintControlKey(control, { organizationId: org, agentId: id, actorId: owner, key: secret })
     return { id, secret }

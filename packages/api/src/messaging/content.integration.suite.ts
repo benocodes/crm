@@ -182,9 +182,7 @@ export function engineSuite(engineName: EngineName): void {
     if (name === 'postgres')
       it('a foreign organisation is not_found and the store is never read', async () => {
         const f = await foreignTenant(e)
-        const c = await seedConversation((t, r) =>
-          e.insert(t, { ...r, organization_id: f.organizationId, created_by: f.userId }),
-        )
+        const c = await seedConversation((t, r) => e.insert(t, { ...r, created_by: f.userId }))
         await store.put(messageBodyKey(c.contentKey!, 1), 'secret')
         const res = await call(`/api/v1/messages/${c.messageId}/content`)
         expect(res.status).toBe(404)

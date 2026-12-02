@@ -1,7 +1,6 @@
 -- Genesis schema for the CRM D1 database ([[CORE678]]).
 -- Written by hand to the schema conventions of [[CORE679]] (C1-C8), which a test over the live catalogue holds:
--- one id CHECK or a foreign key, one timestamp CHECK, every CHECK named, one unique (organization_id, id) index,
--- idx_ index names, STRICT tables, upper-case keywords. Column order is that of the 36-file chain this replaces.
+-- one id CHECK or a foreign key, one timestamp CHECK, every CHECK named, idx_ index names, STRICT tables, upper-case keywords. Column order is that of the 36-file chain this replaces.
 
 CREATE TABLE deployment (
   singleton INTEGER PRIMARY KEY NOT NULL CONSTRAINT deployment_singleton CHECK (singleton = 1),
@@ -50,7 +49,6 @@ CREATE TABLE tasks (
     CONSTRAINT tasks_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
   created_at TEXT NOT NULL CONSTRAINT tasks_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   updated_at TEXT NOT NULL CONSTRAINT tasks_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   title TEXT NOT NULL CONSTRAINT tasks_title_length CHECK (length(title) BETWEEN 1 AND 500),
   description TEXT CONSTRAINT tasks_description_length CHECK (description IS NULL OR (length(description) <= 10000)),
   status TEXT NOT NULL DEFAULT 'open' CONSTRAINT tasks_status CHECK (status IN ('open', 'done')),
@@ -67,7 +65,6 @@ CREATE TABLE companies (
     CONSTRAINT companies_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
   created_at TEXT NOT NULL CONSTRAINT companies_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   updated_at TEXT NOT NULL CONSTRAINT companies_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   created_by TEXT NOT NULL REFERENCES principals (id),
   deleted_at TEXT CONSTRAINT companies_deleted_at_timestamp CHECK (deleted_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', deleted_at) = deleted_at, 0))),
   name TEXT NOT NULL CONSTRAINT companies_name_length CHECK (length(name) BETWEEN 1 AND 500),
@@ -87,7 +84,6 @@ CREATE TABLE contacts (
     CONSTRAINT contacts_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
   created_at TEXT NOT NULL CONSTRAINT contacts_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   updated_at TEXT NOT NULL CONSTRAINT contacts_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   created_by TEXT NOT NULL REFERENCES principals (id),
   deleted_at TEXT CONSTRAINT contacts_deleted_at_timestamp CHECK (deleted_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', deleted_at) = deleted_at, 0))),
   name TEXT CONSTRAINT contacts_name_length CHECK (name IS NULL OR (length(name) BETWEEN 1 AND 500)),
@@ -115,7 +111,6 @@ CREATE TABLE memberships (
     CONSTRAINT memberships_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
   created_at TEXT NOT NULL CONSTRAINT memberships_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   updated_at TEXT NOT NULL CONSTRAINT memberships_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
   role TEXT NOT NULL CONSTRAINT memberships_role CHECK (role IN ('owner', 'member')),
   created_by TEXT NOT NULL REFERENCES principals (id),
@@ -128,7 +123,6 @@ CREATE TABLE agents (
   id TEXT PRIMARY KEY NOT NULL REFERENCES principals (id) ON DELETE CASCADE,
   created_at TEXT NOT NULL CONSTRAINT agents_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   updated_at TEXT NOT NULL CONSTRAINT agents_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   scopes TEXT NOT NULL DEFAULT '[]' CONSTRAINT agents_scopes CHECK (json_valid(scopes) AND json_type(scopes) = 'array'),
   disabled_at TEXT CONSTRAINT agents_disabled_at_timestamp CHECK (disabled_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', disabled_at) = disabled_at, 0))),
@@ -151,7 +145,6 @@ CREATE UNIQUE INDEX idx_agents_auth_client_unique ON agents (auth_provider, auth
 CREATE TABLE files (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT files_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   created_by TEXT NOT NULL REFERENCES principals (id),
   created_at TEXT NOT NULL CONSTRAINT files_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   name TEXT NOT NULL,
@@ -168,7 +161,6 @@ CREATE INDEX idx_files_sha256 ON files (sha256);
 CREATE TABLE interaction_participants (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT interaction_participants_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   created_by TEXT NOT NULL REFERENCES principals (id),
   created_at TEXT NOT NULL CONSTRAINT interaction_participants_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   interaction_id TEXT NOT NULL,
@@ -186,7 +178,6 @@ CREATE INDEX idx_interaction_participants_identity ON interaction_participants (
 CREATE TABLE message_attachments (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT message_attachments_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   created_by TEXT NOT NULL REFERENCES principals (id),
   created_at TEXT NOT NULL CONSTRAINT message_attachments_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   message_id TEXT NOT NULL,
@@ -217,7 +208,6 @@ CREATE INDEX idx_message_attachments_file ON message_attachments (file_id);
 CREATE TABLE contact_files (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT contact_files_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   created_by TEXT NOT NULL REFERENCES principals (id),
   created_at TEXT NOT NULL CONSTRAINT contact_files_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   contact_id TEXT NOT NULL,
@@ -235,7 +225,6 @@ CREATE INDEX idx_contact_files_file ON contact_files (file_id);
 CREATE TABLE company_files (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT company_files_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   created_by TEXT NOT NULL REFERENCES principals (id),
   created_at TEXT NOT NULL CONSTRAINT company_files_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   company_id TEXT NOT NULL,
@@ -268,7 +257,6 @@ END;
 CREATE TABLE associations (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT associations_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   created_by TEXT NOT NULL REFERENCES principals (id),
   created_at TEXT NOT NULL CONSTRAINT associations_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   a_type TEXT NOT NULL CONSTRAINT associations_a_type_identifier CHECK (length(a_type) > 0 AND a_type NOT GLOB '*[^a-z0-9_]*'),
@@ -292,7 +280,6 @@ CREATE TABLE notes (
     CONSTRAINT notes_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
   created_at TEXT NOT NULL CONSTRAINT notes_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   updated_at TEXT NOT NULL CONSTRAINT notes_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   title TEXT CONSTRAINT notes_title_length CHECK (title IS NULL OR (length(title) BETWEEN 1 AND 500)),
   content TEXT NOT NULL CONSTRAINT notes_content_length CHECK (length(content) BETWEEN 1 AND 100000),
   created_by TEXT NOT NULL REFERENCES principals (id),
@@ -304,7 +291,6 @@ CREATE TABLE tags (
     CONSTRAINT tags_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
   created_at TEXT NOT NULL CONSTRAINT tags_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   updated_at TEXT NOT NULL CONSTRAINT tags_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   name TEXT NOT NULL COLLATE NOCASE CONSTRAINT tags_name_length CHECK (length(name) BETWEEN 1 AND 100),
   description TEXT CONSTRAINT tags_description_length CHECK (description IS NULL OR (length(description) BETWEEN 1 AND 1000)),
   created_by TEXT NOT NULL REFERENCES principals (id),
@@ -318,7 +304,6 @@ CREATE TABLE pipelines (
     CONSTRAINT pipelines_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
   created_at TEXT NOT NULL CONSTRAINT pipelines_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   updated_at TEXT NOT NULL CONSTRAINT pipelines_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   name TEXT NOT NULL COLLATE NOCASE CONSTRAINT pipelines_name_length CHECK (length(name) BETWEEN 1 AND 100),
   created_by TEXT NOT NULL REFERENCES principals (id),
   deleted_at TEXT CONSTRAINT pipelines_deleted_at_timestamp CHECK (deleted_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', deleted_at) = deleted_at, 0)))
@@ -331,7 +316,6 @@ CREATE TABLE pipeline_stages (
     CONSTRAINT pipeline_stages_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
   created_at TEXT NOT NULL CONSTRAINT pipeline_stages_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   updated_at TEXT NOT NULL CONSTRAINT pipeline_stages_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   pipeline_id TEXT NOT NULL REFERENCES pipelines (id),
   name TEXT NOT NULL COLLATE NOCASE CONSTRAINT pipeline_stages_name_length CHECK (length(name) BETWEEN 1 AND 100),
   kind TEXT NOT NULL CONSTRAINT pipeline_stages_kind CHECK (kind IN ('open', 'won', 'lost')),
@@ -349,7 +333,6 @@ CREATE TABLE deals (
     CONSTRAINT deals_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
   created_at TEXT NOT NULL CONSTRAINT deals_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   updated_at TEXT NOT NULL CONSTRAINT deals_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   name TEXT NOT NULL CONSTRAINT deals_name_length CHECK (length(name) BETWEEN 1 AND 200),
   pipeline_id TEXT NOT NULL REFERENCES pipelines (id),
   stage_id TEXT NOT NULL,
@@ -377,7 +360,6 @@ CREATE INDEX idx_deals_company_id ON deals (company_id);
 
 CREATE TABLE connection_watches (
   connection_id TEXT PRIMARY KEY NOT NULL,
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   created_by TEXT NOT NULL REFERENCES principals (id),
   created_at TEXT NOT NULL CONSTRAINT connection_watches_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   address TEXT NOT NULL CONSTRAINT connection_watches_address CHECK (address = lower(address) AND length(address) > 0),
@@ -389,7 +371,6 @@ CREATE INDEX idx_connection_watches_address ON connection_watches (address);
 
 CREATE TABLE connection_sync_state (
   connection_id TEXT PRIMARY KEY NOT NULL,
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   created_by TEXT NOT NULL REFERENCES principals (id),
   created_at TEXT NOT NULL CONSTRAINT connection_sync_state_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   sync_requested_at TEXT CONSTRAINT connection_sync_state_sync_requested_at_timestamp CHECK (sync_requested_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', sync_requested_at) = sync_requested_at, 0))),
@@ -403,7 +384,6 @@ CREATE TABLE connection_sync_state (
 
 CREATE TABLE connection_sync_cursors (
   connection_id TEXT PRIMARY KEY NOT NULL,
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   created_by TEXT NOT NULL REFERENCES principals (id),
   created_at TEXT NOT NULL CONSTRAINT connection_sync_cursors_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   cursor TEXT NOT NULL CONSTRAINT connection_sync_cursors_cursor CHECK (length(cursor) > 0),
@@ -417,7 +397,6 @@ CREATE TABLE action_requests (
     CONSTRAINT action_requests_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
   created_at TEXT NOT NULL CONSTRAINT action_requests_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   updated_at TEXT NOT NULL CONSTRAINT action_requests_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   created_by TEXT NOT NULL REFERENCES principals (id),
   operation TEXT NOT NULL CONSTRAINT action_requests_operation CHECK (length(operation) BETWEEN 3 AND 100),
   arguments TEXT NOT NULL CONSTRAINT action_requests_arguments CHECK (json_valid(arguments) AND json_type(arguments) = 'object'),
@@ -451,11 +430,11 @@ CREATE UNIQUE INDEX idx_action_requests_pending_dedup ON action_requests (dedup_
 
 CREATE INDEX idx_action_requests_pending_expiry ON action_requests (expires_at) WHERE status = 'pending';
 
-CREATE INDEX idx_action_requests_organization_status ON action_requests (status, id);
+CREATE INDEX idx_action_requests_status ON action_requests (status, id);
 
-CREATE INDEX idx_action_requests_organization_created_by ON action_requests (created_by);
+CREATE INDEX idx_action_requests_created_by ON action_requests (created_by);
 
-CREATE INDEX idx_action_requests_organization_operation ON action_requests (operation);
+CREATE INDEX idx_action_requests_operation ON action_requests (operation);
 
 CREATE INDEX idx_action_requests_contact ON action_requests (contact_id) WHERE contact_id IS NOT NULL;
 
@@ -468,7 +447,6 @@ CREATE TABLE action_executions (
     CONSTRAINT action_executions_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
   created_at TEXT NOT NULL CONSTRAINT action_executions_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   updated_at TEXT NOT NULL CONSTRAINT action_executions_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   created_by TEXT NOT NULL REFERENCES principals (id),
   authorised_by TEXT NOT NULL REFERENCES principals (id),
   action_request_id TEXT,
@@ -510,9 +488,9 @@ CREATE INDEX idx_action_executions_due ON action_executions (next_attempt_at, id
 
 CREATE INDEX idx_action_executions_lease ON action_executions (lease_until, id) WHERE status = 'claimed';
 
-CREATE INDEX idx_action_executions_organization_status ON action_executions (status, id);
+CREATE INDEX idx_action_executions_status ON action_executions (status, id);
 
-CREATE INDEX idx_action_executions_organization_operation ON action_executions (operation, id);
+CREATE INDEX idx_action_executions_operation ON action_executions (operation, id);
 
 CREATE VIRTUAL TABLE companies_search USING fts5(id UNINDEXED, name, domain, tokenize = 'trigram');
 
@@ -576,7 +554,6 @@ CREATE TABLE events (
   id TEXT NOT NULL UNIQUE
     CONSTRAINT events_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
   created_at TEXT NOT NULL CONSTRAINT events_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   type TEXT NOT NULL,
   resource_type TEXT NOT NULL,
   resource_id TEXT NOT NULL
@@ -598,7 +575,6 @@ END;
 CREATE TABLE connection_capture_labels (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT connection_capture_labels_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   connection_id TEXT NOT NULL,
   label_id TEXT NOT NULL CONSTRAINT connection_capture_labels_label_id CHECK (length(label_id) BETWEEN 1 AND 100 AND label_id NOT GLOB '*[^A-Za-z0-9_-]*'),
   created_at TEXT NOT NULL CONSTRAINT connection_capture_labels_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
@@ -609,7 +585,6 @@ CREATE TABLE connection_capture_labels (
 CREATE TABLE connection_blocked_senders (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT connection_blocked_senders_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   connection_id TEXT NOT NULL,
   kind TEXT NOT NULL CONSTRAINT connection_blocked_senders_kind CHECK (kind IN ('address', 'domain')),
   value TEXT NOT NULL,
@@ -624,7 +599,6 @@ CREATE TABLE blocked_senders (
     CONSTRAINT blocked_senders_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
   created_at TEXT NOT NULL CONSTRAINT blocked_senders_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   updated_at TEXT NOT NULL CONSTRAINT blocked_senders_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   created_by TEXT NOT NULL REFERENCES principals (id),
   deleted_at TEXT CONSTRAINT blocked_senders_deleted_at_timestamp CHECK (deleted_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', deleted_at) = deleted_at, 0))),
   kind TEXT NOT NULL CONSTRAINT blocked_senders_kind CHECK (kind IN ('address', 'domain')),
@@ -648,7 +622,6 @@ CREATE TABLE identities (
     CONSTRAINT identities_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
   created_at TEXT NOT NULL CONSTRAINT identities_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   updated_at TEXT NOT NULL CONSTRAINT identities_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   created_by TEXT NOT NULL REFERENCES principals (id),
   deleted_at TEXT CONSTRAINT identities_deleted_at_timestamp CHECK (deleted_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', deleted_at) = deleted_at, 0))),
   kind TEXT NOT NULL,
@@ -670,7 +643,6 @@ CREATE TABLE forms (
   id TEXT PRIMARY KEY NOT NULL REFERENCES agents (id),
   created_at TEXT NOT NULL CONSTRAINT forms_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   updated_at TEXT NOT NULL CONSTRAINT forms_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   created_by TEXT NOT NULL REFERENCES principals (id),
   deleted_at TEXT CONSTRAINT forms_deleted_at_timestamp CHECK (deleted_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', deleted_at) = deleted_at, 0))),
   name TEXT NOT NULL CONSTRAINT forms_name_length CHECK (length(name) BETWEEN 1 AND 200),
@@ -694,7 +666,6 @@ CREATE UNIQUE INDEX idx_forms_live_name ON forms (name COLLATE NOCASE) WHERE del
 CREATE TABLE form_allowed_origins (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT form_allowed_origins_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   form_id TEXT NOT NULL,
   origin TEXT NOT NULL CONSTRAINT form_allowed_origins_origin_length CHECK (length(origin) BETWEEN 1 AND 253),
   created_at TEXT NOT NULL CONSTRAINT form_allowed_origins_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
@@ -705,7 +676,6 @@ CREATE TABLE form_allowed_origins (
 CREATE TABLE form_tags (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT form_tags_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   form_id TEXT NOT NULL,
   tag_id TEXT NOT NULL REFERENCES tags (id),
   created_at TEXT NOT NULL CONSTRAINT form_tags_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
@@ -744,7 +714,6 @@ INSERT INTO connection_providers (provider) VALUES
 CREATE TABLE threads (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT threads_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   created_by TEXT NOT NULL REFERENCES principals (id),
   created_at TEXT NOT NULL CONSTRAINT threads_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   channel TEXT NOT NULL,
@@ -755,7 +724,6 @@ CREATE TABLE threads (
 CREATE TABLE messages (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT messages_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   created_by TEXT NOT NULL REFERENCES principals (id),
   created_at TEXT NOT NULL CONSTRAINT messages_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   thread_id TEXT NOT NULL,
@@ -788,7 +756,6 @@ CREATE INDEX idx_messages_occurred ON messages (occurred_at, id);
 CREATE TABLE interactions (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT interactions_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   created_by TEXT NOT NULL REFERENCES principals (id),
   created_at TEXT NOT NULL CONSTRAINT interactions_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   kind TEXT NOT NULL,
@@ -824,7 +791,6 @@ END;
 CREATE TABLE message_sources (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT message_sources_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   created_by TEXT NOT NULL REFERENCES principals (id),
   created_at TEXT NOT NULL CONSTRAINT message_sources_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   message_id TEXT NOT NULL,
@@ -852,7 +818,6 @@ END;
 CREATE TABLE thread_sources (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT thread_sources_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   created_by TEXT NOT NULL REFERENCES principals (id),
   created_at TEXT NOT NULL CONSTRAINT thread_sources_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   thread_id TEXT NOT NULL,
@@ -881,7 +846,6 @@ CREATE TABLE connections (
     CONSTRAINT connections_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
   created_at TEXT NOT NULL CONSTRAINT connections_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   updated_at TEXT NOT NULL CONSTRAINT connections_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
-  organization_id TEXT NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   created_by TEXT NOT NULL REFERENCES principals (id),
   deleted_at TEXT CONSTRAINT connections_deleted_at_timestamp CHECK (deleted_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', deleted_at) = deleted_at, 0))),
   provider TEXT NOT NULL,

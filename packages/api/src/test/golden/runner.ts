@@ -6,7 +6,6 @@ export interface EventView {
   resource_type: string
   resource_id: string
   actor_id: string
-  organization_id: string
   created_at: string
   before: unknown
   after: unknown

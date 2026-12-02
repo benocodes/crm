@@ -26,7 +26,6 @@ export const DEFAULT_CAPTURE_LABELS: readonly string[] = ['INBOX', 'SENT']
  */
 export function captureSettingsRead(
   qc: QueryContext,
-  organizationId: string,
   connectionId: string,
 ): { read: Read; decode: (row: Row | null) => CaptureSettings | null } {
   if (qc.dialect !== 'd1') throw new StorageError('captureSettingsRead is D1 only')
@@ -34,10 +33,10 @@ export function captureSettingsRead(
   const blocked = (kind: 'address' | 'domain') =>
     sql<string>`(select json_group_array(v order by v) from (
       select "blocked_senders"."value" as v from "blocked_senders"
-        where "blocked_senders"."organization_id" = ${organizationId} and "blocked_senders"."kind" = ${kind} and "blocked_senders"."deleted_at" is null
+        where "blocked_senders"."kind" = ${kind} and "blocked_senders"."deleted_at" is null
       union
       select "connection_blocked_senders"."value" from "connection_blocked_senders"
-        where "connection_blocked_senders"."organization_id" = ${organizationId} and "connection_blocked_senders"."connection_id" = ${connectionId} and "connection_blocked_senders"."kind" = ${kind}
+        where "connection_blocked_senders"."connection_id" = ${connectionId} and "connection_blocked_senders"."kind" = ${kind}
     ))`
   const query = qc.db
     .selectFrom('connections')
@@ -46,14 +45,13 @@ export function captureSettingsRead(
       'connections.exclude_group_addresses',
       'connections.exclude_personal_domains',
       'connections.contact_creation',
-      sql<string>`(select json_group_array("connection_capture_labels"."label_id" order by "connection_capture_labels"."label_id") from "connection_capture_labels" where "connection_capture_labels"."connection_id" = "connections"."id" and "connection_capture_labels"."organization_id" = "connections"."organization_id")`.as(
+      sql<string>`(select json_group_array("connection_capture_labels"."label_id" order by "connection_capture_labels"."label_id") from "connection_capture_labels" where "connection_capture_labels"."connection_id" = "connections"."id")`.as(
         'capture_labels',
       ),
       blocked('address').as('blocked_addresses'),
       blocked('domain').as('blocked_domains'),
     ])
     .where('connections.id', '=', connectionId)
-    .where('connections.organization_id', '=', organizationId)
     .where('connections.deleted_at', 'is', null)
   return { read: readMaybe(query), decode: decodeCaptureSettings }
 }

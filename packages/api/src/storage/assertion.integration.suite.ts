@@ -56,7 +56,6 @@ export function engineSuite(engineName: EngineName): void {
               step(
                 qc.db.insertInto('tasks').values({
                   id,
-                  organization_id: e.organizationId,
                   title: 't',
                   status: 'open',
                   created_by: e.userId,
@@ -69,7 +68,6 @@ export function engineSuite(engineName: EngineName): void {
                 eventStatement(qc, {
                   id: eventId,
                   at: AT,
-                  organizationId: e.organizationId,
                   actorId: e.userId,
                   type: 'task.created',
                   resourceType: 'task',

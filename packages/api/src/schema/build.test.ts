@@ -44,23 +44,17 @@ const COLUMNS: ColumnRow[] = [
   col('organizations', 0, 'id', 'TEXT', { notnull: true, pk: true }),
   col('principals', 0, 'id', 'TEXT', { notnull: true, pk: true }),
   col('companies', 0, 'id', 'TEXT', { notnull: true, pk: true }),
-  col('companies', 1, 'organization_id', 'TEXT', { notnull: true }),
   col('companies', 2, 'name', 'TEXT', { notnull: true }),
   col('contacts', 0, 'id', 'TEXT', { notnull: true, pk: true }),
-  col('contacts', 1, 'organization_id', 'TEXT', { notnull: true }),
   col('contacts', 2, 'company_id', 'TEXT'),
   col('threads', 0, 'id', 'TEXT', { notnull: true, pk: true }),
-  col('threads', 1, 'organization_id', 'TEXT', { notnull: true }),
   col('messages', 0, 'id', 'TEXT', { notnull: true, pk: true }),
-  col('messages', 1, 'organization_id', 'TEXT', { notnull: true }),
   col('messages', 2, 'thread_id', 'TEXT', { notnull: true }),
   col('messages', 3, 'content_key', 'TEXT'),
   col('interactions', 0, 'id', 'TEXT', { notnull: true, pk: true }),
-  col('interactions', 1, 'organization_id', 'TEXT', { notnull: true }),
   col('interactions', 2, 'thread_id', 'TEXT'),
   col('interactions', 3, 'message_id', 'TEXT'),
   col('tasks', 0, 'id', 'TEXT', { notnull: true, pk: true }),
-  col('tasks', 1, 'organization_id', 'TEXT', { notnull: true }),
   col('tasks', 2, 'status', 'TEXT', { notnull: true, dflt: "'open'" }),
   col('tasks', 3, 'due_at', 'TEXT'),
   col('connection_watches', 0, 'connection_id', 'TEXT', { notnull: true, pk: true }),
@@ -75,16 +69,10 @@ const COLUMNS: ColumnRow[] = [
 // SQLite numbers a table's foreign keys in reverse declaration order; the builder reports them as declared. interactions declares the
 // messages key BEFORE the threads key, so only the primary-key rule (not declaration order) gives thread_id threads.id.
 const FKS: ForeignKeyRow[] = [
-  fk('contacts', 0, 0, 'companies', 'organization_id', 'organization_id'),
-  fk('contacts', 0, 1, 'companies', 'company_id', 'id'),
-  fk('contacts', 1, 0, 'organizations', 'organization_id', 'id', 'CASCADE'),
-  fk('interactions', 0, 0, 'threads', 'organization_id', 'organization_id'),
-  fk('interactions', 0, 1, 'threads', 'thread_id', 'id'),
-  fk('interactions', 1, 0, 'messages', 'organization_id', 'organization_id'),
-  fk('interactions', 1, 1, 'messages', 'message_id', 'id'),
-  fk('interactions', 1, 2, 'messages', 'thread_id', 'thread_id'),
-  fk('interactions', 2, 0, 'organizations', 'organization_id', 'id', 'CASCADE'),
-  fk('companies', 0, 0, 'organizations', 'organization_id', 'id', 'CASCADE'),
+  fk('contacts', 0, 0, 'companies', 'company_id', 'id'),
+  fk('interactions', 0, 0, 'threads', 'thread_id', 'id'),
+  fk('interactions', 1, 0, 'messages', 'message_id', 'id'),
+  fk('interactions', 1, 1, 'messages', 'thread_id', 'thread_id'),
 ]
 const CATALOG: Catalog = {
   tables: {
@@ -95,10 +83,10 @@ const CATALOG: Catalog = {
     },
     companies: { label: 'Companies', description: 'An organisation.', columns: {} },
   },
-  common: { id: 'The id.', organization_id: 'The organisation.' },
+  common: { id: 'The id.' },
 }
 const KINDS = {
-  contacts: { id: 'uuid', company_id: 'uuid', organization_id: 'uuid' },
+  contacts: { id: 'uuid', company_id: 'uuid' },
   tasks: { id: 'uuid', status: 'text', due_at: 'timestamp' },
   connection_watches: { connection_id: 'uuid', address: 'text' },
   messages: { content_key: 'text' },
@@ -231,12 +219,7 @@ describe('document shape (D10, D11)', () => {
       'tasks',
       'threads',
     ])
-    expect(table(doc, 'interactions').columns.map((c: any) => c.name)).toEqual([
-      'id',
-      'organization_id',
-      'thread_id',
-      'message_id',
-    ])
+    expect(table(doc, 'interactions').columns.map((c: any) => c.name)).toEqual(['id', 'thread_id', 'message_id'])
     expect(doc.associations.associable).toEqual([
       'companies',
       'contacts',
@@ -293,10 +276,7 @@ describe('document shape (D10, D11)', () => {
     })
     expect(column(doc, 'contacts', 'name')).toBeUndefined() // not a fixture column: catalog entries never add columns
     expect(column(doc, 'contacts', 'id')).toMatchObject({ label: 'Id', description: 'The id.' })
-    expect(column(doc, 'contacts', 'organization_id')).toMatchObject({
-      label: 'Organization id',
-      description: 'The organisation.',
-    })
+    expect(column(doc, 'contacts', 'organization_id')).toBeUndefined() // no CRM table has the column (CORE799)
   })
 })
 
@@ -305,27 +285,20 @@ describe('per-column references (D13)', () => {
   beforeAll(() => {
     doc = build()
   })
-  it('a composite key gives company_id companies.id, and organization_id keeps only its own foreign key', () => {
+  it('a plain key gives company_id companies.id', () => {
     expect(column(doc, 'contacts', 'company_id').references).toEqual({ table: 'companies', column: 'id' })
-    expect(column(doc, 'contacts', 'organization_id').references).toEqual({ table: 'organizations', column: 'id' })
-    expect(column(doc, 'companies', 'organization_id').references).toEqual({ table: 'organizations', column: 'id' })
   })
   it('interactions.thread_id references threads.id, not messages.thread_id; message_id references messages.id', () => {
     expect(column(doc, 'interactions', 'thread_id').references).toEqual({ table: 'threads', column: 'id' })
     expect(column(doc, 'interactions', 'message_id').references).toEqual({ table: 'messages', column: 'id' })
   })
-  it('table-level foreign_keys keep the composites as declared, in declaration order', () => {
+  it('table-level foreign_keys keep the composite as declared, in declaration order', () => {
     expect(table(doc, 'contacts').foreign_keys).toEqual([
-      { columns: ['organization_id'], references: { table: 'organizations', columns: ['id'] }, on_delete: 'CASCADE' },
-      {
-        columns: ['organization_id', 'company_id'],
-        references: { table: 'companies', columns: ['organization_id', 'id'] },
-        on_delete: 'NO ACTION',
-      },
+      { columns: ['company_id'], references: { table: 'companies', columns: ['id'] }, on_delete: 'NO ACTION' },
     ])
-    expect(table(doc, 'interactions').foreign_keys[1]).toEqual({
-      columns: ['organization_id', 'message_id', 'thread_id'],
-      references: { table: 'messages', columns: ['organization_id', 'id', 'thread_id'] },
+    expect(table(doc, 'interactions').foreign_keys[0]).toEqual({
+      columns: ['message_id', 'thread_id'],
+      references: { table: 'messages', columns: ['id', 'thread_id'] },
       on_delete: 'NO ACTION',
     })
   })

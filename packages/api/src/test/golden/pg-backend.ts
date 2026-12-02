@@ -189,7 +189,6 @@ export function pgGoldenBackend(opts: { pauseMs?: number } = {}): PgGoldenBacken
           resource_type: r.resource_type,
           resource_id: r.resource_id,
           actor_id: r.actor_id,
-          organization_id: r.organization_id,
           created_at: (r.created_at as unknown as Date).toISOString(),
           before: r.before,
           after: r.after,

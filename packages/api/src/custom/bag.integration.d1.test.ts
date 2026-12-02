@@ -49,7 +49,7 @@ describe('the table and apply (D13)', () => {
     if (tables.length > 0) await d1.batch(tables.map((t) => d1.prepare(`drop table "${t.name}"`)))
   })
   const insert = (n: number, extra: Record<string, unknown> = {}) => {
-    const r = { id: id(n), organization_id: ORG, created_by: USER, created_at: AT, updated_at: AT, name: 'P', ...extra }
+    const r = { id: id(n), created_by: USER, created_at: AT, updated_at: AT, name: 'P', ...extra }
     const cols = Object.keys(r)
     return run(
       `INSERT INTO "${PROJECTS_KEY}" (${cols.map((c) => `"${c}"`).join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,

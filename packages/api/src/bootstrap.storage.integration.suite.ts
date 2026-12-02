@@ -90,7 +90,6 @@ export function engineSuite(engineName: EngineName): void {
       })
       expect(s.memberships.filter((m) => m.user_id === r.userId)).toMatchObject([
         {
-          organization_id: r.organizationId,
           role: 'owner',
           created_by: r.userId,
           created_at: NOW.toISOString(),
@@ -98,7 +97,6 @@ export function engineSuite(engineName: EngineName): void {
         },
       ])
       expect(s.agents.find((a) => a.id === r.agentId)).toMatchObject({
-        organization_id: r.organizationId,
         name: 'bot',
         scopes: ['tasks:read'],
         created_by: r.userId,

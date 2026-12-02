@@ -223,17 +223,10 @@ function prepareLists(values: Record<string, unknown>): Lists {
 }
 
 /** [[CHN424]] P3: the live tags among the ids, read at plan time only (no commit guard on the tag). */
-const liveTagsRead = (qc: QueryContext, env: PreparedEnv, ids: string[]) =>
-  readAll(
-    qc.db
-      .selectFrom('tags')
-      .select('tags.id')
-      .where('tags.organization_id', '=', env.organizationId)
-      .where('tags.deleted_at', 'is', null)
-      .where('tags.id', 'in', ids),
-  )
-const tagReads = (qc: QueryContext, env: PreparedEnv, lists: Lists): Record<string, Read> =>
-  lists.tags && lists.tags.length > 0 ? { tags: liveTagsRead(qc, env, lists.tags) } : {}
+const liveTagsRead = (qc: QueryContext, ids: string[]) =>
+  readAll(qc.db.selectFrom('tags').select('tags.id').where('tags.deleted_at', 'is', null).where('tags.id', 'in', ids))
+const tagReads = (qc: QueryContext, lists: Lists): Record<string, Read> =>
+  lists.tags && lists.tags.length > 0 ? { tags: liveTagsRead(qc, lists.tags) } : {}
 /** 400 invalid_reference when a listed tag is not live (unknown, deleted or another organisation's). */
 function checkTagsLive(found: { all(key: string): readonly Readonly<Record<string, unknown>>[] }, lists: Lists): void {
   if (!lists.tags || lists.tags.length === 0) return
@@ -255,19 +248,14 @@ function childSteps(
   replace: boolean,
 ): Step[] {
   const steps: Step[] = []
-  const org = env.organizationId
   if (lists.origins) {
-    if (replace)
-      steps.push(
-        step(qc.db.deleteFrom('form_allowed_origins').where('form_id', '=', id).where('organization_id', '=', org)),
-      )
+    if (replace) steps.push(step(qc.db.deleteFrom('form_allowed_origins').where('form_id', '=', id)))
     if (lists.origins.length > 0)
       steps.push(
         step(
           qc.db.insertInto('form_allowed_origins').values(
             lists.origins.map((origin) => ({
               id: env.newId(),
-              organization_id: org,
               form_id: id,
               origin,
               created_at: at,
@@ -277,15 +265,13 @@ function childSteps(
       )
   }
   if (lists.tags) {
-    if (replace)
-      steps.push(step(qc.db.deleteFrom('form_tags').where('form_id', '=', id).where('organization_id', '=', org)))
+    if (replace) steps.push(step(qc.db.deleteFrom('form_tags').where('form_id', '=', id)))
     if (lists.tags.length > 0)
       steps.push(
         step(
           qc.db.insertInto('form_tags').values(
             lists.tags.map((tag_id) => ({
               id: env.newId(),
-              organization_id: org,
               form_id: id,
               tag_id,
               created_at: at,
@@ -300,7 +286,6 @@ function childSteps(
 /** [[CHN420]] P4: a live form of the same name, ASCII case-insensitively (SQLite NOCASE, the same fold as the live-name index), other than the form being changed. */
 const nameConflicts = ({
   qc,
-  env,
   op,
   id,
   values,
@@ -313,7 +298,6 @@ const nameConflicts = ({
             qc.db
               .selectFrom('forms')
               .select('forms.id')
-              .where('forms.organization_id', '=', env.organizationId)
               .where(sql<boolean>`${sql.ref('forms.name')} = ${values.name} collate nocase`)
               .where('forms.deleted_at', 'is', null)
               .$if(op === 'update' && id !== null, (q) => q.where('forms.id', '<>', id as string))
@@ -413,12 +397,10 @@ function withAgentWrite<T>(
     .updateTable('agents')
     .set({ ...set, updated_at: at } as never)
     .where('agents.id', '=', id)
-    .where('agents.organization_id', '=', env.organizationId)
     .where(appliedPrev(qc))
   const event = eventStatement(qc, {
     id: agentEventId,
     at,
-    organizationId: env.organizationId,
     actorId: env.actor.id,
     type: 'agent.updated',
     resourceType: 'agent',
@@ -463,7 +445,7 @@ export function updateFormOperation(
     reads: (qc) => ({
       ...inner.reads(qc),
       ...(renames ? { agent: agentRead(env, qc, id) } : {}),
-      ...tagReads(qc, env, lists),
+      ...tagReads(qc, lists),
     }),
     build: (found, qc) => {
       let built = inner.build(found, qc) // the 404, the name conflict, the merged mapping
@@ -494,7 +476,6 @@ function withChildWrites<T>(
     .selectFrom('forms')
     .select(sql<number>`1`.as('one'))
     .where('forms.id', '=', id)
-    .where('forms.organization_id', '=', env.organizationId)
     .where('forms.deleted_at', 'is', null)
     .where(sql<SqlBool>`${ts.exact(qc, 'forms.updated_at')} = ${stamp}`)
   const at0 = inner.steps.findIndex((s) => s.label === 'first-mutation')
@@ -560,7 +541,7 @@ export function createFormOperation(env: PreparedEnv, input: unknown): PreparedO
     mutates: true,
     reads: (qc) => ({
       ...Object.fromEntries(conflictsOf(qc).map((c, i) => [`conflict:${i}`, c.read])),
-      ...tagReads(qc, env, lists),
+      ...tagReads(qc, lists),
     }),
     build: (found, qc) => {
       conflictsOf(qc).forEach((c, i) => c.refuse(found.maybe(`conflict:${i}`)))
@@ -573,7 +554,6 @@ export function createFormOperation(env: PreparedEnv, input: unknown): PreparedO
               id,
               created_at: at,
               updated_at: at,
-              organization_id: env.organizationId,
               name: values.name as string,
               scopes: [],
               disabled_at: null,
@@ -584,7 +564,6 @@ export function createFormOperation(env: PreparedEnv, input: unknown): PreparedO
             eventStatement(qc, {
               id: agentEventId,
               at,
-              organizationId: env.organizationId,
               actorId: env.actor.id,
               type: 'agent.created',
               resourceType: 'agent',
@@ -599,7 +578,6 @@ export function createFormOperation(env: PreparedEnv, input: unknown): PreparedO
               id,
               created_at: at,
               updated_at: at,
-              organization_id: env.organizationId,
               created_by: env.actor.id,
               name: values.name as string,
               public_id: publicId,
@@ -616,7 +594,6 @@ export function createFormOperation(env: PreparedEnv, input: unknown): PreparedO
             eventStatement(qc, {
               id: formEventId,
               at,
-              organizationId: env.organizationId,
               actorId: env.actor.id,
               type: 'form.created',
               resourceType: 'form',

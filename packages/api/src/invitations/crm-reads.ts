@@ -11,11 +11,8 @@ export interface AgentForInvitation {
   hasAccount: boolean
 }
 
-/** The agent of the organisation, or `null` when there is none (an unknown id, or another organisation's). */
-export function readAgentForInvitation(
-  organizationId: string,
-  agentId: string,
-): PreparedOperation<AgentForInvitation | null> {
+/** The agent, or `null` when there is none (an unknown id). */
+export function readAgentForInvitation(agentId: string): PreparedOperation<AgentForInvitation | null> {
   return defineOperation({
     name: 'invitations.read_agent',
     mutates: false,
@@ -24,16 +21,9 @@ export function readAgentForInvitation(
         qc.db
           .selectFrom('agents')
           .select(['agents.id', 'agents.delegated_by', 'agents.disabled_at', 'agents.auth_subject'])
-          .where('agents.id', '=', agentId)
-          .where('agents.organization_id', '=', organizationId),
+          .where('agents.id', '=', agentId),
       ),
-      form: readMaybe(
-        qc.db
-          .selectFrom('forms')
-          .select('forms.id')
-          .where('forms.id', '=', agentId)
-          .where('forms.organization_id', '=', organizationId),
-      ),
+      form: readMaybe(qc.db.selectFrom('forms').select('forms.id').where('forms.id', '=', agentId)),
     }),
     build: (found) =>
       unit({

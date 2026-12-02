@@ -33,14 +33,13 @@ export const contactFiles = withColumnFilters(
       create: z.strictObject(fields),
       filters: { contact_id: { schema: z.uuid() }, file_id: { schema: z.uuid() } },
       references: { contact_id: { table: 'contacts', live: true }, file_id: { table: 'files' } },
-      conflicts: ({ qc, env, values }) => {
+      conflicts: ({ qc, values }) => {
         const contactId = values.contact_id
         const fileId = values.file_id
         if (typeof contactId !== 'string' || typeof fileId !== 'string') return []
         const q = qc.db
           .selectFrom('contact_files')
           .select('contact_files.id')
-          .where('contact_files.organization_id', '=', env.organizationId)
           .where('contact_files.contact_id', '=', contactId)
           .where('contact_files.file_id', '=', fileId)
           .where('contact_files.deleted_at', 'is', null)

@@ -29,7 +29,7 @@ export const listUsersQuery = z.strictObject({
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** `users` has no organization_id, so the membership predicate is the only filter on D1 (and repeats RLS on Postgres, harmlessly): D11. */
-function users(qc: QueryContext, env: PreparedEnv, opts: { liveOnly: boolean }) {
+function users(qc: QueryContext, opts: { liveOnly: boolean }) {
   return qc.db
     .selectFrom('users')
     .select([
@@ -40,13 +40,13 @@ function users(qc: QueryContext, env: PreparedEnv, opts: { liveOnly: boolean }) 
       ts.iso(qc, 'users.updated_at').as('updated_at'),
     ])
     .where(
-      sql<SqlBool>`exists (select 1 from "memberships" where "memberships"."user_id" = "users"."id" and "memberships"."organization_id" = ${env.organizationId}${opts.liveOnly ? sql` and "memberships"."deleted_at" is null` : sql``})`,
+      sql<SqlBool>`exists (select 1 from "memberships" where "memberships"."user_id" = "users"."id"${opts.liveOnly ? sql` and "memberships"."deleted_at" is null` : sql``})`,
     )
 }
 
 /** Users with a LIVE membership in the organisation ([[CORE27]] P8), keyset by id (P9). */
 export function listUsersOperation(
-  env: PreparedEnv,
+  _env: PreparedEnv,
   query: { after?: string; limit?: number },
 ): PreparedOperation<{ data: UserRecord[]; next_cursor: string | null }> {
   const limit = query.limit ?? 50
@@ -55,7 +55,7 @@ export function listUsersOperation(
     name: 'users.list',
     mutates: false,
     reads: (qc) => {
-      let q = users(qc, env, { liveOnly: true })
+      let q = users(qc, { liveOnly: true })
       if (after) q = q.where('users.id', '>', after)
       return { page: readAll(q.orderBy('users.id').limit(limit + 1)) }
     },
@@ -76,14 +76,14 @@ export function listUsersOperation(
 }
 
 /** A user with ANY membership row in the organisation, live or removed, so `created_by` and `actor_id` keep resolving (D13, [[CORE27]] P8). */
-export function getUserOperation(env: PreparedEnv, rawId: string): PreparedOperation<UserRecord> {
+export function getUserOperation(_env: PreparedEnv, rawId: string): PreparedOperation<UserRecord> {
   const notFound = () => new ApiError(404, 'not_found', 'user not found')
   if (!UUID.test(rawId)) throw notFound()
   const id = rawId.toLowerCase()
   return defineOperation({
     name: 'users.get',
     mutates: false,
-    reads: (qc) => ({ row: readMaybe(users(qc, env, { liveOnly: false }).where('users.id', '=', id)) }),
+    reads: (qc) => ({ row: readMaybe(users(qc, { liveOnly: false }).where('users.id', '=', id)) }),
     build: (found) =>
       unit({
         steps: [],

@@ -224,7 +224,10 @@ describe('storage identities (CORE41 C1)', () => {
     name: 'memberships.all',
     mutates: false,
     reads: (qc) => ({
-      rows: readAll(selectColumns(qc, 'memberships', ['id', 'organization_id']).orderBy('memberships.id')),
+      // [[CORE799]]: the portable Database type has no organization_id; the parked Postgres schema still does (D5), so the column is named past the type.
+      rows: readAll(
+        selectColumns(qc, 'memberships', ['id', 'organization_id'] as unknown as ['id']).orderBy('memberships.id'),
+      ),
     }),
     build: (found) =>
       unit({ steps: [], events: [], decode: () => found.all('rows').map((r) => r.organization_id as string) }),

@@ -154,7 +154,6 @@ describe('the directory programs (C6, P8-P11)', () => {
   const orgRow = { id: ORG, name: 'Acme', created_at: sec(1000), updated_at: sec(1000), __stamp: sec(1000) }
   const mem = (k: number, user: string, role: 'owner' | 'member', subject: string) => ({
     id: id(100 + k),
-    organization_id: ORG,
     user_id: user,
     role,
     created_by: SYSTEM,

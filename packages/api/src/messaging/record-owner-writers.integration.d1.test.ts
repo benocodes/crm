@@ -45,7 +45,6 @@ describe('system writers set no owner (CORE773 D5)', () => {
     await e.insert('agents', { id: formId, name: 'Form agent', scopes: [] })
     const form: FormIngress = {
       form_id: formId,
-      organization_id: e.organizationId,
       name: 'Website',
       enabled: true,
       allowed_origins: ['https://site.test'],

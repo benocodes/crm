@@ -143,18 +143,18 @@ async function loadPageState(
       state: readMaybe(
         sql`select c.status as status, c.deleted_at as deleted_at, c.owner_id as owner_id, i.value as mailbox, k.cursor as cursor, k.page_token as page_token, k.last_synced_at as last_synced_at
           from connections c
-          join identities i on i.id = c.identity_id and i.organization_id = c.organization_id
-          left join connection_sync_cursors k on k.connection_id = c.id and k.organization_id = c.organization_id
-          where c.id = ${connectionId} and c.organization_id = ${deps.organizationId}`.compile(qc.db),
+          join identities i on i.id = c.identity_id
+          left join connection_sync_cursors k on k.connection_id = c.id
+          where c.id = ${connectionId}`.compile(qc.db),
       ),
-      settings: captureSettingsRead(qc, deps.organizationId, connectionId).read,
+      settings: captureSettingsRead(qc, connectionId).read,
     }),
     build: (found, qc) =>
       unit({
         steps: [],
         events: [],
         decode: () => {
-          const settings = captureSettingsRead(qc, deps.organizationId, connectionId).decode(found.maybe('settings'))
+          const settings = captureSettingsRead(qc, connectionId).decode(found.maybe('settings'))
           const r = found.maybe('state')
           if (!r) return { state: null, settings }
           const text = (v: unknown): string | null => (v === null || v === undefined ? null : String(v))
@@ -178,7 +178,6 @@ async function loadPageState(
 
 /** The cursor write as a program composed into the last chunk's unit ([[CHN5]] D12, D38). */
 function cursorProgram(
-  deps: GmailSyncDeps,
   connectionId: string,
   set: { cursor?: string; page_token: string | null; last_synced_at?: string },
 ): Program<unknown> {
@@ -188,11 +187,7 @@ function cursorProgram(
       unit({
         steps: [
           step(
-            qc.db
-              .updateTable('connection_sync_cursors')
-              .set(set)
-              .where('connection_id', '=', connectionId)
-              .where('organization_id', '=', deps.organizationId),
+            qc.db.updateTable('connection_sync_cursors').set(set).where('connection_id', '=', connectionId),
             undefined,
             { expect: 'affected' },
           ),
@@ -251,7 +246,6 @@ export async function markConnectionStatus(
               .updateTable('connections')
               .set({ status, updated_at: at })
               .where('connections.id', '=', before.id)
-              .where('connections.organization_id', '=', env.organizationId)
               .where('connections.deleted_at', 'is', null)
               .where('connections.status', '=', 'active')
               .where(sql<SqlBool>`${ts.exact(qc, 'connections.updated_at')} = ${String(__stamp)}`),
@@ -262,7 +256,6 @@ export async function markConnectionStatus(
             eventStatement(qc, {
               id: eventId,
               at,
-              organizationId: env.organizationId,
               actorId: ownerId,
               type: 'connection.updated',
               resourceType: 'connection',
@@ -276,8 +269,7 @@ export async function markConnectionStatus(
             qc.db
               .updateTable('connection_sync_state')
               .set({ last_error_code: errorCode, last_error_at: at })
-              .where('connection_id', '=', before.id)
-              .where('organization_id', '=', env.organizationId),
+              .where('connection_id', '=', before.id),
           ),
           assertStep(qc, eventExists),
         ],
@@ -388,7 +380,7 @@ async function sourced(deps: GmailSyncDeps, connectionId: string, ids: readonly 
         return {
           held: readSet(
             sql`select "message_sources"."provider_message_id" as "id" from "message_sources"
-              where "message_sources"."organization_id" = ${deps.organizationId} and "message_sources"."connection_id" = ${connectionId} and ${memberOf(qc, 'message_sources', 'provider_message_id', slice)}`.compile(
+              where "message_sources"."connection_id" = ${connectionId} and ${memberOf(qc, 'message_sources', 'provider_message_id', slice)}`.compile(
               qc.db,
             ),
           ),
@@ -478,7 +470,6 @@ export async function captureHistoryPage(
     const next = listed.nextPageToken
     const historyAfter = next === null ? (listed.historyId ?? state.cursor) : state.cursor
     const final = cursorProgram(
-      deps,
       connectionId,
       next === null
         ? { cursor: historyAfter, page_token: null, last_synced_at: deps.clock().toISOString() }
@@ -545,7 +536,7 @@ export async function captureScanPage(
     const historyAfter = next === null && scan.history_id !== null ? scan.history_id : (c.state.cursor ?? '')
     const final =
       next === null
-        ? cursorProgram(deps, connectionId, {
+        ? cursorProgram(connectionId, {
             ...(scan.history_id !== null ? { cursor: scan.history_id } : {}),
             page_token: null,
             last_synced_at: deps.clock().toISOString(),

@@ -12,7 +12,7 @@ import { prepareCreate, prepareUpdate } from './prepare.js'
 // agent-field rule of the prepared write, and the column projection. They stand in for the legacy resource-definition function
 // and `crud.integration.test.ts` cases (agentWritable, column grants) that went with the interactive path.
 
-const record = z.object({ id: z.uuid(), organization_id: z.uuid(), title: z.string() })
+const record = z.object({ id: z.uuid(), title: z.string() })
 const base = (over: Record<string, unknown> = {}) =>
   ({
     name: 'widgets',

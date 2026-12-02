@@ -13,7 +13,6 @@ import { bootstrapD1, NOW, openWorkerPair, type WorkerPair } from './test/kit.js
 // [[UI297]] D7 against the real handler: the seam's own code, over a `fetch` bound to the composed Worker (a cookie jar and the page origin), shows the shapes the fake `fetch` of better-auth-session.test.ts assumes.
 let w: WorkerPair
 let kit: AuthKit
-let orgId: string
 const declared = createVibaseRegistry().declaredScopes()
 beforeAll(async () => {
   w = await openWorkerPair()
@@ -27,12 +26,11 @@ beforeEach(async () => {
     w.d1,
     MIGRATIONS.map((m) => m.name),
   )
-  const r = await bootstrapD1(
+  await bootstrapD1(
     w.d1,
     { organizationName: 'Acme', email: 'boot@x.test', agentName: 'bot', authProvider: 'none', authOrgId: 'org_acme' },
     { now: NOW, newId: () => uuidv7(NOW), control: openControlDb(w.control) },
   )
-  orgId = r.organizationId
   kit = authKit(w.control, { scopes: declared })
 })
 
@@ -80,7 +78,7 @@ async function person() {
     authProvider: 'better-auth',
     authSubject: userId,
   })
-  await seedMembership(w.d1, { organizationId: orgId, userId: id, role: 'owner' })
+  await seedMembership(w.d1, { userId: id, role: 'owner' })
   return { cookie, id }
 }
 

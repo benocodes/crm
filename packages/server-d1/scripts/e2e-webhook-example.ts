@@ -206,7 +206,6 @@ try {
   agentKey = 'vk_' + Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')
   await seedAgent(d1, {
     id: agentId,
-    organizationId: org,
     createdBy: owner,
     name: 'hook-agent',
     scopes: [

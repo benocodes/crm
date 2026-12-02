@@ -296,7 +296,7 @@ async function createOperation(
     throw new ApiError(400, 'validation_error', 'agent_id is required: a subscription belongs to an agent')
   const agentId = own ? env.actor.id : lower(body.agent_id!)
   const types = unique(body.event_types ?? DEFAULT_EVENT_TYPES)
-  const agent = await env.read(readAgent(env.organizationId, agentId))
+  const agent = await env.read(readAgent(agentId))
   if (!agent || agent.disabledAt !== null) throw invalidReference()
   if (agent.delegatedBy !== null)
     throw new ApiError(
@@ -355,7 +355,7 @@ async function updateOperation(
     if (!before) throw notFound()
     if (types !== undefined) {
       // The agent as the subscription's owner holds it now; one that is gone has no grants, so nothing is readable.
-      const agent: AgentFacts | null = await env.read(readAgent(env.organizationId, before.agentId))
+      const agent: AgentFacts | null = await env.read(readAgent(before.agentId))
       checkEventTypes(registry, { id: agent?.id ?? '', scopes: agent?.scopes ?? [] }, types)
     }
     if (empty) return recordOf(before)

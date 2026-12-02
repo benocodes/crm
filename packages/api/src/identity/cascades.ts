@@ -134,7 +134,6 @@ function cascadeDelete(c: Cascade, env: PreparedEnv, rawId: string): PreparedOpe
         .updateTable(c.parent.table)
         .set({ deleted_at: at, updated_at: at } as never)
         .where(sql<SqlBool>`${sql.ref(`${c.parent.table}.id`)} = ${id}`)
-        .where(sql<SqlBool>`${sql.ref(`${c.parent.table}.organization_id`)} = ${env.organizationId}`)
         .where(sql<SqlBool>`${sql.ref(`${c.parent.table}.deleted_at`)} is null`)
         .where(sql<SqlBool>`${ts.exact(qc, `${c.parent.table}.updated_at`)} = ${String(__stamp)}`)
       const proof = qc.db.selectNoFrom(sql<number>`1`.as('applied')).where(eventExists(parentEventId))
@@ -145,7 +144,6 @@ function cascadeDelete(c: Cascade, env: PreparedEnv, rawId: string): PreparedOpe
           eventStatement(qc, {
             id: parentEventId,
             at,
-            organizationId: env.organizationId,
             actorId: env.actor.id,
             type: `${c.parent.eventName}.deleted`,
             resourceType: c.parent.eventName,
@@ -158,7 +156,7 @@ function cascadeDelete(c: Cascade, env: PreparedEnv, rawId: string): PreparedOpe
       ]
       const events: EventReceipt[] = [receipt(c.parent, parentEventId, 'deleted', id)]
       // The commit-time half of the hold: a live row created against the parent since the plan read aborts the unit (nothing is deleted).
-      if (c.hold) steps.push(assertStep(qc, noLiveRows(c.hold, id, env)))
+      if (c.hold) steps.push(assertStep(qc, noLiveRows(c.hold, id)))
 
       for (const k of c.children) {
         const children = found.all(childrenKey(k)).map((r) => toRecord(k.child, r))
@@ -175,7 +173,6 @@ function cascadeDelete(c: Cascade, env: PreparedEnv, rawId: string): PreparedOpe
           .updateTable(k.child.table)
           .set(childSet as never)
           .where(sql<SqlBool>`${sql.ref(`${k.child.table}.${k.column}`)} = ${id}`)
-          .where(sql<SqlBool>`${sql.ref(`${k.child.table}.organization_id`)} = ${env.organizationId}`)
           .where(sql<SqlBool>`${sql.ref(`${k.child.table}.deleted_at`)} is null`)
           // A cascaded child is a resource, so it has an `id`; the machinery tables ([[CHN5]] D22) key on `connection_id` and are never children, which is why the union of every table no longer types `id`.
           .where(memberOf(qc, physicalTable(k.child) as 'contacts', 'id', ids))
@@ -184,12 +181,11 @@ function cascadeDelete(c: Cascade, env: PreparedEnv, rawId: string): PreparedOpe
           ...exactly(qc, step(changeChildren), ids.length),
           assertStep(
             qc,
-            sql<SqlBool>`not exists (select 1 from ${sql.table(k.child.table)} where ${sql.ref(`${k.child.table}.${k.column}`)} = ${id} and ${sql.ref(`${k.child.table}.organization_id`)} = ${env.organizationId} and ${sql.ref(`${k.child.table}.deleted_at`)} is null)`,
+            sql<SqlBool>`not exists (select 1 from ${sql.table(k.child.table)} where ${sql.ref(`${k.child.table}.${k.column}`)} = ${id} and ${sql.ref(`${k.child.table}.deleted_at`)} is null)`,
           ),
           step(
             eventSetStatement(qc, {
               at,
-              organizationId: env.organizationId,
               actorId: env.actor.id,
               type: eventType,
               resourceType: k.child.eventName,
@@ -219,7 +215,6 @@ function cascadeDelete(c: Cascade, env: PreparedEnv, rawId: string): PreparedOpe
         const changeEdges = qc.db
           .updateTable('associations')
           .set({ deleted_at: at, updated_at: at } as never)
-          .where(sql<SqlBool>`${sql.ref('associations.organization_id')} = ${env.organizationId}`)
           .where(sql<SqlBool>`${sql.ref('associations.deleted_at')} is null`)
           .where(touches(c.parent.table, id))
           .where(memberOf(qc, 'associations', 'id', edgeIds))
@@ -228,12 +223,11 @@ function cascadeDelete(c: Cascade, env: PreparedEnv, rawId: string): PreparedOpe
           ...exactly(qc, step(changeEdges), edgeIds.length),
           assertStep(
             qc,
-            sql<SqlBool>`not exists (select 1 from "associations" where "associations"."organization_id" = ${env.organizationId} and "associations"."deleted_at" is null and ${touches(c.parent.table, id)})`,
+            sql<SqlBool>`not exists (select 1 from "associations" where "associations"."deleted_at" is null and ${touches(c.parent.table, id)})`,
           ),
           step(
             eventSetStatement(qc, {
               at,
-              organizationId: env.organizationId,
               actorId: env.actor.id,
               type: 'association.deleted',
               resourceType: 'association',
@@ -263,18 +257,18 @@ function cascadeDelete(c: Cascade, env: PreparedEnv, rawId: string): PreparedOpe
   })
 }
 
-const holdRows = (h: CascadeHold, id: string, env: PreparedEnv) =>
-  sql<SqlBool>`${sql.ref(`${h.child.table}.${h.column}`)} = ${id} and ${sql.ref(`${h.child.table}.organization_id`)} = ${env.organizationId} and ${sql.ref(`${h.child.table}.deleted_at`)} is null`
+const holdRows = (h: CascadeHold, id: string) =>
+  sql<SqlBool>`${sql.ref(`${h.child.table}.${h.column}`)} = ${id} and ${sql.ref(`${h.child.table}.deleted_at`)} is null`
 /** The ONE predicate of a hold ([[CORE130]] D13), used by the plan reads and the commit assertion alike. */
-const noLiveRows = (h: CascadeHold, id: string, env: PreparedEnv) =>
-  sql<SqlBool>`not exists (select 1 from ${sql.table(h.child.table)} where ${holdRows(h, id, env)})`
+const noLiveRows = (h: CascadeHold, id: string) =>
+  sql<SqlBool>`not exists (select 1 from ${sql.table(h.child.table)} where ${holdRows(h, id)})`
 
 /** The plan reads of a hold: how many live rows point at the parent, and the first few ids. */
 function holdReads(h: CascadeHold, qc: QueryContext, env: PreparedEnv, id: string) {
   return {
     'hold:count': readMaybe(
       qc.db.selectNoFrom(
-        sql<number>`(select count(*) from ${sql.table(h.child.table)} where ${holdRows(h, id, env)})`.as('n'),
+        sql<number>`(select count(*) from ${sql.table(h.child.table)} where ${holdRows(h, id)})`.as('n'),
       ),
     ),
     'hold:ids': readAll(

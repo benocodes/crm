@@ -271,9 +271,9 @@ describe('the CRM batch', () => {
     await seedPrincipal(pair.d1, { id: U(9), kind: 'user', email: 'u9@example.test' })
     await pair.d1
       .prepare(
-        "insert into events (id, created_at, organization_id, type, resource_type, resource_id, actor_id, before, after) values (?, ?, ?, 'user.seeded', 'user', ?, ?, null, null)",
+        "insert into events (id, created_at, type, resource_type, resource_id, actor_id, before, after) values (?, ?, 'user.seeded', 'user', ?, ?, null, null)",
       )
-      .bind('0190ffff-0000-7000-8000-000000000001', '2026-10-01T00:00:00.000Z', ORG_ID, U(1), U(1))
+      .bind('0190ffff-0000-7000-8000-000000000001', '2026-10-01T00:00:00.000Z', U(1), U(1))
       .run()
     await pair.control
       .prepare(
@@ -326,7 +326,7 @@ describe('the CRM batch', () => {
       expect(await rows(pair.d1, 'select * from memberships where id = ?', m.id)).toEqual([m])
     const events = await rows(pair.d1, "select * from events where type = 'membership.created'")
     expect(events).toHaveLength(1)
-    expect(events[0]).toMatchObject({ resource_type: 'membership', organization_id: ORG_ID, before: null })
+    expect(events[0]).toMatchObject({ resource_type: 'membership', before: null })
     expect(events[0]!.resource_id).toBe(live.find((m) => m.user_id === U(6))!.id)
     expect(JSON.parse(events[0]!.after)).toMatchObject({ user_id: U(6), role: 'member' })
     expect(JSON.parse(events[0]!.after)).not.toHaveProperty('organization_id')
@@ -484,13 +484,12 @@ describe('all or nothing', () => {
       () =>
         pair.d1
           .prepare(
-            "insert into memberships (id, created_at, updated_at, organization_id, user_id, role, created_by) values (?, ?, ?, ?, ?, 'member', ?)",
+            "insert into memberships (id, created_at, updated_at, user_id, role, created_by) values (?, ?, ?, ?, 'member', ?)",
           )
           .bind(
             '0190ffff-0000-7000-8000-0000000000aa',
             '2026-11-16T23:00:00.000Z',
             '2026-11-16T23:00:00.000Z',
-            ORG_ID,
             U(6),
             U(1),
           )

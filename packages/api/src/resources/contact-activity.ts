@@ -21,9 +21,7 @@ function latest(outboundOnly: boolean) {
       from "identities"
       cross join "interaction_participants"
       cross join "interactions"
-      where "identities"."contact_id" = ${parent('id')} and "identities"."organization_id" = ${parent('organization_id')} and "identities"."deleted_at" is null
-        and "interaction_participants"."organization_id" = "identities"."organization_id" and "interaction_participants"."identity_id" = "identities"."id"
-        and "interactions"."organization_id" = "interaction_participants"."organization_id" and "interactions"."id" = "interaction_participants"."interaction_id"${outboundOnly ? sql` and "interactions"."direction" = 'outbound'` : sql``})`
+      where "identities"."contact_id" = ${parent('id')} and "identities"."deleted_at" is null and "interaction_participants"."identity_id" = "identities"."id" and "interactions"."id" = "interaction_participants"."interaction_id"${outboundOnly ? sql` and "interactions"."direction" = 'outbound'` : sql``})`
   }
 }
 

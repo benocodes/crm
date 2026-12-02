@@ -14,11 +14,7 @@ beforeEach(() => k.reset())
 
 const internal = () => ({ kind: 'internal' as const, organizationId: k.e.organizationId })
 const read = (agentIds: string[], eventIds: string[]) =>
-  execute(
-    k.e.binding,
-    internal(),
-    readAgentsAndEvents({ organizationId: k.e.organizationId, agentIds, eventIds }),
-  ).then((r) => r.value)
+  execute(k.e.binding, internal(), readAgentsAndEvents({ agentIds, eventIds })).then((r) => r.value)
 
 /** Three agents and three events in the organisation, each really present in the tables. */
 const seed = async () => {

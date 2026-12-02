@@ -142,12 +142,12 @@ describe('write semantics (D5)', () => {
         defineOperation<CaptureSettings | null>({
           name: 'test.capture_settings',
           mutates: false,
-          reads: (qc) => ({ s: captureSettingsRead(qc, e.organizationId, c.id as string).read }),
+          reads: (qc) => ({ s: captureSettingsRead(qc, c.id as string).read }),
           build: (found, qc) =>
             unit({
               steps: [],
               events: [],
-              decode: () => captureSettingsRead(qc, e.organizationId, c.id as string).decode(found.maybe('s')),
+              decode: () => captureSettingsRead(qc, c.id as string).decode(found.maybe('s')),
             }),
         }),
       )

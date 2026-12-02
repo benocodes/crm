@@ -59,7 +59,6 @@ describe('the agents read record (CORE77 D23)', () => {
     )
     const base = {
       id: '0190b2c4-0000-7000-8000-000000000001',
-      organization_id: '0190b2c4-0000-7000-8000-000000000002',
       name: 'a',
       scopes: [],
       disabled_at: null,

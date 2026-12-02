@@ -108,14 +108,13 @@ export async function formSubmitterBlocked(
 ): Promise<boolean> {
   if (submitter.kind !== 'email') return false
   const { address, domains } = blocklistCandidates(submitter.value)
-  const org = ctx.organizationId
   const op = defineOperation<boolean>({
     name: 'forms.submitter_blocked',
     mutates: false,
     reads: (qc) => {
       boundIds(qc, domains)
       const hit = sql`select 1 as "hit" from "blocked_senders"
-        where "blocked_senders"."organization_id" = ${org} and "blocked_senders"."deleted_at" is null and (
+        where "blocked_senders"."deleted_at" is null and (
           ("blocked_senders"."kind" = 'address' and "blocked_senders"."value" = ${address})
           or ("blocked_senders"."kind" = 'domain' and ${memberOf(qc, 'blocked_senders', 'value', domains)}))
         limit 1`.compile(qc.db)
@@ -160,7 +159,6 @@ function formUnitProgram(
     },
     contacts,
   )
-  const org = env.organizationId
   const actor = env.actor.id
   const at = codecs.timestamp.write(env.now)
   return {
@@ -168,17 +166,17 @@ function formUnitProgram(
       const contact = sql`
         select "identities"."own" as "own", "identities"."contact_id" as "contact_id", ${sql.join(recordColumns(qc, 'contacts', contactColumns, C, contactKinds))}
         from "identities"
-        left join "contacts" on "contacts"."id" = "identities"."contact_id" and "contacts"."organization_id" = "identities"."organization_id"
+        left join "contacts" on "contacts"."id" = "identities"."contact_id"
           and "contacts"."deleted_at" is null and "contacts"."merged_into_id" is null
-        where "identities"."organization_id" = ${org} and "identities"."kind" = ${submitter.kind} and "identities"."value" = ${submitter.value}
+        where "identities"."kind" = ${submitter.kind} and "identities"."value" = ${submitter.value}
           and "identities"."deleted_at" is null`.compile(qc.db)
       boundIds(qc, form.tag_ids)
       const links = sql`
         select "associations"."b_id" as "tag_id" from "identities"
-        join "associations" on "associations"."organization_id" = "identities"."organization_id" and "associations"."a_type" = 'contacts'
+        join "associations" on "associations"."a_type" = 'contacts'
           and "associations"."a_id" = "identities"."contact_id" and "associations"."b_type" = 'tags' and "associations"."relation" = 'related_to'
           and "associations"."deleted_at" is null and ${memberOf(qc, 'associations', 'b_id', form.tag_ids)}
-        where "identities"."organization_id" = ${org} and "identities"."kind" = ${submitter.kind} and "identities"."value" = ${submitter.value}
+        where "identities"."kind" = ${submitter.kind} and "identities"."value" = ${submitter.value}
           and "identities"."deleted_at" is null`.compile(qc.db)
       return { ...capture.reads(qc), [READ.contact]: readMaybe(contact), [READ.links]: readSet(links) }
     },
@@ -207,10 +205,9 @@ function formUnitProgram(
             step(
               // The guard is the whole point: `name is null` (never overwrite), the contact still the identity's live, unmerged one.
               sql`update "contacts" set "name" = ${bind(qc, 'text', submitter.name!)}, "updated_at" = ${bind(qc, 'timestamp', at)}
-                where "contacts"."id" = ${bind(qc, 'uuid', fill.id)} and "contacts"."organization_id" = ${bind(qc, 'uuid', org)}
+                where "contacts"."id" = ${bind(qc, 'uuid', fill.id)}
                   and "contacts"."name" is null and "contacts"."deleted_at" is null and "contacts"."merged_into_id" is null
-                  and "contacts"."id" in (select "identities"."contact_id" from "identities" where "identities"."organization_id" = ${bind(qc, 'uuid', org)}
-                    and "identities"."kind" = ${submitter.kind} and "identities"."value" = ${submitter.value} and "identities"."deleted_at" is null)`.compile(
+                  and "contacts"."id" in (select "identities"."contact_id" from "identities" where "identities"."kind" = ${submitter.kind} and "identities"."value" = ${submitter.value} and "identities"."deleted_at" is null)`.compile(
                 qc.db,
               ),
             ),
@@ -219,7 +216,6 @@ function formUnitProgram(
           step(
             eventSetStatement(qc, {
               at,
-              organizationId: org,
               actorId: actor,
               type: 'contact.updated',
               resourceType: 'contact',
@@ -239,14 +235,14 @@ function formUnitProgram(
           ...exactly(
             qc,
             step(
-              sql`insert into "associations" ("id", "created_at", "updated_at", "organization_id", "created_by", "a_type", "a_id", "b_type", "b_id", "relation")
-                select ${R('id')}, ${bind(qc, 'timestamp', at)}, ${bind(qc, 'timestamp', at)}, ${bind(qc, 'uuid', org)}, ${bind(qc, 'uuid', actor)}, 'contacts', "i"."contact_id", 'tags', ${R('tag_id')}, 'related_to'
+              sql`insert into "associations" ("id", "created_at", "updated_at", "created_by", "a_type", "a_id", "b_type", "b_id", "relation")
+                select ${R('id')}, ${bind(qc, 'timestamp', at)}, ${bind(qc, 'timestamp', at)}, ${bind(qc, 'uuid', actor)}, 'contacts', "i"."contact_id", 'tags', ${R('tag_id')}, 'related_to'
                 from ${set}
-                join "identities" as "i" on "i"."organization_id" = ${org} and "i"."kind" = ${submitter.kind} and "i"."value" = ${submitter.value}
+                join "identities" as "i" on "i"."kind" = ${submitter.kind} and "i"."value" = ${submitter.value}
                   and "i"."deleted_at" is null and "i"."contact_id" is not null
-                where not exists (select 1 from "associations" as "a" where "a"."organization_id" = ${org} and "a"."a_type" = 'contacts' and "a"."a_id" = "i"."contact_id"
+                where not exists (select 1 from "associations" as "a" where "a"."a_type" = 'contacts' and "a"."a_id" = "i"."contact_id"
                     and "a"."b_type" = 'tags' and "a"."b_id" = ${R('tag_id')} and "a"."relation" = 'related_to' and "a"."deleted_at" is null)
-                  and exists (select 1 from "tags" where "tags"."id" = ${R('tag_id')} and "tags"."organization_id" = ${org} and "tags"."deleted_at" is null)
+                  and exists (select 1 from "tags" where "tags"."id" = ${R('tag_id')} and "tags"."deleted_at" is null)
                 order by ${R('ord')}`.compile(qc.db),
             ),
             toLink.length,
@@ -254,7 +250,6 @@ function formUnitProgram(
           step(
             eventSetStatement(qc, {
               at,
-              organizationId: org,
               actorId: actor,
               type: 'association.created',
               resourceType: 'association',

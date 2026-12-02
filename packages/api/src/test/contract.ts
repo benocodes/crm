@@ -283,7 +283,6 @@ export function runContractSuite(opts: {
                   type: `${def.eventName}.created`,
                   before: null,
                   actor_id: await env.principalId(a, actor, 'full'),
-                  organization_id: a.organizationId,
                 })
                 expect(events[0]!.after).toEqual(recordOfEvent(body))
               })

@@ -64,8 +64,7 @@ const organizationOf = (d: DispatchDeps): string | null => (d.binding.kind === '
 export async function eligibleSubscriptions(d: DispatchDeps): Promise<DispatchTarget[]> {
   const organizationId = organizationOf(d)
   if (organizationId === null || d.port === null) return []
-  const agents = (await execute(d.binding, { kind: 'internal', organizationId }, readEligibleAgents(organizationId)))
-    .value
+  const agents = (await execute(d.binding, { kind: 'internal', organizationId }, readEligibleAgents())).value
   const scopesOf = new Map(
     agents
       .filter((a) => agentScopeSet(d.registry, a.scopes).has({ resource: 'events', action: 'read' }))

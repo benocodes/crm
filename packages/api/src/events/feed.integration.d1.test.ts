@@ -48,7 +48,6 @@ function emit(eventId: string, taskId: string, type = 'task.created'): PreparedO
           step(
             eventSetStatement(qc, {
               at: AT,
-              organizationId: e.organizationId,
               actorId: e.userId,
               type,
               resourceType: 'task',
@@ -72,9 +71,9 @@ const newTask = async () => {
 const rawEvent = (id: string, type: string, resourceType: string) =>
   e
     .d1!.prepare(
-      'INSERT INTO events (id, created_at, organization_id, type, resource_type, resource_id, actor_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO events (id, created_at, type, resource_type, resource_id, actor_id) VALUES (?, ?, ?, ?, ?, ?)',
     )
-    .bind(id, AT, e.organizationId, type, resourceType, uuidv7(), e.userId)
+    .bind(id, AT, type, resourceType, uuidv7(), e.userId)
     .run()
 
 describe('commit order across units (D1, D22)', () => {
@@ -107,7 +106,6 @@ describe('emit order and atomicity within a unit', () => {
             step(
               eventSetStatement(qc, {
                 at: AT,
-                organizationId: e.organizationId,
                 actorId: e.userId,
                 type: 'task.updated',
                 resourceType: 'task',
@@ -148,7 +146,6 @@ describe('emit order and atomicity within a unit', () => {
             step(
               eventSetStatement(qc, {
                 at: AT,
-                organizationId: e.organizationId,
                 actorId: e.userId,
                 type: 'task.created',
                 resourceType: 'task',

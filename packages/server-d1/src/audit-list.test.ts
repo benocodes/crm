@@ -21,7 +21,6 @@ import {
 // [[CORE261]] P1-P6 through the composition: the REAL Better Auth mints the tokens on the control-plane database, the Worker (composeD1Worker, `better-auth`) serves `audit.list` on REST and MCP.
 let w: WorkerPair
 let kit: AuthKit
-let orgId: string
 let bootUser: string
 let bootKey: string
 let otherClient: string
@@ -51,7 +50,6 @@ beforeEach(async () => {
     },
     { now: NOW, newId: () => uuidv7(NOW), control: openControlDb(unauditedControl(w.control)) },
   )
-  orgId = r.organizationId
   bootUser = r.userId!
   bootKey = r.key
   kit = authKit(w.control, { scopes: declared })
@@ -108,7 +106,7 @@ async function human(role: 'owner' | 'member', email = `${role}@x.test`) {
   const { userId, cookie } = await kit.signUp(email)
   const id = uuidv7(NOW)
   await seedPrincipal(w.d1, { id, kind: 'user', email, authProvider: 'better-auth', authSubject: userId })
-  await seedMembership(w.d1, { organizationId: orgId, userId: id, role })
+  await seedMembership(w.d1, { userId: id, role })
   return {
     id,
     cookie,
@@ -120,7 +118,7 @@ async function human(role: 'owner' | 'member', email = `${role}@x.test`) {
 async function agentAccount(scopes: string[], email = 'agent-account@x.test') {
   const { userId, cookie } = await kit.signUp(email)
   const id = uuidv7(NOW)
-  await seedAgent(w.d1, { id, organizationId: orgId, createdBy: bootUser, scopes })
+  await seedAgent(w.d1, { id, createdBy: bootUser, scopes })
   await w.d1
     .prepare('update agents set auth_provider = ?, auth_subject = ? where id = ?')
     .bind('better-auth', userId, id)

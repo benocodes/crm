@@ -93,7 +93,6 @@ async function countConnections(c: Context<AppEnv>, organizationId: string): Pro
         qc.db
           .selectFrom('connections')
           .select(sql<number>`count(*)`.as('n'))
-          .where('connections.organization_id', '=', organizationId)
           .where('connections.provider', '=', 'google')
           .where('connections.deleted_at', 'is', null),
       ),

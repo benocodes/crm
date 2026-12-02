@@ -84,7 +84,7 @@ async function owner() {
     authProvider: 'better-auth',
     authSubject: userId,
   })
-  await seedMembership(w.d1, { organizationId: orgId, userId: id, role: 'owner' })
+  await seedMembership(w.d1, { userId: id, role: 'owner' })
   return { id, cookie }
 }
 const firstParty = (scopes: string[] | null) =>

@@ -55,7 +55,6 @@ export interface EventsTable {
   seq?: number
   id: string
   created_at: Timestamp
-  organization_id: string
   type: string
   resource_type: string
   resource_id: string
@@ -67,7 +66,6 @@ export interface TasksTable {
   id: string
   created_at: Timestamp
   updated_at: Timestamp
-  organization_id: string
   title: string
   description: string | null
   status: 'open' | 'done'
@@ -82,7 +80,6 @@ export interface CompaniesTable {
   id: string
   created_at: Timestamp
   updated_at: Timestamp
-  organization_id: string
   created_by: string
   deleted_at: NullableTimestamp
   name: string
@@ -94,7 +91,6 @@ export interface ContactsTable {
   id: string
   created_at: Timestamp
   updated_at: Timestamp
-  organization_id: string
   created_by: string
   deleted_at: NullableTimestamp
   name: string | null
@@ -109,7 +105,6 @@ export interface IdentitiesTable {
   id: string
   created_at: Timestamp
   updated_at: Timestamp
-  organization_id: string
   created_by: string
   deleted_at: NullableTimestamp
   kind: IdentityKindColumn
@@ -148,7 +143,6 @@ export interface MembershipsTable {
   id: string
   created_at: Timestamp
   updated_at: Timestamp
-  organization_id: string
   user_id: string
   role: 'owner' | 'member'
   created_by: string
@@ -158,7 +152,6 @@ export interface AgentsTable {
   id: string
   created_at: Timestamp
   updated_at: Timestamp
-  organization_id: string
   name: string
   scopes: StringArrayColumn
   disabled_at: NullableTimestamp
@@ -178,7 +171,6 @@ export interface AgentsTable {
 export interface ThreadsTable {
   id: string
   created_at: Timestamp
-  organization_id: string
   created_by: string
   channel: 'email' | 'form'
   subject: string | null
@@ -186,7 +178,6 @@ export interface ThreadsTable {
 export interface MessagesTable {
   id: string
   created_at: Timestamp
-  organization_id: string
   created_by: string
   thread_id: string
   channel: 'email' | 'form'
@@ -205,7 +196,6 @@ export interface MessagesTable {
 export interface InteractionsTable {
   id: string
   created_at: Timestamp
-  organization_id: string
   created_by: string
   kind: 'message' | 'reaction'
   channel: 'email' | 'form'
@@ -217,7 +207,6 @@ export interface InteractionsTable {
 export interface FilesTable {
   id: string
   created_at: Timestamp
-  organization_id: string
   created_by: string
   name: string
   mime_type: string
@@ -229,7 +218,6 @@ export interface ContactFilesTable {
   id: string
   created_at: Timestamp
   updated_at: Timestamp
-  organization_id: string
   created_by: string
   deleted_at: NullableTimestamp
   contact_id: string
@@ -240,7 +228,6 @@ export interface NotesTable {
   id: string
   created_at: Timestamp
   updated_at: Timestamp
-  organization_id: string
   title: string | null
   content: string
   created_by: string
@@ -251,7 +238,6 @@ export interface TagsTable {
   id: string
   created_at: Timestamp
   updated_at: Timestamp
-  organization_id: string
   name: string
   description: string | null
   created_by: string
@@ -262,7 +248,6 @@ export interface PipelinesTable {
   id: string
   created_at: Timestamp
   updated_at: Timestamp
-  organization_id: string
   name: string
   created_by: string
   deleted_at: NullableTimestamp
@@ -272,7 +257,6 @@ export interface PipelineStagesTable {
   id: string
   created_at: Timestamp
   updated_at: Timestamp
-  organization_id: string
   pipeline_id: string
   name: string
   kind: 'open' | 'won' | 'lost'
@@ -285,7 +269,6 @@ export interface DealsTable {
   id: string
   created_at: Timestamp
   updated_at: Timestamp
-  organization_id: string
   name: string
   pipeline_id: string
   stage_id: string
@@ -307,7 +290,6 @@ export interface ConnectionsTable {
   id: string
   created_at: Timestamp
   updated_at: Timestamp
-  organization_id: string
   created_by: string
   deleted_at: NullableTimestamp
   provider: 'google'
@@ -325,7 +307,6 @@ export interface ConnectionsTable {
 /** [[CHN406]] D2, D4: the Gmail label ids a connection captures; never empty (the migration and the connect callback insert INBOX and SENT). Part of the connection record; no events of its own. D1 only. */
 export interface ConnectionCaptureLabelsTable {
   id: string
-  organization_id: string
   connection_id: string
   label_id: string
   created_at: Timestamp
@@ -333,7 +314,6 @@ export interface ConnectionCaptureLabelsTable {
 /** [[CHN406]] D2: a connection's own blocked addresses and domains (stored trimmed and lowercased). Part of the connection record; no events of its own. D1 only. */
 export interface ConnectionBlockedSendersTable {
   id: string
-  organization_id: string
   connection_id: string
   kind: 'address' | 'domain'
   value: string
@@ -344,7 +324,6 @@ export interface BlockedSendersTable {
   id: string
   created_at: Timestamp
   updated_at: Timestamp
-  organization_id: string
   created_by: string
   deleted_at: NullableTimestamp
   kind: 'address' | 'domain'
@@ -355,7 +334,6 @@ export interface FormsTable {
   id: string
   created_at: Timestamp
   updated_at: Timestamp
-  organization_id: string
   created_by: string
   deleted_at: NullableTimestamp
   name: string
@@ -371,7 +349,6 @@ export interface FormsTable {
 /** [[CHN420]] D8: the browser origins a form accepts (written whole by forms.create and forms.update, [[CHN424]]). D1 only. */
 export interface FormAllowedOriginsTable {
   id: string
-  organization_id: string
   form_id: string
   origin: string
   created_at: Timestamp
@@ -379,7 +356,6 @@ export interface FormAllowedOriginsTable {
 /** [[CHN420]] D9: the tags a form's submitter is given (written whole by forms.create and forms.update, [[CHN424]]). D1 only. */
 export interface FormTagsTable {
   id: string
-  organization_id: string
   form_id: string
   tag_id: string
   created_at: Timestamp
@@ -387,7 +363,6 @@ export interface FormTagsTable {
 /** [[CHN5]] D14: the Gmail `watch` registration of a connection. Machinery; nothing writes it until CHN141. D1 only. */
 export interface ConnectionWatchesTable {
   connection_id: string
-  organization_id: string
   created_by: string
   created_at: Timestamp
   address: string
@@ -396,7 +371,6 @@ export interface ConnectionWatchesTable {
 /** [[CHN5]] D11: the lease and health of a connection's sync. Machinery. D1 only. */
 export interface ConnectionSyncStateTable {
   connection_id: string
-  organization_id: string
   created_by: string
   created_at: Timestamp
   sync_requested_at: NullableTimestamp
@@ -409,7 +383,6 @@ export interface ConnectionSyncStateTable {
 /** [[CHN5]] D9, D12: where a connection's history walk stands. Machinery. D1 only. */
 export interface ConnectionSyncCursorsTable {
   connection_id: string
-  organization_id: string
   created_by: string
   created_at: Timestamp
   cursor: string
@@ -421,7 +394,6 @@ export interface AssociationsTable {
   id: string
   created_at: Timestamp
   updated_at: Timestamp
-  organization_id: string
   created_by: string
   deleted_at: NullableTimestamp
   a_type: string
@@ -434,7 +406,6 @@ export interface CompanyFilesTable {
   id: string
   created_at: Timestamp
   updated_at: Timestamp
-  organization_id: string
   created_by: string
   deleted_at: NullableTimestamp
   company_id: string
@@ -443,7 +414,6 @@ export interface CompanyFilesTable {
 export interface InteractionParticipantsTable {
   id: string
   created_at: Timestamp
-  organization_id: string
   created_by: string
   interaction_id: string
   identity_id: string
@@ -452,7 +422,6 @@ export interface InteractionParticipantsTable {
 export interface MessageAttachmentsTable {
   id: string
   created_at: Timestamp
-  organization_id: string
   created_by: string
   message_id: string
   position: IntegerColumn
@@ -470,7 +439,6 @@ export interface MessageAttachmentsTable {
 export interface MessageSourcesTable {
   id: string
   created_at: Timestamp
-  organization_id: string
   created_by: string
   message_id: string
   /** Exactly one of `connection_id` and `form_id` is set ([[CHN421]] D10). */
@@ -482,7 +450,6 @@ export interface MessageSourcesTable {
 export interface ThreadSourcesTable {
   id: string
   created_at: Timestamp
-  organization_id: string
   created_by: string
   thread_id: string
   /** Exactly one of `connection_id` and `form_id` is set ([[CHN421]] D10). */
@@ -496,7 +463,6 @@ export interface ActionRequestsTable {
   id: string
   created_at: Timestamp
   updated_at: Timestamp
-  organization_id: string
   created_by: string
   operation: string
   arguments: JsonValue
@@ -530,7 +496,6 @@ export interface ActionExecutionsTable {
   id: string
   created_at: Timestamp
   updated_at: Timestamp
-  organization_id: string
   created_by: string
   authorised_by: string
   action_request_id: string | null
@@ -642,7 +607,6 @@ export const COLUMN_KINDS = {
     seq: 'integer',
     id: 'uuid',
     created_at: 'timestamp',
-    organization_id: 'uuid',
     type: 'text',
     resource_type: 'text',
     resource_id: 'uuid',
@@ -654,7 +618,6 @@ export const COLUMN_KINDS = {
     id: 'uuid',
     created_at: 'timestamp',
     updated_at: 'timestamp',
-    organization_id: 'uuid',
     title: 'text',
     description: 'text',
     status: 'text',
@@ -669,7 +632,6 @@ export const COLUMN_KINDS = {
     id: 'uuid',
     created_at: 'timestamp',
     updated_at: 'timestamp',
-    organization_id: 'uuid',
     created_by: 'uuid',
     deleted_at: 'timestamp',
     name: 'text',
@@ -681,7 +643,6 @@ export const COLUMN_KINDS = {
     id: 'uuid',
     created_at: 'timestamp',
     updated_at: 'timestamp',
-    organization_id: 'uuid',
     created_by: 'uuid',
     deleted_at: 'timestamp',
     name: 'text',
@@ -699,7 +660,6 @@ export const COLUMN_KINDS = {
     id: 'uuid',
     created_at: 'timestamp',
     updated_at: 'timestamp',
-    organization_id: 'uuid',
     created_by: 'uuid',
     deleted_at: 'timestamp',
     kind: 'text',
@@ -721,7 +681,6 @@ export const COLUMN_KINDS = {
     id: 'uuid',
     created_at: 'timestamp',
     updated_at: 'timestamp',
-    organization_id: 'uuid',
     user_id: 'uuid',
     role: 'text',
     created_by: 'uuid',
@@ -731,7 +690,6 @@ export const COLUMN_KINDS = {
     id: 'uuid',
     created_at: 'timestamp',
     updated_at: 'timestamp',
-    organization_id: 'uuid',
     name: 'text',
     scopes: 'string_array',
     disabled_at: 'timestamp',
@@ -745,7 +703,6 @@ export const COLUMN_KINDS = {
   threads: {
     id: 'uuid',
     created_at: 'timestamp',
-    organization_id: 'uuid',
     created_by: 'uuid',
     channel: 'text',
     subject: 'text',
@@ -753,7 +710,6 @@ export const COLUMN_KINDS = {
   messages: {
     id: 'uuid',
     created_at: 'timestamp',
-    organization_id: 'uuid',
     created_by: 'uuid',
     thread_id: 'uuid',
     channel: 'text',
@@ -771,7 +727,6 @@ export const COLUMN_KINDS = {
   interactions: {
     id: 'uuid',
     created_at: 'timestamp',
-    organization_id: 'uuid',
     created_by: 'uuid',
     kind: 'text',
     channel: 'text',
@@ -783,7 +738,6 @@ export const COLUMN_KINDS = {
   files: {
     id: 'uuid',
     created_at: 'timestamp',
-    organization_id: 'uuid',
     created_by: 'uuid',
     name: 'text',
     mime_type: 'text',
@@ -795,7 +749,6 @@ export const COLUMN_KINDS = {
     id: 'uuid',
     created_at: 'timestamp',
     updated_at: 'timestamp',
-    organization_id: 'uuid',
     created_by: 'uuid',
     deleted_at: 'timestamp',
     contact_id: 'uuid',
@@ -805,7 +758,6 @@ export const COLUMN_KINDS = {
     id: 'uuid',
     created_at: 'timestamp',
     updated_at: 'timestamp',
-    organization_id: 'uuid',
     created_by: 'uuid',
     deleted_at: 'timestamp',
     company_id: 'uuid',
@@ -815,7 +767,6 @@ export const COLUMN_KINDS = {
     id: 'uuid',
     created_at: 'timestamp',
     updated_at: 'timestamp',
-    organization_id: 'uuid',
     title: 'text',
     content: 'text',
     created_by: 'uuid',
@@ -825,7 +776,6 @@ export const COLUMN_KINDS = {
     id: 'uuid',
     created_at: 'timestamp',
     updated_at: 'timestamp',
-    organization_id: 'uuid',
     name: 'text',
     description: 'text',
     created_by: 'uuid',
@@ -835,7 +785,6 @@ export const COLUMN_KINDS = {
     id: 'uuid',
     created_at: 'timestamp',
     updated_at: 'timestamp',
-    organization_id: 'uuid',
     name: 'text',
     created_by: 'uuid',
     deleted_at: 'timestamp',
@@ -844,7 +793,6 @@ export const COLUMN_KINDS = {
     id: 'uuid',
     created_at: 'timestamp',
     updated_at: 'timestamp',
-    organization_id: 'uuid',
     pipeline_id: 'uuid',
     name: 'text',
     kind: 'text',
@@ -856,7 +804,6 @@ export const COLUMN_KINDS = {
     id: 'uuid',
     created_at: 'timestamp',
     updated_at: 'timestamp',
-    organization_id: 'uuid',
     name: 'text',
     pipeline_id: 'uuid',
     stage_id: 'uuid',
@@ -874,7 +821,6 @@ export const COLUMN_KINDS = {
     id: 'uuid',
     created_at: 'timestamp',
     updated_at: 'timestamp',
-    organization_id: 'uuid',
     created_by: 'uuid',
     deleted_at: 'timestamp',
     provider: 'text',
@@ -890,14 +836,12 @@ export const COLUMN_KINDS = {
   },
   connection_capture_labels: {
     id: 'uuid',
-    organization_id: 'uuid',
     connection_id: 'uuid',
     label_id: 'text',
     created_at: 'timestamp',
   },
   connection_blocked_senders: {
     id: 'uuid',
-    organization_id: 'uuid',
     connection_id: 'uuid',
     kind: 'text',
     value: 'text',
@@ -907,7 +851,6 @@ export const COLUMN_KINDS = {
     id: 'uuid',
     created_at: 'timestamp',
     updated_at: 'timestamp',
-    organization_id: 'uuid',
     created_by: 'uuid',
     deleted_at: 'timestamp',
     kind: 'text',
@@ -917,7 +860,6 @@ export const COLUMN_KINDS = {
     id: 'uuid',
     created_at: 'timestamp',
     updated_at: 'timestamp',
-    organization_id: 'uuid',
     created_by: 'uuid',
     deleted_at: 'timestamp',
     name: 'text',
@@ -931,21 +873,18 @@ export const COLUMN_KINDS = {
   },
   form_allowed_origins: {
     id: 'uuid',
-    organization_id: 'uuid',
     form_id: 'uuid',
     origin: 'text',
     created_at: 'timestamp',
   },
   form_tags: {
     id: 'uuid',
-    organization_id: 'uuid',
     form_id: 'uuid',
     tag_id: 'uuid',
     created_at: 'timestamp',
   },
   connection_watches: {
     connection_id: 'uuid',
-    organization_id: 'uuid',
     created_by: 'uuid',
     created_at: 'timestamp',
     address: 'text',
@@ -953,7 +892,6 @@ export const COLUMN_KINDS = {
   },
   connection_sync_state: {
     connection_id: 'uuid',
-    organization_id: 'uuid',
     created_by: 'uuid',
     created_at: 'timestamp',
     sync_requested_at: 'timestamp',
@@ -965,7 +903,6 @@ export const COLUMN_KINDS = {
   },
   connection_sync_cursors: {
     connection_id: 'uuid',
-    organization_id: 'uuid',
     created_by: 'uuid',
     created_at: 'timestamp',
     cursor: 'text',
@@ -976,7 +913,6 @@ export const COLUMN_KINDS = {
     id: 'uuid',
     created_at: 'timestamp',
     updated_at: 'timestamp',
-    organization_id: 'uuid',
     created_by: 'uuid',
     deleted_at: 'timestamp',
     a_type: 'text',
@@ -988,7 +924,6 @@ export const COLUMN_KINDS = {
   interaction_participants: {
     id: 'uuid',
     created_at: 'timestamp',
-    organization_id: 'uuid',
     created_by: 'uuid',
     interaction_id: 'uuid',
     identity_id: 'uuid',
@@ -997,7 +932,6 @@ export const COLUMN_KINDS = {
   message_attachments: {
     id: 'uuid',
     created_at: 'timestamp',
-    organization_id: 'uuid',
     created_by: 'uuid',
     message_id: 'uuid',
     position: 'integer',
@@ -1015,7 +949,6 @@ export const COLUMN_KINDS = {
   message_sources: {
     id: 'uuid',
     created_at: 'timestamp',
-    organization_id: 'uuid',
     created_by: 'uuid',
     message_id: 'uuid',
     connection_id: 'uuid',
@@ -1027,7 +960,6 @@ export const COLUMN_KINDS = {
     id: 'uuid',
     created_at: 'timestamp',
     updated_at: 'timestamp',
-    organization_id: 'uuid',
     created_by: 'uuid',
     operation: 'text',
     arguments: 'json',
@@ -1055,7 +987,6 @@ export const COLUMN_KINDS = {
     id: 'uuid',
     created_at: 'timestamp',
     updated_at: 'timestamp',
-    organization_id: 'uuid',
     created_by: 'uuid',
     authorised_by: 'uuid',
     action_request_id: 'uuid',
@@ -1081,7 +1012,6 @@ export const COLUMN_KINDS = {
   thread_sources: {
     id: 'uuid',
     created_at: 'timestamp',
-    organization_id: 'uuid',
     created_by: 'uuid',
     thread_id: 'uuid',
     connection_id: 'uuid',

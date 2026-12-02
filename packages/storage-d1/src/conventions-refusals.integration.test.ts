@@ -5,8 +5,8 @@ import { seedDeployment, seedPrincipal } from './test/seed.js'
 
 // [[CORE679]] D4: a keyed id column lost its CHECK because a foreign key refuses the same values; the canonical id and
 // timestamp CHECKs refuse what the short and unnamed forms let through. Raw inserts are the permitted exception: this proves what
-// the database refuses, which no operation reaches. One parent row per keyed table is seeded so a composite key onto
-// (organization_id, id) with no unique index ("foreign key mismatch", raised at write time) would show here.
+// the database refuses, which no operation reaches. One parent row per keyed table is seeded so a composite key with no unique index
+// behind it ("foreign key mismatch", raised at write time) would show here.
 const uid = (n: number) => `0190b2c4-0000-7000-8000-${String(n).padStart(12, '0')}`
 const ORG = uid(1)
 const USER = uid(2)
@@ -50,7 +50,7 @@ const CONNECTION = uid(16)
 const INTERACTION = uid(17)
 const CONTACT2 = uid(18)
 const COMPANY2 = uid(19)
-const base = { organization_id: ORG, created_by: USER, created_at: AT }
+const base = { created_by: USER, created_at: AT }
 beforeAll(async () => {
   await must('companies', { id: COMPANY, ...base, updated_at: AT, name: 'Acme' })
   await must('contacts', { id: CONTACT, ...base, updated_at: AT })
@@ -297,7 +297,6 @@ describe('the canonical CHECKs refuse what a short-form CHECK would let through'
     const message = await insert('events', {
       id: fresh(),
       created_at: AT,
-      organization_id: ORG,
       type: 't',
       resource_type: 'contacts',
       resource_id: MALFORMED,

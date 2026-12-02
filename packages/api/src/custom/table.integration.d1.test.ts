@@ -38,7 +38,6 @@ const run = (sqlText: string, ...binds: unknown[]) =>
   )
 const row = (over: Record<string, unknown> = {}) => ({
   id: id(1),
-  organization_id: ORG,
   created_by: USER,
   created_at: AT,
   updated_at: AT,
@@ -64,7 +63,6 @@ describe('the generated table', () => {
     )
     expect(cols.map((c) => [c.name, c.type, c.notnull])).toEqual([
       ['id', 'TEXT', 1],
-      ['organization_id', 'TEXT', 1],
       ['created_by', 'TEXT', 1],
       ['created_at', 'TEXT', 1],
       ['updated_at', 'TEXT', 1],
@@ -86,15 +84,12 @@ describe('the generated table', () => {
       `SELECT "table", "from", "to", on_delete FROM pragma_foreign_key_list(?) ORDER BY "from"`,
       PROJECTS_KEY,
     )
-    expect(fks).toEqual([
-      { table: 'principals', from: 'created_by', to: 'id', on_delete: 'NO ACTION' },
-      { table: 'organizations', from: 'organization_id', to: 'id', on_delete: 'CASCADE' },
-    ])
+    expect(fks).toEqual([{ table: 'principals', from: 'created_by', to: 'id', on_delete: 'NO ACTION' }])
     const indexes = await all<{ name: string }>(
       `SELECT name FROM pragma_index_list(?) WHERE origin = 'c'`,
       PROJECTS_KEY,
     )
-    // [[CORE798]]: no (organization_id, id) unique, and nothing else names organization_id
+    // [[CORE798]], [[CORE799]]: no (organization_id, id) unique, no organization_id column, and no key onto organizations
     expect(indexes).toEqual([])
   })
 
@@ -135,16 +130,10 @@ describe('what the table refuses whatever writes it', () => {
   })
   it('refuses a required column that is null, and a foreign key that points nowhere', async () => {
     expect(await insert({ id: id(5), name: null })).toMatch(/NOT NULL constraint failed/)
-    expect(await insert({ id: id(5), organization_id: id(90) })).toMatch(/FOREIGN KEY constraint failed/)
     expect(await insert({ id: id(5), created_by: id(91) })).toMatch(/FOREIGN KEY constraint failed/)
   })
   it('refuses a value of the wrong storage type (STRICT)', async () => {
     expect(await insert({ id: id(6), budget: 'lots' })).toMatch(/cannot store TEXT value in INTEGER column/)
-  })
-  it('deleting the organisation cascades to its rows', async () => {
-    expect((await all(`SELECT id FROM "${PROJECTS_KEY}"`)).length).toBeGreaterThan(0)
-    await d1.batch([d1.prepare('DELETE FROM organizations WHERE id = ?').bind(ORG)])
-    expect(await all(`SELECT id FROM "${PROJECTS_KEY}"`)).toEqual([])
   })
 })
 

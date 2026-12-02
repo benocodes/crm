@@ -40,9 +40,8 @@ const all = async <T = Record<string, unknown>>(sqlText: string, ...binds: unkno
   ).results ?? []) as T[]
 const insertMessage = (rowId: string, extra = '', vals: unknown[] = []) =>
   run(
-    `INSERT INTO messages (id, organization_id, created_by, created_at, thread_id, channel, kind, external_id, author, occurred_at, preview, content_key, version${extra}) VALUES (?, ?, ?, ?, ?, 'email', 'message', ?, '{}', ?, 'hi', 'orgs/x/', 1${vals.map(() => ', ?').join('')})`,
+    `INSERT INTO messages (id, created_by, created_at, thread_id, channel, kind, external_id, author, occurred_at, preview, content_key, version${extra}) VALUES (?, ?, ?, ?, 'email', 'message', ?, '{}', ?, 'hi', 'orgs/x/', 1${vals.map(() => ', ?').join('')})`,
     rowId,
-    ORG,
     USER,
     AT,
     THREAD,
@@ -54,9 +53,8 @@ const insertMessage = (rowId: string, extra = '', vals: unknown[] = []) =>
 describe('messages.content_sha256', () => {
   it('is a nullable column: a row naming none reads back null, a digest is stored, a malformed one is refused', async () => {
     await run(
-      `INSERT INTO threads (id, organization_id, created_by, created_at, channel, subject) VALUES (?, ?, ?, ?, 'email', 's')`,
+      `INSERT INTO threads (id, created_by, created_at, channel, subject) VALUES (?, ?, ?, 'email', 's')`,
       THREAD,
-      ORG,
       USER,
       AT,
     )

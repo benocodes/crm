@@ -38,7 +38,6 @@ const fails = async (sql: string, ...params: unknown[]): Promise<string> => {
 }
 const task = (over: Record<string, unknown> = {}) => ({
   id: '0190b2c4-0000-7000-8000-000000000101',
-  organization_id: ORG,
   title: 't',
   status: 'open',
   created_by: USER,
@@ -81,7 +80,6 @@ describe('the D1 schema slice of CORE35 (C6)', () => {
     const byName = Object.fromEntries(cols.map((c) => [c.name, c.notnull === 1]))
     expect(byName).toEqual({
       id: true,
-      organization_id: true,
       title: true,
       description: false,
       status: true,
@@ -105,12 +103,8 @@ describe('the D1 schema slice of CORE35 (C6)', () => {
       (await all<{ table: string; from: string; to: string }>(`PRAGMA foreign_key_list(${table})`))
         .map((f) => `${f.from}->${f.table}.${f.to}`)
         .sort()
-    expect(await fks('tasks')).toEqual([
-      'assignee_id->principals.id',
-      'created_by->principals.id',
-      'organization_id->organizations.id',
-    ])
-    expect(await fks('events')).toEqual(['actor_id->principals.id', 'organization_id->organizations.id'])
+    expect(await fks('tasks')).toEqual(['assignee_id->principals.id', 'created_by->principals.id'])
+    expect(await fks('events')).toEqual(['actor_id->principals.id'])
     expect(await fks('organizations')).toEqual(['id->deployment.organization_id'])
     expect(await fks('users')).toEqual(['id->principals.id'])
   })
@@ -161,20 +155,15 @@ describe('the D1 schema slice of CORE35 (C6)', () => {
       ).toMatch(/FOREIGN KEY/i)
     })
 
-    it('refuses a tenant row for a second organisation', async () => {
+    it('refuses a second organisation row: the only key onto the marker is organizations.id (CORE799 D4, D18)', async () => {
       await seedDeployment(d1, { organizationId: ORG })
-      await seedPrincipal(d1, { id: USER, kind: 'user' })
-      expect(await insertTask(task({ organization_id: OTHER_ORG }))).toMatch(/FOREIGN KEY/i)
       expect(
         await fails(
-          'INSERT INTO events (id, created_at, organization_id, type, resource_type, resource_id, actor_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
-          '0190b2c4-0000-7000-8000-000000000201',
-          AT,
+          'INSERT INTO organizations (id, created_at, updated_at, name) VALUES (?, ?, ?, ?)',
           OTHER_ORG,
-          'task.created',
-          'task',
-          '0190b2c4-0000-7000-8000-000000000101',
-          USER,
+          AT,
+          AT,
+          'Second',
         ),
       ).toMatch(/FOREIGN KEY/i)
     })
@@ -216,10 +205,9 @@ describe('the D1 schema slice of CORE35 (C6)', () => {
     it('stores event JSON only when it is valid JSON', async () => {
       const insert = (before: string | null) =>
         fails(
-          'INSERT INTO events (id, created_at, organization_id, type, resource_type, resource_id, actor_id, before) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO events (id, created_at, type, resource_type, resource_id, actor_id, before) VALUES (?, ?, ?, ?, ?, ?, ?)',
           '0190b2c4-0000-7000-8000-000000000202',
           AT,
-          ORG,
           'task.updated',
           'task',
           '0190b2c4-0000-7000-8000-000000000101',
@@ -288,7 +276,6 @@ describe('the identity model slice (CORE36 C3)', () => {
   }
   const base = (n: number, over: Record<string, unknown> = {}) => ({
     id: id(n),
-    organization_id: ORG,
     created_by: USER,
     created_at: AT,
     updated_at: AT,
@@ -329,27 +316,17 @@ describe('the identity model slice (CORE36 C3)', () => {
       Object.values(await fks(table))
         .map((g) => g.join('+'))
         .sort()
-    expect(await flat('companies')).toEqual([
-      'created_by->principals.id',
-      'organization_id->organizations.id',
-      'owner_id->principals.id',
-    ])
+    expect(await flat('companies')).toEqual(['created_by->principals.id', 'owner_id->principals.id'])
     expect(await flat('contacts')).toEqual(
       [
         'created_by->principals.id',
         'merged_into_id->contacts.id',
         'company_id->companies.id',
-        'organization_id->organizations.id',
         'owner_id->principals.id',
       ].sort(),
     )
     expect(await flat('identities')).toEqual(
-      [
-        'created_by->principals.id',
-        'kind->identity_kinds.kind',
-        'contact_id->contacts.id',
-        'organization_id->organizations.id',
-      ].sort(),
+      ['created_by->principals.id', 'kind->identity_kinds.kind', 'contact_id->contacts.id'].sort(),
     )
   })
 
@@ -394,10 +371,9 @@ describe('the identity model slice (CORE36 C3)', () => {
     await insertOk('identities', identity(3, { kind: 'phone', value: '+14155550100' }))
   })
 
-  it('refuses a reference that does not exist in this organisation (foreign key)', async () => {
+  it('refuses a reference that does not exist (foreign key)', async () => {
     expect(await insertInto('contacts', contact(500, { company_id: id(999) }))).toMatch(/FOREIGN KEY/i)
     expect(await insertInto('identities', identity(1, { contact_id: id(999) }))).toMatch(/FOREIGN KEY/i)
-    expect(await insertInto('companies', company(2, { organization_id: OTHER_ORG }))).toMatch(/FOREIGN KEY/i)
   })
 
   it('unit_assertion never holds a row: a true condition inserts nothing, a false one aborts with the named constraint', async () => {
@@ -429,7 +405,6 @@ describe('the administration slice (CORE40 C2)', () => {
   }
   const base = (n: number, over: Record<string, unknown> = {}) => ({
     id: id(n),
-    organization_id: ORG,
     created_by: USER,
     created_at: AT,
     updated_at: AT,
@@ -461,16 +436,11 @@ describe('the administration slice (CORE40 C2)', () => {
       (await all<{ table: string; from: string; to: string; on_delete: string }>(`PRAGMA foreign_key_list(${table})`))
         .map((f) => `${f.from}->${f.table}.${f.to}:${f.on_delete}`)
         .sort()
-    expect(await fks('memberships')).toEqual([
-      'created_by->principals.id:NO ACTION',
-      'organization_id->organizations.id:CASCADE',
-      'user_id->users.id:CASCADE',
-    ])
+    expect(await fks('memberships')).toEqual(['created_by->principals.id:NO ACTION', 'user_id->users.id:CASCADE'])
     expect(await fks('agents')).toEqual([
       'created_by->principals.id:NO ACTION',
       'delegated_by->users.id:NO ACTION',
       'id->principals.id:CASCADE',
-      'organization_id->organizations.id:CASCADE',
     ])
   })
 
@@ -534,7 +504,7 @@ describe('the messaging slice (CORE25 C1)', () => {
   const H64 = 'a'.repeat(64)
   let n = 0
   const id = () => `0190b2c4-0000-7000-8000-${String(++n).padStart(12, '0')}`
-  const common = () => ({ id: id(), organization_id: ORG, created_by: USER, created_at: AT })
+  const common = () => ({ id: id(), created_by: USER, created_at: AT })
   const insert = async (table: string, row: Record<string, unknown>) => {
     const cols = Object.keys(row)
     await d1
@@ -593,7 +563,7 @@ describe('the messaging slice (CORE25 C1)', () => {
     }
   })
 
-  it('has plain keys, the one composite (interactions_message_fk), organization cascade and principal reference (CORE798)', async () => {
+  it('has plain keys, the one composite (interactions_message_fk) and principal reference (CORE798, CORE799)', async () => {
     const want: Record<string, Array<[string, string, string]>> = {
       interactions: [['message_id,thread_id', 'messages', 'id,thread_id']],
     }
@@ -656,7 +626,6 @@ describe('the messaging slice (CORE25 C1)', () => {
       expect(single.sort(), t).toEqual(
         [
           ['created_by', 'principals', 'NO ACTION'],
-          ['organization_id', 'organizations', 'CASCADE'],
           ...(vocabularies[t] ?? []).map(([from, table]) => [from, table, 'NO ACTION']),
           ...(plain[t] ?? []).map(([from, table]) => [from, table, 'NO ACTION']),
         ].sort(),
@@ -835,9 +804,5 @@ describe('the messaging slice (CORE25 C1)', () => {
     const t = await insert('threads', thread())
     await insert('messages', message(t, { external_id: 'x@y' }))
     expect(await refuse('messages', message(t, { external_id: 'x@y' }))).toMatch(/UNIQUE|constraint/i)
-  })
-
-  it('a second organisation cannot be stored (tenancy is the database)', async () => {
-    expect(await refuse('threads', thread({ organization_id: OTHER_ORG }))).toMatch(/FOREIGN KEY|constraint/i)
   })
 })

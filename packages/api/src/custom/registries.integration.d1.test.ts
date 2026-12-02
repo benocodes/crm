@@ -74,7 +74,6 @@ describe('no module-level state', () => {
     const def = projectsDefinition() as unknown as { columnKinds: Record<string, string> }
     expect(def.columnKinds).toMatchObject({
       id: 'uuid',
-      organization_id: 'uuid',
       created_by: 'uuid',
       created_at: 'timestamp',
       updated_at: 'timestamp',

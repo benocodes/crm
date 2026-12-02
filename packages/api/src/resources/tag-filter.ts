@@ -19,7 +19,7 @@ export const linkedToFilter = (table: string, otherType: string, description?: s
     const T = (c: string) => sql.ref(`${table}.${c}`)
     const otherOnA = sql`("x"."a_type" = ${otherType} and "x"."a_id" = ${value as string} and "x"."b_type" = ${table} and "x"."b_id" = ${T('id')})`
     const otherOnB = sql`("x"."b_type" = ${otherType} and "x"."b_id" = ${value as string} and "x"."a_type" = ${table} and "x"."a_id" = ${T('id')})`
-    return sql<boolean>`exists (select 1 from "associations" as "x" where "x"."organization_id" = ${T('organization_id')} and "x"."deleted_at" is null and (${otherOnA} or ${otherOnB}))`
+    return sql<boolean>`exists (select 1 from "associations" as "x" where "x"."deleted_at" is null and (${otherOnA} or ${otherOnB}))`
   },
 })
 
@@ -50,6 +50,6 @@ export const tagNameFilter = (table: string): CustomFilter => ({
     const exact = sql.raw(qc.dialect === 'd1' ? 'collate binary' : 'collate "C"')
     const tagOnA = sql`("x"."a_type" = 'tags' and "x"."a_id" = "t"."id" and "x"."b_type" = ${table} and "x"."b_id" = ${T('id')})`
     const tagOnB = sql`("x"."b_type" = 'tags' and "x"."b_id" = "t"."id" and "x"."a_type" = ${table} and "x"."a_id" = ${T('id')})`
-    return sql<boolean>`exists (select 1 from "associations" as "x" join "tags" as "t" on "t"."organization_id" = "x"."organization_id" and "t"."deleted_at" is null and "t"."name" = ${value as string} ${exact} where "x"."organization_id" = ${T('organization_id')} and "x"."deleted_at" is null and (${tagOnA} or ${tagOnB}))`
+    return sql<boolean>`exists (select 1 from "associations" as "x" join "tags" as "t" on "t"."deleted_at" is null and "t"."name" = ${value as string} ${exact} where "x"."deleted_at" is null and (${tagOnA} or ${tagOnB}))`
   },
 })

@@ -23,7 +23,6 @@ beforeAll(async () => {
   expect(
     await insert('action_requests', {
       id: id(1),
-      organization_id: ORG,
       created_by: USER,
       created_at: AT,
       updated_at: AT,
@@ -73,7 +72,7 @@ const all = async <T = Record<string, unknown>>(sqlText: string, ...binds: unkno
       .bind(...binds)
       .all()
   ).results ?? []) as T[]
-const base = { organization_id: ORG, created_by: USER, authorised_by: USER, created_at: AT, updated_at: AT }
+const base = { created_by: USER, authorised_by: USER, created_at: AT, updated_at: AT }
 let n = 100
 const eid = (k: number) => `0190b2c4-0000-7000-8000-0000000e${String(k).padStart(4, '0')}`
 /** A queued execution; every call gets its own id and client_ref. */
@@ -209,9 +208,9 @@ describe('action_executions', () => {
       'idx_action_executions_due:0:1',
       'idx_action_executions_idempotency:1:1',
       'idx_action_executions_lease:0:1',
-      'idx_action_executions_organization_operation:0:0',
-      'idx_action_executions_organization_status:0:0',
+      'idx_action_executions_operation:0:0',
       'idx_action_executions_request:1:1',
+      'idx_action_executions_status:0:0',
     ])
   })
 })

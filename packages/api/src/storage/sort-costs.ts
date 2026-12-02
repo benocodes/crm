@@ -16,12 +16,12 @@ export interface SortExemption {
 const COLUMN = "no (column, id) index (D7): a temporary sort over the organisation's live rows"
 const DERIVED =
   'derived field: evaluated per row by a correlated lookup of another table, then sorted in a temporary b-tree'
-// [[CORE188]] D5: action_executions is read through `operation IN (the readable operations)`, so the planner searches idx_action_executions_organization_operation (operation, id)
+// [[CORE188]] D5: action_executions is read through `operation IN (the readable operations)`, so the planner searches idx_action_executions_operation (operation, id)
 // once per operation and every order, `id` included, is a temporary sort over the organisation's executions of those operations.
 const EXECUTION_COLUMN =
   'no (column, id) index (D5): a temporary sort over the executions of the readable operations, a few hundred to a few thousand rows per workspace'
 const EXECUTION_ID =
-  'the visibility predicate is operation IN (the readable operations): the planner searches idx_action_executions_organization_operation (operation, id) per operation, so id order needs a temporary sort, as the unsorted ascending list already does'
+  'the visibility predicate is operation IN (the readable operations): the planner searches idx_action_executions_operation (operation, id) per operation, so id order needs a temporary sort, as the unsorted ascending list already does'
 
 export const STATED_SORT_COSTS: readonly StatedSortCost[] = [
   { list: 'action_executions', sort: 'created_at', reason: EXECUTION_COLUMN },

@@ -3,8 +3,7 @@ import type { D1Like } from './binding.js'
 import { openLocalD1, type LocalD1 } from './test/index.js'
 import { seedDeployment, seedPrincipal } from './test/seed.js'
 
-// [[CORE798]] (CORE796 cycle 1b, D2/D3/D7): no key and no index of the CRM genesis names `organization_id` (the column stays for 1c, with its
-// own single-column key onto `organizations`); a key onto a table is a plain key; the `(organization_id, id)` uniques are gone.
+// [[CORE798]] (CORE796 cycle 1b, D2/D3/D7): no key and no index of the CRM genesis names `organization_id` ([[CORE799]] then dropped the column itself); a key onto a table is a plain key; the `(organization_id, id)` uniques are gone.
 const uid = (n: number) => `0190b2c4-0000-7000-8000-${String(n).padStart(12, '0')}`
 const ORG = uid(1)
 const USER = uid(2)
@@ -56,7 +55,7 @@ describe('the live catalogue: keys and indexes (D2, D3)', () => {
     expect(found).toEqual(['deployment.sqlite_autoindex_deployment_1'])
   })
 
-  it("every key naming organization_id is the column's own single-column key onto organizations, or the organizations row onto the marker", async () => {
+  it('the one key onto organizations or the marker is organizations.id -> deployment (organization_id) ([[CORE799]] D1, D4)', async () => {
     const found: string[] = []
     for (const t of await tables()) {
       const groups = new Map<number, { from: string; table: string; to: string }[]>()
@@ -65,14 +64,31 @@ describe('the live catalogue: keys and indexes (D2, D3)', () => {
       ))
         groups.set(f.id, [...(groups.get(f.id) ?? []), f])
       for (const g of groups.values()) {
-        if (!g.some((f) => f.from === 'organization_id' || f.to === 'organization_id')) continue
-        const own =
-          g.length === 1 && g[0]!.from === 'organization_id' && g[0]!.table === 'organizations' && g[0]!.to === 'id'
-        const marker = t === 'organizations' && g.length === 1 && g[0]!.table === 'deployment'
-        if (!own && !marker) found.push(`${t}: ${g.map((f) => `${f.from}->${f.table}.${f.to}`).join(',')}`)
+        const names = g.some((f) => f.from === 'organization_id' || f.to === 'organization_id')
+        const onto = g[0]!.table === 'organizations' || g[0]!.table === 'deployment'
+        if (!names && !onto) continue
+        const marker =
+          t === 'organizations' &&
+          g.length === 1 &&
+          g[0]!.from === 'id' &&
+          g[0]!.table === 'deployment' &&
+          g[0]!.to === 'organization_id'
+        if (!marker) found.push(`${t}: ${g.map((f) => `${f.from}->${f.table}.${f.to}`).join(',')}`)
       }
     }
     expect(found).toEqual([])
+  })
+
+  it('no CRM table but deployment has an organization_id column, and no index name says organization (CORE799 799.4)', async () => {
+    const withColumn: string[] = []
+    for (const t of await tables())
+      if ((await all<{ name: string }>(`PRAGMA table_info("${t}")`)).some((c) => c.name === 'organization_id'))
+        withColumn.push(t)
+    expect(withColumn).toEqual(['deployment'])
+    const names = (await all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'index'")).map(
+      (r) => r.name,
+    )
+    expect(names.filter((n) => !n.startsWith('sqlite_autoindex_') && /organization/.test(n))).toEqual([])
   })
 
   it('the (organization_id, id) uniques are gone and the renamed indexes carry their short names', async () => {
@@ -91,7 +107,7 @@ describe('the live catalogue: keys and indexes (D2, D3)', () => {
       'idx_memberships_live_unique',
       'idx_associations_live_unique',
       'idx_messages_external_id_unique',
-      'idx_action_requests_organization_status', // 798.6: only idx_<table>_organization_id_<rest> is renamed
+      'idx_action_requests_status', // 799.2: the five idx_action_*_organization_* names lost the word
     ])
       expect(names, n).toContain(n)
     expect(names).not.toContain('idx_memberships_user_id')
@@ -117,7 +133,7 @@ describe('the live catalogue: keys and indexes (D2, D3)', () => {
 })
 
 describe('refusals still hold on the plain keys', () => {
-  const base = { organization_id: ORG, created_by: USER, created_at: AT }
+  const base = { created_by: USER, created_at: AT }
   const T1 = uid(10)
   const T2 = uid(11)
   const M1 = uid(12)
@@ -169,7 +185,6 @@ describe('refusals still hold on the plain keys', () => {
 describe('one live membership per user (D7)', () => {
   const membership = (n: number, userId: string) => ({
     id: uid(n),
-    organization_id: ORG,
     created_by: USER,
     created_at: AT,
     updated_at: AT,

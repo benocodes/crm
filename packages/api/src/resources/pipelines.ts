@@ -22,7 +22,7 @@ const record = z.object({
   updated_at: z.string(),
 })
 
-// [[CORE130]] D6: the name is trimmed, 1-100 characters; `created_by` and `organization_id` are never input.
+// [[CORE130]] D6: the name is trimmed, 1-100 characters; `created_by` is never input.
 const fields = { name: z.string().trim().min(1).max(100) }
 const create = z.strictObject(fields)
 const update = create.partial()
@@ -44,13 +44,12 @@ export const pipelines = withColumnFilters(
       create,
       update,
       filters: { name: { schema: z.string().trim().min(1).max(100) } },
-      conflicts: ({ qc, env, id, values }) => {
+      conflicts: ({ qc, id, values }) => {
         const name = values.name
         if (typeof name !== 'string') return []
         let q = qc.db
           .selectFrom('pipelines')
           .select('pipelines.id')
-          .where('pipelines.organization_id', '=', env.organizationId)
           .where('pipelines.name', '=', name)
           .where('pipelines.deleted_at', 'is', null)
         if (id) q = q.where('pipelines.id', '!=', id)

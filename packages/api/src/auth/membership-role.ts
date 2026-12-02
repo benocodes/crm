@@ -28,7 +28,6 @@ export function membershipRoleRead(
       .select('memberships.role')
       .where('users.auth_provider', '=', a.provider)
       .where('users.auth_subject', '=', a.subject)
-      .where('memberships.organization_id', '=', a.organizationId)
       .where('memberships.deleted_at', 'is', null),
   )
 }

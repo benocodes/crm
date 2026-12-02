@@ -105,7 +105,6 @@ export function acceptHumanOperation(
           id: a.membershipId,
           created_at: at,
           updated_at: at,
-          organization_id: a.organizationId,
           user_id: a.principalId,
           role: a.role,
           created_by: sys.id,
@@ -118,14 +117,13 @@ export function acceptHumanOperation(
         step(qc.db.insertInto('principals').values({ id: a.principalId, kind: 'user', created_at: at })),
         step(user),
         // Before the insert: after it, the condition would see our own row.
-        ...(a.requireNoOwner ? [assertStep(qc, noLiveOwner(a.organizationId))] : []),
+        ...(a.requireNoOwner ? [assertStep(qc, noLiveOwner())] : []),
         step(membership),
         {
           ...step(
             eventStatement(qc, {
               id: a.eventId,
               at,
-              organizationId: a.organizationId,
               actorId: sys.id,
               type: 'membership.created',
               resourceType: 'membership',
@@ -229,7 +227,6 @@ export function linkAgentAccountOperation(a: {
         .updateTable('agents')
         .set({ auth_provider: BUILT_IN_PROVIDER, auth_subject: a.subject, updated_at: at })
         .where('agents.id', '=', a.agentId)
-        .where('agents.organization_id', '=', a.organizationId)
         .where('agents.auth_provider', 'is', null)
         .where('agents.auth_client_id', 'is', null)
         .where('agents.disabled_at', 'is', null)
@@ -241,7 +238,6 @@ export function linkAgentAccountOperation(a: {
             eventStatement(qc, {
               id: a.eventId,
               at,
-              organizationId: a.organizationId,
               actorId: sys.id,
               type: 'agent.updated',
               resourceType: 'agent',
@@ -472,7 +468,6 @@ export function readmitHumanOperation(a: {
           id: a.membershipId,
           created_at: at,
           updated_at: at,
-          organization_id: a.organizationId,
           user_id: userId,
           role: a.role,
           created_by: sys.id,
@@ -482,14 +477,13 @@ export function readmitHumanOperation(a: {
       const steps: Step[] = [
         ...sys.steps,
         ...(a.verifyEmail ? [step(verify)] : []),
-        ...(a.requireNoOwner ? [assertStep(qc, noLiveOwner(a.organizationId))] : []),
+        ...(a.requireNoOwner ? [assertStep(qc, noLiveOwner())] : []),
         step(membership),
         {
           ...step(
             eventStatement(qc, {
               id: a.eventId,
               at,
-              organizationId: a.organizationId,
               actorId: sys.id,
               type: 'membership.created',
               resourceType: 'membership',

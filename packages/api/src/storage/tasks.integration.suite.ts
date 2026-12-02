@@ -52,7 +52,6 @@ export function engineSuite(engineName: EngineName): void {
         type: 'task.created',
         resource_id: value.id,
         actor_id: e.userId,
-        organization_id: e.organizationId,
         before: null,
       })
       expect(event!.after).toEqual(value)

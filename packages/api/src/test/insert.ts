@@ -9,7 +9,7 @@ export const kindsOf = (table: string): Record<string, ColumnKind> => {
   return kinds
 }
 
-/** Fills `id`, `organization_id`, `created_by`, `created_at` and `updated_at` when the table has them and the row omits them. */
+/** Fills `id`, `created_by`, `created_at` and `updated_at` when the table has them and the row omits them. */
 export function withTenantDefaults(
   table: string,
   row: Record<string, unknown>,
@@ -18,7 +18,6 @@ export function withTenantDefaults(
   const kinds = kindsOf(table)
   const out = { ...row }
   if ('id' in kinds) out.id ??= uuidv7()
-  if ('organization_id' in kinds) out.organization_id ??= tenant.organizationId
   if ('created_by' in kinds) out.created_by ??= tenant.userId
   if ('created_at' in kinds) out.created_at ??= SEED_AT
   if ('updated_at' in kinds) out.updated_at ??= SEED_AT

@@ -52,13 +52,13 @@ const needsCurrency = () =>
   new ApiError(400, 'validation_error', 'an amount needs a currency: send currency with amount_minor')
 
 /** The kind of the stage `ref` names, as a scalar subquery ([[CORE130]] D8, D11): in the unit's organisation, so another organisation's stage has no kind. */
-const stageKind = (stageId: unknown, organizationId: unknown) =>
-  sql<string>`(select "pipeline_stages"."kind" from "pipeline_stages" where "pipeline_stages"."id" = ${stageId} and "pipeline_stages"."organization_id" = ${organizationId})`
+const stageKind = (stageId: unknown) =>
+  sql<string>`(select "pipeline_stages"."kind" from "pipeline_stages" where "pipeline_stages"."id" = ${stageId})`
 
 const dealDerived = {
   status: {
     kind: 'text',
-    expression: (_qc, parent) => stageKind(parent('stage_id'), parent('organization_id')),
+    expression: (_qc, parent) => stageKind(parent('stage_id')),
     filters: ['status'],
   },
 } as const satisfies Record<string, DerivedDecl<'text'>>
@@ -66,7 +66,7 @@ const dealDerived = {
 const statusFilter: CustomFilter = {
   schema: z.enum(DEAL_STATUSES).describe('Only deals whose stage is of this kind: open, won or lost.'),
   where: (_qc, value) =>
-    sql<boolean>`exists (select 1 from "pipeline_stages" where "pipeline_stages"."id" = ${sql.ref('deals.stage_id')} and "pipeline_stages"."organization_id" = ${sql.ref('deals.organization_id')} and "pipeline_stages"."kind" = ${value as string})`,
+    sql<boolean>`exists (select 1 from "pipeline_stages" where "pipeline_stages"."id" = ${sql.ref('deals.stage_id')} and "pipeline_stages"."kind" = ${value as string})`,
 }
 
 /**
@@ -118,13 +118,13 @@ export function defineDeals(ext: ExtensionFields | undefined, builtIns: () => Bu
               return typeof values.currency === 'string' ? { currency: values.currency.toUpperCase() } : {}
             },
             createComputed: ({ env, values }) => ({
-              pipeline_id: sql<string>`(select "pipeline_stages"."pipeline_id" from "pipeline_stages" where "pipeline_stages"."id" = ${values.stage_id as string} and "pipeline_stages"."organization_id" = ${env.organizationId})`,
+              pipeline_id: sql<string>`(select "pipeline_stages"."pipeline_id" from "pipeline_stages" where "pipeline_stages"."id" = ${values.stage_id as string})`,
               // D11: a new deal is closed at once when it starts in a won or lost stage.
               closed_at: sql<
                 string | null
-              >`case when ${stageKind(values.stage_id as string, env.organizationId)} = 'open' then null else ${codecs.timestamp.write(env.now)} end`,
+              >`case when ${stageKind(values.stage_id as string)} = 'open' then null else ${codecs.timestamp.write(env.now)} end`,
             }),
-            conflicts: ({ qc, env, op, id, values }) => {
+            conflicts: ({ qc, op, id, values }) => {
               if (op !== 'update' || !id) return []
               const touchesAmount = typeof values.amount_minor === 'number'
               const clearsCurrency = values.currency === null && !('amount_minor' in values)
@@ -138,7 +138,6 @@ export function defineDeals(ext: ExtensionFields | undefined, builtIns: () => Bu
                       .selectFrom('deals')
                       .select(['deals.amount_minor', 'deals.currency'])
                       .where('deals.id', '=', id)
-                      .where('deals.organization_id', '=', env.organizationId)
                       .where('deals.deleted_at', 'is', null),
                   ),
                   refuse: (row) => {

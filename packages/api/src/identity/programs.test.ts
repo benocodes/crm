@@ -93,7 +93,6 @@ describe.each(['postgres', 'd1'] as const)(
 
     const contactRow = (id: string) => ({
       id,
-      organization_id: ORG,
       name: null,
       company_id: null,
       merged_into_id: null,
@@ -106,7 +105,6 @@ describe.each(['postgres', 'd1'] as const)(
     })
     const identityRow = (n: number) => ({
       id: uuid(n),
-      organization_id: ORG,
       kind: 'email',
       value: `m${n}@example.com`,
       contact_id: SOURCE,
@@ -137,7 +135,6 @@ describe.each(['postgres', 'd1'] as const)(
           [mergeReadKeys.source]: contactRow(SOURCE),
           [mergeReadKeys.refs(first)]: Array.from({ length: n }, (_, i) => ({
             id: uuid(i + 500),
-            organization_id: ORG,
             title: `t${i}`,
             description: null,
             status: 'open',

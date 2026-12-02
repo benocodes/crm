@@ -38,7 +38,7 @@ async function instance() {
     bindings: { AUTH_PROVIDER: 'better-auth', AUTH_SECRET: WORKER_SECRET },
   })
   started.push(w)
-  const boot = await bootstrapD1(
+  await bootstrapD1(
     w.d1,
     { organizationName: 'Acme', authProvider: 'better-auth', authOrgId: 'better-auth', publicBaseUrl: BASE },
     { control: openControlDb(w.control) },
@@ -53,7 +53,7 @@ async function instance() {
     authProvider: 'better-auth',
     authSubject: userId,
   })
-  await seedMembership(w.d1, { organizationId: boot.organizationId, userId: principal, role: 'owner' })
+  await seedMembership(w.d1, { userId: principal, role: 'owner' })
   return w
 }
 

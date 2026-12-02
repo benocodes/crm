@@ -166,12 +166,12 @@ const credentialCount = async (subject: string) =>
 async function link(a: Account, role: 'owner' | 'member', o: { live?: boolean } = {}) {
   const id = uuidv7(NOW)
   await seedPrincipal(w.d1, { id, kind: 'user', email: a.email, authProvider: 'better-auth', authSubject: a.subject })
-  if (o.live !== false) await seedMembership(w.d1, { organizationId: orgId, userId: id, role })
+  if (o.live !== false) await seedMembership(w.d1, { userId: id, role })
   return id
 }
 async function linkAgent(a: Account, o: { disabled?: boolean } = {}) {
   const id = uuidv7(NOW)
-  await seedAgent(w.d1, { id, organizationId: orgId, createdBy: bootUser, scopes: ['contacts:read'] })
+  await seedAgent(w.d1, { id, createdBy: bootUser, scopes: ['contacts:read'] })
   await w.d1
     .prepare('update agents set auth_provider = ?, auth_subject = ?, disabled_at = ? where id = ?')
     .bind('better-auth', a.subject, o.disabled ? '2026-10-27T10:00:00.000Z' : null, id)

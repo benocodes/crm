@@ -197,21 +197,9 @@ export function updateAgentOperation(
     ...inner,
     reads: (qc) => ({
       ...inner.reads(qc),
-      form: readMaybe(
-        qc.db
-          .selectFrom('forms')
-          .select('forms.id')
-          .where('forms.id', '=', id)
-          .where('forms.organization_id', '=', env.organizationId),
-      ),
+      form: readMaybe(qc.db.selectFrom('forms').select('forms.id').where('forms.id', '=', id)),
       // [[CORE669]] D5: the connector's consent, read here and never carried in the record (UNLISTED_COLUMNS).
-      consent: readMaybe(
-        qc.db
-          .selectFrom('agents')
-          .select('agents.consented_scopes')
-          .where('agents.id', '=', id)
-          .where('agents.organization_id', '=', env.organizationId),
-      ),
+      consent: readMaybe(qc.db.selectFrom('agents').select('agents.consented_scopes').where('agents.id', '=', id)),
     }),
     build: (found, qc) => {
       const built = inner.build(found, qc) // 404 for an unknown agent comes first
@@ -263,7 +251,6 @@ export function createAgentOperation(env: PreparedEnv, input: unknown): Prepared
               id,
               created_at: at,
               updated_at: at,
-              organization_id: env.organizationId,
               name: values.name as string,
               scopes,
               disabled_at: null,
@@ -274,7 +261,6 @@ export function createAgentOperation(env: PreparedEnv, input: unknown): Prepared
             eventStatement(qc, {
               id: eventId,
               at,
-              organizationId: env.organizationId,
               actorId: env.actor.id,
               type: 'agent.created',
               resourceType: 'agent',
