@@ -116,10 +116,10 @@ describe('search indexes on an empty database and their shape', () => {
       const tables = (
         await all(
           db,
-          "SELECT name FROM sqlite_master WHERE name IN ('companies_search','notes_search','tasks_search') ORDER BY name",
+          "SELECT name FROM sqlite_master WHERE name IN ('companies_search','contacts_search','deals_search','notes_search','tasks_search') ORDER BY name",
         )
       ).map((r) => r.name)
-      expect(tables).toEqual(['companies_search', 'notes_search', 'tasks_search'])
+      expect(tables).toEqual(['companies_search', 'contacts_search', 'deals_search', 'notes_search', 'tasks_search'])
     } finally {
       await fresh.dispose()
     }
@@ -253,13 +253,11 @@ describe('write cost (D5, D14): the index is rewritten only when an indexed colu
     }
   })
 
-  it('a status or timestamp update does not scan the index; a title update does (that scan is the stated cost)', async () => {
+  it('a status or timestamp update does not scan the index; a title update no longer does either (CORE813 813.22: the delete is by rowid through search_keys, a size-independent lookup; it was a full scan of the index, 200+ rows)', async () => {
     expect(
       await readsOf('UPDATE tasks SET updated_at = ?, status = ? WHERE id = ?', DEL, 'done', id(550)),
     ).toBeLessThan(20)
-    expect(await readsOf('UPDATE tasks SET title = ? WHERE id = ?', 'Renamed task', id(551))).toBeGreaterThanOrEqual(
-      200,
-    )
+    expect(await readsOf('UPDATE tasks SET title = ? WHERE id = ?', 'Renamed task', id(551))).toBeLessThan(20)
     expect(await matchIds(d1, 'tasks', quote('renamed'))).toEqual([id(551)])
   })
 })

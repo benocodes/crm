@@ -7058,7 +7058,7 @@
                       "custom": false,
                       "kind": "text",
                       "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "like", "ilike"],
-                      "indexed": false,
+                      "indexed": true,
                       "description": "Filter by status (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: status=ilike.*acme*. A range is two conditions: status=gte.a&status=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send status=eq.<value> for a literal."
                     },
                     {
@@ -7082,7 +7082,7 @@
                       "custom": false,
                       "kind": "uuid",
                       "operators": ["eq", "neq", "in", "is"],
-                      "indexed": false,
+                      "indexed": true,
                       "description": "Filter by assignee_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: assignee_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send assignee_id=eq.<value> for a literal."
                     },
                     {

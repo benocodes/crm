@@ -205,7 +205,7 @@ async function clerkDriver(): Promise<{ driver: Driver; reset(): Promise<void>; 
         id: string
       }
       await w.d1.prepare('update agents set scopes = ? where id = ?').bind(JSON.stringify(scopes), row.id).run()
-      await w.d1.prepare('delete from events').run()
+      // events are append-only: the agent's own events are read by resource id
       return {
         id: row.id,
         token: (client, list) =>

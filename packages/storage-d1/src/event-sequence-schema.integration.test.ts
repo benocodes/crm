@@ -114,10 +114,10 @@ describe('events is append-only (D15)', () => {
     expect((await all(d1, 'SELECT type FROM events WHERE id = ?', id(50))).map((r) => r.type)).toEqual(['task.created'])
   })
 
-  it('still allows DELETE (the harness clears the table)', async () => {
+  it('refuses DELETE with append_only (CORE813 D21); the harness clears the table through its own path', async () => {
     await insertEvent(d1, 51)
-    await run(d1, 'DELETE FROM events WHERE id = ?', id(51))
-    expect(await all(d1, 'SELECT id FROM events WHERE id = ?', id(51))).toEqual([])
+    await expect(run(d1, 'DELETE FROM events WHERE id = ?', id(51))).rejects.toThrow(/append_only/)
+    expect(await all(d1, 'SELECT id FROM events WHERE id = ?', id(51))).toHaveLength(1)
     await insertEvent(d1, 52)
     await clearD1(d1)
     expect(await all(d1, 'SELECT id FROM events')).toEqual([])

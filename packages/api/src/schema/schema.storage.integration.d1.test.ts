@@ -40,6 +40,7 @@ const HIDDEN = [
   'connection_watches',
   'connection_sync_state',
   'connection_sync_cursors',
+  'search_keys',
 ]
 const PRESENT = [
   'events',
@@ -61,7 +62,7 @@ const shownReal = async () =>
       !n.startsWith('sqlite_') &&
       n !== 'd1_migrations' &&
       !n.startsWith('auth_') &&
-      !/^(companies|notes|tasks)_search(_|$)/.test(n) &&
+      !/^(companies|contacts|deals|notes|tasks)_search(_|$)/.test(n) &&
       !HIDDEN.includes(n),
   )
 

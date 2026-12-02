@@ -130,6 +130,28 @@ export const mergeReadKeys = {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 type Loose = Kysely<Record<string, Record<string, unknown>>>
 const loose = (qc: QueryContext): Loose => qc.db as never as Loose
+
+/**
+ * The step set `column` to `value` on exactly the rows `ids` ([[CORE813]] 813.10, 813.12). On D1, `exactly` reads `changes()`, and inside the assertion's INSERT..SELECT it reads 1 after a statement whose trigger writes FTS5 (identities, contacts),
+ * so a catalog table is checked by state instead: the named rows now hold the value. Postgres keeps the row-count check.
+ */
+const rowsSet = (
+  qc: QueryContext,
+  s: Step,
+  table: string,
+  ids: readonly string[],
+  column: string,
+  value: string,
+): Step[] =>
+  qc.dialect === 'postgres' || ids.length === 0
+    ? exactly(qc, s, ids.length)
+    : [
+        s,
+        assertStep(
+          qc,
+          sql<SqlBool>`(select count(*) from ${sql.table(table as never)} where ${memberOf(qc, table as never, 'id' as never, ids)} and ${sql.ref(`${table}.${column}`)} = ${value}) = ${ids.length}`,
+        ),
+      ]
 const notFound = () => new ApiError(404, 'not_found', 'contact not found')
 // [[CORE62]] D16: the edge's other end, and the canonical pair after the source is replaced by the survivor, computed in SQL from the old row.
 const isSource = (src: string) =>
@@ -259,10 +281,13 @@ export function mergeOperation(
           // Always emitted, even for an empty set: the unit's statement count does not depend on the data (D5).
           const dupIds = duplicates.map((r) => r.id as string)
           steps.push(
-            ...exactly(
+            ...rowsSet(
               qc,
               step(where(dupIds).set({ deleted_at: at, updated_at: at }), label('first-mutation')),
-              dupIds.length,
+              entry.table,
+              dupIds,
+              'deleted_at',
+              at,
             ),
           )
           const evs = eventsFor(duplicates)
@@ -284,10 +309,13 @@ export function mergeOperation(
 
         const ids = moving.map((r) => r.id as string)
         steps.push(
-          ...exactly(
+          ...rowsSet(
             qc,
             step(where(ids).set({ [entry.column]: survivorId, updated_at: at }), label('first-mutation')),
-            ids.length,
+            entry.table,
+            ids,
+            entry.column,
+            survivorId,
           ),
         )
         const evs = eventsFor(moving)

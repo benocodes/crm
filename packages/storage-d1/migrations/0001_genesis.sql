@@ -60,6 +60,10 @@ CREATE TABLE tasks (
   additional_props TEXT NOT NULL DEFAULT '{}' CONSTRAINT tasks_additional_props CHECK (json_valid(additional_props) AND json_type(additional_props) = 'object')
 ) STRICT;
 
+CREATE INDEX idx_tasks_assignee_id_status_due_at ON tasks (assignee_id, status, due_at, id);
+
+CREATE INDEX idx_tasks_status_due_at ON tasks (status, due_at, id);
+
 CREATE TABLE companies (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT companies_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
@@ -462,23 +466,31 @@ CREATE INDEX idx_action_executions_status ON action_executions (status, id);
 
 CREATE INDEX idx_action_executions_operation ON action_executions (operation, id);
 
+CREATE TABLE search_keys (
+  n INTEGER PRIMARY KEY,
+  id TEXT NOT NULL UNIQUE
+) STRICT;
+
 CREATE VIRTUAL TABLE companies_search USING fts5(id UNINDEXED, name, domain, tokenize = 'trigram');
 
 CREATE TRIGGER companies_search_ai AFTER INSERT ON companies
 WHEN new.deleted_at IS NULL
 BEGIN
-  INSERT INTO companies_search (id, name, domain) VALUES (new.id, new.name, new.domain);
+  INSERT INTO search_keys (id) VALUES (new.id) ON CONFLICT (id) DO NOTHING;
+  INSERT INTO companies_search (rowid, id, name, domain) SELECT k.n, new.id, new.name, new.domain FROM search_keys k WHERE k.id = new.id;
 END;
 
 CREATE TRIGGER companies_search_au AFTER UPDATE OF name, domain, deleted_at ON companies
 BEGIN
-  DELETE FROM companies_search WHERE id = old.id;
-  INSERT INTO companies_search (id, name, domain) SELECT new.id, new.name, new.domain WHERE new.deleted_at IS NULL;
+  DELETE FROM companies_search WHERE rowid = (SELECT n FROM search_keys WHERE id = old.id);
+  INSERT INTO search_keys (id) SELECT new.id WHERE new.deleted_at IS NULL ON CONFLICT (id) DO NOTHING;
+  INSERT INTO companies_search (rowid, id, name, domain) SELECT k.n, new.id, new.name, new.domain FROM search_keys k WHERE k.id = new.id AND new.deleted_at IS NULL;
 END;
 
 CREATE TRIGGER companies_search_ad AFTER DELETE ON companies
 BEGIN
-  DELETE FROM companies_search WHERE id = old.id;
+  DELETE FROM companies_search WHERE rowid = (SELECT n FROM search_keys WHERE id = old.id);
+  DELETE FROM search_keys WHERE id = old.id;
 END;
 
 CREATE VIRTUAL TABLE notes_search USING fts5(id UNINDEXED, title, content, tokenize = 'trigram');
@@ -486,18 +498,21 @@ CREATE VIRTUAL TABLE notes_search USING fts5(id UNINDEXED, title, content, token
 CREATE TRIGGER notes_search_ai AFTER INSERT ON notes
 WHEN new.deleted_at IS NULL
 BEGIN
-  INSERT INTO notes_search (id, title, content) VALUES (new.id, new.title, new.content);
+  INSERT INTO search_keys (id) VALUES (new.id) ON CONFLICT (id) DO NOTHING;
+  INSERT INTO notes_search (rowid, id, title, content) SELECT k.n, new.id, new.title, new.content FROM search_keys k WHERE k.id = new.id;
 END;
 
 CREATE TRIGGER notes_search_au AFTER UPDATE OF title, content, deleted_at ON notes
 BEGIN
-  DELETE FROM notes_search WHERE id = old.id;
-  INSERT INTO notes_search (id, title, content) SELECT new.id, new.title, new.content WHERE new.deleted_at IS NULL;
+  DELETE FROM notes_search WHERE rowid = (SELECT n FROM search_keys WHERE id = old.id);
+  INSERT INTO search_keys (id) SELECT new.id WHERE new.deleted_at IS NULL ON CONFLICT (id) DO NOTHING;
+  INSERT INTO notes_search (rowid, id, title, content) SELECT k.n, new.id, new.title, new.content FROM search_keys k WHERE k.id = new.id AND new.deleted_at IS NULL;
 END;
 
 CREATE TRIGGER notes_search_ad AFTER DELETE ON notes
 BEGIN
-  DELETE FROM notes_search WHERE id = old.id;
+  DELETE FROM notes_search WHERE rowid = (SELECT n FROM search_keys WHERE id = old.id);
+  DELETE FROM search_keys WHERE id = old.id;
 END;
 
 CREATE VIRTUAL TABLE tasks_search USING fts5(id UNINDEXED, title, description, tokenize = 'trigram');
@@ -505,18 +520,43 @@ CREATE VIRTUAL TABLE tasks_search USING fts5(id UNINDEXED, title, description, t
 CREATE TRIGGER tasks_search_ai AFTER INSERT ON tasks
 WHEN new.deleted_at IS NULL
 BEGIN
-  INSERT INTO tasks_search (id, title, description) VALUES (new.id, new.title, new.description);
+  INSERT INTO search_keys (id) VALUES (new.id) ON CONFLICT (id) DO NOTHING;
+  INSERT INTO tasks_search (rowid, id, title, description) SELECT k.n, new.id, new.title, new.description FROM search_keys k WHERE k.id = new.id;
 END;
 
 CREATE TRIGGER tasks_search_au AFTER UPDATE OF title, description, deleted_at ON tasks
 BEGIN
-  DELETE FROM tasks_search WHERE id = old.id;
-  INSERT INTO tasks_search (id, title, description) SELECT new.id, new.title, new.description WHERE new.deleted_at IS NULL;
+  DELETE FROM tasks_search WHERE rowid = (SELECT n FROM search_keys WHERE id = old.id);
+  INSERT INTO search_keys (id) SELECT new.id WHERE new.deleted_at IS NULL ON CONFLICT (id) DO NOTHING;
+  INSERT INTO tasks_search (rowid, id, title, description) SELECT k.n, new.id, new.title, new.description FROM search_keys k WHERE k.id = new.id AND new.deleted_at IS NULL;
 END;
 
 CREATE TRIGGER tasks_search_ad AFTER DELETE ON tasks
 BEGIN
-  DELETE FROM tasks_search WHERE id = old.id;
+  DELETE FROM tasks_search WHERE rowid = (SELECT n FROM search_keys WHERE id = old.id);
+  DELETE FROM search_keys WHERE id = old.id;
+END;
+
+CREATE VIRTUAL TABLE deals_search USING fts5(id UNINDEXED, name, tokenize = 'trigram');
+
+CREATE TRIGGER deals_search_ai AFTER INSERT ON deals
+WHEN new.deleted_at IS NULL
+BEGIN
+  INSERT INTO search_keys (id) VALUES (new.id) ON CONFLICT (id) DO NOTHING;
+  INSERT INTO deals_search (rowid, id, name) SELECT k.n, new.id, new.name FROM search_keys k WHERE k.id = new.id;
+END;
+
+CREATE TRIGGER deals_search_au AFTER UPDATE OF name, deleted_at ON deals
+BEGIN
+  DELETE FROM deals_search WHERE rowid = (SELECT n FROM search_keys WHERE id = old.id);
+  INSERT INTO search_keys (id) SELECT new.id WHERE new.deleted_at IS NULL ON CONFLICT (id) DO NOTHING;
+  INSERT INTO deals_search (rowid, id, name) SELECT k.n, new.id, new.name FROM search_keys k WHERE k.id = new.id AND new.deleted_at IS NULL;
+END;
+
+CREATE TRIGGER deals_search_ad AFTER DELETE ON deals
+BEGIN
+  DELETE FROM deals_search WHERE rowid = (SELECT n FROM search_keys WHERE id = old.id);
+  DELETE FROM search_keys WHERE id = old.id;
 END;
 
 CREATE TABLE events (
@@ -537,7 +577,12 @@ CREATE INDEX idx_events_resource_id_seq ON events (resource_id, seq);
 
 CREATE INDEX idx_events_type_seq ON events (type, seq);
 
-CREATE TRIGGER events_append_only BEFORE UPDATE ON events
+CREATE TRIGGER events_no_update BEFORE UPDATE ON events
+BEGIN
+  SELECT RAISE(ABORT, 'append_only');
+END;
+
+CREATE TRIGGER events_no_delete BEFORE DELETE ON events
 BEGIN
   SELECT RAISE(ABORT, 'append_only');
 END;
@@ -608,6 +653,66 @@ CREATE TABLE identities (
 CREATE UNIQUE INDEX idx_identities_address_unique ON identities (kind, value) WHERE deleted_at IS NULL;
 
 CREATE INDEX idx_identities_contact_id ON identities (contact_id);
+
+CREATE VIRTUAL TABLE contacts_search USING fts5(id UNINDEXED, name, identities, tokenize = 'trigram');
+
+CREATE TRIGGER contacts_search_ai AFTER INSERT ON contacts
+WHEN new.deleted_at IS NULL
+BEGIN
+  INSERT INTO search_keys (id) SELECT c.id FROM contacts c WHERE c.id = new.id AND c.deleted_at IS NULL ON CONFLICT (id) DO NOTHING;
+  INSERT INTO contacts_search (rowid, id, name, identities)
+  SELECT k.n, c.id, c.name, (SELECT group_concat(i.value, char(10)) FROM identities i WHERE i.contact_id = c.id AND i.deleted_at IS NULL)
+  FROM contacts c JOIN search_keys k ON k.id = c.id WHERE c.id = new.id AND c.deleted_at IS NULL;
+END;
+
+CREATE TRIGGER contacts_search_au AFTER UPDATE OF name, deleted_at ON contacts
+BEGIN
+  DELETE FROM contacts_search WHERE rowid = (SELECT n FROM search_keys WHERE id = old.id);
+  INSERT INTO search_keys (id) SELECT c.id FROM contacts c WHERE c.id = new.id AND c.deleted_at IS NULL ON CONFLICT (id) DO NOTHING;
+  INSERT INTO contacts_search (rowid, id, name, identities)
+  SELECT k.n, c.id, c.name, (SELECT group_concat(i.value, char(10)) FROM identities i WHERE i.contact_id = c.id AND i.deleted_at IS NULL)
+  FROM contacts c JOIN search_keys k ON k.id = c.id WHERE c.id = new.id AND c.deleted_at IS NULL;
+END;
+
+CREATE TRIGGER contacts_search_ad AFTER DELETE ON contacts
+BEGIN
+  DELETE FROM contacts_search WHERE rowid = (SELECT n FROM search_keys WHERE id = old.id);
+  DELETE FROM search_keys WHERE id = old.id;
+END;
+
+CREATE TRIGGER identities_search_ai AFTER INSERT ON identities
+WHEN new.contact_id IS NOT NULL
+BEGIN
+  DELETE FROM contacts_search WHERE rowid = (SELECT n FROM search_keys WHERE id = new.contact_id);
+  INSERT INTO search_keys (id) SELECT c.id FROM contacts c WHERE c.id = new.contact_id AND c.deleted_at IS NULL ON CONFLICT (id) DO NOTHING;
+  INSERT INTO contacts_search (rowid, id, name, identities)
+  SELECT k.n, c.id, c.name, (SELECT group_concat(i.value, char(10)) FROM identities i WHERE i.contact_id = c.id AND i.deleted_at IS NULL)
+  FROM contacts c JOIN search_keys k ON k.id = c.id WHERE c.id = new.contact_id AND c.deleted_at IS NULL;
+END;
+
+CREATE TRIGGER identities_search_au AFTER UPDATE OF contact_id, value, deleted_at ON identities
+BEGIN
+  DELETE FROM contacts_search WHERE rowid = (SELECT n FROM search_keys WHERE id = old.contact_id);
+  DELETE FROM contacts_search WHERE rowid = (SELECT n FROM search_keys WHERE id = new.contact_id);
+  INSERT INTO search_keys (id) SELECT c.id FROM contacts c WHERE c.id = old.contact_id AND c.deleted_at IS NULL ON CONFLICT (id) DO NOTHING;
+  INSERT INTO contacts_search (rowid, id, name, identities)
+  SELECT k.n, c.id, c.name, (SELECT group_concat(i.value, char(10)) FROM identities i WHERE i.contact_id = c.id AND i.deleted_at IS NULL)
+  FROM contacts c JOIN search_keys k ON k.id = c.id WHERE c.id = old.contact_id AND c.deleted_at IS NULL;
+  INSERT INTO search_keys (id) SELECT c.id FROM contacts c WHERE c.id = new.contact_id AND c.deleted_at IS NULL AND new.contact_id IS NOT old.contact_id ON CONFLICT (id) DO NOTHING;
+  INSERT INTO contacts_search (rowid, id, name, identities)
+  SELECT k.n, c.id, c.name, (SELECT group_concat(i.value, char(10)) FROM identities i WHERE i.contact_id = c.id AND i.deleted_at IS NULL)
+  FROM contacts c JOIN search_keys k ON k.id = c.id WHERE c.id = new.contact_id AND c.deleted_at IS NULL AND new.contact_id IS NOT old.contact_id;
+END;
+
+CREATE TRIGGER identities_search_ad AFTER DELETE ON identities
+WHEN old.contact_id IS NOT NULL
+BEGIN
+  DELETE FROM contacts_search WHERE rowid = (SELECT n FROM search_keys WHERE id = old.contact_id);
+  INSERT INTO search_keys (id) SELECT c.id FROM contacts c WHERE c.id = old.contact_id AND c.deleted_at IS NULL ON CONFLICT (id) DO NOTHING;
+  INSERT INTO contacts_search (rowid, id, name, identities)
+  SELECT k.n, c.id, c.name, (SELECT group_concat(i.value, char(10)) FROM identities i WHERE i.contact_id = c.id AND i.deleted_at IS NULL)
+  FROM contacts c JOIN search_keys k ON k.id = c.id WHERE c.id = old.contact_id AND c.deleted_at IS NULL;
+END;
 
 CREATE TABLE forms (
   id TEXT PRIMARY KEY NOT NULL REFERENCES agents (id),

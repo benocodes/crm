@@ -191,7 +191,15 @@ export async function clearD1(d1: D1Like): Promise<void> {
   for (const reference of CRM_REFERENCE_TABLES) tables.delete(reference)
   const known = order.filter((t) => tables.has(t))
   const rest = [...tables].filter((t) => !order.includes(t))
-  const statements = [...rest, ...known].map((t) => d1.prepare(`DELETE FROM "${t}"`))
+  // Virtual (search) tables go last: an identity or contact delete fires triggers that touch `contacts_search`, so emptying it first would leave rows behind.
+  const virtualLast = [
+    ...rest.filter((t) => !virtual.includes(t) && t !== 'search_keys'),
+    ...known,
+    // `search_keys` after the source tables, whose delete triggers remove their keys; the virtual tables after it.
+    ...rest.filter((t) => t === 'search_keys'),
+    ...rest.filter((t) => virtual.includes(t)),
+  ]
+  const statements = virtualLast.map((t) => d1.prepare(`DELETE FROM "${t}"`))
   // An append-only table refuses DELETE by trigger (`control_audit`, [[CORE245]] P5). A test helper that empties between tests drops exactly those `BEFORE DELETE` triggers and recreates them from their
   // own stored SQL, all in the one batch (atomic: a failure leaves the triggers in place), so the schema afterwards is byte-for-byte the one the migrations made.
   const guards = ((

@@ -112,7 +112,7 @@ describe('dispatch core (D4, D20)', () => {
   })
 
   it('a subscription created on an empty feed holds the nil position and is dispatched from the start: its first event is delivered and the cursor moves onto it', async () => {
-    await k.crm('delete from events')
+    await k.reset()
     const made = await k.create(await agentWith())
     expect(await k.cursorOf(made.id)).toBe(NIL_CURSOR)
     const first = await k.rawEvent('task.created')

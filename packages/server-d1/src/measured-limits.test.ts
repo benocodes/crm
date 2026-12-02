@@ -536,10 +536,11 @@ describe('search index cost (CORE194 D14)', () => {
       await grow(500, 1500)
       const large = await measure(1500)
       console.info('CORE194 search cost', JSON.stringify({ small, large }))
-      // shape: a match reads on the order of its page, an indexed edit or delete reads about the whole index, an unindexed update reads a handful
+      // shape: a match reads on the order of its page, an indexed edit or delete reads a handful (keyed, CORE813), an unindexed update reads a handful
       expect(large.matchRare[1]).toBeLessThan(20)
-      expect(large.editReads).toBeGreaterThan(small.editReads)
-      expect(large.editReads).toBeGreaterThanOrEqual(1500)
+      // CORE813 813.22: the delete is by rowid through search_keys, so an indexed edit no longer reads the whole index (it read about 1,500 at N = 1,500): it reads the same handful at both sizes.
+      expect(large.editReads).toBe(small.editReads)
+      expect(large.editReads).toBeLessThan(20)
       expect(large.stampReads).toBeLessThan(20)
 
       // size: the payload bytes of the FTS5 shadow tables (pragma page_count and dbstat are not available in workerd): `_data` holds the
@@ -575,4 +576,113 @@ describe('search index cost (CORE194 D14)', () => {
       await local.dispose()
     }
   }, 180_000)
+})
+
+// CORE813 813.3 (CORE194 D5's deferred measurement): what the contacts index's identity triggers cost at 1,500 and 10,000 contacts (two identities
+// each), local Miniflare, `meta.rows_read` / `rows_written`. Facts, not thresholds: no assertion gates the numbers; they are quoted in RESULT.md
+// against 813.3's line (a captured message with four new addresses reading more than 100,000 rows at 10,000 contacts).
+describe('contacts search index cost (CORE813 813.3)', () => {
+  const ORG = '0190b2c4-0000-7000-8000-00000000a001'
+  const USER = '0190b2c4-0000-7000-8000-00000000b001'
+  const AT = '2026-10-22T09:00:00.000Z'
+  const cid = (n: number) => `0190b2c4-0000-7000-8000-${String(n).padStart(12, '0')}`
+  const iid = (n: number) => `0190b2c4-0000-7000-9000-${String(n).padStart(12, '0')}`
+
+  it('records the rows read and written by an identity insert, a contact rename and a capture of four new addresses', async () => {
+    const local = await openLocalD1(['COST'])
+    try {
+      const d = local.bindings.COST!
+      await seedDeployment(d, { organizationId: ORG })
+      await seedPrincipal(d, { id: USER, kind: 'user' })
+      const addContact = (n: number, address: string) => [
+        d
+          .prepare('INSERT INTO contacts (id, created_by, created_at, updated_at, name) VALUES (?, ?, ?, ?, ?)')
+          .bind(cid(n), USER, AT, AT, `Person ${n}`),
+        d
+          .prepare(
+            "INSERT INTO identities (id, created_by, created_at, updated_at, kind, value, contact_id) VALUES (?, ?, ?, ?, 'email', ?, ?)",
+          )
+          .bind(iid(n), USER, AT, AT, address, cid(n)),
+      ]
+      const grow = async (from: number, to: number) => {
+        for (let i = from; i < to; i += 100) {
+          const st = []
+          for (let j = i; j < Math.min(i + 100, to); j++) {
+            st.push(...addContact(j + 1, `p${j}@grow.example`))
+            st.push(
+              d
+                .prepare(
+                  "INSERT INTO identities (id, created_by, created_at, updated_at, kind, value, contact_id) VALUES (?, ?, ?, ?, 'phone', ?, ?)",
+                )
+                .bind(iid(500_000 + j), USER, AT, AT, `+1555${String(1_000_000 + j)}`, cid(j + 1)),
+            )
+          }
+          await d.batch(st)
+        }
+      }
+      const meta = (r: unknown) => (r as { meta: { rows_read: number; rows_written: number } }).meta
+      const measure = async (n: number) => {
+        const insert = meta(
+          await d
+            .prepare(
+              "INSERT INTO identities (id, created_by, created_at, updated_at, kind, value, contact_id) VALUES (?, ?, ?, ?, 'email', ?, ?)",
+            )
+            .bind(iid(900_000 + n), USER, AT, AT, `extra${n}@added.example`, cid(Math.floor(n / 2)))
+            .run(),
+        )
+        const rename = meta(
+          await d
+            .prepare('UPDATE contacts SET name = ? WHERE id = ?')
+            .bind(`Renamed ${n}`, cid(Math.floor(n / 3)))
+            .run(),
+        )
+        // One real captured message with four new addresses (default sent_and_received policy) through the capture unit.
+        const m = meterD1(d)
+        const binding = d1Binding(m.d1, { organizationId: ORG, authProvider: 'clerk', authOrgId: 'org_x' })
+        const conn = uuidv7(new Date(AT))
+        await ensureConnection(binding, { organizationId: ORG, userId: USER }, conn)
+        const msg = captureMessage(ORG, {
+          participants: [1, 2, 3, 4].map((k) => ({
+            kind: 'email' as const,
+            value: `new${k}@capture${n}.example`,
+            role: k === 1 ? ('from' as const) : ('to' as const),
+          })),
+        })
+        // The capture's own resolve read scans identities (about two rows per identity, with or without the search triggers: unrelated to them); the triggers run in the write unit, so that batch's reads are measured apart.
+        let unitRead = 0
+        const batch0 = m.d1.batch.bind(m.d1)
+        ;(m.d1 as { batch: unknown }).batch = async (sts: Parameters<typeof batch0>[0]) => {
+          const r = await batch0(sts)
+          if (r.some((x) => (x.meta as { rows_written?: number } | undefined)?.rows_written))
+            unitRead += r.reduce((a, x) => a + ((x.meta as { rows_read?: number } | undefined)?.rows_read ?? 0), 0)
+          return r
+        }
+        m.start()
+        await execute(
+          binding,
+          { kind: 'tenant', actorId: USER, organizationId: ORG },
+          recordMessagesOperation(tenantEnv({ organizationId: ORG, userId: USER, agentId: USER }, new Date(AT)), {
+            source: { kind: 'connection', id: conn },
+            channel: 'email',
+            messages: [msg],
+          }),
+        )
+        const taken = m.take()
+        const capture = { read: taken.rowsRead, written: taken.rowsWritten, writeUnitRead: unitRead }
+        return { n, identityInsert: insert, contactRename: rename, captureFourNew: capture }
+      }
+      await grow(0, 1500)
+      const small = await measure(1500)
+      await grow(1500, 10_000)
+      const large = await measure(10_000)
+      console.info('CORE813 contacts search cost', JSON.stringify({ small, large }))
+      // 813.23: none of the three grows with the contact count (the search deletes are by rowid through search_keys, 813.22).
+      expect(large.identityInsert.rows_read - small.identityInsert.rows_read).toBeLessThanOrEqual(50)
+      expect(large.contactRename.rows_read - small.contactRename.rows_read).toBeLessThanOrEqual(50)
+      expect(large.captureFourNew.writeUnitRead - small.captureFourNew.writeUnitRead).toBeLessThanOrEqual(50)
+      expect(large.n).toBe(10_000)
+    } finally {
+      await local.dispose()
+    }
+  }, 300_000)
 })

@@ -4,6 +4,7 @@ import {
   bind,
   boundIds,
   codecs,
+  assertStep,
   exactly,
   jsonRows,
   memberOf,
@@ -249,19 +250,23 @@ export function resolveProgram(
             { id: 'uuid', contact_id: 'uuid' },
             promoted.map((p) => ({ id: p.before.id, contact_id: p.contactId })),
           )
-        steps.push(
-          ...exactly(
-            qc,
-            step(
-              sql`update "identities" set "contact_id" = (select ${sql.ref('r.contact_id')} from ${promoteSet()} where ${sql.ref('r.id')} = "identities"."id"),
+        const promote = step(
+          sql`update "identities" set "contact_id" = (select ${sql.ref('r.contact_id')} from ${promoteSet()} where ${sql.ref('r.id')} = "identities"."id"),
                 "updated_at" = ${bind(qc, 'timestamp', at)}
               where "identities"."deleted_at" is null
                 and "identities"."own" = ${bind(qc, 'boolean', false)} and "identities"."contact_id" is null
                 and "identities"."id" in (select ${sql.ref('r.id')} from ${promoteSet()})`.compile(qc.db),
-            ),
-            promoted.length,
-          ),
         )
+        // [[CORE813]] 813.10, 813.12: inside the assertion's INSERT..SELECT, D1's `changes()` reads 1 after a statement whose trigger writes FTS5 (the contacts search trigger), so there the promotion is checked by state (every named identity now holds its contact); Postgres keeps the row count.
+        if (qc.dialect === 'postgres') steps.push(...exactly(qc, promote, promoted.length))
+        else
+          steps.push(
+            promote,
+            assertStep(
+              qc,
+              sql<SqlBool>`(select count(*) from ${promoteSet()} join "identities" as "i" on "i"."id" = ${sql.ref('r.id')} and "i"."contact_id" = ${sql.ref('r.contact_id')}) = ${promoted.length}`,
+            ),
+          )
       }
       const first = steps.findIndex(() => true)
       if (first >= 0) steps[first] = { ...steps[first]!, label: 'first-mutation' }
