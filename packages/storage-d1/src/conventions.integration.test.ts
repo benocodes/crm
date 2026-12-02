@@ -3,6 +3,7 @@ import {
   CONVENTION_EXEMPTIONS,
   CRM_REFERENCE_TABLES,
   checkConventions,
+  checkOrder,
   openLocalD1,
   readCatalogue,
   type LocalD1,
@@ -25,6 +26,19 @@ describe('the CRM database follows the schema conventions', () => {
 
   it('has no problem under C1-C8 in the control database (the auth_* block is outside, D3), with every exemption naming a live column', async () => {
     const problems = checkConventions(await readCatalogue(local.bindings.CONTROL!), CONVENTION_EXEMPTIONS, 'control')
+    expect(problems.map((p) => `${p.rule} ${p.object}: ${p.message}`)).toEqual([])
+  })
+})
+
+// [[CORE796]] D27, [[CORE820]] (C11 column_order, C12 table_order): both genesis files list the key first and the bookkeeping last, constraints as checks, foreign keys, uniques,
+// and create each table after what it references, with its indexes, triggers and search table directly after it. The rules are proven in `test/conventions.test.ts`.
+describe('both databases hold one column order and one table order (C11, C12)', () => {
+  it('the CRM database has no column_order or table_order problem', async () => {
+    const problems = checkOrder(await readCatalogue(local.bindings.CRM!), 'crm')
+    expect(problems.map((p) => `${p.rule} ${p.object}: ${p.message}`)).toEqual([])
+  })
+  it('the control database has no column_order or table_order problem (the auth_* block is outside)', async () => {
+    const problems = checkOrder(await readCatalogue(local.bindings.CONTROL!), 'control')
     expect(problems.map((p) => `${p.rule} ${p.object}: ${p.message}`)).toEqual([])
   })
 })

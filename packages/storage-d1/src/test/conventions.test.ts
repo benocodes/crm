@@ -5,6 +5,7 @@ import {
   canonicalLength,
   canonicalTimestamp,
   checkConventions,
+  checkOrder,
   type ConventionExemption,
   openLocalD1,
   readCatalogue,
@@ -384,6 +385,241 @@ describe('the conventions checker, one violating table per rule', () => {
         if (t.startsWith('view:')) await d1.prepare(`DROP VIEW IF EXISTS ${t.slice(5)}`).run()
         else await d1.prepare(`DROP TABLE IF EXISTS ${t}`).run()
       }
+    }
+  })
+})
+
+// C11 column_order and C12 table_order ([[CORE796]] D27, [[CORE820]]): proven on small real tables in the same local D1, one violation per case.
+// The object of a problem is the table (C11) or `table -> referenced` / the index, trigger or search table (C12).
+type OrderCase = {
+  name: string
+  sql: string[]
+  drop: string[]
+  expect: string[]
+  database?: 'crm' | 'control'
+}
+const TS = (c: string) => `${c} TEXT NOT NULL`
+const orderCases: OrderCase[] = [
+  {
+    name: 'a clean table: key, own columns, bookkeeping tail',
+    sql: [
+      `CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL, name TEXT, additional_props TEXT, created_by TEXT, ${TS('created_at')}, ${TS('updated_at')}, updated_by TEXT, deleted_at TEXT, CHECK (name <> ''), FOREIGN KEY (created_by) REFERENCES t (id), UNIQUE (name)) STRICT`,
+    ],
+    drop: ['t'],
+    expect: [],
+  },
+  {
+    name: 'C11 events-shaped key head: seq, id',
+    sql: [
+      'CREATE TABLE t (seq INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, id TEXT NOT NULL UNIQUE, type TEXT, created_at TEXT) STRICT',
+    ],
+    drop: ['t'],
+    expect: [],
+  },
+  {
+    name: 'C11 a composite key leads the columns',
+    sql: [
+      'CREATE TABLE t (connector TEXT NOT NULL, name TEXT NOT NULL, value TEXT, updated_at TEXT, updated_by TEXT, PRIMARY KEY (connector, name)) STRICT',
+    ],
+    drop: ['t'],
+    expect: [],
+  },
+  {
+    name: 'C11 a table with no key still ends in its bookkeeping',
+    sql: ['CREATE TABLE t (ok INTEGER NOT NULL, created_at TEXT) STRICT'],
+    drop: ['t'],
+    expect: [],
+  },
+  {
+    name: 'C11 an own column before the key',
+    sql: ['CREATE TABLE t (name TEXT, id TEXT PRIMARY KEY NOT NULL) STRICT'],
+    drop: ['t'],
+    expect: ['column_order t'],
+  },
+  {
+    name: 'C11 id does not follow seq',
+    sql: ['CREATE TABLE t (seq INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, type TEXT, id TEXT NOT NULL UNIQUE) STRICT'],
+    drop: ['t'],
+    expect: ['column_order t'],
+  },
+  {
+    name: 'C11 a column after the bookkeeping tail',
+    sql: ['CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL, created_at TEXT, name TEXT) STRICT'],
+    drop: ['t'],
+    expect: ['column_order t'],
+  },
+  {
+    name: 'C11 created_by before the own columns',
+    sql: ['CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL, created_by TEXT, name TEXT, created_at TEXT) STRICT'],
+    drop: ['t'],
+    expect: ['column_order t'],
+  },
+  {
+    name: 'C11 bookkeeping in the wrong order (created_at before created_by)',
+    sql: ['CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL, created_at TEXT, created_by TEXT) STRICT'],
+    drop: ['t'],
+    expect: ['column_order t'],
+  },
+  {
+    name: 'C11 additional_props after deleted_at',
+    sql: ['CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL, deleted_at TEXT, additional_props TEXT) STRICT'],
+    drop: ['t'],
+    expect: ['column_order t'],
+  },
+  {
+    name: 'C11 updated_by before updated_at',
+    sql: ['CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL, updated_by TEXT, updated_at TEXT) STRICT'],
+    drop: ['t'],
+    expect: ['column_order t'],
+  },
+  {
+    name: 'C11 a foreign key before a check',
+    sql: [
+      'CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL, p TEXT, FOREIGN KEY (p) REFERENCES t (id), CHECK (p <> id)) STRICT',
+    ],
+    drop: ['t'],
+    expect: ['column_order t'],
+  },
+  {
+    name: 'C11 a unique before a foreign key',
+    sql: [
+      'CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL, p TEXT, UNIQUE (p), FOREIGN KEY (p) REFERENCES t (id)) STRICT',
+    ],
+    drop: ['t'],
+    expect: ['column_order t'],
+  },
+  {
+    name: 'C11 a unique before a check',
+    sql: [
+      'CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL, p TEXT, CONSTRAINT t_u UNIQUE (p), CONSTRAINT t_c CHECK (p <> id)) STRICT',
+    ],
+    drop: ['t'],
+    expect: ['column_order t'],
+  },
+  {
+    name: 'C11 the control database is held to it too',
+    database: 'control',
+    sql: ['CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL, created_at TEXT, name TEXT) STRICT'],
+    drop: ['t'],
+    expect: ['column_order t'],
+  },
+  {
+    name: 'C11 the Better Auth block is outside the rule',
+    database: 'control',
+    sql: ['CREATE TABLE auth_t (created_at TEXT, id TEXT PRIMARY KEY NOT NULL) STRICT'],
+    drop: ['auth_t'],
+    expect: [],
+  },
+  // C12
+  {
+    name: 'C12 each table after what it references',
+    sql: [
+      'CREATE TABLE a (id TEXT PRIMARY KEY NOT NULL) STRICT',
+      'CREATE TABLE b (id TEXT PRIMARY KEY NOT NULL, a_id TEXT REFERENCES a (id)) STRICT',
+      'CREATE INDEX idx_b_a ON b (a_id)',
+      'CREATE TABLE c (id TEXT PRIMARY KEY NOT NULL, c_id TEXT REFERENCES c (id)) STRICT',
+    ],
+    drop: ['c', 'b', 'a'],
+    expect: [],
+  },
+  {
+    name: 'C12 a table before the one it references',
+    sql: [
+      'CREATE TABLE b (id TEXT PRIMARY KEY NOT NULL, a_id TEXT REFERENCES a (id)) STRICT',
+      'CREATE TABLE a (id TEXT PRIMARY KEY NOT NULL) STRICT',
+    ],
+    drop: ['b', 'a'],
+    expect: ['table_order b -> a'],
+  },
+  {
+    name: 'C12 a composite key onto a later table',
+    sql: [
+      'CREATE TABLE b (id TEXT PRIMARY KEY NOT NULL, x TEXT, y TEXT, FOREIGN KEY (x, y) REFERENCES a (x, y)) STRICT',
+      'CREATE TABLE a (x TEXT, y TEXT, PRIMARY KEY (x, y)) STRICT',
+    ],
+    drop: ['b', 'a'],
+    expect: ['table_order b -> a'],
+  },
+  {
+    name: 'C12 an index below the next table',
+    sql: [
+      'CREATE TABLE a (id TEXT PRIMARY KEY NOT NULL, v TEXT) STRICT',
+      'CREATE TABLE b (id TEXT PRIMARY KEY NOT NULL) STRICT',
+      'CREATE INDEX idx_a_v ON a (v)',
+    ],
+    drop: ['b', 'a'],
+    expect: ['table_order idx_a_v'],
+  },
+  {
+    name: 'C12 a trigger below the next table',
+    sql: [
+      'CREATE TABLE a (id TEXT PRIMARY KEY NOT NULL) STRICT',
+      'CREATE TABLE b (id TEXT PRIMARY KEY NOT NULL) STRICT',
+      "CREATE TRIGGER a_append_only BEFORE UPDATE ON a BEGIN SELECT RAISE(ABORT, 'append_only'); END",
+    ],
+    drop: ['b', 'a'],
+    expect: ['table_order a_append_only'],
+  },
+  {
+    name: 'C12 an index and a trigger directly after their table',
+    sql: [
+      'CREATE TABLE a (id TEXT PRIMARY KEY NOT NULL, v TEXT) STRICT',
+      'CREATE INDEX idx_a_v ON a (v)',
+      "CREATE TRIGGER a_append_only BEFORE UPDATE ON a BEGIN SELECT RAISE(ABORT, 'append_only'); END",
+      'CREATE TABLE b (id TEXT PRIMARY KEY NOT NULL) STRICT',
+    ],
+    drop: ['b', 'a'],
+    expect: [],
+  },
+  {
+    name: 'C12 a search table below the next table, and its shadow tables are not base tables',
+    sql: [
+      'CREATE TABLE a (id TEXT PRIMARY KEY NOT NULL, name TEXT) STRICT',
+      'CREATE VIRTUAL TABLE a_search USING fts5(id UNINDEXED, name)',
+      'CREATE TABLE b (id TEXT PRIMARY KEY NOT NULL) STRICT',
+    ],
+    drop: ['b', 'a_search', 'a'],
+    expect: [],
+  },
+  {
+    name: 'C12 a search table created after the next table',
+    sql: [
+      'CREATE TABLE a (id TEXT PRIMARY KEY NOT NULL, name TEXT) STRICT',
+      'CREATE TABLE b (id TEXT PRIMARY KEY NOT NULL) STRICT',
+      'CREATE VIRTUAL TABLE a_search USING fts5(id UNINDEXED, name)',
+    ],
+    drop: ['a_search', 'b', 'a'],
+    expect: ['table_order a_search'],
+  },
+  {
+    name: 'C12 a search table before its table',
+    sql: [
+      'CREATE VIRTUAL TABLE a_search USING fts5(id UNINDEXED, name)',
+      'CREATE TABLE a (id TEXT PRIMARY KEY NOT NULL, name TEXT) STRICT',
+    ],
+    drop: ['a', 'a_search'],
+    expect: ['table_order a_search'],
+  },
+  {
+    name: 'C12 control database: held too',
+    database: 'control',
+    sql: [
+      'CREATE TABLE b (id TEXT PRIMARY KEY NOT NULL, a_id TEXT REFERENCES a (id)) STRICT',
+      'CREATE TABLE a (id TEXT PRIMARY KEY NOT NULL) STRICT',
+    ],
+    drop: ['b', 'a'],
+    expect: ['table_order b -> a'],
+  },
+]
+
+describe('C11 column_order and C12 table_order, one violating table per case', () => {
+  it.each(orderCases)('$name', async (c) => {
+    for (const s of c.sql) await d1.prepare(s).run()
+    try {
+      const problems = checkOrder(await readCatalogue(d1), c.database ?? 'crm')
+      expect(problems.map((p) => `${p.rule} ${p.object}`).sort()).toEqual([...c.expect].sort())
+    } finally {
+      for (const t of c.drop) await d1.prepare(`DROP TABLE IF EXISTS ${t}`).run()
     }
   })
 })

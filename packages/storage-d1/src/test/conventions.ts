@@ -16,6 +16,8 @@ export type ConventionRule =
   | 'keyword_case'
   | 'view_admitted'
   | 'exemption_stale'
+  | 'column_order'
+  | 'table_order'
 
 export interface ConventionProblem {
   readonly rule: ConventionRule
@@ -40,6 +42,8 @@ export interface CatalogueColumn {
   readonly notnull: boolean
   /** `pragma table_xinfo` hidden: 0 for an ordinary column. */
   readonly hidden?: number
+  /** `pragma table_xinfo` pk: the 1-based place in the primary key, 0 when the column is not part of it. */
+  readonly pk?: number
 }
 export interface CatalogueForeignKey {
   readonly id: number
@@ -60,6 +64,8 @@ export interface CatalogueIndexInfo {
 }
 export interface CatalogueTable {
   readonly name: string
+  /** The row's place in `sqlite_master` (creation order). */
+  readonly position: number
   readonly sql: string
   readonly columns: readonly CatalogueColumn[]
   readonly foreignKeys: readonly CatalogueForeignKey[]
@@ -67,6 +73,8 @@ export interface CatalogueTable {
 }
 export interface CatalogueObject {
   readonly name: string
+  /** The row's place in `sqlite_master` (creation order). */
+  readonly position: number
   readonly tbl_name: string
   readonly sql: string | null
 }
@@ -503,6 +511,13 @@ export function checkConventions(
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// C11 column_order and C12 table_order ([[CORE796]] D27, [[CORE820]])
+
+export function checkOrder(_catalogue: Catalogue, _database: ConventionDatabase): ConventionProblem[] {
+  return []
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Reading the live catalogue
 
 async function rows<T>(d1: D1Like, sql: string): Promise<T[]> {
@@ -516,11 +531,13 @@ export async function readCatalogue(d1: D1Like): Promise<Catalogue> {
       d1,
       'SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY rowid',
     )
-  ).filter((r) => !r.tbl_name.startsWith('_cf_') && !(r.type === 'table' && r.name.startsWith('sqlite_')))
+  )
+    .map((r, position) => ({ ...r, position }))
+    .filter((r) => !r.tbl_name.startsWith('_cf_') && !(r.type === 'table' && r.name.startsWith('sqlite_')))
   const tables: CatalogueTable[] = []
   for (const m of master.filter((r) => r.type === 'table' && r.sql !== null)) {
     const q = `"${m.name.replace(/"/g, '""')}"`
-    const cols = await rows<{ name: string; type: string; notnull: number; hidden: number }>(
+    const cols = await rows<{ name: string; type: string; notnull: number; hidden: number; pk: number }>(
       d1,
       `PRAGMA table_xinfo(${q})`,
     )
@@ -545,17 +562,24 @@ export async function readCatalogue(d1: D1Like): Promise<Catalogue> {
     }
     tables.push({
       name: m.name,
+      position: m.position,
       sql: m.sql!,
-      columns: cols.map((c) => ({ name: c.name, type: c.type, notnull: c.notnull === 1, hidden: c.hidden })),
+      columns: cols.map((c) => ({ name: c.name, type: c.type, notnull: c.notnull === 1, hidden: c.hidden, pk: c.pk })),
       foreignKeys: fks,
       indexes,
     })
   }
   return {
     tables,
-    indexes: master.filter((r) => r.type === 'index').map(({ name, tbl_name, sql }) => ({ name, tbl_name, sql })),
-    triggers: master.filter((r) => r.type === 'trigger').map(({ name, tbl_name, sql }) => ({ name, tbl_name, sql })),
-    views: master.filter((r) => r.type === 'view').map(({ name, tbl_name, sql }) => ({ name, tbl_name, sql })),
+    indexes: master
+      .filter((r) => r.type === 'index')
+      .map(({ name, tbl_name, sql, position }) => ({ name, position, tbl_name, sql })),
+    triggers: master
+      .filter((r) => r.type === 'trigger')
+      .map(({ name, tbl_name, sql, position }) => ({ name, position, tbl_name, sql })),
+    views: master
+      .filter((r) => r.type === 'view')
+      .map(({ name, tbl_name, sql, position }) => ({ name, position, tbl_name, sql })),
   }
 }
 
