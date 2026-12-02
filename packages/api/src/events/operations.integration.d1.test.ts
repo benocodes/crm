@@ -53,17 +53,7 @@ const must = async (path: string, init: Parameters<typeof call>[2]) => {
   expect(r.status, `${init?.method} ${path}: ${r.text}`).toBeLessThan(300)
   return r.body
 }
-const KEYS = [
-  'actor_id',
-  'after',
-  'before',
-  'created_at',
-  'id',
-  'organization_id',
-  'resource_id',
-  'resource_type',
-  'type',
-]
+const KEYS = ['actor_id', 'after', 'before', 'created_at', 'id', 'resource_id', 'resource_type', 'type']
 const list = async (scopes: string[], query = '') => call(scopes, `/api/v1/events${query ? `?${query}` : ''}`)
 const ids = (r: { body: { data: { id: string }[] } }) => r.body.data.map((x) => x.id)
 /** A raw event row (setup only), in insert order, which is `seq` order. */
@@ -265,14 +255,11 @@ describe('record shape and get (D3, D6)', () => {
     for (const ev of r.body.data) {
       expect(Object.keys(ev).sort()).toEqual(KEYS)
       expect(ev.created_at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/)
-      expect([ev.organization_id, ev.actor_id, ev.resource_type, ev.resource_id]).toEqual([
-        e.organizationId,
-        e.userId,
-        'task',
-        task.id,
-      ])
+      expect([ev.actor_id, ev.resource_type, ev.resource_id]).toEqual([e.userId, 'task', task.id])
       expect(ev.after).toEqual(expect.objectContaining({ id: task.id }))
     }
+    // [[CORE796]] D6: no organization_id anywhere in the answer, the snapshots included.
+    expect(r.text).not.toContain('organization_id')
     expect(r.body.data[0].before).toBeNull()
     expect(r.body.data[1].before.title).toBe('one')
     expect(r.body.data[1].after.title).toBe('two')
