@@ -66,7 +66,6 @@ export function engineSuite(engineName: EngineName): void {
             'kind',
             'external_id',
             'in_reply_to',
-            'author',
             'occurred_at',
             'preview',
             'version',
@@ -76,12 +75,7 @@ export function engineSuite(engineName: EngineName): void {
             'created_at',
           ].sort(),
         )
-        expect(m.author).toEqual({
-          user_id: 'jane@acme.test',
-          user_name: 'jane@acme.test',
-          full_name: 'Jane',
-          is_bot: false,
-        })
+        expect(m).not.toHaveProperty('author')
         expect(m.version).toBe(1)
         expect(m.attachments.map((a: any) => a.position)).toEqual([0, 1, 2])
         expect(m.attachments[0]).toMatchObject({ type: 'file', fetch_status: 'stored', inline: false })
@@ -116,8 +110,8 @@ export function engineSuite(engineName: EngineName): void {
         const c = await identityOf('c@acme.test')
         const s = await seed({
           participants: [
-            { identityId: b.identityId, role: 'to' },
-            { identityId: a.identityId, role: 'from' },
+            { identityId: b.identityId, role: 'to', name: 'Bee' },
+            { identityId: a.identityId, role: 'from', name: 'Ay' },
             { identityId: c.identityId, role: 'cc' },
           ],
         })
@@ -137,9 +131,9 @@ export function engineSuite(engineName: EngineName): void {
           ].sort(),
         )
         expect(i.participants).toEqual([
-          { identity_id: c.identityId, role: 'cc' },
-          { identity_id: a.identityId, role: 'from' },
-          { identity_id: b.identityId, role: 'to' },
+          { identity_id: c.identityId, role: 'cc', name: null },
+          { identity_id: a.identityId, role: 'from', name: 'Ay' },
+          { identity_id: b.identityId, role: 'to', name: 'Bee' },
         ])
         expect(i.message_id).toBe(s.messageId)
       })
@@ -337,6 +331,7 @@ export function engineSuite(engineName: EngineName): void {
         const ev = (await e.rows('events')).find((x) => x.id === eventId)!
         expect(ev.after).toEqual(await get(interactions, s.interactionId!))
         expect(ev.after.participants).toHaveLength(2)
+        for (const p of ev.after.participants) expect(Object.keys(p).sort()).toEqual(['identity_id', 'name', 'role'])
       })
     })
   })

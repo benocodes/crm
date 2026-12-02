@@ -29,10 +29,12 @@ describe('workflow: an inbound email interaction (D21)', () => {
     expect(paths).toEqual(
       expect.arrayContaining([
         `GET /api/v1/interactions/${IDS.interaction}`,
-        `GET /api/v1/messages/${IDS.message}`,
+        `GET /api/v1/identities/${IDS.senderIdentity}`,
         `GET /api/v1/messages/${IDS.message}/content`,
       ]),
     )
+    // 810.4: the sender comes from the from participant's identity; the message record is never read
+    expect(paths).not.toContain(`GET /api/v1/messages/${IDS.message}`)
     expect(vibase.authorizations()).toEqual(new Set([`Bearer ${vibase.apiKey}`]))
     expect(proposals(vibase)).toHaveLength(1)
     expect(proposals(vibase)[0]!.body).toEqual({
@@ -48,6 +50,21 @@ describe('workflow: an inbound email interaction (D21)', () => {
       interaction_id: IDS.interaction,
     })
     expect(vibase.actionRequests).toHaveLength(1)
+  })
+  it('the reply goes to the from participant identity value, whichever participant is listed first', async () => {
+    const { vibase, run } = setup()
+    const interaction = vibase.interactions.get(IDS.interaction)!
+    interaction.participants = [
+      { identity_id: IDS.mailboxIdentity, role: 'to', name: null },
+      { identity_id: IDS.otherIdentity, role: 'cc', name: null },
+      { identity_id: IDS.senderIdentity, role: 'from', name: 'Casey Customer' },
+    ]
+    vibase.identities.set(IDS.otherIdentity, { id: IDS.otherIdentity, kind: 'email', value: 'copied@example.test' })
+    await run()
+    expect((proposals(vibase)[0]!.body as any).arguments.to).toEqual(['customer@example.test'])
+    expect(vibase.requests.filter((r) => r.path.startsWith('/api/v1/messages/') && !r.path.endsWith('/content'))).toEqual(
+      [],
+    )
   })
   it('an outbound interaction creates no proposal', async () => {
     const { vibase, run } = setup()
