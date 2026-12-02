@@ -635,13 +635,30 @@ describe('contacts search index cost (CORE813 813.3)', () => {
             .bind(`Renamed ${n}`, cid(Math.floor(n / 3)))
             .run(),
         )
-        const batch = await d.batch(
-          [1, 2, 3, 4].flatMap((k) => addContact(800_000 + n * 10 + k, `new${k}@capture${n}.example`)),
+        // One real captured message with four new addresses (default sent_and_received policy) through the capture unit.
+        const m = meterD1(d)
+        const binding = d1Binding(m.d1, { organizationId: ORG, authProvider: 'clerk', authOrgId: 'org_x' })
+        const conn = uuidv7(new Date(AT))
+        await ensureConnection(binding, { organizationId: ORG, userId: USER }, conn)
+        const msg = captureMessage(ORG, {
+          participants: [1, 2, 3, 4].map((k) => ({
+            kind: 'email' as const,
+            value: `new${k}@capture${n}.example`,
+            role: k === 1 ? ('from' as const) : ('to' as const),
+          })),
+        })
+        m.start()
+        await execute(
+          binding,
+          { kind: 'tenant', actorId: USER, organizationId: ORG },
+          recordMessagesOperation(tenantEnv({ organizationId: ORG, userId: USER, agentId: USER }, new Date(AT)), {
+            source: { kind: 'connection', id: conn },
+            channel: 'email',
+            messages: [msg],
+          }),
         )
-        const capture = batch.reduce(
-          (a, r) => ({ read: a.read + meta(r).rows_read, written: a.written + meta(r).rows_written }),
-          { read: 0, written: 0 },
-        )
+        const taken = m.take()
+        const capture = { read: taken.rowsRead, written: taken.rowsWritten }
         return { n, identityInsert: insert, contactRename: rename, captureFourNew: capture }
       }
       await grow(0, 1500)

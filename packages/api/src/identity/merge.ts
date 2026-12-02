@@ -132,8 +132,8 @@ type Loose = Kysely<Record<string, Record<string, unknown>>>
 const loose = (qc: QueryContext): Loose => qc.db as never as Loose
 
 /**
- * The step set `column` to `value` on exactly the rows `ids` ([[CORE813]] 813.8). On D1, `exactly` reads `changes()`, and a row write that fires an FTS5 search trigger (identities, contacts)
- * inflates it, so a catalog table is checked by state instead: the named rows now hold the value. Postgres keeps the row-count check.
+ * The step set `column` to `value` on exactly the rows `ids` ([[CORE813]] 813.10, 813.12). On D1, `exactly` reads `changes()`, and inside the assertion's INSERT..SELECT it reads 1 after a statement whose trigger writes FTS5 (identities, contacts),
+ * so a catalog table is checked by state instead: the named rows now hold the value. Postgres keeps the row-count check.
  */
 const rowsSet = (
   qc: QueryContext,

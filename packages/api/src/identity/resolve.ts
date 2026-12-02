@@ -257,7 +257,7 @@ export function resolveProgram(
                 and "identities"."own" = ${bind(qc, 'boolean', false)} and "identities"."contact_id" is null
                 and "identities"."id" in (select ${sql.ref('r.id')} from ${promoteSet()})`.compile(qc.db),
         )
-        // [[CORE813]] 813.8: D1's `changes()` is inflated by the contacts search trigger's FTS5 writes, so there the promotion is checked by state (every named identity now holds its contact); Postgres keeps the row count.
+        // [[CORE813]] 813.10, 813.12: inside the assertion's INSERT..SELECT, D1's `changes()` reads 1 after a statement whose trigger writes FTS5 (the contacts search trigger), so there the promotion is checked by state (every named identity now holds its contact); Postgres keeps the row count.
         if (qc.dialect === 'postgres') steps.push(...exactly(qc, promote, promoted.length))
         else
           steps.push(

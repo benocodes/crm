@@ -158,8 +158,42 @@ describe('D19 matrix: contacts_search follows every change', () => {
     expect(await rows('contacts_search')).not.toContain(id(2))
   })
   it('clearD1 leaves contacts_search and deals_search empty', async () => {
+    await contact(9, 'Clear Me')
+    await identity(190, 9, 'clear@me.test')
+    await run(
+      'INSERT INTO pipelines (id, created_by, created_at, updated_at, name) VALUES (?, ?, ?, ?, ?)',
+      id(791),
+      USER,
+      AT,
+      AT,
+      'P',
+    )
+    await run(
+      'INSERT INTO pipeline_stages (id, created_by, created_at, updated_at, pipeline_id, name, kind, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      id(792),
+      USER,
+      AT,
+      AT,
+      id(791),
+      'S',
+      'open',
+      0,
+    )
+    await run(
+      'INSERT INTO deals (id, created_by, created_at, updated_at, name, pipeline_id, stage_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      id(793),
+      USER,
+      AT,
+      AT,
+      'Live Deal',
+      id(791),
+      id(792),
+    )
+    expect(await rows('contacts_search')).toContain(id(9))
+    expect(await rows('deals_search')).toEqual([id(793)])
     await clearD1(d1)
     expect(await rows('contacts_search')).toEqual([])
+    expect(await rows('deals_search')).toEqual([])
     await seed()
   })
 })
