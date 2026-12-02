@@ -231,6 +231,21 @@ export function ownerResetSuite(
         await seed([])
         await refusal({}, /--email/)
       })
+      // [[CORE803]] 803.2, 803.3: invitation rows carry no organisation, so the command judges the control pairing before it reads or writes them.
+      it.each(['names another organisation', 'is missing'] as const)(
+        'no owner, the control marker %s: refused naming the pairing, nothing written',
+        async (state) => {
+          await seed([])
+          await pair.control.prepare('delete from control_deployment').run()
+          if (state === 'names another organisation')
+            await pair.control
+              .prepare('insert into control_deployment (singleton, organization_id) values (1, ?)')
+              .bind(uuidv7())
+              .run()
+          await refusal({ email: 'new@x.test' }, /control database is not paired/)
+          expect(await rows(pair.control, 'select id from invitations')).toEqual([])
+        },
+      )
       it('issueResetToken answers null (no Better Auth account for that owner): refused, nothing written', async () => {
         await seed([{ email: 'ghost@x.test', account: false }])
         await refusal({}, /ghost@x\.test/)

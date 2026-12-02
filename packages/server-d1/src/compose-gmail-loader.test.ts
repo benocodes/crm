@@ -153,7 +153,7 @@ beforeEach(async () => {
     await connectMailbox(
       {
         binding: d1Binding(w.d1, { organizationId: org, authProvider: 'clerk', authOrgId: ck.issuer.issuer }),
-        credentials: credentialStoreFor({ CONTROL_DB: w.control }, org),
+        credentials: credentialStoreFor({ CONTROL_DB: w.control }),
       },
 
       {

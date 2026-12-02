@@ -84,7 +84,7 @@ const rows = async (sqlText: string, ...binds: unknown[]) =>
       .all()
   ).results as Array<Record<string, any>>
 
-async function seedKey(org: string, scopes: string[]): Promise<string> {
+async function seedKey(scopes: string[]): Promise<string> {
   const at = NOW.toISOString()
   const found = (await rows("select id from principals where kind = 'system'"))[0]
   const system = found ? (found.id as string) : uuidv7(NOW)
@@ -100,9 +100,9 @@ async function seedKey(org: string, scopes: string[]): Promise<string> {
   // [[CORE329]]: keys live in the control plane only.
   await w.control
     .prepare(
-      'insert into api_keys (id, created_at, updated_at, organization_id, agent_id, key_hash, prefix, created_by) values (?, ?, ?, ?, ?, ?, ?, ?)',
+      'insert into api_keys (id, created_at, updated_at, agent_id, key_hash, prefix, created_by) values (?, ?, ?, ?, ?, ?, ?)',
     )
-    .bind(uuidv7(NOW), at, at, org, agentId, secret.hash, secret.prefix, system)
+    .bind(uuidv7(NOW), at, at, agentId, secret.hash, secret.prefix, system)
     .run()
   return secret.key
 }
@@ -130,12 +130,12 @@ async function proposalOnly(wk: ReturnType<typeof worker>, tok: () => Promise<st
 
 describe('a proposal-only effective set proposes and is refused the direct write, on every credential path', () => {
   it('API key: stored request_approval; and a stored write closes to request_approval at authentication, never written back', async () => {
-    const { organizationId } = await initWorkspace()
+    await initWorkspace()
     const wk = worker()
     const taskId = await makeTask(wk)
-    const proposalKey = await seedKey(organizationId, ['tasks:read', 'tasks:request_approval'])
+    const proposalKey = await seedKey(['tasks:read', 'tasks:request_approval'])
     await proposalOnly(wk, () => proposalKey, taskId)
-    const writeKey = await seedKey(organizationId, ['tasks:read', 'tasks:write'])
+    const writeKey = await seedKey(['tasks:read', 'tasks:write'])
     const viaWrite = await call(wk, 'POST', '/api/v1/action-requests', writeKey, {
       operation: 'tasks.update',
       arguments: { id: taskId, title: 'asked' },

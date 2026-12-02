@@ -39,7 +39,6 @@ const next = () => uid(seq++)
 const rows: Record<string, () => Record<string, unknown> | Promise<Record<string, unknown>>> = {
   invitations: () => ({
     id: next(),
-    organization_id: uid(1),
     email: `a${seq}@example.com`,
     role: 'member',
     token_hash: `${seq}`.padEnd(64, '0'),
@@ -60,7 +59,6 @@ const rows: Record<string, () => Record<string, unknown> | Promise<Record<string
     id: next(),
     created_at: AT,
     updated_at: AT,
-    organization_id: uid(1),
     created_by: uid(2),
     agent_id: uid(3),
     url: 'https://example.com/h',
@@ -70,7 +68,6 @@ const rows: Record<string, () => Record<string, unknown> | Promise<Record<string
   webhook_secrets: () => ({
     id: next(),
     created_at: AT,
-    organization_id: uid(1),
     created_by: uid(2),
     subscription_id: SUB,
     sealed: 's',
@@ -80,12 +77,11 @@ const rows: Record<string, () => Record<string, unknown> | Promise<Record<string
   webhook_dispatch_state: async () => {
     const subscription_id = next()
     expect(await insert('webhook_subscriptions', { ...rows.webhook_subscriptions!(), id: subscription_id })).toBeNull()
-    return { subscription_id, created_at: AT, organization_id: uid(1), created_by: uid(2), cursor_event_id: uid(5) }
+    return { subscription_id, created_at: AT, created_by: uid(2), cursor_event_id: uid(5) }
   },
   webhook_deliveries: () => ({
     id: next(),
     created_at: AT,
-    organization_id: uid(1),
     created_by: uid(2),
     subscription_id: SUB,
     event_id: next(),
@@ -99,14 +95,12 @@ const rows: Record<string, () => Record<string, unknown> | Promise<Record<string
     value: 'v',
     secret: 0,
     key_version: null,
-    organization_id: uid(1),
     updated_at: AT,
     updated_by: uid(2),
   }),
   connection_credentials: () => ({
     id: next(),
     created_at: AT,
-    organization_id: uid(1),
     created_by: uid(2),
     connection_id: uid(4),
     sealed: 's',
@@ -116,7 +110,6 @@ const rows: Record<string, () => Record<string, unknown> | Promise<Record<string
     id: next(),
     created_at: AT,
     updated_at: AT,
-    organization_id: uid(1),
     agent_id: uid(3),
     key_hash: `${seq}`,
     prefix: 'vb_',
@@ -126,15 +119,15 @@ const rows: Record<string, () => Record<string, unknown> | Promise<Record<string
 
 // Columns that had the short form (or none) before and must now carry the canonical id CHECK, named <table>_<column>_uuid.
 const CHECKED: Record<string, string[]> = {
-  invitations: ['id', 'organization_id', 'created_by'],
+  invitations: ['id', 'created_by'],
   control_audit: ['id', 'actor_id'],
-  webhook_subscriptions: ['id', 'organization_id', 'created_by', 'agent_id'],
-  webhook_secrets: ['id', 'organization_id', 'created_by'],
-  webhook_dispatch_state: ['organization_id', 'created_by', 'cursor_event_id'],
-  webhook_deliveries: ['id', 'organization_id', 'created_by', 'event_id'],
-  api_keys: ['id', 'organization_id', 'agent_id', 'created_by'],
-  connector_settings: ['organization_id', 'updated_by'],
-  connection_credentials: ['id', 'organization_id', 'created_by', 'connection_id'],
+  webhook_subscriptions: ['id', 'created_by', 'agent_id'],
+  webhook_secrets: ['id', 'created_by'],
+  webhook_dispatch_state: ['created_by', 'cursor_event_id'],
+  webhook_deliveries: ['id', 'created_by', 'event_id'],
+  api_keys: ['id', 'agent_id', 'created_by'],
+  connector_settings: ['updated_by'],
+  connection_credentials: ['id', 'created_by', 'connection_id'],
 }
 
 describe('the control database refuses a misplaced dash in every id column (P3)', () => {

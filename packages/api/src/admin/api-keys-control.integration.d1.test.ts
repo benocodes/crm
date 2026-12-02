@@ -22,7 +22,6 @@ describe('group 1: writes on control with audit (P1, D12)', () => {
     expect(key).toMatch(/^vk_/)
     expect(record).toEqual({
       id: record.id,
-      organization_id: k.e.organizationId,
       agent_id: k.e.agentId,
       prefix: key.slice(0, 11),
       last_used_at: null,

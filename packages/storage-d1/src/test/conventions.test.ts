@@ -31,7 +31,7 @@ const base = (t: string, extra = '') =>
   id TEXT PRIMARY KEY NOT NULL ${id(t, 'id')},
   created_at TEXT NOT NULL ${ts(t, 'created_at')}${extra ? `,\n  ${extra}` : ''}
 ) STRICT`
-/** The same with an organisation id (no key): the control database still has the column (C5, spec cycle 2); C9 refuses it in the CRM database. */
+/** The same with an organisation id (no key): C9 refuses it in both databases, but for the marker table. */
 const orgBase = (t: string, extra = '') =>
   `CREATE TABLE ${t} (
   id TEXT PRIMARY KEY NOT NULL ${id(t, 'id')},
@@ -47,13 +47,13 @@ type Case = {
   drop: string[]
   expect: string[]
   exemptions?: ConventionExemption[]
-  /** Default 'crm'; C5 (the pair unique) still binds the control database only ([[CORE798]], 798.2). */
+  /** Default 'crm'. */
   database?: 'crm' | 'control'
 }
 
 const cases: Case[] = [
   { name: 'a clean table', sql: [base('t')], drop: ['t'], expect: [] },
-  // C9 org_free_keys (CRM only, [[CORE798]], [[CORE799]] 799.4)
+  // C9 org_free_keys ([[CORE798]], [[CORE799]] 799.4, [[CORE803]] 803.4)
   {
     name: 'C9 a CRM table with an organization_id column',
     sql: [orgBase('t')],
@@ -95,6 +95,40 @@ const cases: Case[] = [
       'CREATE INDEX idx_organizations_created_at ON organizations (created_at)',
     ],
     drop: ['organizations', 'deployment'],
+    expect: [],
+  },
+  {
+    name: 'C9 control: a control table with an organization_id column',
+    database: 'control',
+    sql: [orgBase('t')],
+    drop: ['t'],
+    expect: ['org_free_keys t.organization_id'],
+  },
+  {
+    name: 'C9 control: the old (organization_id, id) unique index',
+    database: 'control',
+    sql: [orgBase('p'), 'CREATE UNIQUE INDEX idx_p_organization_id_id ON p (organization_id, id)'],
+    drop: ['p'],
+    expect: [
+      'org_free_keys idx_p_organization_id_id',
+      'org_free_keys idx_p_organization_id_id',
+      'org_free_keys p.organization_id',
+    ],
+  },
+  {
+    name: 'C9 control: an index name that says organization',
+    database: 'control',
+    sql: [base('t', 'a TEXT'), 'CREATE INDEX idx_t_organization_status ON t (a)'],
+    drop: ['t'],
+    expect: ['org_free_keys idx_t_organization_status'],
+  },
+  {
+    name: 'C9 control allows control_deployment with the column and nothing else',
+    database: 'control',
+    sql: [
+      `CREATE TABLE control_deployment (singleton INTEGER PRIMARY KEY NOT NULL, organization_id TEXT NOT NULL ${id('control_deployment', 'organization_id')}) STRICT`,
+    ],
+    drop: ['control_deployment'],
     expect: [],
   },
   // C1 id_check
@@ -242,55 +276,6 @@ const cases: Case[] = [
     drop: ['t'],
     expect: ['check_named t_name_length'],
   },
-  // C5 org_id_unique
-  {
-    name: 'C5 table constraint',
-    database: 'control',
-    sql: [orgBase('t', 'UNIQUE (organization_id, id)')],
-    drop: ['t'],
-    expect: ['org_id_unique t'],
-  },
-  {
-    name: 'C5 non-unique index',
-    database: 'control',
-    sql: [orgBase('t'), 'CREATE INDEX idx_t_organization_id_id ON t (organization_id, id)'],
-    drop: ['t'],
-    expect: ['org_id_unique idx_t_organization_id_id'],
-  },
-  {
-    name: 'C5 other name',
-    database: 'control',
-    sql: [orgBase('t'), 'CREATE UNIQUE INDEX idx_t_org ON t (organization_id, id)'],
-    drop: ['t'],
-    expect: ['org_id_unique idx_t_org'],
-  },
-  {
-    name: 'C5 composite key onto a pair with no unique index',
-    database: 'control',
-    sql: [
-      orgBase('p'),
-      orgBase(
-        't',
-        'p_id TEXT NOT NULL, CONSTRAINT t_p_fk FOREIGN KEY (organization_id, p_id) REFERENCES p (organization_id, id)',
-      ),
-    ],
-    drop: ['t', 'p'],
-    expect: ['org_id_unique t.organization_id+p_id'],
-  },
-  {
-    name: 'C5 the canonical unique index backs a composite key (clean)',
-    database: 'control',
-    sql: [
-      orgBase('p'),
-      'CREATE UNIQUE INDEX idx_p_organization_id_id ON p (organization_id, id)',
-      orgBase(
-        't',
-        'p_id TEXT NOT NULL, CONSTRAINT t_p_fk FOREIGN KEY (organization_id, p_id) REFERENCES p (organization_id, id)',
-      ),
-    ],
-    drop: ['t', 'p'],
-    expect: [],
-  },
   // C6 index_named
   {
     name: 'C6',
@@ -373,18 +358,6 @@ const cases: Case[] = [
     expect: [],
   },
 ]
-
-describe('C9 holds for the CRM database only', () => {
-  it('the control database may still name organization_id in an index', async () => {
-    await d1.prepare(orgBase('t')).run()
-    await d1.prepare('CREATE INDEX idx_t_org ON t (organization_id, created_at)').run()
-    try {
-      expect(checkConventions(await readCatalogue(d1), [], 'control').map((p) => `${p.rule} ${p.object}`)).toEqual([])
-    } finally {
-      await d1.prepare('DROP TABLE IF EXISTS t').run()
-    }
-  })
-})
 
 describe('the conventions checker, one violating table per rule', () => {
   it.each(cases)('$name', async (c) => {

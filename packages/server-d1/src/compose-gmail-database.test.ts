@@ -7,6 +7,7 @@ import { fakeR2Bucket } from '@vibase/api/test/objects'
 import { nodeStreams } from '@vibase/api/test/streams'
 import { clerkUser, mintClerkToken } from '@vibase/api/test/clerk'
 import { d1Binding, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
+import { makeWorkerdStepShim } from '@vibase/api/test/workerd-boundary'
 import { connectMailbox } from '../../api/src/connections/connect-mailbox.js'
 import type { D1WorkerEnv } from './compose.js'
 import { AUTH_BASE, AUTH_SECRET } from './test/auth-kit.js'
@@ -122,9 +123,9 @@ async function putRows(rows: Record<string, string>, secret?: string) {
   const insert = (name: string, value: string, isSecret: number, version: number | null) =>
     w.control
       .prepare(
-        'insert into connector_settings (connector, name, value, secret, key_version, organization_id, updated_at, updated_by) values (?, ?, ?, ?, ?, ?, ?, ?)',
+        'insert into connector_settings (connector, name, value, secret, key_version, updated_at, updated_by) values (?, ?, ?, ?, ?, ?, ?)',
       )
-      .bind('gmail', name, value, isSecret, version, org, new Date().toISOString(), owner)
+      .bind('gmail', name, value, isSecret, version, new Date().toISOString(), owner)
       .run()
   for (const [name, value] of Object.entries(rows)) await insert(name, value, 0, null)
   if (secret !== undefined) {
@@ -169,7 +170,7 @@ beforeEach(async () => {
     await connectMailbox(
       {
         binding: d1Binding(w.d1, { organizationId: org, authProvider: 'clerk', authOrgId: ck.issuer.issuer }),
-        credentials: credentialStoreFor({ CONTROL_DB: w.control }, org),
+        credentials: credentialStoreFor({ CONTROL_DB: w.control }),
       },
 
       {
@@ -384,5 +385,96 @@ describe('737.52: a failed settings read ends nothing (P6)', () => {
     expect([res.status, res.body.error.code]).toEqual([501, 'provider_not_configured'])
     broken = false
     expect((await authorize()).status).toBe(200)
+  })
+})
+
+// [[CORE803]] 803.2, 803.3 (obligation 4): every composition path that reads organisation rows from the control database passes the pairing condition (control marker = CRM marker) before its first control read, and a
+// path that cannot prove it answers as its sibling does: the rail tick's sends wait (retried), the Gmail cron skips, a Workflow step throws (retried). The matrix is path x unpaired marker (another organisation, none);
+// `queries` records every statement naming `connector_settings`, so "before the first read" is asserted as none.
+describe('the control pairing guards the Gmail paths (803.3)', () => {
+  /** The control database as it would answer with a marker naming `marker` (null: none): the kit's auto-pairing rewrites a deleted marker, so the marker read is answered here and the rows stay as they are. */
+  const withMarker = (real: D1Like, marker: string | null): D1Like =>
+    ({
+      prepare: (q: string) => {
+        if (!/^select organization_id from control_deployment/.test(q)) return real.prepare(q)
+        const stub = {
+          bind: () => stub,
+          run: async () => ({ success: true }),
+          all: async () => ({ results: marker === null ? [] : [{ organization_id: marker }] }),
+          first: async () => (marker === null ? null : { organization_id: marker }),
+        }
+        return stub as unknown as D1PreparedLike
+      },
+      batch: (b: D1PreparedLike[]) => real.batch(b),
+    }) as D1Like
+  const UNPAIRED = {
+    'another organisation': () => ({ CONTROL_DB: watchedControl(withMarker(w.control, uuidv7())) }),
+    'no marker': () => ({ CONTROL_DB: watchedControl(withMarker(w.control, null)) }),
+  } as const
+  const quiet = () =>
+    expect(
+      queries,
+      'no control statement named connector_settings, no org table was read before the pairing held',
+    ).toEqual([])
+
+  describe.each(Object.entries(UNPAIRED))('control marker: %s', (_label, unpaired) => {
+    it('rail tick: a due send waits, retried by a later tick once paired; the loader reads nothing from control', async () => {
+      await dbRows()
+      worker = compose()
+      const queued = await worker.fetch(
+        new Request(`${BASE}/api/v1/messages/send`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            connection_id: connection,
+            mode: 'new',
+            subject: 'unpaired',
+            to: ['recipient@example.test'],
+            body: 'BODY_unpaired',
+            idempotency_key: 'unpaired',
+          }),
+        }),
+      )
+      expect(queued.status).toBe(202)
+      queries = []
+      offsetMs = 60_000
+      worker = compose(unpaired())
+      await worker.scheduled({ cron: RAIL })
+      quiet()
+      expect(mail.sendRequests).toHaveLength(0)
+      expect((await lastExecution()).status).toBe('queued')
+      // Paired again, a later tick sends it.
+      offsetMs = 120_000
+      worker = compose()
+      await worker.scheduled({ cron: RAIL })
+      expect([(await lastExecution()).status, mail.sendRequests.length]).toEqual(['done', 1])
+    })
+
+    it('Gmail cron: skipped naming the control plane, before the loader reads', async () => {
+      await dbRows()
+      queries = []
+      worker = compose(unpaired())
+      await worker.scheduled({ cron: '*/15 * * * *' })
+      quiet()
+      expect(lines.filter((l) => l.includes('skipped, control plane: not_paired'))).toHaveLength(1)
+    })
+
+    it('Gmail sync Workflow step: throws (retried by the Workflow), before the loader reads', async () => {
+      await dbRows()
+      queries = []
+      worker = compose(unpaired())
+      await expect(
+        worker.runGmailSyncWorkflow({ payload: { connection_id: connection } }, makeWorkerdStepShim().step),
+      ).rejects.toThrow(/control plane not_paired/)
+      quiet()
+    })
+  })
+
+  it('paired, the same cron and Workflow read the settings (the guard is the pairing, not the path)', async () => {
+    await dbRows()
+    queries = []
+    worker = compose()
+    await worker.scheduled({ cron: '*/15 * * * *' })
+    expect(queries.length).toBeGreaterThan(0)
   })
 })

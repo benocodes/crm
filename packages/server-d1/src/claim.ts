@@ -49,7 +49,6 @@ async function claim(d: ClaimDeps, req: Request): Promise<Response> {
     id: d.newId(),
     auditId: d.newId(),
     newAuditId: () => d.newId(),
-    organizationId,
     email,
     role: 'owner',
     tokenHash: hash,

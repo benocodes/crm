@@ -159,7 +159,6 @@ export function invitationOperations(runtime: InvitationsRuntime | null): Contro
         const insert = {
           id,
           auditId: env.newId(),
-          organizationId: env.organizationId,
           email,
           role,
           tokenHash: hash,

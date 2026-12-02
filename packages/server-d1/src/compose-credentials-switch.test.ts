@@ -47,7 +47,7 @@ const controlRows = () => rows(w.control, 'select * from connection_credentials 
 const crmTable = () => namedInSchema(w.d1, 'connection_credentials')
 
 it('connect, a rotation in the sync run and a delete act on the control table; there is no CRM table of that name', async () => {
-  const boot = await bootstrapD1(w.d1, { organizationName: 'Acme', agentName: 'bot', authOrgId: ck.issuer.issuer })
+  await bootstrapD1(w.d1, { organizationName: 'Acme', agentName: 'bot', authOrgId: ck.issuer.issuer })
   ck.profiles.set('user_switch_owner', clerkUser({ id: 'user_switch_owner', email: 'owner@w.test', role: 'owner' }))
   const token = await mintClerkToken(ck.issuer, { sub: 'user_switch_owner', extra: { vibase_role: 'owner' } })
   const mail = new FakeGmail([gmailFixture('plain', (s) => ({ ...s, internalDate: Date.now() - 3_600_000 }))], {
@@ -97,9 +97,7 @@ it('connect, a rotation in the sync run and a delete act on the control table; t
   expect(callback.status, await callback.clone().text()).toBe(200)
   const connection = (await rows(w.d1, 'select id from connections'))[0]!.id as string
   const connected = await controlRows()
-  expect(connected).toEqual([
-    expect.objectContaining({ connection_id: connection, organization_id: boot.organizationId, key_version: 1 }),
-  ])
+  expect(connected).toEqual([expect.objectContaining({ connection_id: connection, key_version: 1 })])
   const first = google.refreshTokens.at(-1)!
   expect(await openToken(KEY, connected[0]!.sealed as string)).toBe(first)
   expect(await crmTable()).toEqual([])
@@ -112,7 +110,7 @@ it('connect, a rotation in the sync run and a delete act on the control table; t
   const rotated = await controlRows()
   expect(rotated).toHaveLength(1)
   expect(rotated[0]!.id).not.toBe(connected[0]!.id)
-  expect(rotated[0]).toMatchObject({ connection_id: connection, organization_id: boot.organizationId })
+  expect(rotated[0]).toMatchObject({ connection_id: connection })
   expect(await openToken(KEY, rotated[0]!.sealed as string)).toBe(google.refreshTokens.at(-1))
   expect(google.refreshTokens.at(-1)).not.toBe(first)
   expect(await crmTable()).toEqual([])
@@ -121,7 +119,7 @@ it('connect, a rotation in the sync run and a delete act on the control table; t
   const other = uuidv7()
   await w.control
     .prepare(
-      'insert into connection_credentials (id, created_at, organization_id, created_by, connection_id, sealed, key_version) select ?, created_at, organization_id, created_by, ?, sealed, key_version from connection_credentials',
+      'insert into connection_credentials (id, created_at, created_by, connection_id, sealed, key_version) select ?, created_at, created_by, ?, sealed, key_version from connection_credentials',
     )
     .bind(uuidv7(), other)
     .run()

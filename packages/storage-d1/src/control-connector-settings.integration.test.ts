@@ -11,7 +11,6 @@ import {
 import { clearD1, openLocalD1, type LocalD1 } from './test/index.js'
 
 // [[CHN737]] D1, D11 ([[CHN747]] group 2, P1): the control store's connector methods. The store keeps rows as given (it never sees a key); each change is ONE batch with its `control_audit` row.
-const ORG = '0190b2c4-0000-7000-8000-000000000001'
 const OWNER = '0190b2c4-0000-7000-8000-000000000002'
 const OTHER_OWNER = '0190b2c4-0000-7000-8000-000000000003'
 const T0 = '2026-12-01T09:00:00.000Z'
@@ -37,7 +36,6 @@ let n = 100
 const auditId = () => `0190b2c4-0000-7000-8000-${String(n++).padStart(12, '0')}`
 const change = (over: Partial<ConnectorSettingsChange> = {}): ConnectorSettingsChange => ({
   connector: 'gmail',
-  organizationId: ORG,
   actorId: OWNER,
   auditId: auditId(),
   now: T0,
@@ -68,7 +66,6 @@ describe('apply', () => {
         value: PLAIN_VALUE,
         secret: 0,
         key_version: null,
-        organization_id: ORG,
         updated_at: T0,
         updated_by: OWNER,
       },
@@ -78,7 +75,6 @@ describe('apply', () => {
         value: SEALED_TEXT,
         secret: 1,
         key_version: 2,
-        organization_id: ORG,
         updated_at: T0,
         updated_by: OWNER,
       },

@@ -193,7 +193,6 @@ async function seed(
     await createInvitation(c, {
       id,
       auditId: uuidv7(NOW),
-      organizationId: orgId,
       email,
       role,
       ...(agentId === undefined ? {} : { agentId }),
@@ -229,7 +228,6 @@ describe('create (P2, P3, P4)', () => {
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/)
     const [row] = await rows(w.control, 'select * from invitations where id = ?', res.json.id)
     expect(row).toMatchObject({
-      organization_id: orgId,
       email: 'ann@x.test',
       role: 'member',
       token_hash: sha256(token),

@@ -30,7 +30,6 @@ const DAY = 24 * HOUR
 const declared = createVibaseRegistry().declaredScopes()
 let w: WorkerPair
 let kit: AuthKit
-let orgId: string
 let bootUser: string
 let systemId: string
 let otherClient: string
@@ -52,7 +51,6 @@ beforeEach(async () => {
     { organizationName: 'Acme', email: 'boot@x.test', agentName: 'bot', authProvider: 'none', authOrgId: 'org_acme' },
     { now: NOW, newId: () => uuidv7(NOW), control: openControlDb(w.control) },
   )
-  orgId = r.organizationId
   bootUser = r.userId!
   systemId = bootUser
   kit = authKit(w.control, { scopes: declared })
@@ -189,7 +187,6 @@ async function invitation(email: string, o: { at: number; expiresAt?: number; st
     await createInvitation(control(), {
       id,
       auditId: uuidv7(),
-      organizationId: orgId,
       email,
       role: 'member',
       tokenHash: sha(id.replace(/-/g, '')),

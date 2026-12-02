@@ -483,7 +483,6 @@ describe('token resolver and refresh', () => {
     expect(rows[0]!.id).not.toBe(old!.id)
     expect(rows[0]).toMatchObject({
       connection_id: s.id,
-      organization_id: e.organizationId,
       key_version: 7,
       created_by: e.userId,
       created_at: now.toISOString(),

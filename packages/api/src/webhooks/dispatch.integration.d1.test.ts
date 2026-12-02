@@ -33,7 +33,6 @@ describe('dispatch core (D4, D20)', () => {
     expect(rows[0]).toEqual({
       id: expect.stringMatching(/^[0-9a-f-]{36}$/),
       created_at: AT,
-      organization_id: k.e.organizationId,
       created_by: k.e.userId,
       subscription_id: match.id,
       event_id: created,

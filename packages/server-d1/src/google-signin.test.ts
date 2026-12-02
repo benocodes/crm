@@ -18,7 +18,6 @@ const GOOGLE = { AUTH_GOOGLE_CLIENT_ID: CLIENT_ID, AUTH_GOOGLE_CLIENT_SECRET: 't
 const PASSWORD = 'a long enough password 123'
 const DAY = 86_400_000
 let w: WorkerPair
-let orgId: string
 let systemId: string
 let ownerToken: string
 let n = 0
@@ -127,7 +126,6 @@ async function invite(
     await createInvitation(openControlDb(w.control), {
       id,
       auditId: uuidv7(),
-      organizationId: orgId,
       email,
       role,
       ...(agentId ? { agentId } : {}),
@@ -221,7 +219,6 @@ beforeEach(async () => {
     },
     { control: openControlDb(w.control) },
   )
-  orgId = r.organizationId
   ownerToken = tokenOf(r.ownerInvitation!.url)
   systemId = (await crm("select id from principals where kind = 'system'"))[0]!.id
   wk = worker()

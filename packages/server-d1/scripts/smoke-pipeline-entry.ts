@@ -52,7 +52,7 @@ async function pagesKit(env: Env, p: { mailbox: string; sub: string; gmail: (now
   ).id
   const binding = d1Binding(env.DB, { organizationId: org, authProvider: 'clerk', authOrgId: env.AUTH_ORG_ID })
   const key = new Uint8Array(32).fill(5)
-  const credentials = credentialStore(openControlDb(env.CONTROL_DB), org)
+  const credentials = credentialStore(openControlDb(env.CONTROL_DB))
   const refreshToken = `rt-${crypto.randomUUID()}`
   const accessTokens: string[] = []
   const hosts = new Set<string>()

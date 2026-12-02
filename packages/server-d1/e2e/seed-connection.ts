@@ -20,7 +20,7 @@ try {
   if (!user) throw new Error('no person in the workspace yet: sign up first')
   const binding = d1Binding(d1, link)
   const { connection_id: id } = await connectMailbox(
-    { binding, credentials: credentialStore(openControlDb(proxy.env.CONTROL_DB), link.organizationId) },
+    { binding, credentials: credentialStore(openControlDb(proxy.env.CONTROL_DB)) },
     {
       actor: { id: user.id, kind: 'user' },
       organizationId: link.organizationId,

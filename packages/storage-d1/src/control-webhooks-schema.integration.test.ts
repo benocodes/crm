@@ -5,7 +5,6 @@ import { applyControlMigrations, applyMigrations, openLocalD1, type LocalD1 } fr
 // [[CORE327]] group 1 (P1, [[CORE259]] D8, D13): control 0004 creates the four webhook tables with 0016/0017's columns, checks, unique keys, lease check and the UPDATE-refusing trigger on
 // `webhook_secrets`; no foreign key names a CRM table; the in-control foreign keys hold; the CRM schema is unchanged. The raw inserts are the permitted exception (what the database refuses).
 const TABLES = ['webhook_subscriptions', 'webhook_secrets', 'webhook_dispatch_state', 'webhook_deliveries'] as const
-const ORG = '0190b2c4-0000-7000-8000-00000000a001'
 const ACTOR = '0190b2c4-0000-7000-8000-00000000b001'
 const AGENT = '0190b2c4-0000-7000-8000-00000000b002'
 const AT = '2026-11-15T09:00:00.000Z'
@@ -51,7 +50,6 @@ const subRow = (over: Record<string, unknown> = {}) => ({
   id: id(),
   created_at: AT,
   updated_at: AT,
-  organization_id: ORG,
   created_by: ACTOR,
   agent_id: AGENT,
   url: 'https://hooks.example.com/in',
@@ -63,7 +61,6 @@ const subRow = (over: Record<string, unknown> = {}) => ({
 const delivery = (subscriptionId: string, over: Record<string, unknown> = {}) => ({
   id: id(),
   created_at: AT,
-  organization_id: ORG,
   created_by: ACTOR,
   subscription_id: subscriptionId,
   event_id: id(),
@@ -88,7 +85,6 @@ const EXPECTED: Record<
       { name: 'id', type: 'TEXT', notnull: 1, dflt_value: null, pk: 1 },
       { name: 'created_at', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'updated_at', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
-      { name: 'organization_id', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'created_by', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'agent_id', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'url', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
@@ -96,18 +92,13 @@ const EXPECTED: Record<
       { name: 'status', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'deleted_at', type: 'TEXT', notnull: 0, dflt_value: null, pk: 0 },
     ],
-    // CORE683 D9, D5: the (organization_id, id) pair is a named unique index, not a table constraint.
-    idx: [
-      { name: 'idx_webhook_subscriptions_agent', unique: 0, partial: 1 },
-      { name: 'idx_webhook_subscriptions_organization_id_id', unique: 1, partial: 0 },
-    ],
+    idx: [{ name: 'idx_webhook_subscriptions_agent', unique: 0, partial: 1 }],
     uniq: [],
   },
   webhook_secrets: {
     cols: [
       { name: 'id', type: 'TEXT', notnull: 1, dflt_value: null, pk: 1 },
       { name: 'created_at', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
-      { name: 'organization_id', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'created_by', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'subscription_id', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'sealed', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
@@ -120,7 +111,6 @@ const EXPECTED: Record<
     cols: [
       { name: 'subscription_id', type: 'TEXT', notnull: 1, dflt_value: null, pk: 1 },
       { name: 'created_at', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
-      { name: 'organization_id', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'created_by', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'cursor_event_id', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'last_dispatched_at', type: 'TEXT', notnull: 0, dflt_value: null, pk: 0 },
@@ -133,7 +123,6 @@ const EXPECTED: Record<
     cols: [
       { name: 'id', type: 'TEXT', notnull: 1, dflt_value: null, pk: 1 },
       { name: 'created_at', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
-      { name: 'organization_id', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'created_by', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'subscription_id', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'event_id', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
@@ -195,9 +184,9 @@ describe('control 0004: the four webhook tables', () => {
       fks[t] = (await all(control, `select "table" as ref from pragma_foreign_key_list('${t}')`)).map((r) => r.ref)
     expect(fks).toEqual({
       webhook_subscriptions: [],
-      webhook_secrets: ['webhook_subscriptions', 'webhook_subscriptions'],
-      webhook_dispatch_state: ['webhook_subscriptions', 'webhook_subscriptions'],
-      webhook_deliveries: ['webhook_subscriptions', 'webhook_subscriptions'],
+      webhook_secrets: ['webhook_subscriptions'],
+      webhook_dispatch_state: ['webhook_subscriptions'],
+      webhook_deliveries: ['webhook_subscriptions'],
     })
     for (const crmTable of ['organizations', 'principals', 'agents'])
       expect(fks.webhook_subscriptions).not.toContain(crmTable)
@@ -209,7 +198,6 @@ describe('control 0004: the four webhook tables', () => {
       await insert('webhook_secrets', {
         id: id(),
         created_at: AT,
-        organization_id: ORG,
         created_by: ACTOR,
         subscription_id: ghost,
         sealed: 's',
@@ -220,7 +208,6 @@ describe('control 0004: the four webhook tables', () => {
       await insert('webhook_dispatch_state', {
         subscription_id: ghost,
         created_at: AT,
-        organization_id: ORG,
         created_by: ACTOR,
         cursor_event_id: id(),
       }),
@@ -231,7 +218,6 @@ describe('control 0004: the four webhook tables', () => {
       await insert('webhook_secrets', {
         id: id(),
         created_at: AT,
-        organization_id: ORG,
         created_by: ACTOR,
         subscription_id: sub,
         sealed: 's',
@@ -241,9 +227,9 @@ describe('control 0004: the four webhook tables', () => {
     expect(await insert('webhook_deliveries', delivery(sub))).toBeNull()
   })
 
-  it('a CRM organisation, principal or agent need not exist: the owner columns are values with a format check', async () => {
+  it('a CRM principal or agent need not exist: the owner columns are values with a format check', async () => {
     expect(await insert('webhook_subscriptions', subRow())).toBeNull()
-    for (const column of ['organization_id', 'created_by', 'agent_id'])
+    for (const column of ['created_by', 'agent_id'])
       expect(await insert('webhook_subscriptions', subRow({ [column]: 'not-a-uuid' })), column).toMatch(/CHECK/i)
   })
 
@@ -280,7 +266,6 @@ describe('control 0004: the four webhook tables', () => {
       await insert('webhook_secrets', {
         id: id(),
         created_at: AT,
-        organization_id: ORG,
         created_by: ACTOR,
         subscription_id: sub,
         sealed: '',
@@ -291,7 +276,6 @@ describe('control 0004: the four webhook tables', () => {
       await insert('webhook_secrets', {
         id: id(),
         created_at: AT,
-        organization_id: ORG,
         created_by: ACTOR,
         subscription_id: sub,
         sealed: 's',
@@ -302,7 +286,6 @@ describe('control 0004: the four webhook tables', () => {
       await insert('webhook_dispatch_state', {
         subscription_id: sub,
         created_at: AT,
-        organization_id: ORG,
         created_by: ACTOR,
         cursor_event_id: 'nope',
       }),
@@ -331,7 +314,6 @@ describe('control 0004: the four webhook tables', () => {
     const secret = {
       id: id(),
       created_at: AT,
-      organization_id: ORG,
       created_by: ACTOR,
       subscription_id: sub,
       sealed: 's',

@@ -15,7 +15,6 @@ import { openLocalD1, type LocalD1 } from './test/index.js'
 
 // [[CORE245]] P3-P6: control 0002 (`invitations`, append-only `control_audit`) and the control store's invitation reads and writes, on a real control-plane D1 (Miniflare).
 // `control_audit` refuses DELETE, so tables are never emptied between tests: every test uses its own e-mail addresses and ids.
-const ORG = '0190b2c4-0000-7000-8000-00000000a001'
 const ACTOR = '0190b2c4-0000-7000-8000-00000000b001'
 const NOW = '2026-11-14T10:00:00.000Z'
 const DAY = 86_400_000
@@ -37,7 +36,6 @@ const hash = () => `${String(++n).padStart(8, '0')}${'a'.repeat(56)}`
 const inv = (over: Partial<NewInvitation> = {}): NewInvitation => ({
   id: nextId(),
   auditId: nextId(),
-  organizationId: ORG,
   email: `p${n}@x.test`,
   role: 'member',
   tokenHash: hash(),
@@ -69,9 +67,8 @@ const audit = (targetId: string) =>
 const seedAccepted = (email: string) =>
   run(
     control,
-    "insert into invitations (id, organization_id, email, role, token_hash, expires_at, created_by, created_at, accepted_at, revoked_at) values (?, ?, ?, 'member', ?, ?, ?, ?, ?, null)",
+    "insert into invitations (id, email, role, token_hash, expires_at, created_by, created_at, accepted_at, revoked_at) values (?, ?, 'member', ?, ?, ?, ?, ?, null)",
     nextId(),
-    ORG,
     email,
     hash(),
     plus(NOW, 7 * DAY),
@@ -86,7 +83,6 @@ describe('invitations and control_audit exist only in the control plane', () => 
       (await rows(control, `select name from pragma_table_info('${t}')`)).map((r) => r.name)
     expect(await cols('invitations')).toEqual([
       'id',
-      'organization_id',
       'email',
       'role',
       'token_hash',
@@ -134,7 +130,6 @@ describe('create (P3, P4, P5)', () => {
     expect(await rows(control, 'select * from invitations where id = ?', a.id)).toEqual([
       {
         id: a.id,
-        organization_id: ORG,
         email: 'new@x.test',
         role: 'owner',
         token_hash: a.tokenHash,
@@ -245,7 +240,6 @@ describe('revoke (P6) and list', () => {
         'email',
         'expiresAt',
         'id',
-        'organizationId',
         'revokedAt',
         'role',
       ])

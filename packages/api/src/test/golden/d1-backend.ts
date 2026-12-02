@@ -141,19 +141,9 @@ export async function d1GoldenBackend(): Promise<D1GoldenBackend> {
       ] as const) {
         await control
           .prepare(
-            'INSERT INTO api_keys (id, created_at, updated_at, organization_id, agent_id, key_hash, prefix, expires_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO api_keys (id, created_at, updated_at, agent_id, key_hash, prefix, expires_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
           )
-          .bind(
-            id,
-            GOLDEN_SEED_AT,
-            GOLDEN_SEED_AT,
-            IDS.org,
-            IDS.agent,
-            await hashApiKey(key),
-            'vk_golden-ag',
-            expires,
-            IDS.user,
-          )
+          .bind(id, GOLDEN_SEED_AT, GOLDEN_SEED_AT, IDS.agent, await hashApiKey(key), 'vk_golden-ag', expires, IDS.user)
           .run()
       }
     },

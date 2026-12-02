@@ -4,7 +4,6 @@
 
 export interface ApiKeyStoreRecord {
   id: string
-  organizationId: string
   agentId: string
   prefix: string
   lastUsedAt: string | null
@@ -41,7 +40,6 @@ export interface ApiKeyStorePort {
     id: string
     auditId: string
     actorId: string
-    organizationId: string
     agentId: string
     keyHash: string
     prefix: string
@@ -51,15 +49,13 @@ export interface ApiKeyStorePort {
   /** `drifted`: the row moved since `expectedUpdatedAt`; nothing was written. */
   revoke(a: {
     id: string
-    organizationId: string
     auditId: string
     actorId: string
     now: string
     expectedUpdatedAt?: string
   }): Promise<'revoked' | 'already_revoked' | 'not_found' | 'drifted'>
-  get(a: { id: string; organizationId: string }): Promise<ApiKeyStoreRecord | null>
+  get(a: { id: string }): Promise<ApiKeyStoreRecord | null>
   list(a: {
-    organizationId: string
     filters?: readonly ApiKeyStoreFilter[]
     after?: string
     sort?: ApiKeyStoreSort

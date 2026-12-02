@@ -29,6 +29,27 @@ describe('the CRM database follows the schema conventions', () => {
   })
 })
 
+// [[CORE803]] D9, 803.4: the control database keeps `organization_id` in its one marker table only, and no key or index names it.
+describe('the control database names no organisation outside its marker ([[CORE803]] D9)', () => {
+  it('only control_deployment has an organization_id column; no index, key or index name mentions it', async () => {
+    const tables = (await readCatalogue(local.bindings.CONTROL!)).tables.filter(
+      (t) => !/^(_cf_|sqlite_)/.test(t.name) && t.name !== 'd1_migrations',
+    )
+    expect(
+      tables.filter((t) => t.columns.some((c) => c.name === 'organization_id')).map((t) => t.name),
+      'tables with the column',
+    ).toEqual(['control_deployment'])
+    const named = tables.flatMap((t) => [
+      ...t.indexes.filter((ix) => ix.columns.includes('organization_id')).map((ix) => `${t.name} index ${ix.name}`),
+      ...t.indexes.filter((ix) => ix.name.includes('organization')).map((ix) => `${t.name} index name ${ix.name}`),
+      ...t.foreignKeys
+        .filter((f) => f.from === 'organization_id' || f.to === 'organization_id')
+        .map((f) => `${t.name} key ${f.from}->${f.table}.${f.to}`),
+    ])
+    expect(named).toEqual([])
+  })
+})
+
 // [[CORE721]] D13, [[CORE773]] D11: the CRM reference tables are the one class of table with no attribution columns. The list is the one `clearD1` reads.
 describe('the CRM reference tables ([[CORE773]] D11)', () => {
   const crmTables = async () =>

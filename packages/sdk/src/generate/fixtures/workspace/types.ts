@@ -8676,8 +8676,6 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             /** Format: uuid */
-                            organization_id: string;
-                            /** Format: uuid */
                             agent_id: string;
                             prefix: string;
                             last_used_at: string | null;
@@ -8723,8 +8721,6 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         /** Format: uuid */
-                        organization_id: string;
-                        /** Format: uuid */
                         agent_id: string;
                         prefix: string;
                         last_used_at: string | null;
@@ -8761,8 +8757,6 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         /** Format: uuid */
-                        organization_id: string;
-                        /** Format: uuid */
                         agent_id: string;
                         prefix: string;
                         last_used_at: string | null;
@@ -8797,8 +8791,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /** Format: uuid */
                         agent_id: string;
                         prefix: string;
@@ -9470,8 +9462,6 @@ export interface operations {
                         data: {
                             /** Format: uuid */
                             id: string;
-                            /** Format: uuid */
-                            organization_id: string;
                             /**
                              * Format: uuid
                              * @description The agent that owns the subscription: it receives only event types it could read itself.
@@ -9530,8 +9520,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /**
                          * Format: uuid
                          * @description The agent that owns the subscription: it receives only event types it could read itself.
@@ -9577,8 +9565,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /**
                          * Format: uuid
                          * @description The agent that owns the subscription: it receives only event types it could read itself.
@@ -9655,8 +9641,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /**
                          * Format: uuid
                          * @description The agent that owns the subscription: it receives only event types it could read itself.

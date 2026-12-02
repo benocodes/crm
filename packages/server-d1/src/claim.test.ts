@@ -146,7 +146,6 @@ describe('a claim issues a working first-owner invitation (D3, D8)', () => {
     const live = await ctl('select * from invitations where revoked_at is null and accepted_at is null')
     expect(live).toEqual([
       expect.objectContaining({
-        organization_id: orgId,
         email: 'ann@x.test',
         role: 'owner',
         created_by: systemId,

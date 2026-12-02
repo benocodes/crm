@@ -29,7 +29,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const recordOf = (r: ApiKeyStoreRecord): ApiKeyRecord => ({
   id: r.id,
-  organization_id: r.organizationId,
   agent_id: r.agentId,
   prefix: r.prefix,
   last_used_at: r.lastUsedAt,
@@ -79,7 +78,6 @@ async function createKey(
     id,
     auditId: env.newId(),
     actorId: env.actor.id,
-    organizationId: env.organizationId,
     agentId,
     keyHash: secret.hash,
     prefix: secret.prefix,
@@ -90,7 +88,6 @@ async function createKey(
     throw new ApiError(409, 'conflict', 'the record changed while the operation was running; retry')
   return {
     id,
-    organization_id: env.organizationId,
     agent_id: agentId,
     prefix: secret.prefix,
     last_used_at: null,
@@ -103,10 +100,8 @@ async function createKey(
   }
 }
 
-async function getKey(port: ApiKeyStorePort, env: ControlEnv, rawId: string): Promise<ApiKeyRecord> {
-  const found = UUID.test(rawId)
-    ? await port.get({ id: rawId.toLowerCase(), organizationId: env.organizationId })
-    : null
+async function getKey(port: ApiKeyStorePort, rawId: string): Promise<ApiKeyRecord> {
+  const found = UUID.test(rawId) ? await port.get({ id: rawId.toLowerCase() }) : null
   if (!found) throw notFound()
   return recordOf(found)
 }
@@ -116,12 +111,11 @@ async function revokeKey(port: ApiKeyStorePort, env: ControlEnv, rawId: string):
   if (!UUID.test(rawId)) throw notFound()
   const id = rawId.toLowerCase()
   return replanned('api_keys.revoke', async () => {
-    const before = await port.get({ id, organizationId: env.organizationId })
+    const before = await port.get({ id })
     if (!before) throw notFound()
     const now = env.now.toISOString()
     const done = await port.revoke({
       id,
-      organizationId: env.organizationId,
       auditId: env.newId(),
       actorId: env.actor.id,
       now,
@@ -156,11 +150,10 @@ function storeFilters(conditions: Record<string, unknown>): ApiKeyStoreFilter[] 
 }
 
 /** `api_keys.list` (P3, P4): the control plane's keys only (P3); the sorts, orders, filters and cursors of the generic list, as keyset SQL in the store. */
-async function listKeys(port: ApiKeyStorePort, env: ControlEnv, input: OperationInput) {
+async function listKeys(port: ApiKeyStorePort, input: OperationInput) {
   const { after, limit, sort, order, ...filters } = input.query as Record<string, unknown>
   const q = prepareListQuery(apiKeys, { after, limit, sort, order, filters: filters as Record<string, string> })
   const rows = await port.list({
-    organizationId: env.organizationId,
     filters: storeFilters(q.filters),
     ...(q.sort
       ? {
@@ -209,12 +202,12 @@ export function apiKeyOperations(port: ApiKeyStorePort | null): ControlOperation
     response: op.response,
   })
   return [
-    { ...base, name: 'api_keys.list', ...shape(generatedList), run: (env, input) => listKeys(store(), env, input) },
+    { ...base, name: 'api_keys.list', ...shape(generatedList), run: (_env, input) => listKeys(store(), input) },
     {
       ...base,
       name: 'api_keys.get',
       ...shape(generatedGet),
-      run: (env, input) => getKey(store(), env, String((input.params as { id: string }).id)),
+      run: (_env, input) => getKey(store(), String((input.params as { id: string }).id)),
     },
     {
       ...base,

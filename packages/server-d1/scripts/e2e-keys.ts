@@ -5,7 +5,7 @@ import { insertApiKey, openControlDb, type D1Like } from '@vibase/storage-d1'
 
 export async function mintControlKey(
   control: D1Like,
-  a: { organizationId: string; agentId: string; actorId: string; key: string; now?: Date },
+  a: { agentId: string; actorId: string; key: string; now?: Date },
 ): Promise<{ id: string }> {
   const now = a.now ?? new Date()
   const id = uuidv7(now)
@@ -13,7 +13,6 @@ export async function mintControlKey(
     id,
     auditId: uuidv7(now),
     actorId: a.actorId,
-    organizationId: a.organizationId,
     agentId: a.agentId,
     keyHash: await hashApiKey(a.key),
     prefix: a.key.slice(0, 11),

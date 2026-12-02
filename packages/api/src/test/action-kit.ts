@@ -160,7 +160,7 @@ export async function openActionKit(
         authOrgId: 'org_action',
       })
       kit.binding = binding
-      kit.credentials = credentialStore(openControlDb(control), ids.organizationId)
+      kit.credentials = credentialStore(openControlDb(control))
       kit.app = createApp({
         registry,
         userAuthenticator: fakeUserAuthenticator(),

@@ -1,8 +1,9 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { openApiPath } from '@vibase/api'
+import { generateApiKey, openApiPath } from '@vibase/api'
 import { uuidv7 } from '@vibase/storage'
 import {
   CONTROL_MIGRATIONS,
+  insertApiKey,
   MIGRATIONS,
   openControlDb,
   readControlMarker,
@@ -75,6 +76,32 @@ async function envFor(provider: Provider, control: Control): Promise<D1WorkerEnv
 
 const call = (worker: { fetch(r: Request): Promise<Response> }, path: string) => worker.fetch(new Request(BASE + path))
 const logged = () => errors.mock.calls.map((c: unknown[]) => c.map(String).join(' ')).join('\n')
+
+// [[CORE803]] 803.2: an API key row carries no organisation, so the pairing is the one guard: a key held by a control database paired with another organisation, or with none, is never accepted (the request is refused 500 before
+// any key is read), and the same key on a paired control database is. One case per marker state.
+describe('an API key in an unpaired control database is never accepted (803.2)', () => {
+  it.each(['paired', 'other organisation', 'no marker'] as const)('control %s', async (state) => {
+    const agent = (await w.d1.prepare('select id from agents limit 1').first()) as { id: string }
+    const { key, hash, prefix } = await generateApiKey((n) => crypto.getRandomValues(new Uint8Array(n)))
+    const at = NOW.toISOString()
+    expect(
+      await insertApiKey(openControlDb(w.control), {
+        id: uuidv7(NOW),
+        auditId: uuidv7(NOW),
+        actorId: agent.id,
+        agentId: agent.id,
+        keyHash: hash,
+        prefix,
+        expiresAt: null,
+        now: at,
+      }),
+    ).toBe('created')
+    const worker = composeD1Worker(await envFor('unset', state))
+    const res = await worker.fetch(new Request(`${BASE}/meta/v1/me`, { headers: { authorization: `Bearer ${key}` } }))
+    expect(res.status).toBe(state === 'paired' ? 200 : 500)
+    if (state !== 'paired') expect(await res.json()).toEqual(INTERNAL)
+  })
+})
 
 describe('the control gate matrix (D6, D7)', () => {
   const refusal: Record<Exclude<Control, 'paired'>, { status: number; body: unknown; log: RegExp }> = {

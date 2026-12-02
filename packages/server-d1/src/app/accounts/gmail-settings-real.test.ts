@@ -51,9 +51,9 @@ const api = () =>
 async function seedRow(name: string, value: string, secret: boolean, version: number | null) {
   await k.w.control
     .prepare(
-      'insert into connector_settings (connector, name, value, secret, key_version, organization_id, updated_at, updated_by) values (?, ?, ?, ?, ?, ?, ?, ?)',
+      'insert into connector_settings (connector, name, value, secret, key_version, updated_at, updated_by) values (?, ?, ?, ?, ?, ?, ?)',
     )
-    .bind('gmail', name, value, secret ? 1 : 0, version, k.orgId, '2026-12-01T10:00:00.000Z', owner.id)
+    .bind('gmail', name, value, secret ? 1 : 0, version, '2026-12-01T10:00:00.000Z', owner.id)
     .run()
 }
 async function seedClient(version = 1) {
@@ -68,7 +68,7 @@ async function connect() {
   await connectMailbox(
     {
       binding: d1Binding(k.w.d1, { organizationId: k.orgId, authProvider: 'none', authOrgId: 'org_acme' }),
-      credentials: credentialStoreFor({ CONTROL_DB: k.w.control }, k.orgId),
+      credentials: credentialStoreFor({ CONTROL_DB: k.w.control }),
     },
 
     {

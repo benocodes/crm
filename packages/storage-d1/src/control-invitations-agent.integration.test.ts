@@ -15,7 +15,6 @@ import { openLocalD1, type LocalD1 } from './test/index.js'
 
 // [[AGT701]] (cycle 1): the control genesis holds the binding of an agent invitation to its agent (D14, ruling 701.27: `invitations.agent_id` is in `0001_genesis.sql`, not a 0002 migration) and the control store
 // reads and writes it (D15, D17, D19). A fresh control database per test: `control_audit` refuses DELETE.
-const ORG = '0190b2c4-0000-7000-8000-00000000a001'
 const ACTOR = '0190b2c4-0000-7000-8000-00000000b001'
 const NOW = '2026-11-28T10:00:00.000Z'
 const AT = '2026-11-28T10:01:00.000Z'
@@ -39,7 +38,6 @@ const OTHER_AGENT = '0190b2c4-0000-7000-8000-00000000c002'
 const inv = (over: Partial<NewInvitation> = {}): NewInvitation => ({
   id: nextId(),
   auditId: nextId(),
-  organizationId: ORG,
   email: `p${n}@x.test`,
   role: 'member',
   tokenHash: hash(),
@@ -62,9 +60,9 @@ const audit = (targetId: string) => rows('select * from control_audit where targ
 const insertRaw = (role: string, agentId: string | null, email = `raw${++n}@x.test`) =>
   ctl
     .prepare(
-      'insert into invitations (id, organization_id, email, role, token_hash, expires_at, created_by, created_at, agent_id) values (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'insert into invitations (id, email, role, token_hash, expires_at, created_by, created_at, agent_id) values (?, ?, ?, ?, ?, ?, ?, ?)',
     )
-    .bind(nextId(), ORG, email, role, hash(), plus(NOW, DAY), ACTOR, NOW, agentId)
+    .bind(nextId(), email, role, hash(), plus(NOW, DAY), ACTOR, NOW, agentId)
     .run()
     .then(
       () => null,

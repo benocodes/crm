@@ -12,7 +12,6 @@ import {
 // [[CORE350]] groups 1 to 4 at the authenticator, control only since [[CORE329]] (the CRM `api_keys` is gone): a CRM database (D1, Miniflare) and an in-memory control port that counts its calls. The real control store is the server-d1 suite's.
 const NOW = new Date('2026-10-22T10:00:00.000Z')
 const iso = (s: number) => new Date(NOW.getTime() + s * 1000).toISOString()
-const OTHER_ORG = '0190b2c4-0000-7000-8000-0000000000ff'
 
 interface FakeKey extends ApiKeyLookup {
   hash: string
@@ -68,7 +67,6 @@ describe('API-key authentication reads the control plane first (CORE350)', () =>
       id,
       hash,
       agentId: e.agentId,
-      organizationId: e.organizationId,
       lastUsedAt: null,
       revokedAt: null,
       expiresAt: null,
@@ -90,11 +88,6 @@ describe('API-key authentication reads the control plane first (CORE350)', () =>
       ['control expired one ms ago', () => ctlKey({ expiresAt: new Date(NOW.getTime() - 1).toISOString() }), false],
       ['control expiring one ms ahead', () => ctlKey({ expiresAt: new Date(NOW.getTime() + 1).toISOString() }), true],
       ['control key, agent row missing', () => ctlKey({ agentId: '0190b2c4-0000-7000-8000-0000000000aa' }), false],
-      [
-        'control key, organisation other than the one the database serves',
-        () => ctlKey({ organizationId: OTHER_ORG }),
-        false,
-      ],
     ]
     it.each(cases)('%s: cold and warm answer alike', async (_n, seed, valid) => {
       const { key } = await seed()
@@ -211,7 +204,6 @@ describe('API-key authentication reads the control plane first (CORE350)', () =>
         id: 'late',
         hash,
         agentId: e.agentId,
-        organizationId: e.organizationId,
         lastUsedAt: null,
         revokedAt: null,
         expiresAt: null,

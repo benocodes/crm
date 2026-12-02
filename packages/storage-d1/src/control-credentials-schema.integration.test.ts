@@ -4,7 +4,6 @@ import { namedInSchema, openLocalD1, type LocalD1 } from './test/index.js'
 
 // [[CORE758]] D6, D7 ([[CORE760]] group 1): the control database's `connection_credentials` and what it refuses, on a database built from the control genesis alone. Raw inserts are the
 // permitted exception: this proves what the database refuses, which no operation reaches. The CRM database has no table of that name ([[CORE763]]).
-const ORG = '0190b2c4-0000-7000-8000-000000000001'
 const BY = '0190b2c4-0000-7000-8000-000000000002'
 const CONNECTION = '0190b2c4-0000-7000-8000-000000000003'
 const AT = '2026-12-01T09:00:00.000Z'
@@ -34,7 +33,6 @@ let n = 100
 const row = (over: Record<string, unknown> = {}) => ({
   id: `0190b2c4-0000-7000-8000-${String(n++).padStart(12, '0')}`,
   created_at: AT,
-  organization_id: ORG,
   created_by: BY,
   connection_id: CONNECTION,
   sealed: 'sealed-text',
@@ -61,7 +59,6 @@ describe('the control table connection_credentials (D6, D7)', () => {
     expect(await columns(control)).toEqual([
       'id TEXT not null pk',
       'created_at TEXT not null',
-      'organization_id TEXT not null',
       'created_by TEXT not null',
       'connection_id TEXT not null',
       'sealed TEXT not null',
@@ -69,7 +66,7 @@ describe('the control table connection_credentials (D6, D7)', () => {
     ])
   })
 
-  it('accepts a valid row, for a connection, organisation and creator no table knows', async () => {
+  it('accepts a valid row, for a connection and creator no table knows', async () => {
     expect(await insert(row())).toBeNull()
     expect(await insert(row({ key_version: 7 }))).toBeNull()
   })
@@ -77,12 +74,6 @@ describe('the control table connection_credentials (D6, D7)', () => {
   it.each([
     ['a non-uuid id', { id: 'not-a-uuid' }, 'connection_credentials_id_uuid'],
     ['a misplaced dash in id', { id: MISPLACED }, 'connection_credentials_id_uuid'],
-    ['a non-uuid organization_id', { organization_id: 'org_1' }, 'connection_credentials_organization_id_uuid'],
-    [
-      'a misplaced dash in organization_id',
-      { organization_id: MISPLACED },
-      'connection_credentials_organization_id_uuid',
-    ],
     ['a non-uuid connection_id', { connection_id: 'conn_1' }, 'connection_credentials_connection_id_uuid'],
     ['a misplaced dash in connection_id', { connection_id: MISPLACED }, 'connection_credentials_connection_id_uuid'],
     ['a non-uuid created_by', { created_by: 'user_1' }, 'connection_credentials_created_by_uuid'],
@@ -99,14 +90,14 @@ describe('the control table connection_credentials (D6, D7)', () => {
     expect((await insert(row(over))) ?? 'accepted').toContain(check)
   })
 
-  it.each(['id', 'created_at', 'organization_id', 'created_by', 'connection_id', 'sealed', 'key_version'])(
+  it.each(['id', 'created_at', 'created_by', 'connection_id', 'sealed', 'key_version'])(
     'refuses a null %s',
     async (column) => {
       expect((await insert(row({ [column]: null }))) ?? 'accepted').toMatch(/NOT NULL/)
     },
   )
 
-  it('has no foreign key and no trigger: the connection, organisation and principal live in the other database', async () => {
+  it('has no foreign key and no trigger: the connection and principal live in the other database', async () => {
     expect(await all(control, "select * from pragma_foreign_key_list('connection_credentials')")).toEqual([])
     expect(
       await all(
@@ -116,7 +107,7 @@ describe('the control table connection_credentials (D6, D7)', () => {
     ).toEqual([])
   })
 
-  it('has one index, on (organization_id, connection_id, created_at, id) in that order', async () => {
+  it('has one index, on (connection_id, created_at, id) in that order', async () => {
     const indexes = (
       await all<{ name: string }>(
         control,
@@ -131,7 +122,7 @@ describe('the control table connection_credentials (D6, D7)', () => {
           "select name from pragma_index_info('idx_connection_credentials_connection') order by seqno",
         )
       ).map((c) => c.name),
-    ).toEqual(['organization_id', 'connection_id', 'created_at', 'id'])
+    ).toEqual(['connection_id', 'created_at', 'id'])
   })
 
   it('the CRM database has neither the table nor its index; the control database has both ([[CORE763]] D14)', async () => {

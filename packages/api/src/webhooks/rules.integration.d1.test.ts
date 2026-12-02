@@ -202,9 +202,9 @@ describe('the limit (D16)', () => {
       const at = '2026-11-12T09:00:00.000Z'
       await k.control
         .prepare(
-          "INSERT INTO webhook_subscriptions (id, created_at, updated_at, organization_id, created_by, agent_id, url, event_types, status) VALUES (?, ?, ?, ?, ?, ?, ?, '[\"task.created\"]', 'active')",
+          "INSERT INTO webhook_subscriptions (id, created_at, updated_at, created_by, agent_id, url, event_types, status) VALUES (?, ?, ?, ?, ?, ?, '[\"task.created\"]', 'active')",
         )
-        .bind('0190b2c4-0000-7000-8000-0000000000aa', at, at, k.e.organizationId, k.e.userId, a, URL_OK)
+        .bind('0190b2c4-0000-7000-8000-0000000000aa', at, at, k.e.userId, a, URL_OK)
         .run()
       return real(args)
     }

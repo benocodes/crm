@@ -111,7 +111,6 @@ export async function invite(
   const out = await createInvitation(openControlDb(w.control), {
     id,
     auditId: uuidv7(),
-    organizationId: a.organizationId,
     email: a.email,
     role: a.role,
     tokenHash: createHash('sha256').update(token).digest('hex'),

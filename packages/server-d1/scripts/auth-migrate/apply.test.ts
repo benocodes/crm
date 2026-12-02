@@ -15,7 +15,6 @@ import {
   exitCodeFor,
 } from './apply.js'
 import {
-  ORG_ID,
   clerkRowsOf,
   ids,
   planOf,
@@ -277,13 +276,12 @@ describe('the CRM batch', () => {
       .run()
     await pair.control
       .prepare(
-        'insert into api_keys (id, created_at, updated_at, organization_id, agent_id, key_hash, prefix, created_by) values (?, ?, ?, ?, ?, ?, ?, ?)',
+        'insert into api_keys (id, created_at, updated_at, agent_id, key_hash, prefix, created_by) values (?, ?, ?, ?, ?, ?, ?)',
       )
       .bind(
         '0190ffff-0000-7000-8000-000000000002',
         '2026-10-01T00:00:00.000Z',
         '2026-10-01T00:00:00.000Z',
-        ORG_ID,
         A(1),
         'hash',
         'pfx',

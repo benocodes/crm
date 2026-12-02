@@ -82,9 +82,7 @@ const configure = (client = CLIENT, extra: Record<string, unknown> = {}, more: R
   put({ settings: { client_id: client.id, ...extra }, secrets: { client_secret: client.secret }, ...more })
 
 const rows = () =>
-  k.controlSql(
-    'select name, value, secret, key_version, organization_id, updated_at, updated_by from connector_settings order by name',
-  )
+  k.controlSql('select name, value, secret, key_version, updated_at, updated_by from connector_settings order by name')
 const audits = () =>
   k.controlSql(
     "select actor_id, action, target_type, target_id, detail from control_audit where action like 'connector_settings.%' order by rowid",
@@ -94,9 +92,9 @@ const state = async () => ({ rows: await rows(), audits: await audits() })
 async function seedRow(name: string, value: string, secret = false, version: number | null = secret ? 1 : null) {
   await k.w.control
     .prepare(
-      'insert into connector_settings (connector, name, value, secret, key_version, organization_id, updated_at, updated_by) values (?, ?, ?, ?, ?, ?, ?, ?)',
+      'insert into connector_settings (connector, name, value, secret, key_version, updated_at, updated_by) values (?, ?, ?, ?, ?, ?, ?)',
     )
-    .bind('gmail', name, value, secret ? 1 : 0, version, k.orgId, '2026-12-01T10:00:00.000Z', owner.id)
+    .bind('gmail', name, value, secret ? 1 : 0, version, '2026-12-01T10:00:00.000Z', owner.id)
     .run()
 }
 async function seedClient(version = 1, client = CLIENT) {
@@ -114,7 +112,7 @@ async function connect(): Promise<{ id: string; refreshToken: string }> {
   const out = await connectMailbox(
     {
       binding: d1Binding(k.w.d1, { organizationId: k.orgId, authProvider: 'none', authOrgId: 'org_acme' }),
-      credentials: credentialStoreFor({ CONTROL_DB: k.w.control }, k.orgId),
+      credentials: credentialStoreFor({ CONTROL_DB: k.w.control }),
     },
 
     {
@@ -336,9 +334,9 @@ describe('PUT: writing (D9, P3)', () => {
     })
     expect(res.body.updated_at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/)
     const stored = await rows()
-    expect(stored.map((r) => [r.name, r.secret, r.key_version, r.organization_id, r.updated_by])).toEqual([
-      ['client_id', 0, null, k.orgId, owner.id],
-      ['client_secret', 1, 1, k.orgId, owner.id],
+    expect(stored.map((r) => [r.name, r.secret, r.key_version, r.updated_by])).toEqual([
+      ['client_id', 0, null, owner.id],
+      ['client_secret', 1, 1, owner.id],
     ])
     expect(await openToken(KEY, stored[1].value)).toBe(CLIENT.secret)
     expect(await audits()).toEqual([

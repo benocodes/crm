@@ -1,6 +1,6 @@
 // The schema conventions checker ([[CORE679]] D1): a pure function from catalogue rows (`sqlite_master`, `pragma table_xinfo`,
 // `foreign_key_list`, `index_list`, `index_xinfo`) and an exemption list to the problems it finds, each named by the rule it breaks
-// (C1 `id_check`, C2 `timestamp_check`, C3 `check_named`, C5 `org_id_unique`, C9 `org_free_keys` (the CRM database only, [[CORE798]]), C6 `index_named`, C7 `strict`, C8 `keyword_case`).
+// (C1 `id_check`, C2 `timestamp_check`, C3 `check_named`, C9 `org_free_keys` ([[CORE798]], [[CORE803]] 803.4), C6 `index_named`, C7 `strict`, C8 `keyword_case`).
 // C4 (a declared limit is a database limit) needs the declarations in `@vibase/api`: it is a test there ([[CORE683]] D6,
 // `declarations/length-checks.integration.d1.test.ts`); here C3 holds a `_length` CHECK to the canonical shape whatever its bounds
 // ([[CORE679]] plan, row 679.20).
@@ -10,7 +10,6 @@ export type ConventionRule =
   | 'id_check'
   | 'timestamp_check'
   | 'check_named'
-  | 'org_id_unique'
   | 'org_free_keys'
   | 'index_named'
   | 'strict'
@@ -299,12 +298,7 @@ export function checkConventions(
   // C1 -------------------------------------------------------------------------------------------------------------------
   const isIdName = (c: string) => c === 'id' || c.endsWith('_id') || c.endsWith('_by')
   const satisfied = new Map<string, boolean>()
-  // A composite key (organization_id, x) -> (organization_id, y) covers x; its organization_id part is not a key of its own (C1).
-  const keysOf = (t: CatalogueTable, col: string) =>
-    t.foreignKeys.filter(
-      (f) =>
-        f.from === col && !(col === 'organization_id' && t.foreignKeys.some((g) => g.id === f.id && g.seq !== f.seq)),
-    )
+  const keysOf = (t: CatalogueTable, col: string) => t.foreignKeys.filter((f) => f.from === col)
   const hasCanonicalId = (t: CatalogueTable, col: string): boolean => {
     const nullable = !t.columns.find((c) => c.name === col)!.notnull
     return (checksOf.get(t.name) ?? []).some(
@@ -424,60 +418,20 @@ export function checkConventions(
     }
   }
 
-  // C5 -------------------------------------------------------------------------------------------------------------------
-  const pair = (cols: readonly string[]) => cols.length === 2 && cols[0] === 'organization_id' && cols[1] === 'id'
-  for (const t of tables) {
-    for (const ix of t.indexes) {
-      if (!pair(ix.columns)) continue
-      if (ix.origin === 'u')
-        add('org_id_unique', t.name, 'UNIQUE (organization_id, id) as a table constraint: use CREATE UNIQUE INDEX')
-      else if (ix.origin === 'c') {
-        if (!ix.unique) add('org_id_unique', ix.name, 'the (organization_id, id) index is not unique')
-        if (ix.name !== `idx_${t.name}_organization_id_id`)
-          add('org_id_unique', ix.name, `the (organization_id, id) index is named idx_${t.name}_organization_id_id`)
-      }
-    }
-  }
-  for (const t of tables) {
-    const groups = new Map<number, CatalogueForeignKey[]>()
-    for (const f of t.foreignKeys) groups.set(f.id, [...(groups.get(f.id) ?? []), f])
-    for (const [, g] of groups) {
-      const to = g.map((f) => f.to)
-      if (g.length < 2 || !to.includes('organization_id') || !to.includes('id')) continue
-      if (
-        !pair(
-          g
-            .slice()
-            .sort((a, b) => a.seq - b.seq)
-            .map((f) => f.to ?? '')
-            .filter((n) => n === 'organization_id' || n === 'id'),
-        )
-      )
-        continue
-      const target = byName.get(g[0]!.table)
-      const backed = target?.indexes.some((ix) => ix.origin === 'c' && ix.unique && !ix.partial && pair(ix.columns))
-      if (!backed)
-        add(
-          'org_id_unique',
-          `${t.name}.${g.map((f) => f.from).join('+')}`,
-          `a key onto ${g[0]!.table} (organization_id, id) with no unique index idx_${g[0]!.table}_organization_id_id`,
-        )
-    }
-  }
-
-  // C9 (CRM database only, [[CORE798]], [[CORE799]] 799.4): only `deployment` has an organization_id column, the only key onto
-  // `organizations` or `deployment` is organizations.id -> deployment (organization_id), no index or unique constraint names the column
-  // (the marker's own unique aside), and no index name contains "organization". C5 and the control database are the spec's cycle 2.
-  if (database === 'crm') {
+  // C9 ([[CORE798]], [[CORE799]] 799.4, [[CORE803]] 803.4): only the database's marker table (`deployment`; `control_deployment` in the control database)
+  // has an organization_id column, the only key onto `organizations` or `deployment` is organizations.id -> deployment (organization_id) (the CRM database;
+  // the control database has no such key), no index or unique constraint names the column (the marker's own unique aside), and no index name contains "organization".
+  {
+    const markerTable = database === 'crm' ? 'deployment' : 'control_deployment'
     for (const t of tables) {
-      if (t.name !== 'deployment' && t.columns.some((c) => c.name === 'organization_id'))
+      if (t.name !== markerTable && t.columns.some((c) => c.name === 'organization_id'))
         add(
           'org_free_keys',
           `${t.name}.organization_id`,
-          `${t.name} has an organization_id column: only deployment does`,
+          `${t.name} has an organization_id column: only ${markerTable} does`,
         )
       for (const ix of t.indexes) {
-        if (ix.columns.includes('organization_id') && !(t.name === 'deployment' && ix.origin === 'u'))
+        if (ix.columns.includes('organization_id') && !(t.name === markerTable && ix.origin === 'u'))
           add(
             'org_free_keys',
             ix.origin === 'c' ? ix.name : t.name,

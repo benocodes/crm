@@ -235,7 +235,7 @@ async function openD1(opts: { maxSetSize?: number; maxCascadeSetSize?: number })
       await seedD1Agent(d1, { id: ids.agentId, createdBy: ids.userId })
       pending.hook = null
       Object.assign(e, ids, {
-        credentials: credentialStore(openControlDb(control), ids.organizationId),
+        credentials: credentialStore(openControlDb(control)),
         binding: d1Binding(interceptD1(d1, pending), {
           organizationId: ids.organizationId,
           authProvider: LINK.authProvider,
