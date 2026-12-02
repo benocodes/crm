@@ -6,8 +6,6 @@ import { companies } from './resources/companies.js'
 import { blockedSenders } from './resources/blocked-senders.js'
 import { forms } from './resources/forms.js'
 import { connections } from './resources/connections.js'
-import { companyFiles } from './resources/company-files.js'
-import { contactFiles } from './resources/contact-files.js'
 import { files } from './resources/files.js'
 import { interactions } from './resources/interactions.js'
 import { messages } from './resources/messages.js'
@@ -75,8 +73,6 @@ runContractSuite({
       .registerResource(messages)
       .registerResource(interactions)
       .registerResource(files)
-      .registerResource(contactFiles)
-      .registerResource(companyFiles)
       .registerResource(projectsDefinition()),
   ),
   fixtures: {
@@ -98,8 +94,6 @@ runContractSuite({
     messages: fixtures.messages!,
     interactions: fixtures.interactions!,
     files: fixtures.files!,
-    contact_files: fixtures.contact_files!,
-    company_files: fixtures.company_files!,
     // [[CORE315]]: a test-declared custom object, served by the generic layer; D1 only (its table is created per tenant by `setup`, nothing applies it in production yet).
     [PROJECTS_KEY]: { input: async () => ({ name: 'Contract project' }), patch: async () => ({ stage: 'active' }) },
   },

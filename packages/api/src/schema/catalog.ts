@@ -272,22 +272,6 @@ export const CATALOG: Catalog = {
         fetch_error: 'Why the fetch failed, when it did.',
       },
     },
-    contact_files: {
-      label: 'Contact files',
-      description: 'Links a file to a contact.',
-      columns: {
-        contact_id: 'The contact.',
-        file_id: 'The file.',
-      },
-    },
-    company_files: {
-      label: 'Company files',
-      description: 'Links a file to a company.',
-      columns: {
-        company_id: 'The company.',
-        file_id: 'The file.',
-      },
-    },
     notes: {
       label: 'Notes',
       description:
@@ -506,7 +490,7 @@ export const CATALOG: Catalog = {
     associations: {
       label: 'Associations',
       description:
-        'Links between any two records of associable tables, stored once and undirected. Each end is a table name plus a record id (there is no foreign key; Vibase checks both ends exist).',
+        'Links between any two records of associable tables (a file links to a contact or a company this way), stored once and undirected. Each end is a table name plus a record id (there is no foreign key; Vibase checks both ends exist). The record_links view reads any link from either side: association_id, type, record_id, linked_type, linked_id, relation, created_by, created_at.',
       columns: {
         a_type: 'Table of the first end; the lower of the two ends in canonical order.',
         a_id: 'Record id of the first end.',

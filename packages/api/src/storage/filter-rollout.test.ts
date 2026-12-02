@@ -25,8 +25,6 @@ describe('every generic list is wrapped (D10)', () => {
       'connections',
       'agents',
       'memberships',
-      'contact_files',
-      'company_files',
       'action_requests',
       'action_executions',
     ]) {

@@ -22,8 +22,6 @@ import {
 import { ApiError } from '../errors.js'
 import { eventSetStatement, eventStatement } from '../outbox.js'
 import { defaultBuiltIns, type BuiltInLookup } from '../resources/built-ins.js'
-import { companyFiles } from '../resources/company-files.js'
-import { contactFiles } from '../resources/contact-files.js'
 import { identities } from '../resources/identities.js'
 import { notes } from '../resources/notes.js'
 import { deals } from '../resources/deals.js'
@@ -292,7 +290,7 @@ function refuseHold(h: CascadeHold, found: Found, parent: { name?: unknown }): v
 }
 
 /**
- * `companies.delete`: soft-deletes the company, unlinks its live contacts (`company_id = null`, one `contact.updated` each) and its live deals (one `deal.updated` each, [[CORE773]] D4), then soft-deletes its file links (`company_file.deleted`), each in id order. The delete operations of the four
+ * `companies.delete`: soft-deletes the company, unlinks its live contacts (`company_id = null`, one `contact.updated` each) and its live deals (one `deal.updated` each, [[CORE773]] D4) each in id order; its live edges (file links among them) follow through the generic association cascade ([[CORE805]]). The delete operations of the four
  * built-ins take the set whose definitions render their events ([[CORE559]] P2): the definitions' own overrides pass theirs; the default is the set with no `extend`.
  */
 export function deleteCompanyOperation(
@@ -306,7 +304,6 @@ export function deleteCompanyOperation(
       children: [
         { child: b.contacts, column: 'company_id', kind: 'unlink' },
         { child: b.deals, column: 'company_id', kind: 'unlink' },
-        { child: companyFiles, column: 'company_id', kind: 'tombstone' },
       ],
     },
     env,
@@ -314,7 +311,7 @@ export function deleteCompanyOperation(
   )
 }
 
-/** `contacts.delete`: soft-deletes the contact, tombstones its live identities (`identity.deleted`) then its file links (`contact_file.deleted`), each in id order. */
+/** `contacts.delete`: soft-deletes the contact, tombstones its live identities (`identity.deleted`) each in id order; its live edges (file links among them) follow through the generic association cascade ([[CORE805]]). */
 export function deleteContactOperation(
   env: PreparedEnv,
   id: string,
@@ -323,10 +320,7 @@ export function deleteContactOperation(
   return cascadeDelete(
     {
       parent: b.contacts,
-      children: [
-        { child: identities, column: 'contact_id', kind: 'tombstone' },
-        { child: contactFiles, column: 'contact_id', kind: 'tombstone' },
-      ],
+      children: [{ child: identities, column: 'contact_id', kind: 'tombstone' }],
     },
     env,
     id,

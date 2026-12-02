@@ -121,7 +121,7 @@ export async function d1GoldenBackend(): Promise<D1GoldenBackend> {
       loadGoldenClerk(clerk, scenario.clerk)
       if (scenario.scopes) scopes = [...GOLDEN_SCOPES, ...scenario.scopes]
       if (scenario.seed === 'messaging') {
-        scopes = [...GOLDEN_SCOPES, ...MESSAGING_SCOPES]
+        scopes = [...GOLDEN_SCOPES, ...MESSAGING_SCOPES, ...(scenario.scopes ?? [])]
         now = new Date(GOLDEN_SEED_AT)
         await seedMessaging({
           binding,
@@ -185,8 +185,6 @@ export async function d1GoldenBackend(): Promise<D1GoldenBackend> {
         'interactions',
         'interaction_participants',
         'files',
-        'contact_files',
-        'company_files',
         'identities',
       ]) {
         out[t] = Number((await d1.prepare(`SELECT count(*) AS n FROM "${t}"`).first())!.n)

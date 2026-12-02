@@ -350,6 +350,7 @@ describe('deals and pipelines ([[CORE130]] D18)', () => {
       'companies',
       'contacts',
       'deals',
+      'files',
       'interactions',
       'notes',
       'tags',

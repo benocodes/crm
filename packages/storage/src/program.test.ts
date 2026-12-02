@@ -191,8 +191,6 @@ describe('integer columns (CORE25 P5)', () => {
       'messages',
       'interactions',
       'files',
-      'contact_files',
-      'company_files',
       'interaction_participants',
       'message_attachments',
       'message_sources',

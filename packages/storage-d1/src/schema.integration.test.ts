@@ -499,8 +499,7 @@ describe('the messaging slice (CORE25 C1)', () => {
     'message_sources',
     'thread_sources',
   ]
-  const LINKS = ['contact_files', 'company_files']
-  const ALL = [...CAPTURE, ...LINKS]
+  const ALL = CAPTURE
   const H64 = 'a'.repeat(64)
   let n = 0
   const id = () => `0190b2c4-0000-7000-8000-${String(++n).padStart(12, '0')}`
@@ -547,7 +546,6 @@ describe('the messaging slice (CORE25 C1)', () => {
     storage_key: 'k',
     ...over,
   })
-  const contact = async () => insert('contacts', { ...common(), updated_at: AT })
 
   beforeEach(async () => {
     await seedDeployment(d1, { organizationId: ORG, provider: 'clerk', externalId: 'org_x' })
@@ -571,14 +569,6 @@ describe('the messaging slice (CORE25 C1)', () => {
     const plain: Record<string, Array<[string, string]>> = {
       messages: [['thread_id', 'threads']],
       interactions: [['thread_id', 'threads']],
-      contact_files: [
-        ['contact_id', 'contacts'],
-        ['file_id', 'files'],
-      ],
-      company_files: [
-        ['company_id', 'companies'],
-        ['file_id', 'files'],
-      ],
       interaction_participants: [
         ['interaction_id', 'interactions'],
         ['identity_id', 'identities'],
@@ -667,7 +657,7 @@ describe('the messaging slice (CORE25 C1)', () => {
     }
   })
 
-  it('has the append-only triggers on the eight capture tables and none on the links', async () => {
+  it('has the append-only triggers on the eight capture tables', async () => {
     const trg = await all<{ name: string; tbl_name: string }>(
       "SELECT name, tbl_name FROM sqlite_master WHERE type = 'trigger'",
     )
@@ -677,7 +667,6 @@ describe('the messaging slice (CORE25 C1)', () => {
       [...CAPTURE.map((t) => `${t}_append_only`), 'events_append_only', ...search].sort(),
     )
     for (const t of trg.filter((x) => x.name.endsWith('_append_only'))) expect(t.name).toBe(`${t.tbl_name}_append_only`)
-    for (const t of LINKS) expect(trg.some((x) => x.tbl_name === t)).toBe(false)
   })
 
   it('UPDATE on a capture table aborts with append_only and leaves the row; DELETE still works', async () => {
@@ -788,16 +777,6 @@ describe('the messaging slice (CORE25 C1)', () => {
       /CHECK|constraint/i,
     )
     await insert('message_attachments', att({ fetch_metadata: '{"a":1}' }))
-  })
-
-  it('live link uniqueness; a soft delete frees the pair; cross-column ids must exist', async () => {
-    const k = await contact()
-    const f = await insert('files', file())
-    const link = () => ({ ...common(), updated_at: AT, contact_id: k, file_id: f })
-    const first = await insert('contact_files', link())
-    expect(await refuse('contact_files', link())).toMatch(/UNIQUE|constraint/i)
-    await d1.prepare('UPDATE contact_files SET deleted_at = ?, updated_at = ? WHERE id = ?').bind(AT, AT, first).run()
-    await insert('contact_files', link())
   })
 
   it('external id is unique per channel', async () => {

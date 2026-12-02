@@ -27,8 +27,7 @@ for (const r of ['tasks', 'companies', 'contacts', 'deals']) place('api', r, ['p
 for (const r of ['pipelines', 'pipeline_stages']) place('meta', r, CRUD)
 place('api', 'identities', [...CRUD, 'resolve'])
 place('api', 'contacts', ['merge'])
-for (const r of ['threads', 'messages', 'interactions', 'files', 'contact_files', 'company_files'])
-  place('api', r, CRUD)
+for (const r of ['threads', 'messages', 'interactions', 'files']) place('api', r, CRUD)
 place('api', 'messages', ['content', 'send'])
 place('api', 'files', ['content'])
 place('api', 'associations', ['list', 'get', 'create', 'delete'])
@@ -52,8 +51,6 @@ place('meta', 'webhooks', ['list', 'get', 'deliveries', 'create', 'update', 'del
 /** CRUD actions the registry does not generate (read-only resources, hard-lived tables, no public writer). Listed, never filtered. */
 const NOT_GENERATED = [
   ...['threads', 'messages', 'interactions', 'files'].flatMap((r) => [`${r}.create`, `${r}.update`, `${r}.delete`]),
-  'contact_files.update',
-  'company_files.update',
   'memberships.create',
   'blocked_senders.update',
   'agents.delete',
@@ -128,7 +125,7 @@ describe('placement (D6)', () => {
         'webhooks.update',
       ].sort(),
     )
-    expect(ops.length).toBe(137)
+    expect(ops.length).toBe(129)
   })
   it('names stay unique across both surfaces', () => {
     expect(new Set(ops.map((o) => o.name)).size).toBe(ops.length)

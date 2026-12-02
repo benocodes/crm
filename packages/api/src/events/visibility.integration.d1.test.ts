@@ -81,8 +81,6 @@ const MATRIX: [resourceType: string, readScope: string | null, types: string[]][
   ['message', 'messages:read', ['message.created']],
   ['interaction', 'interactions:read', ['interaction.created']],
   ['file', 'files:read', ['file.created']],
-  ['contact_file', 'contacts:read', ['contact_file.created', 'contact_file.deleted']],
-  ['company_file', 'companies:read', ['company_file.created', 'company_file.deleted']],
   ['agent', 'agents:read', ['agent.created', 'agent.updated']],
   ['connection', 'connections:read', ['connection.created', 'connection.updated']],
   ['form', 'forms:read', ['form.created', 'form.updated', 'form.deleted']],
@@ -167,7 +165,7 @@ describe('visibility per resource type (matrix)', () => {
     }
   })
 
-  it('the messaging split (CORE25): interactions:read alone sees the interaction and not the thread or message; files and contact files have their own scopes', async () => {
+  it('the messaging split (CORE25): interactions:read alone sees the interaction and not the thread or message; files have their own scope', async () => {
     await runCapture(e, {
       source: { kind: 'connection', id: uuidv7() },
       channel: 'email',
@@ -186,14 +184,6 @@ describe('visibility per resource type (matrix)', () => {
     expect(
       (await types(['tasks:read', 'contacts:read'])).filter((t) => /^(thread|message|file|interaction)\./.test(t)),
     ).toEqual([])
-    await rawEvent('contact_file.created', 'contact_file')
-    expect(await types(['contacts:read'])).toEqual([
-      'contact.created',
-      'contact.created',
-      'identity.created',
-      'identity.created',
-      'contact_file.created',
-    ])
   })
 
   it('real writes are visible to their reader and to nobody else: task, contact, deal move', async () => {

@@ -379,13 +379,13 @@ export const okInteractions = definePreparedResource({
   filters: { thread_id: filter },
   customFilters: { identity_id: { schema: z.uuid(), where: () => sql<boolean>`true` } },
 })
-export const okContactFiles = definePreparedResource({
+export const okAttachments = definePreparedResource({
   surface: 'api',
-  name: 'contact_files',
-  eventName: 'contact_file',
-  table: 'contact_files',
-  record: z.object({ id: z.uuid(), contact_id: z.uuid(), file_id: z.uuid() }),
-  references: { contact_id: { table: 'contacts', live: true }, file_id: { table: 'files' } },
+  name: 'message_attachments',
+  eventName: 'message_attachment',
+  table: 'message_attachments',
+  record: z.object({ id: z.uuid(), message_id: z.uuid(), file_id: z.uuid().nullable() }),
+  references: { file_id: { table: 'files' } },
 })
 
 // 1. a record naming `attachments` without an embed declaration
@@ -464,10 +464,10 @@ definePreparedResource({
 // 7. a reference to a table that is not an allowed target
 definePreparedResource({
   surface: 'api',
-  name: 'contact_files',
-  eventName: 'contact_file',
-  table: 'contact_files',
-  record: z.object({ id: z.uuid(), contact_id: z.uuid(), file_id: z.uuid() }),
+  name: 'message_attachments',
+  eventName: 'message_attachment',
+  table: 'message_attachments',
+  record: z.object({ id: z.uuid(), message_id: z.uuid(), file_id: z.uuid().nullable() }),
   // @ts-expect-error threads is not a table a reference can name
   references: { file_id: { table: 'threads' } },
 })

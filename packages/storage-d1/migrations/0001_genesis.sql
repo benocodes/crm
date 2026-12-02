@@ -205,40 +205,6 @@ CREATE UNIQUE INDEX idx_message_attachments_position_unique ON message_attachmen
 
 CREATE INDEX idx_message_attachments_file ON message_attachments (file_id);
 
-CREATE TABLE contact_files (
-  id TEXT PRIMARY KEY NOT NULL
-    CONSTRAINT contact_files_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  created_by TEXT NOT NULL REFERENCES principals (id),
-  created_at TEXT NOT NULL CONSTRAINT contact_files_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
-  contact_id TEXT NOT NULL,
-  file_id TEXT NOT NULL,
-  updated_at TEXT NOT NULL CONSTRAINT contact_files_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
-  deleted_at TEXT CONSTRAINT contact_files_deleted_at_timestamp CHECK (deleted_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', deleted_at) = deleted_at, 0))),
-  CONSTRAINT contact_files_contact_fk FOREIGN KEY (contact_id) REFERENCES contacts (id),
-  CONSTRAINT contact_files_file_fk FOREIGN KEY (file_id) REFERENCES files (id)
-) STRICT;
-
-CREATE UNIQUE INDEX idx_contact_files_live_unique ON contact_files (contact_id, file_id) WHERE deleted_at IS NULL;
-
-CREATE INDEX idx_contact_files_file ON contact_files (file_id);
-
-CREATE TABLE company_files (
-  id TEXT PRIMARY KEY NOT NULL
-    CONSTRAINT company_files_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  created_by TEXT NOT NULL REFERENCES principals (id),
-  created_at TEXT NOT NULL CONSTRAINT company_files_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
-  company_id TEXT NOT NULL,
-  file_id TEXT NOT NULL,
-  updated_at TEXT NOT NULL CONSTRAINT company_files_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
-  deleted_at TEXT CONSTRAINT company_files_deleted_at_timestamp CHECK (deleted_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', deleted_at) = deleted_at, 0))),
-  CONSTRAINT company_files_company_fk FOREIGN KEY (company_id) REFERENCES companies (id),
-  CONSTRAINT company_files_file_fk FOREIGN KEY (file_id) REFERENCES files (id)
-) STRICT;
-
-CREATE UNIQUE INDEX idx_company_files_live_unique ON company_files (company_id, file_id) WHERE deleted_at IS NULL;
-
-CREATE INDEX idx_company_files_file ON company_files (file_id);
-
 CREATE TRIGGER files_append_only BEFORE UPDATE ON files
 BEGIN
   SELECT RAISE(ABORT, 'append_only');
@@ -274,6 +240,14 @@ CREATE UNIQUE INDEX idx_associations_live_unique ON associations (a_type, a_id, 
 CREATE INDEX idx_associations_a ON associations (a_type, a_id) WHERE deleted_at IS NULL;
 
 CREATE INDEX idx_associations_b ON associations (b_type, b_id) WHERE deleted_at IS NULL;
+
+-- Any link of a record, read from either side: every live association as stored and swapped. No operation reads it; it is for SQL readers.
+CREATE VIEW record_links AS
+SELECT id AS association_id, a_type AS type, a_id AS record_id, b_type AS linked_type, b_id AS linked_id, relation, created_by, created_at
+FROM associations WHERE deleted_at IS NULL
+UNION ALL
+SELECT id, b_type, b_id, a_type, a_id, relation, created_by, created_at
+FROM associations WHERE deleted_at IS NULL;
 
 CREATE TABLE notes (
   id TEXT PRIMARY KEY NOT NULL

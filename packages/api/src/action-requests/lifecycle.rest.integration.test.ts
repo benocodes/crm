@@ -419,16 +419,10 @@ describe('the refusal hint (user decision 2026-11-06, D42)', () => {
   })
 
   it('no hint when the operation is not proposable, even for a holder of request_approval on its resource', async () => {
-    const c = (await k.call(owner, 'POST', '/api/v1/contacts', { name: 'C' })).body.id
-    const file = await k.d1.prepare('select 1').first()
-    void file
-    const holder = await k.actor('contact-prop', 'agent', ['contacts:request_approval', 'contacts:read'])
-    const r = await k.call(holder, 'POST', '/api/v1/contact-files', {
-      contact_id: c,
-      file_id: '0190b2c4-0000-7000-8000-00000000dead',
-    })
+    const holder = await k.actor('agents-prop', 'agent', ['agents:request_approval', 'agents:read'])
+    const r = await k.call(holder, 'POST', '/meta/v1/agents', { name: 'x', scopes: ['tasks:read'] })
     expect(code(r)).toEqual([403, 'insufficient_scope'])
-    expect(r.body.error.message).toBe('requires contacts:write')
+    expect(r.body.error.message).toBe('requires agents:write')
   })
 
   it('the hint respects the full scope needs of the call: an association proposer without read on an end gets none', async () => {

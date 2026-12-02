@@ -107,16 +107,7 @@ describe('associations.create', () => {
   it('refuses an unknown, non-associable or malformed type as 400 validation_error and writes nothing', async () => {
     const c = await a.ent.contact()
     const t = await a.ent.task()
-    for (const bad of [
-      'messages',
-      'files',
-      'identities',
-      'agents',
-      'nope',
-      'Contacts',
-      'contacts; drop table tasks',
-      '',
-    ]) {
+    for (const bad of ['messages', 'identities', 'agents', 'nope', 'Contacts', 'contacts; drop table tasks', '']) {
       const err = await a.fail('associations.create', {
         body: { a_type: bad, a_id: c[1], b_type: 'tasks', b_id: t[1] },
       })
@@ -384,7 +375,7 @@ describe('associations.list (hop by hop)', () => {
     expect(
       (await a.list('contacts', c[1], { neighbour_type: 'threads' }, { as: 'agent', scopes: NO_MESSAGES })).data,
     ).toEqual([])
-    const err = await a.fail('associations.list', { query: { type: 'contacts', id: c[1], neighbour_type: 'files' } })
+    const err = await a.fail('associations.list', { query: { type: 'contacts', id: c[1], neighbour_type: 'messages' } })
     expect([err.status, err.code]).toEqual([400, 'validation_error'])
   })
 

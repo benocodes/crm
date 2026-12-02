@@ -592,78 +592,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/contact-files": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List contact_files */
-        get: operations["contact_files.list"];
-        put?: never;
-        /** Create a contact_file */
-        post: operations["contact_files.create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/contact-files/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get a contact_file */
-        get: operations["contact_files.get"];
-        put?: never;
-        post?: never;
-        /** Delete a contact_file */
-        delete: operations["contact_files.delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/company-files": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List company_files */
-        get: operations["company_files.list"];
-        put?: never;
-        /** Create a company_file */
-        post: operations["company_files.create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/company-files/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get a company_file */
-        get: operations["company_files.get"];
-        put?: never;
-        post?: never;
-        /** Delete a company_file */
-        delete: operations["company_files.delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/associations": {
         parameters: {
             query?: never;
@@ -3739,7 +3667,9 @@ export interface operations {
     };
     "files.get": {
         parameters: {
-            query?: never;
+            query?: {
+                include?: "associations";
+            };
             header?: never;
             path: {
                 id: string;
@@ -3764,304 +3694,21 @@ export interface operations {
                         /** Format: uuid */
                         created_by: string;
                         created_at: string;
-                    };
-                };
-            };
-        };
-    };
-    "contact_files.list": {
-        parameters: {
-            query?: {
-                /** @description Opaque cursor: pass the next_cursor of the previous page back unchanged. With sort it must come from a page with the same sort and order; without sort it is the id of the last record. */
-                after?: string;
-                limit?: number;
-                /** @description Filter by contact_id (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: contact_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send contact_id=eq.<value> for a literal. */
-                contact_id?: string | string[];
-                /** @description Filter by file_id (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: file_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send file_id=eq.<value> for a literal. */
-                file_id?: string | string[];
-                /** @description Filter by id (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send id=eq.<value> for a literal. */
-                id?: string | string[];
-                /** @description Filter by created_by (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: created_by=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send created_by=eq.<value> for a literal. */
-                created_by?: string | string[];
-                /** @description Filter by created_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: created_at=gte.2026-11-01. A range is two conditions: created_at=gte.2026-11-01&created_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send created_at=eq.<value> for a literal. */
-                created_at?: string | string[];
-                /** @description Filter by updated_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: updated_at=gte.2026-11-01. A range is two conditions: updated_at=gte.2026-11-01&updated_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send updated_at=eq.<value> for a literal. */
-                updated_at?: string | string[];
-                /** @description Sort by id or created_at or updated_at. Stored columns need only this list's read scope; derived fields need the scopes that show them. null sorts as the lowest value: first in asc, last in desc. Ties break on id in the same direction. Newest first: sort=created_at&order=desc; for mail use sort=occurred_at&order=desc. Without sort the list is in ascending id order with UUID cursors. Paging is by keyset, not a snapshot: values can rise between pages (or fall), so a record may repeat in asc or be missed in desc. In descending mail date order, newly arrived mail ahead of the cursor is not seen; backfilled older mail behind it is. A complete walk uses the default order. An incremental walk also uses the default ascending id order. Mail created_at uses a temporary sort over the workspace's rows; id is indexed and follows capture order. */
-                sort?: "id" | "created_at" | "updated_at";
-                /** @description Sort direction: asc (default) or desc. Needs sort. */
-                order?: "asc" | "desc";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        data: {
+                        associations?: {
                             /** Format: uuid */
                             id: string;
+                            /** @enum {string} */
+                            relation: "related_to";
+                            neighbour_type: string;
                             /** Format: uuid */
-                            contact_id: string;
-                            /** Format: uuid */
-                            file_id: string;
+                            neighbour_id: string;
                             /** Format: uuid */
                             created_by: string;
                             created_at: string;
-                            updated_at: string;
                         }[];
-                        /** @description Opaque cursor for the next page, or null at the end. Pass it back as after, with the same sort and order. */
-                        next_cursor: string | null;
+                        associations_truncated?: boolean;
                     };
                 };
-            };
-        };
-    };
-    "contact_files.create": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** Format: uuid */
-                    contact_id: string;
-                    /** Format: uuid */
-                    file_id: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Success */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        id: string;
-                        /** Format: uuid */
-                        contact_id: string;
-                        /** Format: uuid */
-                        file_id: string;
-                        /** Format: uuid */
-                        created_by: string;
-                        created_at: string;
-                        updated_at: string;
-                    };
-                };
-            };
-        };
-    };
-    "contact_files.get": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        id: string;
-                        /** Format: uuid */
-                        contact_id: string;
-                        /** Format: uuid */
-                        file_id: string;
-                        /** Format: uuid */
-                        created_by: string;
-                        created_at: string;
-                        updated_at: string;
-                    };
-                };
-            };
-        };
-    };
-    "contact_files.delete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    "company_files.list": {
-        parameters: {
-            query?: {
-                /** @description Opaque cursor: pass the next_cursor of the previous page back unchanged. With sort it must come from a page with the same sort and order; without sort it is the id of the last record. */
-                after?: string;
-                limit?: number;
-                /** @description Filter by company_id (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: company_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send company_id=eq.<value> for a literal. */
-                company_id?: string | string[];
-                /** @description Filter by file_id (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: file_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send file_id=eq.<value> for a literal. */
-                file_id?: string | string[];
-                /** @description Filter by id (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send id=eq.<value> for a literal. */
-                id?: string | string[];
-                /** @description Filter by created_by (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: created_by=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send created_by=eq.<value> for a literal. */
-                created_by?: string | string[];
-                /** @description Filter by created_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: created_at=gte.2026-11-01. A range is two conditions: created_at=gte.2026-11-01&created_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send created_at=eq.<value> for a literal. */
-                created_at?: string | string[];
-                /** @description Filter by updated_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: updated_at=gte.2026-11-01. A range is two conditions: updated_at=gte.2026-11-01&updated_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send updated_at=eq.<value> for a literal. */
-                updated_at?: string | string[];
-                /** @description Sort by id or created_at or updated_at. Stored columns need only this list's read scope; derived fields need the scopes that show them. null sorts as the lowest value: first in asc, last in desc. Ties break on id in the same direction. Newest first: sort=created_at&order=desc; for mail use sort=occurred_at&order=desc. Without sort the list is in ascending id order with UUID cursors. Paging is by keyset, not a snapshot: values can rise between pages (or fall), so a record may repeat in asc or be missed in desc. In descending mail date order, newly arrived mail ahead of the cursor is not seen; backfilled older mail behind it is. A complete walk uses the default order. An incremental walk also uses the default ascending id order. Mail created_at uses a temporary sort over the workspace's rows; id is indexed and follows capture order. */
-                sort?: "id" | "created_at" | "updated_at";
-                /** @description Sort direction: asc (default) or desc. Needs sort. */
-                order?: "asc" | "desc";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        data: {
-                            /** Format: uuid */
-                            id: string;
-                            /** Format: uuid */
-                            company_id: string;
-                            /** Format: uuid */
-                            file_id: string;
-                            /** Format: uuid */
-                            created_by: string;
-                            created_at: string;
-                            updated_at: string;
-                        }[];
-                        /** @description Opaque cursor for the next page, or null at the end. Pass it back as after, with the same sort and order. */
-                        next_cursor: string | null;
-                    };
-                };
-            };
-        };
-    };
-    "company_files.create": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** Format: uuid */
-                    company_id: string;
-                    /** Format: uuid */
-                    file_id: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Success */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        id: string;
-                        /** Format: uuid */
-                        company_id: string;
-                        /** Format: uuid */
-                        file_id: string;
-                        /** Format: uuid */
-                        created_by: string;
-                        created_at: string;
-                        updated_at: string;
-                    };
-                };
-            };
-        };
-    };
-    "company_files.get": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        id: string;
-                        /** Format: uuid */
-                        company_id: string;
-                        /** Format: uuid */
-                        file_id: string;
-                        /** Format: uuid */
-                        created_by: string;
-                        created_at: string;
-                        updated_at: string;
-                    };
-                };
-            };
-        };
-    };
-    "company_files.delete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -9153,39 +8800,6 @@ export type BuiltInOperations = {
     proposable: true
     paginated: false
   }
-  'company_files.create': {
-    namespace: 'companyFiles'
-    method: 'create'
-    args: ArgsOf<ApiDocument.operations['company_files.create']>
-    result: ResultOf<ApiDocument.operations['company_files.create'], 201>
-    proposable: false
-    paginated: false
-  }
-  'company_files.delete': {
-    namespace: 'companyFiles'
-    method: 'delete'
-    args: ArgsOf<ApiDocument.operations['company_files.delete']>
-    result: undefined
-    proposable: false
-    paginated: false
-  }
-  'company_files.get': {
-    namespace: 'companyFiles'
-    method: 'get'
-    args: ArgsOf<ApiDocument.operations['company_files.get']>
-    result: ResultOf<ApiDocument.operations['company_files.get'], 200>
-    proposable: false
-    paginated: false
-  }
-  'company_files.list': {
-    namespace: 'companyFiles'
-    method: 'list'
-    args: WithFilters<ArgsOf<ApiDocument.operations['company_files.list']>, { 'company_id': ['uuid', 'eq' | 'neq' | 'in']; 'file_id': ['uuid', 'eq' | 'neq' | 'in']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
-    result: ResultOf<ApiDocument.operations['company_files.list'], 200>
-    item: ItemOf<ResultOf<ApiDocument.operations['company_files.list'], 200>>
-    proposable: false
-    paginated: true
-  }
   'connections.authorize': {
     namespace: 'connections'
     method: 'authorize'
@@ -9234,39 +8848,6 @@ export type BuiltInOperations = {
     result: ResultOf<MetaDocument.operations['connections.update'], 200>
     proposable: false
     paginated: false
-  }
-  'contact_files.create': {
-    namespace: 'contactFiles'
-    method: 'create'
-    args: ArgsOf<ApiDocument.operations['contact_files.create']>
-    result: ResultOf<ApiDocument.operations['contact_files.create'], 201>
-    proposable: false
-    paginated: false
-  }
-  'contact_files.delete': {
-    namespace: 'contactFiles'
-    method: 'delete'
-    args: ArgsOf<ApiDocument.operations['contact_files.delete']>
-    result: undefined
-    proposable: false
-    paginated: false
-  }
-  'contact_files.get': {
-    namespace: 'contactFiles'
-    method: 'get'
-    args: ArgsOf<ApiDocument.operations['contact_files.get']>
-    result: ResultOf<ApiDocument.operations['contact_files.get'], 200>
-    proposable: false
-    paginated: false
-  }
-  'contact_files.list': {
-    namespace: 'contactFiles'
-    method: 'list'
-    args: WithFilters<ArgsOf<ApiDocument.operations['contact_files.list']>, { 'contact_id': ['uuid', 'eq' | 'neq' | 'in']; 'file_id': ['uuid', 'eq' | 'neq' | 'in']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
-    result: ResultOf<ApiDocument.operations['contact_files.list'], 200>
-    item: ItemOf<ResultOf<ApiDocument.operations['contact_files.list'], 200>>
-    proposable: false
-    paginated: true
   }
   'contacts.aggregate': {
     namespace: 'contacts'

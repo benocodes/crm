@@ -1,19 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { createVibaseRegistry } from '../operations.js'
 import { parseInput, scopeResourceOf } from './define.js'
-import { companyFiles } from './company-files.js'
-import { contactFiles } from './contact-files.js'
 import { files } from './files.js'
 import { interactions } from './interactions.js'
 import { messages } from './messages.js'
+import { tags } from './tags.js'
 import { threads } from './threads.js'
 
-const six = [threads, messages, interactions, files, contactFiles, companyFiles]
-const uuid = '0190b2c4-0000-7000-8000-000000000001'
+const four = [threads, messages, interactions, files]
 
 describe('messaging definitions (CORE25 C1)', () => {
   it('scope resources', () => {
-    expect(six.map(scopeResourceOf)).toEqual(['messages', 'messages', 'interactions', 'files', 'contacts', 'companies'])
+    expect(four.map(scopeResourceOf)).toEqual(['messages', 'messages', 'interactions', 'files'])
   })
 
   it('declared scopes', () => {
@@ -74,9 +72,7 @@ describe('messaging definitions (CORE25 C1)', () => {
   it('generates exactly the planned routes among the new names, and no update for any of the six', () => {
     const ops = createVibaseRegistry().operations()
     const names = ops.map((o) => o.name)
-    const fresh = names
-      .filter((n) => /^(threads|messages|interactions|files|contact_files|company_files)\./.test(n))
-      .sort()
+    const fresh = names.filter((n) => /^(threads|messages|interactions|files)\./.test(n)).sort()
     expect(fresh).toEqual(
       [
         'threads.list',
@@ -90,19 +86,9 @@ describe('messaging definitions (CORE25 C1)', () => {
         'files.list',
         'files.get',
         'files.content',
-        'contact_files.list',
-        'contact_files.get',
-        'contact_files.create',
-        'contact_files.delete',
-        'company_files.list',
-        'company_files.get',
-        'company_files.create',
-        'company_files.delete',
       ].sort(),
     )
     expect(ops.filter((o) => fresh.includes(o.name) && o.method === 'patch')).toEqual([])
-    expect(createVibaseRegistry().get('contact_files.list')).toMatchObject({ path: '/contact-files' })
-    expect(createVibaseRegistry().get('company_files.get')).toMatchObject({ path: '/company-files/{id}' })
   })
 
   it('the content operations (CORE58)', () => {
@@ -121,7 +107,7 @@ describe('messaging definitions (CORE25 C1)', () => {
   })
 
   it('hidden columns are absent from every record', () => {
-    for (const def of six) {
+    for (const def of four) {
       const keys = Object.keys(def.record.shape)
       expect(keys.length).toBeGreaterThan(0)
       for (const hidden of ['content_key', 'storage_key', 'fetch_metadata', 'fetch_error', 'organization_id'])
@@ -167,11 +153,8 @@ describe('messaging definitions (CORE25 C1)', () => {
     )
   })
 
-  it('the link body is strict', () => {
-    expect(() => parseInput(contactFiles.create!, { contact_id: uuid, file_id: uuid, x: 1 })).toThrow()
-    expect(parseInput(contactFiles.create!, { contact_id: uuid, file_id: uuid })).toEqual({
-      contact_id: uuid,
-      file_id: uuid,
-    })
+  it('a create body is strict (a tag moved here from the link resources, [[CORE805]])', () => {
+    expect(() => parseInput(tags.create!, { name: 'a', x: 1 })).toThrow()
+    expect(parseInput(tags.create!, { name: 'a' })).toEqual({ name: 'a' })
   })
 })

@@ -3,8 +3,6 @@ import { defineOperation, step, unit, uuidv7, type PreparedOperation } from '@vi
 import { eventSetStatement as eventSet } from '../outbox.js'
 import { ApiError } from '../errors.js'
 import { mergeOperation } from '../identity/merge.js'
-import { companyFiles } from '../resources/company-files.js'
-import { contactFiles } from '../resources/contact-files.js'
 import { files } from '../resources/files.js'
 import { contacts } from '../resources/contacts.js'
 import { identities } from '../resources/identities.js'
@@ -14,7 +12,7 @@ import { threads } from '../resources/threads.js'
 import { openEngines, type Engine, type EngineName } from '../test/engines.js'
 import { foreignTenant, identityKit, type IdentityKit } from '../test/identity-kit.js'
 import { seedConversation, type ConversationOpts } from '../test/messaging-kit.js'
-import { afterOf, createOperation, deleteOperation, getOperation, listOperation } from './crud.js'
+import { afterOf, createOperation, deleteOperation, listOperation } from './crud.js'
 import type { PreparedResource } from './definition.js'
 
 // CORE25 cycle 1 acceptance on both engines: records with embedded children, custom filters, event `after` that carries
@@ -41,7 +39,6 @@ export function engineSuite(engineName: EngineName): void {
       const identity = await k.identity({ kind: 'email', value, contact_id: contact.id })
       return { contactId: contact.id as string, identityId: identity.id as string }
     }
-    const events = async (prefix: string) => (await e.rows('events')).filter((x) => String(x.type).startsWith(prefix))
 
     beforeAll(() => {
       e = engines.find((x) => x.name === name)!
@@ -341,121 +338,6 @@ export function engineSuite(engineName: EngineName): void {
         expect(ev.after).toEqual(await get(interactions, s.interactionId!))
         expect(ev.after.participants).toHaveLength(2)
       })
-    })
-
-    describe.each([
-      {
-        label: 'contact',
-        def: (): PreparedResource<any, any> => contactFiles,
-        table: 'contact_files',
-        col: 'contact_id',
-        ev: 'contact_file',
-        parent: async () => (await k.contact({})).id as string,
-      },
-      {
-        label: 'company',
-        def: (): PreparedResource<any, any> => companyFiles,
-        table: 'company_files',
-        col: 'company_id',
-        ev: 'company_file',
-        parent: async () => (await k.company({ name: 'Co' })).id as string,
-      },
-    ])('$label links', ({ def, table, col, ev, parent }) => {
-      const create = (body: Record<string, unknown>) => k.run((env) => createOperation(def(), env, body))
-      const remove = (id: string) => k.run((env) => deleteOperation(def(), env, id))
-      const fileOf = async () => (await seed({ attachments: 1 })).fileIds[0]!
-
-      it('create: 201-shaped record, one event with the caller as actor, every stamp the clock', async () => {
-        const P = await parent()
-        const F = await fileOf()
-        const before = (await events(ev)).length
-        const r = await create({ [col]: P, file_id: F })
-        expect(Object.keys(r).sort()).toEqual(['id', col, 'file_id', 'created_by', 'created_at', 'updated_at'].sort())
-        expect(r).toMatchObject({ [col]: P, file_id: F, created_by: e.userId })
-        expect(r.created_at).toBe(r.updated_at)
-        const evs = await events(ev)
-        expect(evs).toHaveLength(before + 1)
-        expect(evs.at(-1)).toMatchObject({
-          type: `${ev}.created`,
-          resource_id: r.id,
-          actor_id: e.userId,
-          after: r,
-          created_at: r.created_at,
-        })
-      })
-
-      it('a duplicate live link is 409 link_exists, with no row and no event', async () => {
-        const P = await parent()
-        const F = await fileOf()
-        const first = await create({ [col]: P, file_id: F })
-        const rows = (await e.rows(table)).length
-        const evs = (await e.rows('events')).length
-        const err = await k.fail((env) => createOperation(def(), env, { [col]: P, file_id: F }))
-        expect([err.status, err.code]).toEqual([409, 'link_exists'])
-        expect(err.message).toBe(`a live link to file ${F} already exists (${first.id})`)
-        expect((await e.rows(table)).length).toBe(rows)
-        expect((await e.rows('events')).length).toBe(evs)
-      })
-
-      it('after a soft delete a new link is created (delete: before is the record, after null)', async () => {
-        const P = await parent()
-        const F = await fileOf()
-        const first = await create({ [col]: P, file_id: F })
-        await remove(first.id)
-        expect((await e.rows(table)).find((x) => x.id === first.id)!.deleted_at).not.toBeNull()
-        const del = (await events(ev)).find((x) => x.type === `${ev}.deleted`)!
-        expect(del).toMatchObject({ resource_id: first.id, after: null, before: first })
-        expect(await create({ [col]: P, file_id: F })).toMatchObject({ [col]: P })
-        // the deleted link is gone from get and list
-        await expect(k.fail((env) => getOperation(def(), env, first.id))).resolves.toMatchObject({ status: 404 })
-        expect((await list(def(), { [col]: P })).data).toHaveLength(1)
-      })
-
-      it('invalid references are 400 invalid_reference and write nothing', async () => {
-        const F = await fileOf()
-        const P = await parent()
-        const deleted = await parent()
-        await (col === 'contact_id' ? k.deleteContact(deleted) : k.deleteCompany(deleted))
-        const rows = (await e.rows(table)).length
-        const evs = (await e.rows('events')).length
-        for (const body of [
-          { [col]: deleted, file_id: F },
-          { [col]: P, file_id: uuidv7() },
-          { [col]: uuidv7(), file_id: F },
-        ]) {
-          const err = await k.fail((env) => createOperation(def(), env, body))
-          expect([err.status, err.code]).toEqual([400, 'invalid_reference'])
-        }
-        expect((await e.rows(table)).length).toBe(rows)
-        expect((await e.rows('events')).length).toBe(evs)
-      })
-
-      if (name === 'postgres') {
-        it("another organisation's file is invalid_reference", async () => {
-          const f = await foreignTenant(e)
-          const foreign = await seedConversation((t, row) => e.insert(t, { ...row, created_by: f.userId }), {
-            attachments: 1,
-          })
-          const P = await parent()
-          const err = await k.fail((env) => createOperation(def(), env, { [col]: P, file_id: foreign.fileIds[0] }))
-          expect([err.status, err.code]).toEqual([400, 'invalid_reference'])
-        })
-      }
-
-      if (name === 'd1') {
-        it('D1 race backstop: a link inserted between plan and commit is 409 conflict, one row, no event of this unit', async () => {
-          const P = await parent()
-          const F = await fileOf()
-          const evs = (await e.rows('events')).length
-          e.betweenPlanAndCommit(async () => {
-            await e.insert(table, { [col]: P, file_id: F })
-          })
-          const err = await k.fail((env) => createOperation(def(), env, { [col]: P, file_id: F }))
-          expect([err.status, err.code]).toEqual([409, 'conflict'])
-          expect((await e.rows(table)).filter((x) => x[col] === P)).toHaveLength(1)
-          expect((await e.rows('events')).length).toBe(evs)
-        })
-      }
     })
   })
 }

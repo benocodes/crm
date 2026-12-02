@@ -350,6 +350,19 @@ const cases: Case[] = [
     exemptions: [{ database: 'crm', table: 'gone', column: 'x_id', reason: 'gone' }],
     expect: ['exemption_stale gone.x_id'],
   },
+  // C10 view_admitted ([[CORE805]] D14, 805.4): the one view is `record_links`; a view of any other name is refused.
+  {
+    name: 'C10 a view of another name is refused',
+    sql: [base('t'), 'CREATE VIEW t_links AS SELECT id FROM t'],
+    drop: ['view:t_links', 't'],
+    expect: ['view_admitted t_links'],
+  },
+  {
+    name: 'C10 record_links is admitted',
+    sql: [base('t'), 'CREATE VIEW record_links AS SELECT id FROM t'],
+    drop: ['view:record_links', 't'],
+    expect: [],
+  },
   {
     name: "another database's entry is not stale here",
     sql: [base('t')],
@@ -368,7 +381,8 @@ describe('the conventions checker, one violating table per rule', () => {
     } finally {
       for (const t of c.drop) {
         // `t_search` is virtual: its shadow tables go with it.
-        await d1.prepare(`DROP TABLE IF EXISTS ${t}`).run()
+        if (t.startsWith('view:')) await d1.prepare(`DROP VIEW IF EXISTS ${t.slice(5)}`).run()
+        else await d1.prepare(`DROP TABLE IF EXISTS ${t}`).run()
       }
     }
   })
