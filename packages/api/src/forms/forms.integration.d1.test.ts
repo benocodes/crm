@@ -197,7 +197,6 @@ describe('validation matrix (D7, D10, D11, P1, P4)', () => {
       consent_text: null,
       challenge: 'none',
       created_by: e.userId,
-      organization_id: e.organizationId,
     })
     expect(Object.keys(r.body).sort()).toEqual(
       [
@@ -211,7 +210,6 @@ describe('validation matrix (D7, D10, D11, P1, P4)', () => {
         'id',
         'name',
         'name_field',
-        'organization_id',
         'phone_field',
         'public_id',
         'tag_ids',

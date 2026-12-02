@@ -39,7 +39,6 @@
     "status": 201,
     "body": {
       "id": "<uuid>",
-      "organization_id": "<uuid>",
       "name": null,
       "company_id": null,
       "owner_id": null,
@@ -56,7 +55,6 @@
     "status": 200,
     "body": {
       "id": "<uuid>",
-      "organization_id": "<uuid>",
       "name": null,
       "company_id": null,
       "owner_id": null,
@@ -325,7 +323,6 @@
     "status": 201,
     "body": {
       "id": "<uuid>",
-      "organization_id": "<uuid>",
       "name": null,
       "company_id": null,
       "owner_id": null,
@@ -612,7 +609,6 @@
     "status": 200,
     "body": {
       "id": "<uuid>",
-      "organization_id": "<uuid>",
       "name": "N",
       "domain": "a.example",
       "owner_id": null,
@@ -1040,7 +1036,6 @@
     "status": 201,
     "body": {
       "id": "<uuid>",
-      "organization_id": "<uuid>",
       "name": "N",
       "pipeline_id": "<uuid>",
       "stage_id": "<uuid>",

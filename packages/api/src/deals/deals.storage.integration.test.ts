@@ -53,8 +53,8 @@ const live = async (table: string) => (await e.rows(table)).filter((r) => r.dele
 describe('pipelines and stages: validation, names and create-only fields (D3, D4, D6)', () => {
   it('creates a pipeline and a stage in the record shape, trimmed, attributed to the caller', async () => {
     const p = await pipeline('  Prospecting  ')
-    expect(p).toMatchObject({ organization_id: e.organizationId, created_by: e.userId, name: 'Prospecting' })
-    expect(Object.keys(p).sort()).toEqual(['created_at', 'created_by', 'id', 'name', 'organization_id', 'updated_at'])
+    expect(p).toMatchObject({ created_by: e.userId, name: 'Prospecting' })
+    expect(Object.keys(p).sort()).toEqual(['created_at', 'created_by', 'id', 'name', 'updated_at'])
     const s = await stage(p, '  Researched ', 'open', 10)
     expect(s).toMatchObject({ pipeline_id: p.id, name: 'Researched', kind: 'open', position: 10, created_by: e.userId })
     expect(Object.keys(s).sort()).toEqual([
@@ -63,7 +63,6 @@ describe('pipelines and stages: validation, names and create-only fields (D3, D4
       'id',
       'kind',
       'name',
-      'organization_id',
       'pipeline_id',
       'position',
       'updated_at',
@@ -224,7 +223,6 @@ describe('deal validation (D7, D9)', () => {
       owner_id: e.agentId,
     })
     expect(d).toMatchObject({
-      organization_id: e.organizationId,
       name: 'Acme - pilot',
       pipeline_id: w.p.id,
       stage_id: w.researched.id,
@@ -247,7 +245,6 @@ describe('deal validation (D7, D9)', () => {
       'expected_close_date',
       'id',
       'name',
-      'organization_id',
       'owner_id',
       'pipeline_id',
       'stage_id',

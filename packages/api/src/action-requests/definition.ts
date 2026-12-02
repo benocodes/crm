@@ -18,7 +18,6 @@ export const evidenceItem = z.strictObject({ type: z.enum(['message', 'interacti
 
 const record = z.object({
   id: z.uuid(),
-  organization_id: z.uuid(),
   operation: z.string().describe('The registered operation proposed, for example tasks.update.'),
   arguments: z
     .record(z.string(), z.unknown())

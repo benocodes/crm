@@ -45,19 +45,19 @@ export function meOperation(env: AccountEnv): PreparedOperation<MeResponse> {
           .select(['users.id', 'users.email', 'users.name', 'users.email_verified'])
           .where('users.id', '=', env.actor.id),
       ),
+      // [[CORE796]] D7: one organisation per database, so the organisation is its one row and the memberships are the user's live rows (no join on `memberships.organization_id`).
+      organizations: readAll(
+        qc.db
+          .selectFrom('organizations')
+          .select(['organizations.id', 'organizations.name'])
+          .orderBy('organizations.id'),
+      ),
       memberships: readAll(
         qc.db
           .selectFrom('memberships')
-          .innerJoin('organizations', 'organizations.id', 'memberships.organization_id')
-          .select([
-            'organizations.id as organization_id',
-            'organizations.name as organization_name',
-            'memberships.role',
-          ])
+          .select(['memberships.role'])
           .where('memberships.user_id', '=', env.actor.id)
-          .where('memberships.deleted_at', 'is', null)
-          .orderBy('organizations.name')
-          .orderBy('organizations.id'),
+          .where('memberships.deleted_at', 'is', null),
       ),
     }),
     build: (found) =>
@@ -66,11 +66,15 @@ export function meOperation(env: AccountEnv): PreparedOperation<MeResponse> {
         events: [],
         decode: () => {
           const user = found.one('user')
-          const memberships = found.all('memberships').map((r) => ({
-            organization_id: r.organization_id as string,
-            organization_name: r.organization_name as string,
-            role: r.role as 'owner' | 'member',
-          }))
+          const org = found.all('organizations')[0]
+          const memberships =
+            org && found.all('memberships').length > 0
+              ? found.all('memberships').map((r) => ({
+                  organization_id: org.id as string,
+                  organization_name: org.name as string,
+                  role: r.role as 'owner' | 'member',
+                }))
+              : []
           const active = memberships.find((m) => m.organization_id === env.organizationId)
           return meResponse.parse({
             principal: { id: env.actor.id, kind: 'user' },

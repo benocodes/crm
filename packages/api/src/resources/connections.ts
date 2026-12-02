@@ -8,7 +8,6 @@ import { withColumnFilters } from '../storage/column-filters.js'
 
 export type ConnectionRecord = {
   id: string
-  organization_id: string
   provider: 'google'
   account_id: string
   identity_id: string
@@ -30,7 +29,6 @@ export type ConnectionRecord = {
 
 const record = z.object({
   id: z.uuid(),
-  organization_id: z.uuid(),
   provider: z.enum(CONNECTION_PROVIDERS).describe('The provider of the account; google only for now.'),
   account_id: z
     .string()

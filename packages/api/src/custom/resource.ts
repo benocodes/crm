@@ -74,7 +74,6 @@ export function defineCustomObject(key: string, declaration: ObjectDeclaration):
 
   const record = z.object({
     id: z.uuid(),
-    organization_id: z.uuid(),
     created_by: z.uuid(),
     created_at: z.string(),
     updated_at: z.string(),

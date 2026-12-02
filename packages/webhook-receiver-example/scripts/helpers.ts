@@ -12,7 +12,6 @@ export const NOW_MS = Date.UTC(2026, 10, 12, 12, 0, 0)
 export function eventRecord(overrides: Record<string, unknown> = {}) {
   return {
     id: EVENT_ID,
-    organization_id: '0192f4a0-0000-7000-a000-0000000000a1',
     type: 'interaction.created',
     resource_type: 'interaction',
     resource_id: IDS.interaction,

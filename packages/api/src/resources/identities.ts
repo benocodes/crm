@@ -9,7 +9,6 @@ import { withColumnFilters } from '../storage/column-filters.js'
 
 export type IdentityRecord = {
   id: string
-  organization_id: string
   kind: IdentityKind
   value: string
   contact_id: string | null
@@ -21,7 +20,6 @@ export type IdentityRecord = {
 
 const record = z.object({
   id: z.uuid(),
-  organization_id: z.uuid(),
   kind: z.enum(IDENTITY_KINDS),
   value: z.string(),
   contact_id: z.uuid().nullable(),

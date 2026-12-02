@@ -19,7 +19,6 @@ const EXECUTION_SORT_NOTE =
 
 const record = z.object({
   id: z.uuid(),
-  organization_id: z.uuid(),
   operation: z.string().describe('The enqueued operation this executes, for example messages.send.'),
   status: z
     .enum(EXECUTION_STATUSES)

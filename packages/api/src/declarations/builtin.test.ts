@@ -35,7 +35,6 @@ describe('what a declaration derives', () => {
   it('the record schema lists the fields in declaration order, without the columns that are no record field and with the derived ones', () => {
     expect(keys(recordSchema(contactsDeclaration))).toEqual([
       'id',
-      'organization_id',
       'name',
       'company_id',
       'owner_id',
@@ -49,7 +48,6 @@ describe('what a declaration derives', () => {
     ])
     expect(keys(recordSchema(dealsDeclaration))).toEqual([
       'id',
-      'organization_id',
       'name',
       'pipeline_id',
       'stage_id',

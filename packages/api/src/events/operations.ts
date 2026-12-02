@@ -14,7 +14,6 @@ import { readFeedEvent, readStableFeed, type FeedEvent, type FeedVisibility } fr
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const eventRecord = z.object({
   id: z.uuid(),
-  organization_id: z.uuid(),
   type: z.string(),
   resource_type: z.string(),
   resource_id: z.uuid(),
@@ -77,9 +76,9 @@ export function feedVisibility(registry: Registry, env: Pick<PreparedEnv, 'scope
 export const eventFor = (registry: Registry, caller: Caller, ev: FeedEvent): FeedEvent =>
   projectEvent(registry.resources(), caller, ev)
 
-export const record = (organizationId: string, ev: FeedEvent) => ({
+/** [[CORE796]] D6: the event as the wire shows it; the organisation is the database's, not a field of the event. */
+export const record = (ev: FeedEvent) => ({
   id: ev.id,
-  organization_id: organizationId,
   type: ev.type,
   resource_type: ev.resource_type,
   resource_id: ev.resource_id,
@@ -119,7 +118,7 @@ function listOperation(
           const feed = u.decode(rows, f)
           if (feed.status === 'unknown_cursor')
             throw new ApiError(400, 'invalid_cursor', 'after is not the id of an event')
-          const data = feed.events.map((ev) => record(env.organizationId, eventFor(registry, env, ev)))
+          const data = feed.events.map((ev) => record(eventFor(registry, env, ev)))
           return { data, next_cursor: feed.has_more ? data[data.length - 1]!.id : null }
         },
       })
@@ -141,7 +140,7 @@ function getOperation(registry: Registry, env: PreparedEnv, rawId: string): Prep
         decode: (rows, f) => {
           const ev = u.decode(rows, f)
           if (ev === null) throw notFound()
-          return record(env.organizationId, eventFor(registry, env, ev))
+          return record(eventFor(registry, env, ev))
         },
       })
     },

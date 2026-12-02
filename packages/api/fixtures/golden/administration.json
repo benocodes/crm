@@ -20,7 +20,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Bot",
             "scopes": ["tasks:read", "tasks:write"],
             "disabled_at": null,
@@ -52,8 +51,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               }
             }
           ]
@@ -67,7 +65,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Bot",
             "scopes": ["tasks:read", "tasks:write"],
             "disabled_at": null,
@@ -92,7 +89,6 @@
             "data": [
               {
                 "id": "0190b2c4-0000-7000-8000-00000000c001",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "name": "golden-agent",
                 "scopes": [
                   "tasks:read",
@@ -116,7 +112,6 @@
               },
               {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "name": "Bot",
                 "scopes": ["tasks:read", "tasks:write"],
                 "disabled_at": null,
@@ -144,7 +139,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Renamed",
             "scopes": ["tasks:read", "tasks:write"],
             "disabled_at": null,
@@ -176,8 +170,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
@@ -190,8 +183,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               }
             }
           ]
@@ -207,7 +199,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Renamed",
             "scopes": ["contacts:read", "tasks:read"],
             "disabled_at": null,
@@ -239,8 +230,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
@@ -253,8 +243,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               }
             }
           ]
@@ -270,7 +259,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Renamed",
             "scopes": ["contacts:read", "tasks:read"],
             "disabled_at": "2026-10-22T09:05:00.000Z",
@@ -302,8 +290,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
@@ -316,8 +303,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               }
             }
           ]
@@ -333,7 +319,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Renamed",
             "scopes": ["contacts:read", "tasks:read"],
             "disabled_at": "2026-10-22T09:05:00.000Z",
@@ -365,8 +350,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
@@ -379,8 +363,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               }
             }
           ]
@@ -396,7 +379,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Renamed",
             "scopes": ["contacts:read", "tasks:read"],
             "disabled_at": null,
@@ -428,8 +410,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
@@ -442,8 +423,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               }
             }
           ]
@@ -457,7 +437,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Renamed",
             "scopes": ["contacts:read", "tasks:read"],
             "disabled_at": null,
@@ -483,7 +462,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000009",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Bare",
             "scopes": [],
             "disabled_at": null,
@@ -515,8 +493,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               }
             }
           ]
@@ -538,7 +515,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Bot",
             "scopes": [],
             "disabled_at": null,
@@ -570,8 +546,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               }
             }
           ]
@@ -731,7 +706,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Bot",
             "scopes": ["tasks:read", "tasks:write"],
             "disabled_at": null,
@@ -763,8 +737,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               }
             }
           ]
@@ -780,7 +753,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Bot",
             "scopes": ["contacts:read", "tasks:read", "tasks:write"],
             "disabled_at": null,
@@ -812,8 +784,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
@@ -826,8 +797,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               }
             }
           ]
@@ -843,7 +813,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Bot",
             "scopes": ["contacts:read", "tasks:read"],
             "disabled_at": null,
@@ -875,8 +844,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
@@ -889,8 +857,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               }
             }
           ]
@@ -907,7 +874,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Bot",
             "scopes": ["messages:request_approval", "tasks:read"],
             "disabled_at": null,
@@ -939,8 +905,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
@@ -953,8 +918,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               }
             }
           ]
@@ -970,7 +934,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Bot",
             "scopes": ["messages:request_approval", "tasks:read"],
             "disabled_at": null,
@@ -996,7 +959,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Bot",
             "scopes": ["messages:request_approval", "tasks:read"],
             "disabled_at": null,
@@ -1023,7 +985,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Renamed",
             "scopes": ["messages:request_approval", "tasks:read"],
             "disabled_at": null,
@@ -1055,8 +1016,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
@@ -1069,8 +1029,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               }
             }
           ]
@@ -1154,7 +1113,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Renamed",
             "scopes": ["messages:request_approval", "tasks:read"],
             "disabled_at": null,
@@ -1186,7 +1144,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Bot",
             "scopes": ["tasks:read"],
             "disabled_at": null,
@@ -1218,8 +1175,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               }
             }
           ]
@@ -1406,7 +1362,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Bot",
             "scopes": ["tasks:read"],
             "disabled_at": "2026-10-22T09:08:00.000Z",
@@ -1438,8 +1393,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
@@ -1452,8 +1406,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               }
             }
           ]
@@ -1549,7 +1502,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Bot",
             "scopes": [],
             "disabled_at": null,
@@ -1581,8 +1533,7 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "auth_client_id": null
               }
             }
           ]
@@ -1718,7 +1669,6 @@
             "data": [
               {
                 "id": "0190b2c4-0000-7000-8000-00000000d001",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "user_id": "0190b2c4-0000-7000-8000-00000000b001",
                 "role": "owner",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
@@ -1727,7 +1677,6 @@
               },
               {
                 "id": "0190b2c4-0000-7000-8000-00000000d002",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "user_id": "0190b2c4-0000-7000-8000-00000000b002",
                 "role": "member",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b002",
@@ -1750,7 +1699,6 @@
             "data": [
               {
                 "id": "0190b2c4-0000-7000-8000-00000000d001",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "user_id": "0190b2c4-0000-7000-8000-00000000b001",
                 "role": "owner",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
@@ -1773,7 +1721,6 @@
             "data": [
               {
                 "id": "0190b2c4-0000-7000-8000-00000000d002",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "user_id": "0190b2c4-0000-7000-8000-00000000b002",
                 "role": "member",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b002",
@@ -1794,7 +1741,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-00000000d002",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "user_id": "0190b2c4-0000-7000-8000-00000000b002",
             "role": "member",
             "created_by": "0190b2c4-0000-7000-8000-00000000b002",

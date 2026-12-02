@@ -341,7 +341,7 @@ async function executeOperation(
     (op.name === 'action_requests.get' || op.name === 'action_executions.get') &&
     (value as { operation?: string }).operation === 'messages.send'
   )
-    return hydrateSendRecord(value, requireSendStore(injected.objects))
+    return hydrateSendRecord(value, requireSendStore(injected.objects), env.organizationId)
   // The object stage runs after the unit, outside the storage error mapping: an ApiError propagates, anything else is masked.
   return op.objects ? op.objects(value, injected.objects!) : value
 }

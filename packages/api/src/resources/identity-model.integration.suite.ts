@@ -36,7 +36,6 @@ export function engineSuite(engineName: EngineName): void {
         expect(c).toMatchObject({
           name: 'Acme',
           domain: 'acme.com',
-          organization_id: e.organizationId,
           created_by: e.userId,
         })
         const ev = await k.events()

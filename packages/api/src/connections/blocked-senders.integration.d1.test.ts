@@ -61,20 +61,11 @@ describe('resource semantics (D8, P2, P3)', () => {
     const r = await create({ kind: 'domain', value: '  Spam.Example ' })
     expect(r.status).toBe(201)
     expect(r.body).toMatchObject({
-      organization_id: e.organizationId,
       kind: 'domain',
       value: 'spam.example',
       created_by: e.userId,
     })
-    expect(Object.keys(r.body).sort()).toEqual([
-      'created_at',
-      'created_by',
-      'id',
-      'kind',
-      'organization_id',
-      'updated_at',
-      'value',
-    ])
+    expect(Object.keys(r.body).sort()).toEqual(['created_at', 'created_by', 'id', 'kind', 'updated_at', 'value'])
     expect((await call('GET', `${PATH}/${r.body.id}`)).body).toEqual(r.body)
     expect((await list()).body.data).toEqual([r.body])
   })

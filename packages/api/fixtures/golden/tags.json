@@ -20,7 +20,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Prospects",
             "description": "GTM tools",
             "created_by": "0190b2c4-0000-7000-8000-00000000b001",
@@ -42,8 +41,7 @@
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:00:00.000Z",
-                "description": "GTM tools",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "description": "GTM tools"
               }
             }
           ]
@@ -76,7 +74,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000005",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Acme",
             "domain": null,
             "owner_id": null,
@@ -102,7 +99,6 @@
                 "created_at": "2026-10-22T09:02:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:02:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -119,7 +115,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000007",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Untagged",
             "domain": null,
             "owner_id": null,
@@ -145,7 +140,6 @@
                 "created_at": "2026-10-22T09:03:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:03:00.000Z",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "additional_props": {}
               }
             }
@@ -162,7 +156,6 @@
           "status": 200,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000001",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "Prospects 2026",
             "description": "GTM tools",
             "created_by": "0190b2c4-0000-7000-8000-00000000b001",
@@ -183,8 +176,7 @@
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:00:00.000Z",
-                "description": "GTM tools",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "description": "GTM tools"
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
@@ -192,8 +184,7 @@
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:04:00.000Z",
-                "description": "GTM tools",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "description": "GTM tools"
               }
             }
           ]
@@ -255,7 +246,6 @@
             "data": [
               {
                 "id": "0190b2c4-0000-7000-8000-000001000005",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
                 "name": "Acme",
                 "domain": null,
                 "owner_id": null,
@@ -401,8 +391,7 @@
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:04:00.000Z",
-                "description": "GTM tools",
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "description": "GTM tools"
               },
               "after": null
             },
@@ -465,7 +454,6 @@
           "status": 201,
           "response": {
             "id": "0190b2c4-0000-7000-8000-000001000017",
-            "organization_id": "0190b2c4-0000-7000-8000-00000000a001",
             "name": "PROSPECTS 2026",
             "description": null,
             "created_by": "0190b2c4-0000-7000-8000-00000000b001",
@@ -487,8 +475,7 @@
                 "created_at": "2026-10-22T09:14:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:14:00.000Z",
-                "description": null,
-                "organization_id": "0190b2c4-0000-7000-8000-00000000a001"
+                "description": null
               }
             }
           ]

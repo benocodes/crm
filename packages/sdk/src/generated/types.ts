@@ -1043,8 +1043,6 @@ export interface operations {
                         data: {
                             /** Format: uuid */
                             id: string;
-                            /** Format: uuid */
-                            organization_id: string;
                             title: string;
                             description: string | null;
                             /** @enum {string} */
@@ -1104,8 +1102,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         title: string;
                         description: string | null;
                         /** @enum {string} */
@@ -1277,8 +1273,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         title: string;
                         description: string | null;
                         /** @enum {string} */
@@ -1370,8 +1364,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         title: string;
                         description: string | null;
                         /** @enum {string} */
@@ -1440,8 +1432,6 @@ export interface operations {
                         data: {
                             /** Format: uuid */
                             id: string;
-                            /** Format: uuid */
-                            organization_id: string;
                             name: string;
                             domain: string | null;
                             /** Format: uuid */
@@ -1493,8 +1483,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         name: string;
                         domain: string | null;
                         /** Format: uuid */
@@ -1656,8 +1644,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         name: string;
                         domain: string | null;
                         /** Format: uuid */
@@ -1741,8 +1727,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         name: string;
                         domain: string | null;
                         /** Format: uuid */
@@ -1821,8 +1805,6 @@ export interface operations {
                         data: {
                             /** Format: uuid */
                             id: string;
-                            /** Format: uuid */
-                            organization_id: string;
                             name: string | null;
                             /** Format: uuid */
                             company_id: string | null;
@@ -1882,8 +1864,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         name: string | null;
                         /** Format: uuid */
                         company_id: string | null;
@@ -2066,8 +2046,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         name: string | null;
                         /** Format: uuid */
                         company_id: string | null;
@@ -2159,8 +2137,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         name: string | null;
                         /** Format: uuid */
                         company_id: string | null;
@@ -2228,8 +2204,6 @@ export interface operations {
                         data: {
                             /** Format: uuid */
                             id: string;
-                            /** Format: uuid */
-                            organization_id: string;
                             /** @enum {string} */
                             kind: "email" | "phone" | "linkedin" | "x" | "github" | "instagram" | "facebook" | "tiktok";
                             value: string;
@@ -2278,8 +2252,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /** @enum {string} */
                         kind: "email" | "phone" | "linkedin" | "x" | "github" | "instagram" | "facebook" | "tiktok";
                         value: string;
@@ -2315,8 +2287,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /** @enum {string} */
                         kind: "email" | "phone" | "linkedin" | "x" | "github" | "instagram" | "facebook" | "tiktok";
                         value: string;
@@ -2381,8 +2351,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /** @enum {string} */
                         kind: "email" | "phone" | "linkedin" | "x" | "github" | "instagram" | "facebook" | "tiktok";
                         value: string;
@@ -2437,8 +2405,6 @@ export interface operations {
                         data: {
                             /** Format: uuid */
                             id: string;
-                            /** Format: uuid */
-                            organization_id: string;
                             title: string | null;
                             content: string;
                             /** Format: uuid */
@@ -2478,8 +2444,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         title: string | null;
                         content: string;
                         /** Format: uuid */
@@ -2513,8 +2477,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         title: string | null;
                         content: string;
                         /** Format: uuid */
@@ -2586,8 +2548,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         title: string | null;
                         content: string;
                         /** Format: uuid */
@@ -2638,8 +2598,6 @@ export interface operations {
                         data: {
                             /** Format: uuid */
                             id: string;
-                            /** Format: uuid */
-                            organization_id: string;
                             name: string;
                             description: string | null;
                             /** Format: uuid */
@@ -2679,8 +2637,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         name: string;
                         description: string | null;
                         /** Format: uuid */
@@ -2714,8 +2670,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         name: string;
                         description: string | null;
                         /** Format: uuid */
@@ -2787,8 +2741,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         name: string;
                         description: string | null;
                         /** Format: uuid */
@@ -2865,8 +2817,6 @@ export interface operations {
                         data: {
                             /** Format: uuid */
                             id: string;
-                            /** Format: uuid */
-                            organization_id: string;
                             name: string;
                             /** Format: uuid */
                             pipeline_id: string;
@@ -2944,8 +2894,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         name: string;
                         /** Format: uuid */
                         pipeline_id: string;
@@ -3143,8 +3091,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         name: string;
                         /** Format: uuid */
                         pipeline_id: string;
@@ -3252,8 +3198,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         name: string;
                         /** Format: uuid */
                         pipeline_id: string;
@@ -3312,8 +3256,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         name: string;
                         /** Format: uuid */
                         pipeline_id: string;
@@ -4349,8 +4291,6 @@ export interface operations {
                             identity: {
                                 /** Format: uuid */
                                 id: string;
-                                /** Format: uuid */
-                                organization_id: string;
                                 /** @enum {string} */
                                 kind: "email" | "phone" | "linkedin" | "x" | "github" | "instagram" | "facebook" | "tiktok";
                                 value: string;
@@ -4365,8 +4305,6 @@ export interface operations {
                             contact: {
                                 /** Format: uuid */
                                 id: string;
-                                /** Format: uuid */
-                                organization_id: string;
                                 name: string | null;
                                 /** Format: uuid */
                                 company_id: string | null;
@@ -4421,8 +4359,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         name: string | null;
                         /** Format: uuid */
                         company_id: string | null;
@@ -4495,8 +4431,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /** @description The enqueued operation this executes, for example messages.send. */
                         operation: string;
                         /**
@@ -4610,8 +4544,6 @@ export interface operations {
                         data: {
                             /** Format: uuid */
                             id: string;
-                            /** Format: uuid */
-                            organization_id: string;
                             /** @description The registered operation proposed, for example tasks.update. */
                             operation: string;
                             /** @description The operation's flat arguments as proposed (the MCP shape: path, query and body fields in one object). Never changed after creation. */
@@ -4749,8 +4681,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /** @description The registered operation proposed, for example tasks.update. */
                         operation: string;
                         /** @description The operation's flat arguments as proposed (the MCP shape: path, query and body fields in one object). Never changed after creation. */
@@ -4842,8 +4772,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /** @description The registered operation proposed, for example tasks.update. */
                         operation: string;
                         /** @description The operation's flat arguments as proposed (the MCP shape: path, query and body fields in one object). Never changed after creation. */
@@ -4935,8 +4863,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /** @description The registered operation proposed, for example tasks.update. */
                         operation: string;
                         /** @description The operation's flat arguments as proposed (the MCP shape: path, query and body fields in one object). Never changed after creation. */
@@ -5038,8 +4964,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /** @description The registered operation proposed, for example tasks.update. */
                         operation: string;
                         /** @description The operation's flat arguments as proposed (the MCP shape: path, query and body fields in one object). Never changed after creation. */
@@ -5137,8 +5061,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /** @description The registered operation proposed, for example tasks.update. */
                         operation: string;
                         /** @description The operation's flat arguments as proposed (the MCP shape: path, query and body fields in one object). Never changed after creation. */
@@ -5263,8 +5185,6 @@ export interface operations {
                         data: {
                             /** Format: uuid */
                             id: string;
-                            /** Format: uuid */
-                            organization_id: string;
                             /** @description The enqueued operation this executes, for example messages.send. */
                             operation: string;
                             /**
@@ -5334,8 +5254,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /** @description The enqueued operation this executes, for example messages.send. */
                         operation: string;
                         /**
@@ -5411,8 +5329,6 @@ export interface operations {
                         data: {
                             /** Format: uuid */
                             id: string;
-                            /** Format: uuid */
-                            organization_id: string;
                             type: string;
                             resource_type: string;
                             /** Format: uuid */
@@ -5454,8 +5370,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         type: string;
                         resource_type: string;
                         /** Format: uuid */
@@ -6211,8 +6125,6 @@ export interface operations {
                         data: {
                             /** Format: uuid */
                             id: string;
-                            /** Format: uuid */
-                            organization_id: string;
                             name: string;
                             /** Format: uuid */
                             created_by: string;
@@ -6250,8 +6162,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         name: string;
                         /** Format: uuid */
                         created_by: string;
@@ -6282,8 +6192,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         name: string;
                         /** Format: uuid */
                         created_by: string;
@@ -6340,8 +6248,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         name: string;
                         /** Format: uuid */
                         created_by: string;
@@ -6396,8 +6302,6 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             /** Format: uuid */
-                            organization_id: string;
-                            /** Format: uuid */
                             pipeline_id: string;
                             name: string;
                             /** @enum {string} */
@@ -6445,8 +6349,6 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         /** Format: uuid */
-                        organization_id: string;
-                        /** Format: uuid */
                         pipeline_id: string;
                         name: string;
                         /** @enum {string} */
@@ -6481,8 +6383,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /** Format: uuid */
                         pipeline_id: string;
                         name: string;
@@ -6545,8 +6445,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /** Format: uuid */
                         pipeline_id: string;
                         name: string;
@@ -6615,8 +6513,6 @@ export interface operations {
                         data: {
                             /** Format: uuid */
                             id: string;
-                            /** Format: uuid */
-                            organization_id: string;
                             /**
                              * @description The provider of the account; google only for now.
                              * @enum {string}
@@ -6696,8 +6592,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /**
                          * @description The provider of the account; google only for now.
                          * @enum {string}
@@ -6817,8 +6711,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /**
                          * @description The provider of the account; google only for now.
                          * @enum {string}
@@ -6914,8 +6806,6 @@ export interface operations {
                         data: {
                             /** Format: uuid */
                             id: string;
-                            /** Format: uuid */
-                            organization_id: string;
                             /**
                              * @description address: one sender (user@example.com); domain: every sender at a bare domain (example.com).
                              * @enum {string}
@@ -6968,8 +6858,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /**
                          * @description address: one sender (user@example.com); domain: every sender at a bare domain (example.com).
                          * @enum {string}
@@ -7009,8 +6897,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /**
                          * @description address: one sender (user@example.com); domain: every sender at a bare domain (example.com).
                          * @enum {string}
@@ -7104,8 +6990,6 @@ export interface operations {
                              * @description The form's id; also the id of the form's agent, which every capture from the form is attributed to.
                              */
                             id: string;
-                            /** Format: uuid */
-                            organization_id: string;
                             /** @description The form name, unique among live forms ignoring ASCII case. */
                             name: string;
                             /** @description The id a website embeds: frm_ and 26 lowercase base32 characters. Minted by the vault, never changes. */
@@ -7213,8 +7097,6 @@ export interface operations {
                          * @description The form's id; also the id of the form's agent, which every capture from the form is attributed to.
                          */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /** @description The form name, unique among live forms ignoring ASCII case. */
                         name: string;
                         /** @description The id a website embeds: frm_ and 26 lowercase base32 characters. Minted by the vault, never changes. */
@@ -7273,8 +7155,6 @@ export interface operations {
                          * @description The form's id; also the id of the form's agent, which every capture from the form is attributed to.
                          */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /** @description The form name, unique among live forms ignoring ASCII case. */
                         name: string;
                         /** @description The id a website embeds: frm_ and 26 lowercase base32 characters. Minted by the vault, never changes. */
@@ -7375,8 +7255,6 @@ export interface operations {
                          * @description The form's id; also the id of the form's agent, which every capture from the form is attributed to.
                          */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /** @description The form name, unique among live forms ignoring ASCII case. */
                         name: string;
                         /** @description The id a website embeds: frm_ and 26 lowercase base32 characters. Minted by the vault, never changes. */
@@ -7509,8 +7387,6 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             /** Format: uuid */
-                            organization_id: string;
-                            /** Format: uuid */
                             user_id: string;
                             /** @enum {string} */
                             role: "owner" | "member";
@@ -7547,8 +7423,6 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         /** Format: uuid */
-                        organization_id: string;
-                        /** Format: uuid */
                         user_id: string;
                         /** @enum {string} */
                         role: "owner" | "member";
@@ -7581,8 +7455,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /** Format: uuid */
                         user_id: string;
                         /** @enum {string} */
@@ -7623,8 +7495,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         /** Format: uuid */
                         user_id: string;
                         /** @enum {string} */
@@ -7685,8 +7555,6 @@ export interface operations {
                         data: {
                             /** Format: uuid */
                             id: string;
-                            /** Format: uuid */
-                            organization_id: string;
                             name: string;
                             scopes: string[];
                             disabled_at: string | null;
@@ -7733,8 +7601,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         name: string;
                         scopes: string[];
                         disabled_at: string | null;
@@ -7772,8 +7638,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         name: string;
                         scopes: string[];
                         disabled_at: string | null;
@@ -7821,8 +7685,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /** Format: uuid */
-                        organization_id: string;
                         name: string;
                         scopes: string[];
                         disabled_at: string | null;

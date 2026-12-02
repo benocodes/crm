@@ -9,7 +9,6 @@ export const organizationRecord = z.object({
 })
 export const membershipRecord = z.object({
   id: z.uuid(),
-  organization_id: z.uuid(),
   user_id: z.uuid(),
   role: z.enum(['owner', 'member']),
   created_by: z.uuid(),

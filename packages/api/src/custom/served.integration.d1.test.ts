@@ -60,7 +60,6 @@ describe('create, read, update, delete', () => {
       active: true,
       stage: 'planned',
       start_date: '2026-12-01T09:00:00.000Z',
-      organization_id: a.organizationId,
       created_by: a.userId,
     })
     expect(p).not.toHaveProperty('deleted_at')

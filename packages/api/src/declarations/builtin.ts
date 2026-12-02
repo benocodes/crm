@@ -63,7 +63,8 @@ export interface BuiltInDeclaration<N extends string = string> {
 /** The shared first columns of a record (no text of their own: `CATALOG.common` describes them). */
 export const IDENTITY_FIELDS = {
   id: { kind: 'text', format: 'uuid', input: 'system' },
-  organization_id: { kind: 'reference', target: 'organizations', input: 'system' },
+  // [[CORE796]] D6: a column of the table, never a field of the record (crud still writes and filters it).
+  organization_id: { kind: 'reference', target: 'organizations', input: 'system', inRecord: false },
 } as const satisfies Record<string, BuiltInField>
 
 /** The shared bookkeeping columns, after a table's own fields. `deleted_at` is a column of the table and no field of the record. */

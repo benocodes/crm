@@ -24,7 +24,6 @@ import { linkedToFilter, tagNameFilter } from './tag-filter.js'
 
 export type DealRecord = {
   id: string
-  organization_id: string
   name: string
   pipeline_id: string
   stage_id: string
