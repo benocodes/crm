@@ -576,3 +576,79 @@ describe('search index cost (CORE194 D14)', () => {
     }
   }, 180_000)
 })
+
+// CORE813 813.3 (CORE194 D5's deferred measurement): what the contacts index's identity triggers cost at 1,500 and 10,000 contacts (two identities
+// each), local Miniflare, `meta.rows_read` / `rows_written`. Facts, not thresholds: no assertion gates the numbers; they are quoted in RESULT.md
+// against 813.3's line (a captured message with four new addresses reading more than 100,000 rows at 10,000 contacts).
+describe('contacts search index cost (CORE813 813.3)', () => {
+  const ORG = '0190b2c4-0000-7000-8000-00000000a001'
+  const USER = '0190b2c4-0000-7000-8000-00000000b001'
+  const AT = '2026-10-22T09:00:00.000Z'
+  const cid = (n: number) => `0190b2c4-0000-7000-8000-${String(n).padStart(12, '0')}`
+  const iid = (n: number) => `0190b2c4-0000-7000-9000-${String(n).padStart(12, '0')}`
+
+  it('records the rows read and written by an identity insert, a contact rename and a capture of four new addresses', async () => {
+    const local = await openLocalD1(['COST'])
+    try {
+      const d = local.bindings.COST!
+      await seedDeployment(d, { organizationId: ORG })
+      await seedPrincipal(d, { id: USER, kind: 'user' })
+      const addContact = (n: number, address: string) => [
+        d
+          .prepare('INSERT INTO contacts (id, created_by, created_at, updated_at, name) VALUES (?, ?, ?, ?, ?)')
+          .bind(cid(n), USER, AT, AT, `Person ${n}`),
+        d
+          .prepare(
+            "INSERT INTO identities (id, created_by, created_at, updated_at, kind, value, contact_id) VALUES (?, ?, ?, ?, 'email', ?, ?)",
+          )
+          .bind(iid(n), USER, AT, AT, address, cid(n)),
+      ]
+      const grow = async (from: number, to: number) => {
+        for (let i = from; i < to; i += 100) {
+          const st = []
+          for (let j = i; j < Math.min(i + 100, to); j++) {
+            st.push(...addContact(j + 1, `p${j}@grow.example`))
+            st.push(
+              d
+                .prepare(
+                  "INSERT INTO identities (id, created_by, created_at, updated_at, kind, value, contact_id) VALUES (?, ?, ?, ?, 'phone', ?, ?)",
+                )
+                .bind(iid(500_000 + j), USER, AT, AT, `+1555${String(1_000_000 + j)}`, cid(j + 1)),
+            )
+          }
+          await d.batch(st)
+        }
+      }
+      const meta = (r: unknown) => (r as { meta: { rows_read: number; rows_written: number } }).meta
+      const measure = async (n: number) => {
+        const insert = meta(
+          await d
+            .prepare(
+              "INSERT INTO identities (id, created_by, created_at, updated_at, kind, value, contact_id) VALUES (?, ?, ?, ?, 'email', ?, ?)",
+            )
+            .bind(iid(900_000 + n), USER, AT, AT, `extra${n}@added.example`, cid(Math.floor(n / 2)))
+            .run(),
+        )
+        const rename = meta(
+          await d.prepare('UPDATE contacts SET name = ? WHERE id = ?').bind(`Renamed ${n}`, cid(Math.floor(n / 3))).run(),
+        )
+        const batch = await d.batch(
+          [1, 2, 3, 4].flatMap((k) => addContact(800_000 + n * 10 + k, `new${k}@capture${n}.example`)),
+        )
+        const capture = batch.reduce(
+          (a, r) => ({ read: a.read + meta(r).rows_read, written: a.written + meta(r).rows_written }),
+          { read: 0, written: 0 },
+        )
+        return { n, identityInsert: insert, contactRename: rename, captureFourNew: capture }
+      }
+      await grow(0, 1500)
+      const small = await measure(1500)
+      await grow(1500, 10_000)
+      const large = await measure(10_000)
+      console.info('CORE813 contacts search cost', JSON.stringify({ small, large }))
+      expect(large.n).toBe(10_000)
+    } finally {
+      await local.dispose()
+    }
+  }, 300_000)
+})
