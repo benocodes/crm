@@ -182,12 +182,11 @@ interface ParsedCheck {
   readonly otherColumns: readonly string[]
 }
 
-/** The CHECK clauses of one CREATE TABLE, each with its owner (a column definition or the table). */
-export function parseChecks(sql: string, columnNames: readonly string[]): ParsedCheck[] {
+/** The top-level items of a CREATE TABLE body (column definitions and table constraints), as tokens. */
+function tableItems(sql: string): Tok[][] {
   const toks = scan(sql)
   const open = toks.findIndex((t) => t.kind === 'punct' && t.text === '(')
   if (open < 0) return []
-  // Split the table body into top-level items.
   const items: Tok[][] = []
   let depth = 0
   let cur: Tok[] = []
@@ -204,6 +203,12 @@ export function parseChecks(sql: string, columnNames: readonly string[]): Parsed
     } else cur.push(t)
   }
   if (cur.length > 0) items.push(cur)
+  return items
+}
+
+/** The CHECK clauses of one CREATE TABLE, each with its owner (a column definition or the table). */
+export function parseChecks(sql: string, columnNames: readonly string[]): ParsedCheck[] {
+  const items = tableItems(sql)
 
   const out: ParsedCheck[] = []
   for (const item of items) {
@@ -513,8 +518,111 @@ export function checkConventions(
 // ---------------------------------------------------------------------------------------------------------------------
 // C11 column_order and C12 table_order ([[CORE796]] D27, [[CORE820]])
 
-export function checkOrder(_catalogue: Catalogue, _database: ConventionDatabase): ConventionProblem[] {
-  return []
+/** The columns that end a table, in order (D27, 820.3): `updated_by` (only `connector_settings` has it) sits after `updated_at`. */
+export const BOOKKEEPING_TAIL: readonly string[] = [
+  'additional_props',
+  'created_by',
+  'created_at',
+  'updated_at',
+  'updated_by',
+  'deleted_at',
+]
+const CONSTRAINT_RANK: Record<string, number> = { PRIMARY: 0, CHECK: 1, FOREIGN: 2, UNIQUE: 3 }
+const CONSTRAINT_LABEL = ['PRIMARY KEY', 'CHECK', 'FOREIGN KEY', 'UNIQUE']
+
+/** The rank of a table constraint (primary key, checks, foreign keys, uniques) or null for a column definition. */
+function constraintRank(item: readonly Tok[]): number | null {
+  const first = item[0]
+  if (!first || first.kind !== 'word') return null
+  const upper = first.text.toUpperCase()
+  const keyword = upper === 'CONSTRAINT' ? (item[2]?.text.toUpperCase() ?? '') : upper
+  if (!['CONSTRAINT', 'PRIMARY', 'UNIQUE', 'CHECK', 'FOREIGN'].includes(upper)) return null
+  return CONSTRAINT_RANK[keyword] ?? null
+}
+
+/**
+ * C11 `column_order` and C12 `table_order` ([[CORE796]] D27, [[CORE820]]), run on the live catalogue of either database; the Better Auth `auth_*`
+ * block, the FTS5 search tables with their shadow tables, `d1_migrations` and `sqlite_sequence` are outside.
+ * C11: a table's columns start with its key (the primary key columns, then `id` when it is not the key) and end with the bookkeeping columns it has
+ * (`BOOKKEEPING_TAIL`), nothing after them; its table constraints are the primary key, then checks, then foreign keys, then uniques.
+ * C12: each table is created after every other table it references; each index, trigger and search table is created after its table and before the next base table.
+ */
+export function checkOrder(catalogue: Catalogue, _database: ConventionDatabase): ConventionProblem[] {
+  const problems: ConventionProblem[] = []
+  const add = (rule: ConventionRule, object: string, message: string) => problems.push({ rule, object, message })
+  const virtualNames = catalogue.tables.filter((t) => isVirtual(t.sql)).map((t) => t.name)
+  const outside = (name: string) =>
+    name === 'd1_migrations' ||
+    EXCLUDED_PREFIXES.some((p) => name.startsWith(p)) ||
+    virtualNames.some((v) => name === v || name.startsWith(`${v}_`))
+  const base = catalogue.tables.filter((t) => !outside(t.name))
+  const byName = new Map(base.map((t) => [t.name, t]))
+
+  // C11
+  for (const t of base) {
+    const cols = t.columns.filter((c) => !c.hidden).map((c) => c.name)
+    const key = t.columns
+      .filter((c) => (c.pk ?? 0) > 0)
+      .sort((a, b) => a.pk! - b.pk!)
+      .map((c) => c.name)
+    const head = [...key]
+    if (cols.includes('id') && !head.includes('id')) head.push('id')
+    if (head.some((n, i) => cols[i] !== n))
+      add(
+        'column_order',
+        t.name,
+        `the columns start with the key (${head.join(', ')}), they start with ${cols.slice(0, head.length).join(', ')}`,
+      )
+    const tail = BOOKKEEPING_TAIL.filter((n) => cols.includes(n) && !head.includes(n))
+    const end = cols.slice(cols.length - tail.length)
+    if (tail.some((n, i) => end[i] !== n))
+      add(
+        'column_order',
+        t.name,
+        `the columns end with ${tail.join(', ')} and nothing after, they end with ${end.join(', ')}`,
+      )
+    let last = -1
+    for (const item of tableItems(t.sql)) {
+      const rank = constraintRank(item)
+      if (rank === null) {
+        if (last >= 0) add('column_order', t.name, 'a column definition follows a table constraint')
+        continue
+      }
+      if (rank < last)
+        add(
+          'column_order',
+          t.name,
+          `a ${CONSTRAINT_LABEL[rank]} constraint follows a ${CONSTRAINT_LABEL[last]} constraint (primary key, checks, foreign keys, uniques)`,
+        )
+      last = Math.max(last, rank)
+    }
+  }
+
+  // C12
+  for (const t of base) {
+    for (const f of t.foreignKeys.filter((k, i, all) => all.findIndex((o) => o.table === k.table) === i)) {
+      if (f.table === t.name) continue
+      const target = byName.get(f.table)
+      if (target && target.position > t.position)
+        add('table_order', `${t.name} -> ${f.table}`, `${t.name} is created before ${f.table}, which it references`)
+    }
+  }
+  const positions = base.map((t) => t.position).sort((a, b) => a - b)
+  const nextBase = (position: number) => positions.find((p) => p > position) ?? Number.POSITIVE_INFINITY
+  const within = (name: string, table: string, position: number) => {
+    const owner = byName.get(table)
+    if (!owner) return
+    if (position < owner.position) add('table_order', name, `${name} is created before its table ${table}`)
+    else if (position > nextBase(owner.position))
+      add('table_order', name, `${name} is created after the next table, not directly after ${table}`)
+  }
+  for (const ix of catalogue.indexes) if (ix.sql !== null) within(ix.name, ix.tbl_name, ix.position)
+  for (const tr of catalogue.triggers) within(tr.name, tr.tbl_name, tr.position)
+  for (const v of catalogue.tables.filter((t) => isVirtual(t.sql))) {
+    const owner = v.name.endsWith('_search') ? v.name.slice(0, -'_search'.length) : null
+    if (owner !== null) within(v.name, owner, v.position)
+  }
+  return problems
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
