@@ -25,7 +25,11 @@ beforeEach(async () => {
 })
 const AR = '/api/v1/action-requests'
 const OUTCOME = ['result', 'error_code', 'error_message', 'executed_at', 'execution_id'] as const
-const outcomeOf = (r: Record<string, unknown>) => Object.fromEntries(OUTCOME.map((f) => [f, r[f] ?? null]))
+/** Every one of the five keys must be present on the wire (null when empty); a missing key is a failure, never read as null. */
+const outcomeOf = (r: Record<string, unknown>) => {
+  for (const f of OUTCOME) expect(Object.hasOwn(r, f), `${f} is present`).toBe(true)
+  return Object.fromEntries(OUTCOME.map((f) => [f, r[f]]))
+}
 const get = async (id: string) => (await k.call(owner, 'GET', `${AR}/${id}`)).body
 const listed = async (id: string) =>
   ((await k.call(owner, 'GET', `${AR}?limit=100`)).body.data as Array<Record<string, unknown>>).find(
@@ -255,6 +259,29 @@ describe('the request reads its outcome from its execution (D16, 809.5)', () => 
     expect(typeof exec.error_message).toBe('string')
     expect(outcomeOf(await get(requestId))).toEqual(want)
     expect(outcomeOf((await listed(requestId))!)).toEqual(want)
+  })
+})
+
+describe('an inline execution is read under the operation resource read scope (809.7)', () => {
+  const LIST = '/api/v1/action-executions'
+  it('tasks:read sees the inline tasks.update execution; contacts:read and action_requests:read alone get 404 and an empty list', async () => {
+    const { requestId } = await inline()
+    const exec = (await k.rows('action_executions', 'action_request_id = ?', requestId))[0]!
+    const tasksReader = await k.actor('tasks-reader', 'agent', ['tasks:read'])
+    const contactsReader = await k.actor('contacts-reader', 'agent', ['contacts:read'])
+    const requestsReader = await k.actor('requests-reader', 'agent', ['action_requests:read'])
+    const got = await k.call(tasksReader, 'GET', `${LIST}/${exec.id}`)
+    expect([got.status, got.body.id]).toEqual([200, exec.id])
+    const list = await k.call(tasksReader, 'GET', LIST)
+    expect((list.body.data as Array<{ id: string }>).map((e) => e.id)).toEqual([exec.id])
+    const missing = await k.call(contactsReader, 'GET', `${LIST}/00000000-0000-7000-8000-000000000000`)
+    for (const a of [contactsReader, requestsReader]) {
+      const hidden = await k.call(a, 'GET', `${LIST}/${exec.id}`)
+      expect(hidden.status).toBe(404)
+      expect(JSON.stringify(hidden)).toBe(JSON.stringify(missing))
+      const empty = await k.call(a, 'GET', LIST)
+      expect([empty.status, empty.body]).toEqual([200, { data: [], next_cursor: null }])
+    }
   })
 })
 
