@@ -46,7 +46,7 @@ const insert = (table: string, row: Record<string, unknown>) =>
 const must = async (table: string, row: Record<string, unknown>) => expect(await insert(table, row), table).toBeNull()
 
 describe('the live catalogue: keys and indexes (D2, D3)', () => {
-  it('no index names organization_id, but the deployment marker\'s own unique', async () => {
+  it("no index names organization_id, but the deployment marker's own unique", async () => {
     const found: string[] = []
     for (const t of await tables())
       for (const ix of await all<{ name: string; origin: string }>(`PRAGMA index_list("${t}")`)) {
@@ -56,7 +56,7 @@ describe('the live catalogue: keys and indexes (D2, D3)', () => {
     expect(found).toEqual(['deployment.sqlite_autoindex_deployment_1'])
   })
 
-  it('every key naming organization_id is the column\'s own single-column key onto organizations, or the organizations row onto the marker', async () => {
+  it("every key naming organization_id is the column's own single-column key onto organizations, or the organizations row onto the marker", async () => {
     const found: string[] = []
     for (const t of await tables()) {
       const groups = new Map<number, { from: string; table: string; to: string }[]>()
@@ -66,7 +66,8 @@ describe('the live catalogue: keys and indexes (D2, D3)', () => {
         groups.set(f.id, [...(groups.get(f.id) ?? []), f])
       for (const g of groups.values()) {
         if (!g.some((f) => f.from === 'organization_id' || f.to === 'organization_id')) continue
-        const own = g.length === 1 && g[0]!.from === 'organization_id' && g[0]!.table === 'organizations' && g[0]!.to === 'id'
+        const own =
+          g.length === 1 && g[0]!.from === 'organization_id' && g[0]!.table === 'organizations' && g[0]!.to === 'id'
         const marker = t === 'organizations' && g.length === 1 && g[0]!.table === 'deployment'
         if (!own && !marker) found.push(`${t}: ${g.map((f) => `${f.from}->${f.table}.${f.to}`).join(',')}`)
       }
@@ -75,7 +76,9 @@ describe('the live catalogue: keys and indexes (D2, D3)', () => {
   })
 
   it('the (organization_id, id) uniques are gone and the renamed indexes carry their short names', async () => {
-    const names = (await all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'index'")).map((r) => r.name)
+    const names = (await all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'index'")).map(
+      (r) => r.name,
+    )
     expect(names.filter((n) => /_organization_id_id$/.test(n))).toEqual([])
     for (const n of [
       'idx_contacts_company_id',
@@ -95,7 +98,7 @@ describe('the live catalogue: keys and indexes (D2, D3)', () => {
     expect(names).not.toContain('idx_contacts_organization_id_company_id')
   })
 
-  it('the keys are plain; interactions_message_fk and messages\' unique are the (id, thread_id) pair', async () => {
+  it("the keys are plain; interactions_message_fk and messages' unique are the (id, thread_id) pair", async () => {
     const fk = async (t: string, name: string) =>
       (await all<{ from: string; table: string; to: string }>(`PRAGMA foreign_key_list("${t}")`))
         .filter((f) => f.from === name)

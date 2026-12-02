@@ -141,7 +141,6 @@ describe('deals, pipelines and stages', () => {
     ).results!.map((r) => (r as { t: string }).t)
     expect(fks).toEqual([
       'companies',
-      'companies',
       'organizations',
       'pipeline_stages',
       'pipeline_stages',
@@ -161,22 +160,15 @@ describe('deals, pipelines and stages', () => {
     expect(await insert('deals', deal({ id: id(36), pipeline_id: P2, stage_id: S2 }))).toBeNull() // the agreeing pair is accepted
   })
 
-  it('indexes the lookups: (organization_id, id) per table, deals by pipeline, stage and owner', async () => {
+  it('indexes the lookups: deals by pipeline, stage, owner and company, and no (organization_id, id) unique (CORE798)', async () => {
     const idx = async (t: string) =>
       (await d1.prepare(`select name from pragma_index_list('${t}') where name like 'idx_%'`).all())
         .results!.map((r) => (r as { name: string }).name)
         .sort()
-    expect(await idx('pipelines')).toContain('idx_pipelines_organization_id_id')
-    expect(await idx('pipeline_stages')).toEqual(
-      expect.arrayContaining(['idx_pipeline_stages_organization_id_id', 'idx_pipeline_stages_pipeline_id_id']),
-    )
+    expect(await idx('pipelines')).not.toContain('idx_pipelines_organization_id_id')
+    expect(await idx('pipeline_stages')).toEqual(expect.arrayContaining(['idx_pipeline_stages_pipeline_id_id']))
     expect(await idx('deals')).toEqual(
-      expect.arrayContaining([
-        'idx_deals_organization_id_id',
-        'idx_deals_organization_id_pipeline_id',
-        'idx_deals_organization_id_stage_id',
-        'idx_deals_organization_id_owner_id',
-      ]),
+      expect.arrayContaining(['idx_deals_pipeline_id', 'idx_deals_stage_id', 'idx_deals_owner_id']),
     )
   })
 })

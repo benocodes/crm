@@ -15,6 +15,7 @@ import {
 } from '../test/filter-contract.js'
 import { describeColumnFilter, parseCondition, type ColumnFilterSpec } from './column-filters.js'
 import { FILTER_EXEMPT_LISTS, STATED_FILTER_COSTS } from './filter-costs.js'
+import { STATED_SORT_COSTS } from './sort-costs.js'
 
 // [[CORE201]] D10, D12, D18: the registry-wide filter contract. The registry's real lists, the real D1 plan of each list's production query at
 // `<column>=eq.<value>` with the default order, the checked-in lists (`filter-costs.ts`) and the NOCASE columns of the real D1 schema are one input to a
@@ -290,5 +291,47 @@ describe('contract checker strength: each fault is noticed by its named check (C
         first.list,
       ),
     ).toHaveLength(1)
+  })
+})
+
+describe('a stated reason names only indexes the catalogue has ([[CORE798]], obligation 3)', () => {
+  /** Every `idx_name (a, b)` a reason quotes, with its columns (a trailing `...` or a `where`/`over` clause is not a column). */
+  const quoted = (reason: string) =>
+    [...reason.matchAll(/(idx_\w+) \(([a-z_, ]+?)(?:, \.\.\.)?\)/g)].map((m) => ({
+      index: m[1]!,
+      columns: m[2]!.split(', '),
+    }))
+  const reasons = [
+    ...STATED_FILTER_COSTS.map((c) => ({ where: `${c.list}.${c.filter}`, reason: c.reason })),
+    ...STATED_SORT_COSTS.map((c) => ({ where: `sort ${c.list}.${c.sort}`, reason: c.reason })),
+  ]
+  const columnsOfIndex = async (name: string) =>
+    (
+      (await e.d1!.prepare(`select name from pragma_index_info('${name}') order by seqno`).all()).results as Array<{
+        name: string
+      }>
+    ).map((r) => r.name)
+
+  it('every index a reason quotes exists and starts with the columns quoted, and none quotes organization_id', async () => {
+    const problems: string[] = []
+    let n = 0
+    for (const r of reasons)
+      for (const q of quoted(r.reason)) {
+        n++
+        const cols = await columnsOfIndex(q.index)
+        if (cols.length === 0) problems.push(`${r.where}: ${q.index} does not exist`)
+        else if (q.columns.some((c, i) => cols[i] !== c))
+          problems.push(`${r.where}: ${q.index} is (${cols.join(', ')}), the reason says (${q.columns.join(', ')})`)
+        if (q.columns.includes('organization_id')) problems.push(`${r.where}: quotes organization_id in ${q.index}`)
+      }
+    expect(n).toBeGreaterThan(5)
+    expect(problems).toEqual([])
+  })
+  it('a reason naming a nonexistent index, or an index with the wrong columns, would be found (strength)', async () => {
+    expect(await columnsOfIndex('idx_nonexistent_thing')).toEqual([])
+    expect(await columnsOfIndex('idx_deals_stage_id')).toEqual(['stage_id'])
+    expect(quoted('only idx_deals_stage_id (organization_id, stage_id) here')).toEqual([
+      { index: 'idx_deals_stage_id', columns: ['organization_id', 'stage_id'] },
+    ])
   })
 })

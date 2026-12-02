@@ -302,7 +302,7 @@ describe('the boundary and the snapshot (P5, P6)', () => {
       const idx =
         /^CREATE (?:UNIQUE )?INDEX IF NOT EXISTS "[^"]+__c[^"]*" ON "(?:contacts|companies|deals|tasks)" \(.*\)/.exec(s)
       expect(add !== null || idx !== null, s).toBe(true)
-      if (idx) expect(/\("[a-z0-9_]+__c"/.test(s) && !s.includes("organization_id"), s).toBe(true)
+      if (idx) expect(/\("[a-z0-9_]+__c"/.test(s) && !s.includes('organization_id'), s).toBe(true)
     }
   })
   it('the four tables are never created or archived, with extend or without, also over a fully applied database', async () => {

@@ -202,7 +202,7 @@ describe('gmail capture tables', () => {
     expect(await insert('connections', conn({ id: id(12) }))).toBeNull()
   })
 
-  it('the machinery tables hang on the connection by the composite key and need no deleted_at', async () => {
+  it('the machinery tables hang on the connection by a plain key (CORE798) and need no deleted_at', async () => {
     const fks = async (t: string) =>
       (
         await all<{ from: string; table: string; seq: number; id: number }>(
@@ -213,7 +213,7 @@ describe('gmail capture tables', () => {
         .map((f) => f.from)
         .sort()
     for (const t of ['connection_watches', 'connection_sync_state', 'connection_sync_cursors'])
-      expect(await fks(t), t).toEqual(['connection_id', 'organization_id'])
+      expect(await fks(t), t).toEqual(['connection_id'])
     expect(
       await insert('connection_watches', {
         connection_id: id(12),

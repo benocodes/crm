@@ -62,8 +62,6 @@ CREATE TABLE tasks (
   additional_props TEXT NOT NULL DEFAULT '{}' CONSTRAINT tasks_additional_props CHECK (json_valid(additional_props) AND json_type(additional_props) = 'object')
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_tasks_organization_id_id ON tasks (organization_id, id);
-
 CREATE TABLE companies (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT companies_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
@@ -79,12 +77,10 @@ CREATE TABLE companies (
   additional_props TEXT NOT NULL DEFAULT '{}' CONSTRAINT companies_additional_props CHECK (json_valid(additional_props) AND json_type(additional_props) = 'object')
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_companies_organization_id_id ON companies (organization_id, id);
-
-CREATE UNIQUE INDEX idx_companies_domain_unique ON companies (organization_id, domain)
+CREATE UNIQUE INDEX idx_companies_domain_unique ON companies (domain)
   WHERE deleted_at IS NULL AND domain IS NOT NULL;
 
-CREATE INDEX idx_companies_organization_id_owner_id ON companies (organization_id, owner_id);
+CREATE INDEX idx_companies_owner_id ON companies (owner_id);
 
 CREATE TABLE contacts (
   id TEXT PRIMARY KEY NOT NULL
@@ -101,15 +97,13 @@ CREATE TABLE contacts (
   additional_props TEXT NOT NULL DEFAULT '{}' CONSTRAINT contacts_additional_props CHECK (json_valid(additional_props) AND json_type(additional_props) = 'object'),
   CONSTRAINT contacts_merged_is_deleted CHECK (merged_into_id IS NULL OR deleted_at IS NOT NULL),
   CONSTRAINT contacts_not_merged_into_self CHECK (merged_into_id <> id),
-  CONSTRAINT contacts_company_fk FOREIGN KEY (organization_id, company_id) REFERENCES companies (organization_id, id),
-  CONSTRAINT contacts_merged_into_fk FOREIGN KEY (organization_id, merged_into_id) REFERENCES contacts (organization_id, id)
+  CONSTRAINT contacts_company_fk FOREIGN KEY (company_id) REFERENCES companies (id),
+  CONSTRAINT contacts_merged_into_fk FOREIGN KEY (merged_into_id) REFERENCES contacts (id)
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_contacts_organization_id_id ON contacts (organization_id, id);
+CREATE INDEX idx_contacts_company_id ON contacts (company_id);
 
-CREATE INDEX idx_contacts_organization_id_company_id ON contacts (organization_id, company_id);
-
-CREATE INDEX idx_contacts_organization_id_owner_id ON contacts (organization_id, owner_id);
+CREATE INDEX idx_contacts_owner_id ON contacts (owner_id);
 
 CREATE TABLE unit_assertion (
   ok INTEGER NOT NULL,
@@ -128,9 +122,7 @@ CREATE TABLE memberships (
   deleted_at TEXT CONSTRAINT memberships_deleted_at_timestamp CHECK (deleted_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', deleted_at) = deleted_at, 0)))
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_memberships_live_unique ON memberships (organization_id, user_id) WHERE deleted_at IS NULL;
-
-CREATE INDEX idx_memberships_user_id ON memberships (user_id) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX idx_memberships_live_unique ON memberships (user_id) WHERE deleted_at IS NULL;
 
 CREATE TABLE agents (
   id TEXT PRIMARY KEY NOT NULL REFERENCES principals (id) ON DELETE CASCADE,
@@ -152,8 +144,6 @@ CREATE TABLE agents (
   CONSTRAINT agents_provider_iff_linked CHECK ((auth_provider IS NULL) = (auth_subject IS NULL AND auth_client_id IS NULL))
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_agents_organization_id_id ON agents (organization_id, id);
-
 CREATE UNIQUE INDEX idx_agents_auth_subject_unique ON agents (auth_provider, auth_subject) WHERE auth_subject IS NOT NULL;
 
 CREATE UNIQUE INDEX idx_agents_auth_client_unique ON agents (auth_provider, auth_client_id, delegated_by) WHERE auth_client_id IS NOT NULL;
@@ -173,9 +163,7 @@ CREATE TABLE files (
   CONSTRAINT files_sha256_hex CHECK (length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*')
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_files_organization_id_id ON files (organization_id, id);
-
-CREATE INDEX idx_files_sha256 ON files (organization_id, sha256);
+CREATE INDEX idx_files_sha256 ON files (sha256);
 
 CREATE TABLE interaction_participants (
   id TEXT PRIMARY KEY NOT NULL
@@ -187,13 +175,13 @@ CREATE TABLE interaction_participants (
   identity_id TEXT NOT NULL,
   role TEXT NOT NULL,
   CONSTRAINT interaction_participants_role CHECK (role IN ('from', 'to', 'cc', 'bcc')),
-  CONSTRAINT interaction_participants_interaction_fk FOREIGN KEY (organization_id, interaction_id) REFERENCES interactions (organization_id, id),
-  CONSTRAINT interaction_participants_identity_fk FOREIGN KEY (organization_id, identity_id) REFERENCES identities (organization_id, id)
+  CONSTRAINT interaction_participants_interaction_fk FOREIGN KEY (interaction_id) REFERENCES interactions (id),
+  CONSTRAINT interaction_participants_identity_fk FOREIGN KEY (identity_id) REFERENCES identities (id)
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_interaction_participants_unique ON interaction_participants (organization_id, interaction_id, role, identity_id);
+CREATE UNIQUE INDEX idx_interaction_participants_unique ON interaction_participants (interaction_id, role, identity_id);
 
-CREATE INDEX idx_interaction_participants_identity ON interaction_participants (organization_id, identity_id, interaction_id);
+CREATE INDEX idx_interaction_participants_identity ON interaction_participants (identity_id, interaction_id);
 
 CREATE TABLE message_attachments (
   id TEXT PRIMARY KEY NOT NULL
@@ -218,13 +206,13 @@ CREATE TABLE message_attachments (
   CONSTRAINT message_attachments_stored_file CHECK ((fetch_status = 'stored') = (file_id IS NOT NULL)),
   CONSTRAINT message_attachments_position_nonnegative CHECK (position >= 0),
   CONSTRAINT message_attachments_size_nonnegative CHECK (size_bytes IS NULL OR size_bytes >= 0),
-  CONSTRAINT message_attachments_message_fk FOREIGN KEY (organization_id, message_id) REFERENCES messages (organization_id, id),
-  CONSTRAINT message_attachments_file_fk FOREIGN KEY (organization_id, file_id) REFERENCES files (organization_id, id)
+  CONSTRAINT message_attachments_message_fk FOREIGN KEY (message_id) REFERENCES messages (id),
+  CONSTRAINT message_attachments_file_fk FOREIGN KEY (file_id) REFERENCES files (id)
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_message_attachments_position_unique ON message_attachments (organization_id, message_id, position);
+CREATE UNIQUE INDEX idx_message_attachments_position_unique ON message_attachments (message_id, position);
 
-CREATE INDEX idx_message_attachments_file ON message_attachments (organization_id, file_id);
+CREATE INDEX idx_message_attachments_file ON message_attachments (file_id);
 
 CREATE TABLE contact_files (
   id TEXT PRIMARY KEY NOT NULL
@@ -236,13 +224,13 @@ CREATE TABLE contact_files (
   file_id TEXT NOT NULL,
   updated_at TEXT NOT NULL CONSTRAINT contact_files_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
   deleted_at TEXT CONSTRAINT contact_files_deleted_at_timestamp CHECK (deleted_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', deleted_at) = deleted_at, 0))),
-  CONSTRAINT contact_files_contact_fk FOREIGN KEY (organization_id, contact_id) REFERENCES contacts (organization_id, id),
-  CONSTRAINT contact_files_file_fk FOREIGN KEY (organization_id, file_id) REFERENCES files (organization_id, id)
+  CONSTRAINT contact_files_contact_fk FOREIGN KEY (contact_id) REFERENCES contacts (id),
+  CONSTRAINT contact_files_file_fk FOREIGN KEY (file_id) REFERENCES files (id)
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_contact_files_live_unique ON contact_files (organization_id, contact_id, file_id) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX idx_contact_files_live_unique ON contact_files (contact_id, file_id) WHERE deleted_at IS NULL;
 
-CREATE INDEX idx_contact_files_file ON contact_files (organization_id, file_id);
+CREATE INDEX idx_contact_files_file ON contact_files (file_id);
 
 CREATE TABLE company_files (
   id TEXT PRIMARY KEY NOT NULL
@@ -254,13 +242,13 @@ CREATE TABLE company_files (
   file_id TEXT NOT NULL,
   updated_at TEXT NOT NULL CONSTRAINT company_files_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
   deleted_at TEXT CONSTRAINT company_files_deleted_at_timestamp CHECK (deleted_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', deleted_at) = deleted_at, 0))),
-  CONSTRAINT company_files_company_fk FOREIGN KEY (organization_id, company_id) REFERENCES companies (organization_id, id),
-  CONSTRAINT company_files_file_fk FOREIGN KEY (organization_id, file_id) REFERENCES files (organization_id, id)
+  CONSTRAINT company_files_company_fk FOREIGN KEY (company_id) REFERENCES companies (id),
+  CONSTRAINT company_files_file_fk FOREIGN KEY (file_id) REFERENCES files (id)
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_company_files_live_unique ON company_files (organization_id, company_id, file_id) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX idx_company_files_live_unique ON company_files (company_id, file_id) WHERE deleted_at IS NULL;
 
-CREATE INDEX idx_company_files_file ON company_files (organization_id, file_id);
+CREATE INDEX idx_company_files_file ON company_files (file_id);
 
 CREATE TRIGGER files_append_only BEFORE UPDATE ON files
 BEGIN
@@ -293,11 +281,11 @@ CREATE TABLE associations (
   CONSTRAINT associations_canonical_order CHECK (a_type < b_type OR (a_type = b_type AND a_id < b_id))
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_associations_live_unique ON associations (organization_id, a_type, a_id, b_type, b_id, relation) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX idx_associations_live_unique ON associations (a_type, a_id, b_type, b_id, relation) WHERE deleted_at IS NULL;
 
-CREATE INDEX idx_associations_a ON associations (organization_id, a_type, a_id) WHERE deleted_at IS NULL;
+CREATE INDEX idx_associations_a ON associations (a_type, a_id) WHERE deleted_at IS NULL;
 
-CREATE INDEX idx_associations_b ON associations (organization_id, b_type, b_id) WHERE deleted_at IS NULL;
+CREATE INDEX idx_associations_b ON associations (b_type, b_id) WHERE deleted_at IS NULL;
 
 CREATE TABLE notes (
   id TEXT PRIMARY KEY NOT NULL
@@ -311,8 +299,6 @@ CREATE TABLE notes (
   deleted_at TEXT CONSTRAINT notes_deleted_at_timestamp CHECK (deleted_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', deleted_at) = deleted_at, 0)))
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_notes_organization_id_id ON notes (organization_id, id);
-
 CREATE TABLE tags (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT tags_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
@@ -325,9 +311,7 @@ CREATE TABLE tags (
   deleted_at TEXT CONSTRAINT tags_deleted_at_timestamp CHECK (deleted_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', deleted_at) = deleted_at, 0)))
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_tags_organization_id_id ON tags (organization_id, id);
-
-CREATE UNIQUE INDEX idx_tags_live_name ON tags (organization_id, name) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX idx_tags_live_name ON tags (name) WHERE deleted_at IS NULL;
 
 CREATE TABLE pipelines (
   id TEXT PRIMARY KEY NOT NULL
@@ -340,9 +324,7 @@ CREATE TABLE pipelines (
   deleted_at TEXT CONSTRAINT pipelines_deleted_at_timestamp CHECK (deleted_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', deleted_at) = deleted_at, 0)))
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_pipelines_organization_id_id ON pipelines (organization_id, id);
-
-CREATE UNIQUE INDEX idx_pipelines_live_name ON pipelines (organization_id, name) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX idx_pipelines_live_name ON pipelines (name) WHERE deleted_at IS NULL;
 
 CREATE TABLE pipeline_stages (
   id TEXT PRIMARY KEY NOT NULL
@@ -358,11 +340,9 @@ CREATE TABLE pipeline_stages (
   deleted_at TEXT CONSTRAINT pipeline_stages_deleted_at_timestamp CHECK (deleted_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', deleted_at) = deleted_at, 0)))
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_pipeline_stages_organization_id_id ON pipeline_stages (organization_id, id);
-
 CREATE UNIQUE INDEX idx_pipeline_stages_pipeline_id_id ON pipeline_stages (pipeline_id, id);
 
-CREATE UNIQUE INDEX idx_pipeline_stages_live_name ON pipeline_stages (organization_id, pipeline_id, name) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX idx_pipeline_stages_live_name ON pipeline_stages (pipeline_id, name) WHERE deleted_at IS NULL;
 
 CREATE TABLE deals (
   id TEXT PRIMARY KEY NOT NULL
@@ -384,18 +364,16 @@ CREATE TABLE deals (
   additional_props TEXT NOT NULL DEFAULT '{}' CONSTRAINT deals_additional_props CHECK (json_valid(additional_props) AND json_type(additional_props) = 'object'),
   CONSTRAINT deals_amount_needs_currency CHECK (amount_minor IS NULL OR currency IS NOT NULL),
   CONSTRAINT deals_stage_fk FOREIGN KEY (pipeline_id, stage_id) REFERENCES pipeline_stages (pipeline_id, id),
-  CONSTRAINT deals_company_fk FOREIGN KEY (organization_id, company_id) REFERENCES companies (organization_id, id)
+  CONSTRAINT deals_company_fk FOREIGN KEY (company_id) REFERENCES companies (id)
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_deals_organization_id_id ON deals (organization_id, id);
+CREATE INDEX idx_deals_pipeline_id ON deals (pipeline_id);
 
-CREATE INDEX idx_deals_organization_id_pipeline_id ON deals (organization_id, pipeline_id);
+CREATE INDEX idx_deals_stage_id ON deals (stage_id);
 
-CREATE INDEX idx_deals_organization_id_stage_id ON deals (organization_id, stage_id);
+CREATE INDEX idx_deals_owner_id ON deals (owner_id);
 
-CREATE INDEX idx_deals_organization_id_owner_id ON deals (organization_id, owner_id);
-
-CREATE INDEX idx_deals_organization_id_company_id ON deals (organization_id, company_id);
+CREATE INDEX idx_deals_company_id ON deals (company_id);
 
 CREATE TABLE connection_watches (
   connection_id TEXT PRIMARY KEY NOT NULL,
@@ -404,7 +382,7 @@ CREATE TABLE connection_watches (
   created_at TEXT NOT NULL CONSTRAINT connection_watches_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   address TEXT NOT NULL CONSTRAINT connection_watches_address CHECK (address = lower(address) AND length(address) > 0),
   expires_at TEXT NOT NULL CONSTRAINT connection_watches_expires_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', expires_at) = expires_at, 0)),
-  CONSTRAINT connection_watches_connection_fk FOREIGN KEY (organization_id, connection_id) REFERENCES connections (organization_id, id)
+  CONSTRAINT connection_watches_connection_fk FOREIGN KEY (connection_id) REFERENCES connections (id)
 ) STRICT;
 
 CREATE INDEX idx_connection_watches_address ON connection_watches (address);
@@ -420,7 +398,7 @@ CREATE TABLE connection_sync_state (
   last_success_at TEXT CONSTRAINT connection_sync_state_last_success_at_timestamp CHECK (last_success_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', last_success_at) = last_success_at, 0))),
   last_error_code TEXT,
   last_error_at TEXT CONSTRAINT connection_sync_state_last_error_at_timestamp CHECK (last_error_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', last_error_at) = last_error_at, 0))),
-  CONSTRAINT connection_sync_state_connection_fk FOREIGN KEY (organization_id, connection_id) REFERENCES connections (organization_id, id)
+  CONSTRAINT connection_sync_state_connection_fk FOREIGN KEY (connection_id) REFERENCES connections (id)
 ) STRICT;
 
 CREATE TABLE connection_sync_cursors (
@@ -431,7 +409,7 @@ CREATE TABLE connection_sync_cursors (
   cursor TEXT NOT NULL CONSTRAINT connection_sync_cursors_cursor CHECK (length(cursor) > 0),
   page_token TEXT,
   last_synced_at TEXT CONSTRAINT connection_sync_cursors_last_synced_at_timestamp CHECK (last_synced_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', last_synced_at) = last_synced_at, 0))),
-  CONSTRAINT connection_sync_cursors_connection_fk FOREIGN KEY (organization_id, connection_id) REFERENCES connections (organization_id, id)
+  CONSTRAINT connection_sync_cursors_connection_fk FOREIGN KEY (connection_id) REFERENCES connections (id)
 ) STRICT;
 
 CREATE TABLE action_requests (
@@ -463,29 +441,27 @@ CREATE TABLE action_requests (
   target_summary TEXT CONSTRAINT action_requests_target_summary CHECK (target_summary IS NULL OR length(target_summary) BETWEEN 1 AND 500),
   CONSTRAINT action_requests_decided CHECK ((status = 'pending') = (decided_by IS NULL) AND (decided_by IS NULL) = (decided_at IS NULL)),
   CONSTRAINT action_requests_executed CHECK ((status = 'executed') = (executed_at IS NOT NULL)),
-  CONSTRAINT action_requests_contact_fk FOREIGN KEY (organization_id, contact_id) REFERENCES contacts (organization_id, id),
-  CONSTRAINT action_requests_thread_fk FOREIGN KEY (organization_id, thread_id) REFERENCES threads (organization_id, id),
-  CONSTRAINT action_requests_interaction_fk FOREIGN KEY (organization_id, interaction_id) REFERENCES interactions (organization_id, id),
-  CONSTRAINT action_requests_superseded_by_fk FOREIGN KEY (organization_id, superseded_by_id) REFERENCES action_requests (organization_id, id)
+  CONSTRAINT action_requests_contact_fk FOREIGN KEY (contact_id) REFERENCES contacts (id),
+  CONSTRAINT action_requests_thread_fk FOREIGN KEY (thread_id) REFERENCES threads (id),
+  CONSTRAINT action_requests_interaction_fk FOREIGN KEY (interaction_id) REFERENCES interactions (id),
+  CONSTRAINT action_requests_superseded_by_fk FOREIGN KEY (superseded_by_id) REFERENCES action_requests (id)
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_action_requests_organization_id_id ON action_requests (organization_id, id);
-
-CREATE UNIQUE INDEX idx_action_requests_pending_dedup ON action_requests (organization_id, dedup_key) WHERE status = 'pending' AND dedup_key IS NOT NULL;
+CREATE UNIQUE INDEX idx_action_requests_pending_dedup ON action_requests (dedup_key) WHERE status = 'pending' AND dedup_key IS NOT NULL;
 
 CREATE INDEX idx_action_requests_pending_expiry ON action_requests (expires_at) WHERE status = 'pending';
 
-CREATE INDEX idx_action_requests_organization_status ON action_requests (organization_id, status, id);
+CREATE INDEX idx_action_requests_organization_status ON action_requests (status, id);
 
-CREATE INDEX idx_action_requests_organization_created_by ON action_requests (organization_id, created_by);
+CREATE INDEX idx_action_requests_organization_created_by ON action_requests (created_by);
 
-CREATE INDEX idx_action_requests_organization_operation ON action_requests (organization_id, operation);
+CREATE INDEX idx_action_requests_organization_operation ON action_requests (operation);
 
-CREATE INDEX idx_action_requests_contact ON action_requests (organization_id, contact_id) WHERE contact_id IS NOT NULL;
+CREATE INDEX idx_action_requests_contact ON action_requests (contact_id) WHERE contact_id IS NOT NULL;
 
-CREATE INDEX idx_action_requests_thread ON action_requests (organization_id, thread_id) WHERE thread_id IS NOT NULL;
+CREATE INDEX idx_action_requests_thread ON action_requests (thread_id) WHERE thread_id IS NOT NULL;
 
-CREATE INDEX idx_action_requests_interaction ON action_requests (organization_id, interaction_id) WHERE interaction_id IS NOT NULL;
+CREATE INDEX idx_action_requests_interaction ON action_requests (interaction_id) WHERE interaction_id IS NOT NULL;
 
 CREATE TABLE action_executions (
   id TEXT PRIMARY KEY NOT NULL
@@ -520,13 +496,13 @@ CREATE TABLE action_executions (
   CONSTRAINT action_executions_finished CHECK ((status IN ('done', 'failed')) = (done_at IS NOT NULL)),
   CONSTRAINT action_executions_outcome CHECK ((status <> 'done' OR error_code IS NULL) AND (status <> 'failed' OR result IS NULL)),
   CONSTRAINT action_executions_lease CHECK ((status = 'claimed' AND lease_token IS NOT NULL AND lease_until IS NOT NULL) OR (status <> 'claimed' AND lease_token IS NULL AND lease_until IS NULL)),
-  CONSTRAINT action_executions_connection_fk FOREIGN KEY (organization_id, connection_id) REFERENCES connections (organization_id, id),
-  CONSTRAINT action_executions_request_fk FOREIGN KEY (organization_id, action_request_id) REFERENCES action_requests (organization_id, id)
+  CONSTRAINT action_executions_connection_fk FOREIGN KEY (connection_id) REFERENCES connections (id),
+  CONSTRAINT action_executions_request_fk FOREIGN KEY (action_request_id) REFERENCES action_requests (id)
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_action_executions_request ON action_executions (organization_id, action_request_id) WHERE action_request_id IS NOT NULL;
+CREATE UNIQUE INDEX idx_action_executions_request ON action_executions (action_request_id) WHERE action_request_id IS NOT NULL;
 
-CREATE UNIQUE INDEX idx_action_executions_idempotency ON action_executions (organization_id, created_by, idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE UNIQUE INDEX idx_action_executions_idempotency ON action_executions (created_by, idempotency_key) WHERE idempotency_key IS NOT NULL;
 
 CREATE UNIQUE INDEX idx_action_executions_client_ref ON action_executions (client_ref);
 
@@ -534,9 +510,9 @@ CREATE INDEX idx_action_executions_due ON action_executions (next_attempt_at, id
 
 CREATE INDEX idx_action_executions_lease ON action_executions (lease_until, id) WHERE status = 'claimed';
 
-CREATE INDEX idx_action_executions_organization_status ON action_executions (organization_id, status, id);
+CREATE INDEX idx_action_executions_organization_status ON action_executions (status, id);
 
-CREATE INDEX idx_action_executions_organization_operation ON action_executions (organization_id, operation, id);
+CREATE INDEX idx_action_executions_organization_operation ON action_executions (operation, id);
 
 CREATE VIRTUAL TABLE companies_search USING fts5(id UNINDEXED, name, domain, tokenize = 'trigram');
 
@@ -626,7 +602,7 @@ CREATE TABLE connection_capture_labels (
   connection_id TEXT NOT NULL,
   label_id TEXT NOT NULL CONSTRAINT connection_capture_labels_label_id CHECK (length(label_id) BETWEEN 1 AND 100 AND label_id NOT GLOB '*[^A-Za-z0-9_-]*'),
   created_at TEXT NOT NULL CONSTRAINT connection_capture_labels_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
-  CONSTRAINT connection_capture_labels_connection_fk FOREIGN KEY (organization_id, connection_id) REFERENCES connections (organization_id, id),
+  CONSTRAINT connection_capture_labels_connection_fk FOREIGN KEY (connection_id) REFERENCES connections (id),
   CONSTRAINT connection_capture_labels_unique UNIQUE (connection_id, label_id)
 ) STRICT;
 
@@ -639,7 +615,7 @@ CREATE TABLE connection_blocked_senders (
   value TEXT NOT NULL,
   created_at TEXT NOT NULL CONSTRAINT connection_blocked_senders_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   CONSTRAINT connection_blocked_senders_value CHECK (value = lower(value) AND value = trim(value) AND length(value) > 0 AND ((kind = 'address' AND instr(value, '@') > 1) OR (kind = 'domain' AND instr(value, '@') = 0))),
-  CONSTRAINT connection_blocked_senders_connection_fk FOREIGN KEY (organization_id, connection_id) REFERENCES connections (organization_id, id),
+  CONSTRAINT connection_blocked_senders_connection_fk FOREIGN KEY (connection_id) REFERENCES connections (id),
   CONSTRAINT connection_blocked_senders_unique UNIQUE (connection_id, kind, value)
 ) STRICT;
 
@@ -656,7 +632,7 @@ CREATE TABLE blocked_senders (
   CONSTRAINT blocked_senders_value CHECK (value = lower(value) AND value = trim(value) AND length(value) > 0 AND ((kind = 'address' AND instr(value, '@') > 1) OR (kind = 'domain' AND instr(value, '@') = 0)))
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_blocked_senders_live ON blocked_senders (organization_id, kind, value) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX idx_blocked_senders_live ON blocked_senders (kind, value) WHERE deleted_at IS NULL;
 
 -- The CRM reference tables ([[CORE721]] D13, [[CORE773]] D7, D11): instance-wide vocabularies with no organisation or attribution columns.
 -- Their rows are the only data genesis holds ([[CORE758]] D3): a new value is a row here, shipped with the code that handles it.
@@ -682,13 +658,11 @@ CREATE TABLE identities (
   CONSTRAINT identities_own_has_no_contact CHECK (own = 0 OR contact_id IS NULL),
   CONSTRAINT identities_email_ascii_lower CHECK (kind <> 'email' OR (value = lower(value) AND value NOT GLOB '*[^ -~]*')),
   CONSTRAINT identities_phone_e164 CHECK (kind <> 'phone' OR (value GLOB '+[1-9]*' AND substr(value, 2) NOT GLOB '*[^0-9]*' AND length(value) BETWEEN 8 AND 16)),
-  CONSTRAINT identities_contact_fk FOREIGN KEY (organization_id, contact_id) REFERENCES contacts (organization_id, id),
+  CONSTRAINT identities_contact_fk FOREIGN KEY (contact_id) REFERENCES contacts (id),
   CONSTRAINT identities_kind_fk FOREIGN KEY (kind) REFERENCES identity_kinds (kind)
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_identities_organization_id_id ON identities (organization_id, id);
-
-CREATE UNIQUE INDEX idx_identities_address_unique ON identities (organization_id, kind, value) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX idx_identities_address_unique ON identities (kind, value) WHERE deleted_at IS NULL;
 
 CREATE INDEX idx_identities_contact_id ON identities (contact_id);
 
@@ -715,9 +689,7 @@ CREATE TABLE forms (
   )
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_forms_organization_id_id ON forms (organization_id, id);
-
-CREATE UNIQUE INDEX idx_forms_live_name ON forms (organization_id, name COLLATE NOCASE) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX idx_forms_live_name ON forms (name COLLATE NOCASE) WHERE deleted_at IS NULL;
 
 CREATE TABLE form_allowed_origins (
   id TEXT PRIMARY KEY NOT NULL
@@ -726,7 +698,7 @@ CREATE TABLE form_allowed_origins (
   form_id TEXT NOT NULL,
   origin TEXT NOT NULL CONSTRAINT form_allowed_origins_origin_length CHECK (length(origin) BETWEEN 1 AND 253),
   created_at TEXT NOT NULL CONSTRAINT form_allowed_origins_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
-  CONSTRAINT form_allowed_origins_form_fk FOREIGN KEY (organization_id, form_id) REFERENCES forms (organization_id, id),
+  CONSTRAINT form_allowed_origins_form_fk FOREIGN KEY (form_id) REFERENCES forms (id),
   CONSTRAINT form_allowed_origins_unique UNIQUE (form_id, origin)
 ) STRICT;
 
@@ -737,7 +709,7 @@ CREATE TABLE form_tags (
   form_id TEXT NOT NULL,
   tag_id TEXT NOT NULL REFERENCES tags (id),
   created_at TEXT NOT NULL CONSTRAINT form_tags_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
-  CONSTRAINT form_tags_form_fk FOREIGN KEY (organization_id, form_id) REFERENCES forms (organization_id, id),
+  CONSTRAINT form_tags_form_fk FOREIGN KEY (form_id) REFERENCES forms (id),
   CONSTRAINT form_tags_unique UNIQUE (form_id, tag_id)
 ) STRICT;
 
@@ -780,8 +752,6 @@ CREATE TABLE threads (
   CONSTRAINT threads_channel_fk FOREIGN KEY (channel) REFERENCES channels (channel)
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_threads_organization_id_id ON threads (organization_id, id);
-
 CREATE TABLE messages (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT messages_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
@@ -803,19 +773,17 @@ CREATE TABLE messages (
   CONSTRAINT messages_content_key CHECK (kind <> 'message' OR content_key IS NOT NULL),
   CONSTRAINT messages_preview_length CHECK (length(preview) <= 200),
   CONSTRAINT messages_version_positive CHECK (version >= 1),
-  CONSTRAINT messages_thread_fk FOREIGN KEY (organization_id, thread_id) REFERENCES threads (organization_id, id),
+  CONSTRAINT messages_thread_fk FOREIGN KEY (thread_id) REFERENCES threads (id),
   CONSTRAINT messages_channel_fk FOREIGN KEY (channel) REFERENCES channels (channel),
   CONSTRAINT messages_kind_fk FOREIGN KEY (kind) REFERENCES message_kinds (kind),
-  UNIQUE (organization_id, id, thread_id)
+  UNIQUE (id, thread_id)
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_messages_organization_id_id ON messages (organization_id, id);
+CREATE UNIQUE INDEX idx_messages_external_id_unique ON messages (channel, external_id);
 
-CREATE UNIQUE INDEX idx_messages_external_id_unique ON messages (organization_id, channel, external_id);
+CREATE INDEX idx_messages_thread_occurred ON messages (thread_id, occurred_at, id);
 
-CREATE INDEX idx_messages_thread_occurred ON messages (organization_id, thread_id, occurred_at, id);
-
-CREATE INDEX idx_messages_occurred ON messages (organization_id, occurred_at, id);
+CREATE INDEX idx_messages_occurred ON messages (occurred_at, id);
 
 CREATE TABLE interactions (
   id TEXT PRIMARY KEY NOT NULL
@@ -831,19 +799,17 @@ CREATE TABLE interactions (
   message_id TEXT,
   CONSTRAINT interactions_direction CHECK (direction IN ('inbound', 'outbound')),
   CONSTRAINT interactions_kind_pointers CHECK (kind NOT IN ('message', 'reaction') OR (message_id IS NOT NULL AND thread_id IS NOT NULL)),
-  CONSTRAINT interactions_thread_fk FOREIGN KEY (organization_id, thread_id) REFERENCES threads (organization_id, id),
-  CONSTRAINT interactions_message_fk FOREIGN KEY (organization_id, message_id, thread_id) REFERENCES messages (organization_id, id, thread_id),
+  CONSTRAINT interactions_thread_fk FOREIGN KEY (thread_id) REFERENCES threads (id),
+  CONSTRAINT interactions_message_fk FOREIGN KEY (message_id, thread_id) REFERENCES messages (id, thread_id),
   CONSTRAINT interactions_channel_fk FOREIGN KEY (channel) REFERENCES channels (channel),
   CONSTRAINT interactions_kind_fk FOREIGN KEY (kind) REFERENCES interaction_kinds (kind)
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_interactions_organization_id_id ON interactions (organization_id, id);
+CREATE UNIQUE INDEX idx_interactions_message_unique ON interactions (message_id);
 
-CREATE UNIQUE INDEX idx_interactions_message_unique ON interactions (organization_id, message_id);
+CREATE INDEX idx_interactions_occurred ON interactions (occurred_at, id);
 
-CREATE INDEX idx_interactions_occurred ON interactions (organization_id, occurred_at, id);
-
-CREATE INDEX idx_interactions_thread_occurred ON interactions (organization_id, thread_id, occurred_at);
+CREATE INDEX idx_interactions_thread_occurred ON interactions (thread_id, occurred_at);
 
 CREATE TRIGGER threads_append_only BEFORE UPDATE ON threads
 BEGIN
@@ -867,16 +833,16 @@ CREATE TABLE message_sources (
   provider_message_id TEXT NOT NULL,
   provider_thread_id TEXT NOT NULL,
   CONSTRAINT message_sources_one_source CHECK ((connection_id IS NULL) <> (form_id IS NULL)),
-  CONSTRAINT message_sources_message_fk FOREIGN KEY (organization_id, message_id) REFERENCES messages (organization_id, id),
-  CONSTRAINT message_sources_connection_fk FOREIGN KEY (organization_id, connection_id) REFERENCES connections (organization_id, id),
-  CONSTRAINT message_sources_form_fk FOREIGN KEY (organization_id, form_id) REFERENCES forms (organization_id, id)
+  CONSTRAINT message_sources_message_fk FOREIGN KEY (message_id) REFERENCES messages (id),
+  CONSTRAINT message_sources_connection_fk FOREIGN KEY (connection_id) REFERENCES connections (id),
+  CONSTRAINT message_sources_form_fk FOREIGN KEY (form_id) REFERENCES forms (id)
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_message_sources_provider_unique ON message_sources (organization_id, connection_id, provider_message_id);
+CREATE UNIQUE INDEX idx_message_sources_provider_unique ON message_sources (connection_id, provider_message_id);
 
-CREATE UNIQUE INDEX idx_message_sources_form_unique ON message_sources (organization_id, form_id, provider_message_id);
+CREATE UNIQUE INDEX idx_message_sources_form_unique ON message_sources (form_id, provider_message_id);
 
-CREATE INDEX idx_message_sources_message ON message_sources (organization_id, message_id);
+CREATE INDEX idx_message_sources_message ON message_sources (message_id);
 
 CREATE TRIGGER message_sources_append_only BEFORE UPDATE ON message_sources
 BEGIN
@@ -894,16 +860,16 @@ CREATE TABLE thread_sources (
   form_id TEXT,
   provider_thread_id TEXT NOT NULL,
   CONSTRAINT thread_sources_one_source CHECK ((connection_id IS NULL) <> (form_id IS NULL)),
-  CONSTRAINT thread_sources_thread_fk FOREIGN KEY (organization_id, thread_id) REFERENCES threads (organization_id, id),
-  CONSTRAINT thread_sources_connection_fk FOREIGN KEY (organization_id, connection_id) REFERENCES connections (organization_id, id),
-  CONSTRAINT thread_sources_form_fk FOREIGN KEY (organization_id, form_id) REFERENCES forms (organization_id, id)
+  CONSTRAINT thread_sources_thread_fk FOREIGN KEY (thread_id) REFERENCES threads (id),
+  CONSTRAINT thread_sources_connection_fk FOREIGN KEY (connection_id) REFERENCES connections (id),
+  CONSTRAINT thread_sources_form_fk FOREIGN KEY (form_id) REFERENCES forms (id)
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_thread_sources_provider_unique ON thread_sources (organization_id, connection_id, provider_thread_id);
+CREATE UNIQUE INDEX idx_thread_sources_provider_unique ON thread_sources (connection_id, provider_thread_id);
 
-CREATE UNIQUE INDEX idx_thread_sources_form_unique ON thread_sources (organization_id, form_id, provider_thread_id);
+CREATE UNIQUE INDEX idx_thread_sources_form_unique ON thread_sources (form_id, provider_thread_id);
 
-CREATE INDEX idx_thread_sources_thread ON thread_sources (organization_id, thread_id);
+CREATE INDEX idx_thread_sources_thread ON thread_sources (thread_id);
 
 CREATE TRIGGER thread_sources_append_only BEFORE UPDATE ON thread_sources
 BEGIN
@@ -928,13 +894,11 @@ CREATE TABLE connections (
   exclude_group_addresses INTEGER NOT NULL DEFAULT 1 CONSTRAINT connections_exclude_group_addresses CHECK (exclude_group_addresses IN (0, 1)),
   exclude_personal_domains INTEGER NOT NULL DEFAULT 1 CONSTRAINT connections_exclude_personal_domains CHECK (exclude_personal_domains IN (0, 1)),
   contact_creation TEXT NOT NULL DEFAULT 'sent' CONSTRAINT connections_contact_creation CHECK (contact_creation IN ('sent_and_received', 'sent', 'none')),
-  CONSTRAINT connections_identity_fk FOREIGN KEY (organization_id, identity_id) REFERENCES identities (organization_id, id),
+  CONSTRAINT connections_identity_fk FOREIGN KEY (identity_id) REFERENCES identities (id),
   CONSTRAINT connections_provider_fk FOREIGN KEY (provider) REFERENCES connection_providers (provider)
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_connections_organization_id_id ON connections (organization_id, id);
-
-CREATE UNIQUE INDEX idx_connections_live_account ON connections (organization_id, provider, account_id) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX idx_connections_live_account ON connections (provider, account_id) WHERE deleted_at IS NULL;
 
 CREATE INDEX idx_connections_owner ON connections (owner_id);
 

@@ -1,6 +1,6 @@
 // The schema conventions checker ([[CORE679]] D1): a pure function from catalogue rows (`sqlite_master`, `pragma table_xinfo`,
 // `foreign_key_list`, `index_list`, `index_xinfo`) and an exemption list to the problems it finds, each named by the rule it breaks
-// (C1 `id_check`, C2 `timestamp_check`, C3 `check_named`, C5 `org_id_unique`, C6 `index_named`, C7 `strict`, C8 `keyword_case`).
+// (C1 `id_check`, C2 `timestamp_check`, C3 `check_named`, C5 `org_id_unique`, C9 `org_free_keys` (the CRM database only, [[CORE798]]), C6 `index_named`, C7 `strict`, C8 `keyword_case`).
 // C4 (a declared limit is a database limit) needs the declarations in `@vibase/api`: it is a test there ([[CORE683]] D6,
 // `declarations/length-checks.integration.d1.test.ts`); here C3 holds a `_length` CHECK to the canonical shape whatever its bounds
 // ([[CORE679]] plan, row 679.20).
@@ -11,6 +11,7 @@ export type ConventionRule =
   | 'timestamp_check'
   | 'check_named'
   | 'org_id_unique'
+  | 'org_free_keys'
   | 'index_named'
   | 'strict'
   | 'keyword_case'
@@ -461,6 +462,35 @@ export function checkConventions(
           `${t.name}.${g.map((f) => f.from).join('+')}`,
           `a key onto ${g[0]!.table} (organization_id, id) with no unique index idx_${g[0]!.table}_organization_id_id`,
         )
+    }
+  }
+
+  // C9 (CRM database only, [[CORE798]]): no index and no foreign key names organization_id. What stays until the column goes ([[CORE796]] cycle 1c): the marker's
+  // own unique, each table's single-column key onto organizations (id), and organizations' key onto the marker.
+  if (database === 'crm') {
+    for (const t of tables) {
+      for (const ix of t.indexes) {
+        if (!ix.columns.includes('organization_id') || (t.name === 'deployment' && ix.origin === 'u')) continue
+        add(
+          'org_free_keys',
+          ix.origin === 'c' ? ix.name : t.name,
+          `an index or unique constraint on ${t.name} names organization_id`,
+        )
+      }
+      const groups = new Map<number, CatalogueForeignKey[]>()
+      for (const f of t.foreignKeys) groups.set(f.id, [...(groups.get(f.id) ?? []), f])
+      for (const g of groups.values()) {
+        if (!g.some((f) => f.from === 'organization_id' || f.to === 'organization_id')) continue
+        const own =
+          g.length === 1 && g[0]!.from === 'organization_id' && g[0]!.table === 'organizations' && g[0]!.to === 'id'
+        const marker = t.name === 'organizations' && g.length === 1 && g[0]!.table === 'deployment'
+        if (!own && !marker)
+          add(
+            'org_free_keys',
+            t.name,
+            `a foreign key (${g.map((f) => f.from).join(', ')}) onto ${g[0]!.table} names organization_id`,
+          )
+      }
     }
   }
 

@@ -296,9 +296,9 @@ describe('query plan (D10)', () => {
     // The walk of D10, not just any index: identities by contact, participants by identity, interactions by id.
     expect(text).toMatch(/SEARCH identities USING INDEX idx_identities_contact_id \(contact_id=\?\)/)
     expect(text).toMatch(
-      /SEARCH interaction_participants USING COVERING INDEX idx_interaction_participants_identity \(organization_id=\? AND identity_id=\?\)/,
+      /SEARCH interaction_participants USING INDEX idx_interaction_participants_identity \(identity_id=\?\)/,
     )
-    expect(text).toMatch(/SEARCH interactions USING INDEX \w+ \(organization_id=\? AND id=\?\)/)
+    expect(text).toMatch(/SEARCH interactions USING INDEX \w+ \(id=\?\)/)
   }
   it('a get, a page and a list with not_contacted_since search the three tables by index', async () => {
     const id = '0190b2c4-0000-7000-8000-0000000000aa'

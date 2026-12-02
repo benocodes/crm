@@ -83,14 +83,10 @@ describe('the genesis shape of a deal main company and record owners (CORE773 D1
     expect(await columnOf(table, column)).toMatchObject({ type: 'TEXT', notnull: 0, dflt_value: null })
   })
 
-  it('deals.company_id has the composite key in the form of contacts_company_fk, and no other', async () => {
-    expect(await keysOn('deals', 'company_id')).toEqual([
-      '(organization_id, company_id) -> companies(organization_id, id)',
-    ])
+  it('deals.company_id has the plain key in the form of contacts_company_fk, and no other (CORE798)', async () => {
+    expect(await keysOn('deals', 'company_id')).toEqual(['(company_id) -> companies(id)'])
     const [deals] = await rows<{ sql: string }>("select sql from sqlite_master where name = 'deals'")
-    expect(deals!.sql).toContain(
-      'CONSTRAINT deals_company_fk FOREIGN KEY (organization_id, company_id) REFERENCES companies (organization_id, id)',
-    )
+    expect(deals!.sql).toContain('CONSTRAINT deals_company_fk FOREIGN KEY (company_id) REFERENCES companies (id)')
   })
 
   it.each(['contacts', 'companies'])('%s.owner_id references principals(id), and no other key', async (table) => {
@@ -98,9 +94,9 @@ describe('the genesis shape of a deal main company and record owners (CORE773 D1
   })
 
   it.each([
-    ['idx_deals_organization_id_company_id', 'deals', ['organization_id', 'company_id']],
-    ['idx_contacts_organization_id_owner_id', 'contacts', ['organization_id', 'owner_id']],
-    ['idx_companies_organization_id_owner_id', 'companies', ['organization_id', 'owner_id']],
+    ['idx_deals_company_id', 'deals', ['company_id']],
+    ['idx_contacts_owner_id', 'contacts', ['owner_id']],
+    ['idx_companies_owner_id', 'companies', ['owner_id']],
   ])('%s is on %s', async (index, table, columns) => {
     expect(await indexColumns(index)).toEqual(columns)
     const [found] = await rows<{ tbl_name: string }>(`select tbl_name from sqlite_master where name = '${index}'`)
