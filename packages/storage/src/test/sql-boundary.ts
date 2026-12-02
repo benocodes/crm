@@ -359,6 +359,11 @@ export const ALLOW: AllowList = {
       count: 1,
       reason: 'collate nocase on the form name duplicate check in a d1Only resource (501 on other engines)',
     },
+    'api/src/schema/catalog.ts': {
+      count: 1,
+      reason:
+        'the agents.scopes description prints a json_each example query for people and agents to run on D1 ([[CORE817]] D25); it is text, not a statement the code runs',
+    },
     'api/src/schema/operations.ts': {
       count: 5,
       reason:

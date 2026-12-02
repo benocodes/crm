@@ -782,3 +782,29 @@ describe('the messaging slice (CORE25 C1)', () => {
     expect(await refuse('messages', message(t, { external_id: 'x@y' }))).toMatch(/UNIQUE|constraint/i)
   })
 })
+
+describe('tasks_completed (CORE817 D24): a task is done exactly when it has a completion time', () => {
+  beforeEach(async () => {
+    await seedDeployment(d1, { organizationId: ORG })
+    await seedPrincipal(d1, { id: USER, kind: 'user' })
+  })
+  it('refuses done with no completed_at and open with one, on insert and on update; accepts the two consistent states', async () => {
+    expect(await insertTask(task({ status: 'done' }))).toMatch(/CHECK.*tasks_completed|tasks_completed/i)
+    expect(await insertTask(task({ status: 'open', completed_at: AT }))).toMatch(/tasks_completed/i)
+    await insertTaskOk(task({ status: 'done', completed_at: AT }))
+    await insertTaskOk(task({ id: '0190b2c4-0000-7000-8000-000000000102', status: 'open' }))
+    const upd = (s: string, id: string) =>
+      d1
+        .prepare(`update tasks set ${s} where id = ?`)
+        .bind(id)
+        .run()
+        .then(
+          () => null,
+          (e: Error) => e.message,
+        )
+    expect(await upd("status = 'done'", '0190b2c4-0000-7000-8000-000000000102')).toMatch(/tasks_completed/i)
+    expect(await upd(`completed_at = '${AT}'`, '0190b2c4-0000-7000-8000-000000000102')).toMatch(/tasks_completed/i)
+    expect(await upd('completed_at = NULL', '0190b2c4-0000-7000-8000-000000000101')).toMatch(/tasks_completed/i)
+    expect(await upd(`status = 'open', completed_at = NULL`, '0190b2c4-0000-7000-8000-000000000101')).toBeNull()
+  })
+})

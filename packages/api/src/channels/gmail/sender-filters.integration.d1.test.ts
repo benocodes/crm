@@ -104,7 +104,7 @@ async function setup(
   return { id, gmail, deps, settingsReads }
 }
 const blockOwn = (connection_id: string, kind: 'address' | 'domain', value: string) =>
-  e.insert('connection_blocked_senders', { connection_id, kind, value })
+  e.insert('blocked_senders', { connection_id, kind, value })
 const flags = (id: string, over: { group?: boolean; personal?: boolean }) =>
   e
     .d1!.prepare('update connections set exclude_group_addresses = ?, exclude_personal_domains = ? where id = ?')
@@ -221,7 +221,7 @@ describe('going forward, per mailbox (D11)', () => {
     addHistory(s.gmail, '1001', [{ id: 'r1', labels: ['INBOX'] }])
     s.gmail.profile.historyId = '1001'
     expect(page(await captureHistoryPage(s.deps, s.id))).toMatchObject({ captured: 0, skipped: 1 })
-    await e.d1!.prepare('delete from connection_blocked_senders where connection_id = ?').bind(s.id).run()
+    await e.d1!.prepare('delete from blocked_senders where connection_id = ?').bind(s.id).run()
     expect(page(await captureHistoryPage(s.deps, s.id))).toMatchObject({ captured: 0, skipped: 0 })
     expect(await captured()).toEqual([])
   })

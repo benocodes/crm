@@ -58,7 +58,7 @@ async function seedConnection(over: Record<string, unknown> = {}) {
 const label = (connection_id: string, label_id: string) =>
   e.insert('connection_capture_labels', { connection_id, label_id })
 const own = (connection_id: string, kind: 'address' | 'domain', value: string) =>
-  e.insert('connection_blocked_senders', { connection_id, kind, value })
+  e.insert('blocked_senders', { connection_id, kind, value })
 const workspace = (kind: 'address' | 'domain', value: string, over: Record<string, unknown> = {}) =>
   e.insert('blocked_senders', { kind, value, ...over })
 
@@ -175,6 +175,9 @@ describe('captureSettingsRead (D11, D12)', () => {
     expect(s.blocked_addresses).toEqual(['b@y.example', 'x@both.example'])
     // the other connection sees the workspace list and its own entry only
     expect((await run(other.id))!.blocked_domains).toEqual(['a.example', 'both.example', 'not-mine.example'])
+    // [[CORE817]] D22: never another mailbox's rows, whichever way they are read
+    expect((await run(c.id))!.blocked_domains).not.toContain('not-mine.example')
+    expect((await run(other.id))!.blocked_domains).not.toContain('z.example')
   })
 
   it('is null for an unknown connection, and a soft-deleted one', async () => {
@@ -216,10 +219,14 @@ describe('the catalog describes the new tables and columns (D14)', () => {
     const op = registry.get('schema.get') as TenantOperation
     return (await e.run(await op.prepare(e.env(), { params: {}, query: {}, body: undefined }))).value
   }
-  it('lists the four tables, and the three connection columns, with text; none is hidden', async () => {
+  it('lists the tables, and the three connection columns, with text; none is hidden', async () => {
     const d = await doc()
     const t = (name: string) => d.tables.find((x: any) => x.name === name)
-    for (const name of ['connection_capture_labels', 'connection_blocked_senders', 'blocked_senders']) {
+    expect(t('connection_blocked_senders')).toBeUndefined()
+    expect(
+      t('blocked_senders').columns.find((x: any) => x.name === 'connection_id')?.description.length,
+    ).toBeGreaterThan(20)
+    for (const name of ['connection_capture_labels', 'blocked_senders']) {
       expect(t(name), name).toBeDefined()
       expect(t(name).label.length, `${name} label`).toBeGreaterThan(0)
       expect(t(name).description.length, `${name} description`).toBeGreaterThan(20)

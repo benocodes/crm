@@ -1023,7 +1023,8 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
     "path": "/meta/v1/blocked-senders",
     "fields": {
       "kind": "body",
-      "value": "body"
+      "value": "body",
+      "connection_id": "body"
     },
     "body": true,
     "output": "json",
@@ -1070,6 +1071,7 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "kind": "query",
       "value": "query",
       "id": "query",
+      "connection_id": "query",
       "created_by": "query",
       "created_at": "query",
       "updated_at": "query",
@@ -1117,6 +1119,16 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
           "eq",
           "neq",
           "in"
+        ],
+        "max": 4
+      },
+      "connection_id": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in",
+          "is"
         ],
         "max": 4
       },

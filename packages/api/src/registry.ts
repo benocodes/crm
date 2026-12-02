@@ -126,6 +126,11 @@ export interface TenantOperation extends OperationBase {
    * tool visibility.
    */
   scope: Scope | null
+  /**
+   * [[CORE817]] D22: a second scope that also passes the gate (REST and MCP alike, listing included): the operation's `prepare` and plan then decide the
+   * authority per row. `scope` stays the declared one (`declaredScopes`, discovery); only `blocked_senders` writes use it, with `connections:write`.
+   */
+  alsoScope?: Scope
   authority?: 'read' | 'request_approval' | 'write'
   /** [[AGT8]] D32: required on every tenant operation that is not a read (checked at registration). */
   proposal?: ProposalDecl
@@ -396,6 +401,7 @@ export function resourceOperations(
             live: softDeletes(def),
           },
         }
+  const alsoScope = def.alsoWrittenBy ? { alsoScope: { resource: def.alsoWrittenBy, action: 'write' as const } } : {}
   const ops: TenantOperation[] = []
   if (actions.has('list')) {
     // [[CORE133]] D8, D9: a list that declares `sorts` takes sort and order, and its cursor is an opaque string; every other list keeps a UUID cursor.
@@ -507,6 +513,7 @@ export function resourceOperations(
       method: 'post',
       path: p,
       scope: { resource: s, action: 'write' },
+      ...alsoScope,
       proposal: def.notProposable !== undefined ? notProposable() : { eligible: true },
       request: { body: def.create },
       response: { status: 201, schema: rec },
@@ -526,6 +533,7 @@ export function resourceOperations(
       method: 'patch',
       path: `${p}/{id}`,
       scope: { resource: s, action: 'write' },
+      ...alsoScope,
       proposal: targeted(),
       request: { params: idParams, body: def.update },
       response: { status: 200, schema: def.updateRecord ?? rec },
@@ -547,6 +555,7 @@ export function resourceOperations(
       method: 'delete',
       path: `${p}/{id}`,
       scope: { resource: s, action: 'write' },
+      ...alsoScope,
       proposal: targeted(),
       request: { params: idParams },
       response: { status: 204 },

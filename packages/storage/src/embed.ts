@@ -18,6 +18,8 @@ export interface EmbedSpec {
    * for a child table that is a list of one thing ([[CHN406]] D3's `capture_labels`). `columns` must then name exactly one column.
    */
   readonly scalar?: boolean
+  /** The child table soft-deletes ([[CORE817]] D22): lifted rows (`deleted_at` set) are left out. */
+  readonly live?: boolean
 }
 
 /** Throws unless `table`, `key`, every column and every orderBy are modelled: a load-time check as much as a render-time one. */
@@ -26,6 +28,7 @@ export function checkEmbed(spec: EmbedSpec): void {
   if (!kinds) throw new Error(`embed: table "${spec.table}" is not modelled`)
   for (const c of [spec.key, ...spec.columns, ...spec.orderBy])
     if (!(c in kinds)) throw new Error(`embed: "${c}" is not a column of ${spec.table}`)
+  if (spec.live && !('deleted_at' in kinds)) throw new Error(`embed: ${spec.table} has no deleted_at to be live by`)
   if (spec.scalar && spec.columns.length !== 1)
     throw new Error(`embed: a scalar embed of ${spec.table} names exactly one column`)
 }
@@ -58,7 +61,9 @@ export function embedJson(
   }
   const pairs = spec.columns.map((c) => sql`${sql.lit(c)}, ${valueOf(c)}`)
   const order = sql.join(spec.orderBy.map((c) => ref(c)))
-  const where = sql`${ref(spec.key)} = ${sql.ref(`${parent}.id`)}`
+  const where = spec.live
+    ? sql`${ref(spec.key)} = ${sql.ref(`${parent}.id`)} and ${ref('deleted_at')} is null`
+    : sql`${ref(spec.key)} = ${sql.ref(`${parent}.id`)}`
   if (qc.dialect === 'postgres') {
     const item = spec.scalar ? valueOf(spec.columns[0]!) : sql`jsonb_build_object(${sql.join(pairs)})`
     return sql`(select coalesce(jsonb_agg(${item} order by ${order}), '[]'::jsonb) from ${sql.table(spec.table)} where ${where})`

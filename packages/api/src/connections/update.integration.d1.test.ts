@@ -67,7 +67,7 @@ async function seedConnection(over: Record<string, unknown> = {}) {
   return c
 }
 const own = (connection_id: string, kind: 'address' | 'domain', value: string) =>
-  e.insert('connection_blocked_senders', { connection_id, kind, value })
+  e.insert('blocked_senders', { connection_id, kind, value })
 const updatedEvents = async (id?: string) =>
   (await e.events()).filter((x: any) => x.type === 'connection.updated' && (id === undefined || x.resource_id === id))
 const refusal = (r: { status: number; body: any }) => [r.status, r.body?.error?.code]
@@ -105,12 +105,12 @@ describe('write semantics (D5)', () => {
       200,
     )
     expect((await get(c.id as string)).blocked_senders).toEqual([{ kind: 'domain', value: 'b.example' }])
-    expect(await e.rows('connection_blocked_senders')).toHaveLength(1)
+    expect((await e.rows('blocked_senders')).filter((r) => r.deleted_at === null)).toHaveLength(1)
     expect((await patch(c.id as string, { capture_labels: ['SENT'] })).status).toBe(200)
     expect(await e.rows('connection_capture_labels')).toHaveLength(1)
     expect((await patch(c.id as string, { blocked_senders: [] })).status).toBe(200)
     expect((await get(c.id as string)).blocked_senders).toEqual([])
-    expect(await e.rows('connection_blocked_senders')).toHaveLength(0)
+    expect((await e.rows('blocked_senders')).filter((r) => r.deleted_at === null)).toHaveLength(0)
   })
 
   it('the same body twice leaves the same state; the 200 body equals a following connections.get; captureSettingsRead sees the values', async () => {
@@ -168,7 +168,7 @@ describe('write semantics (D5)', () => {
     // The test seam: a trigger refuses one value that validation accepts, so the failure comes from storage, after earlier statements ran.
     await e
       .d1!.prepare(
-        `create trigger refuse_boom before insert on connection_blocked_senders when new.value = 'boom@x.example' begin select raise(abort, 'refused'); end`,
+        `create trigger refuse_boom before insert on blocked_senders when new.value = 'boom@x.example' begin select raise(abort, 'refused'); end`,
       )
       .run()
     const before = await get(c.id as string)

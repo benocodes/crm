@@ -184,7 +184,8 @@ export const CATALOG: Catalog = {
       columns: {
         id: 'The agent id; equals the principal id.',
         name: 'Display name of the agent.',
-        scopes: 'The scopes granted to the agent, as a JSON array of strings (for example tasks:read).',
+        scopes:
+          "The scopes granted to the agent, as a JSON array of strings (for example tasks:read). The agents holding one scope: SELECT a.id FROM agents a, json_each(a.scopes) s WHERE s.value = 'deals:write'",
         disabled_at: 'When the agent was disabled; null while enabled.',
         auth_provider:
           'The sign-in provider that identifies the agent (for example clerk); null for an agent that only uses API keys.',
@@ -350,23 +351,16 @@ export const CATALOG: Catalog = {
           "A Gmail label id (for example INBOX, SENT or Label_123); unique per connection. Ids are Gmail's stable ids, not names.",
       },
     },
-    connection_blocked_senders: {
-      label: 'Connection blocked senders',
-      description:
-        "A connection's own blocked addresses and domains, one row each; none by default. They are part of the connection record (blocked_senders), sorted by kind then value, and add to the workspace blocklist for this mailbox only.",
-      columns: {
-        connection_id: 'The connection this entry belongs to.',
-        kind: 'address (a full email address) or domain (a bare hostname).',
-        value: 'The blocked address or domain, trimmed and lowercase; unique per connection and kind.',
-      },
-    },
     blocked_senders: {
       label: 'Blocked senders',
       description:
-        "The workspace blocklist: addresses and domains whose mail no connection captures. Set by a workspace owner and applied to every connection together with each connection's own list; deleted entries stay as history.",
+        "The blocklist: addresses and domains whose mail is not captured, for the whole instance (connection_id null; applied to every connection and every form) or for one mailbox (connection_id set; applied to that connection's capture only). Instance-wide entries are set by an owner, a mailbox's by the person who owns it; lifted entries stay as history.",
       columns: {
+        connection_id:
+          "The connection (mailbox) the entry applies to; null: the whole instance. A connection's list in its record is its live rows here.",
         kind: 'address (a full email address) or domain (a bare hostname).',
-        value: 'The blocked address or domain, trimmed and lowercase; one live entry per kind and value.',
+        value:
+          'The blocked address or domain, trimmed and lowercase; one live entry per scope (connection_id or none), kind and value.',
       },
     },
     forms: {

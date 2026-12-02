@@ -54,7 +54,7 @@ const record = z.object({
   blocked_senders: z
     .array(z.object({ kind: z.enum(['address', 'domain']), value: z.string() }))
     .describe(
-      "This connection's own blocked addresses and domains, sorted by kind then value (lowercase); none by default. The workspace list is separate (blocked_senders resource).",
+      "This connection's own blocked addresses and domains, sorted by kind then value (lowercase); none by default. They are the live blocked_senders rows with this connection_id, shown to anyone who can read the connection; instance-wide entries (no connection_id) are not listed here.",
     ),
   exclude_group_addresses: z
     .boolean()
@@ -122,10 +122,11 @@ export const connections = withColumnFilters(
           scalar: true,
         },
         blocked_senders: {
-          table: 'connection_blocked_senders',
+          table: 'blocked_senders',
           key: 'connection_id',
           columns: ['kind', 'value'],
           orderBy: ['kind', 'value'],
+          live: true,
         },
       },
       record,

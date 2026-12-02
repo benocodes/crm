@@ -301,21 +301,14 @@ export interface ConnectionCaptureLabelsTable {
   label_id: string
   created_at: Timestamp
 }
-/** [[CHN406]] D2: a connection's own blocked addresses and domains (stored trimmed and lowercased). Part of the connection record; no events of its own. D1 only. */
-export interface ConnectionBlockedSendersTable {
-  id: string
-  connection_id: string
-  kind: 'address' | 'domain'
-  value: string
-  created_at: Timestamp
-}
-/** [[CHN406]] D8: the workspace blocklist, applied to every connection (written by CHN410's resource; nothing writes it before). Soft-deleted; one live (organisation, kind, value). D1 only. */
+/** [[CHN406]] D8, [[CORE817]] D22: blocked senders, instance-wide (`connection_id` null: applied to every mailbox and every form) or one mailbox's own. Soft-deleted; one live (connection_id or null, kind, value). D1 only. */
 export interface BlockedSendersTable {
   id: string
   created_at: Timestamp
   updated_at: Timestamp
   created_by: string
   deleted_at: NullableTimestamp
+  connection_id: string | null
   kind: 'address' | 'domain'
   value: string
 }
@@ -516,7 +509,6 @@ export interface StorageDatabase {
   deals: DealsTable
   connections: ConnectionsTable
   connection_capture_labels: ConnectionCaptureLabelsTable
-  connection_blocked_senders: ConnectionBlockedSendersTable
   blocked_senders: BlockedSendersTable
   forms: FormsTable
   form_allowed_origins: FormAllowedOriginsTable
@@ -790,19 +782,13 @@ export const COLUMN_KINDS = {
     label_id: 'text',
     created_at: 'timestamp',
   },
-  connection_blocked_senders: {
-    id: 'uuid',
-    connection_id: 'uuid',
-    kind: 'text',
-    value: 'text',
-    created_at: 'timestamp',
-  },
   blocked_senders: {
     id: 'uuid',
     created_at: 'timestamp',
     updated_at: 'timestamp',
     created_by: 'uuid',
     deleted_at: 'timestamp',
+    connection_id: 'uuid',
     kind: 'text',
     value: 'text',
   },

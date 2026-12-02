@@ -568,6 +568,7 @@ describe('blocked-senders through the CLI ([[CHN410]] D13)', () => {
   it('is derived from the registry: create sends kind and value, list sends the filter, delete the id, and there is no update', async () => {
     const r = await session()
     await ok(r, ['blocked-senders', 'create', '--kind', 'domain', '--value', 'spam.example'])
+    await ok(r, ['blocked-senders', 'create', '--kind', 'domain', '--value', 'mine.example', '--connection-id', ID])
     await ok(r, ['blocked-senders', 'list', '--kind', 'domain'])
     await ok(r, ['blocked-senders', 'delete', ID])
     expect(blocked).toEqual([
@@ -576,6 +577,12 @@ describe('blocked-senders through the CLI ([[CHN410]] D13)', () => {
         path: '/meta/v1/blocked-senders',
         search: '',
         body: { kind: 'domain', value: 'spam.example' },
+      },
+      {
+        method: 'POST',
+        path: '/meta/v1/blocked-senders',
+        search: '',
+        body: { kind: 'domain', value: 'mine.example', connection_id: ID },
       },
       { method: 'GET', path: '/meta/v1/blocked-senders', search: '?kind=domain', body: null },
       { method: 'DELETE', path: `/meta/v1/blocked-senders/${ID}`, search: '', body: null },
@@ -586,5 +593,6 @@ describe('blocked-senders through the CLI ([[CHN410]] D13)', () => {
     const create = (await ok(r, ['blocked-senders', 'create', '--help'])).stdout
     expect(create).toContain('--kind')
     expect(create).toContain('--value')
+    expect(create).toContain('--connection-id')
   })
 })

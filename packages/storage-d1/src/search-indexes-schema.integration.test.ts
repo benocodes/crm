@@ -255,7 +255,13 @@ describe('write cost (D5, D14): the index is rewritten only when an indexed colu
 
   it('a status or timestamp update does not scan the index; a title update no longer does either (CORE813 813.22: the delete is by rowid through search_keys, a size-independent lookup; it was a full scan of the index, 200+ rows)', async () => {
     expect(
-      await readsOf('UPDATE tasks SET updated_at = ?, status = ? WHERE id = ?', DEL, 'done', id(550)),
+      await readsOf(
+        'UPDATE tasks SET updated_at = ?, status = ?, completed_at = ? WHERE id = ?',
+        DEL,
+        'done',
+        DEL,
+        id(550),
+      ),
     ).toBeLessThan(20)
     expect(await readsOf('UPDATE tasks SET title = ? WHERE id = ?', 'Renamed task', id(551))).toBeLessThan(20)
     expect(await matchIds(d1, 'tasks', quote('renamed'))).toEqual([id(551)])

@@ -124,28 +124,31 @@ describe('the capture-settings constraints hold whatever writes (one drift case 
     expect(await insert('connection_capture_labels', label({ id: 'not-a-uuid', label_id: 'L3' }))).toMatch(/CHECK/)
   })
 
-  it('connection_blocked_senders: kind, case, the @ rules, uniqueness and the composite foreign key', async () => {
-    expect(await insert('connection_blocked_senders', blocked())).toBeNull()
-    expect(await insert('connection_blocked_senders', blocked({ id: id(51) }))).toMatch(/UNIQUE/)
-    // same value, other kind is a different entry
-    expect(
-      await insert('connection_blocked_senders', blocked({ id: id(52), kind: 'address', value: 'a@spam.example' })),
-    ).toBeNull()
-    expect(await insert('connection_blocked_senders', blocked({ id: id(53), kind: 'host' }))).toMatch(/CHECK/)
-    expect(await insert('connection_blocked_senders', blocked({ id: id(53), value: 'Spam.Example' }))).toMatch(/CHECK/)
-    expect(
-      await insert('connection_blocked_senders', blocked({ id: id(53), kind: 'address', value: 'nobody.example' })),
-    ).toMatch(/CHECK/)
-    expect(
-      await insert('connection_blocked_senders', blocked({ id: id(53), kind: 'address', value: '@spam.example' })),
-    ).toMatch(/CHECK/)
-    expect(
-      await insert('connection_blocked_senders', blocked({ id: id(53), kind: 'domain', value: 'a@spam.example' })),
-    ).toMatch(/CHECK/)
-    expect(await insert('connection_blocked_senders', blocked({ id: id(53), value: '' }))).toMatch(/CHECK/)
-    expect(
-      await insert('connection_blocked_senders', blocked({ id: id(53), value: 'b.example', connection_id: id(99) })),
-    ).toMatch(/FOREIGN KEY/)
+  it('connection_blocked_senders is gone: a mailbox entry is a blocked_senders row with a connection_id', async () => {
+    expect(await insert('connection_blocked_senders', blocked())).toMatch(/no such table/)
+    const tables = (await d1.prepare("select name from sqlite_master where type = 'table'").all()).results as Array<{
+      name: string
+    }>
+    expect(tables.map((t) => t.name)).not.toContain('connection_blocked_senders')
+  })
+
+  it('blocked_senders.connection_id: refuses an unknown connection; one live row per (scope, kind, value) for null, A and B; a lifted row frees its slot', async () => {
+    const OTHER = id(13)
+    expect(await insert('connections', conn({ id: OTHER, account_id: 'sub-other' }))).toBeNull()
+    const row = (n: number, over: Record<string, unknown> = {}) =>
+      workspace({ id: id(n), value: 'scoped.example', ...over })
+    expect(await insert('blocked_senders', row(70, { connection_id: id(99) }))).toMatch(/FOREIGN KEY/)
+    expect(await insert('blocked_senders', row(71))).toBeNull()
+    expect(await insert('blocked_senders', row(72, { connection_id: LIVE }))).toBeNull()
+    expect(await insert('blocked_senders', row(73, { connection_id: OTHER }))).toBeNull()
+    for (const [n, scope] of [
+      [74, null],
+      [75, LIVE],
+      [76, OTHER],
+    ] as const)
+      expect(await insert('blocked_senders', row(n, { connection_id: scope })), String(scope)).toMatch(/UNIQUE/)
+    await d1.prepare('update blocked_senders set deleted_at = ? where id = ?').bind(AT, id(72)).run()
+    expect(await insert('blocked_senders', row(77, { connection_id: LIVE }))).toBeNull()
   })
 
   it('blocked_senders: the same shape checks, one live (organisation, kind, value), a soft-deleted twin accepted', async () => {

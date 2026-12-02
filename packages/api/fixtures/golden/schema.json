@@ -1352,7 +1352,7 @@
                     "primary_key": false,
                     "default": "'[]'",
                     "label": "Scopes",
-                    "description": "The scopes granted to the agent, as a JSON array of strings (for example tasks:read).",
+                    "description": "The scopes granted to the agent, as a JSON array of strings (for example tasks:read). The agents holding one scope: SELECT a.id FROM agents a, json_each(a.scopes) s WHERE s.value = 'deals:write'",
                     "values": null,
                     "exposed": true,
                     "references": null
@@ -1630,7 +1630,7 @@
                 "origin": "built_in",
                 "archived": false,
                 "label": "Blocked senders",
-                "description": "The workspace blocklist: addresses and domains whose mail no connection captures. Set by a workspace owner and applied to every connection together with each connection's own list; deleted entries stay as history.",
+                "description": "The blocklist: addresses and domains whose mail is not captured, for the whole instance (connection_id null; applied to every connection and every form) or for one mailbox (connection_id set; applied to that connection's capture only). Instance-wide entries are set by an owner, a mailbox's by the person who owns it; lifted entries stay as history.",
                 "associable": false,
                 "resource": {
                   "name": "blocked_senders",
@@ -1663,7 +1663,7 @@
                     {
                       "name": "kind",
                       "kind": "text",
-                      "indexed": true
+                      "indexed": false
                     },
                     {
                       "name": "value",
@@ -1681,11 +1681,19 @@
                       "description": "Filter by id (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send id=eq.<value> for a literal."
                     },
                     {
+                      "name": "connection_id",
+                      "custom": false,
+                      "kind": "uuid",
+                      "operators": ["eq", "neq", "in", "is"],
+                      "indexed": false,
+                      "description": "Filter by connection_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: connection_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send connection_id=eq.<value> for a literal."
+                    },
+                    {
                       "name": "kind",
                       "custom": false,
                       "kind": "text",
                       "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "like", "ilike"],
-                      "indexed": true,
+                      "indexed": false,
                       "description": "Filter by kind (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: kind=ilike.*acme*. A range is two conditions: kind=gte.a&kind=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send kind=eq.<value> for a literal."
                     },
                     {
@@ -1793,6 +1801,22 @@
                     "references": null
                   },
                   {
+                    "name": "connection_id",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": true,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Connection id",
+                    "description": "The connection (mailbox) the entry applies to; null: the whole instance. A connection's list in its record is its live rows here.",
+                    "values": null,
+                    "exposed": true,
+                    "references": {
+                      "table": "connections",
+                      "column": "id"
+                    }
+                  },
+                  {
                     "name": "kind",
                     "type": "TEXT",
                     "kind": "text",
@@ -1813,7 +1837,7 @@
                     "primary_key": false,
                     "default": null,
                     "label": "Value",
-                    "description": "The blocked address or domain, trimmed and lowercase; one live entry per kind and value.",
+                    "description": "The blocked address or domain, trimmed and lowercase; one live entry per scope (connection_id or none), kind and value.",
                     "values": null,
                     "exposed": true,
                     "references": null
@@ -1825,6 +1849,14 @@
                     "columns": ["created_by"],
                     "references": {
                       "table": "principals",
+                      "columns": ["id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["connection_id"],
+                    "references": {
+                      "table": "connections",
                       "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"
@@ -2131,96 +2163,6 @@
                     "columns": ["owner_id"],
                     "references": {
                       "table": "principals",
-                      "columns": ["id"]
-                    },
-                    "on_delete": "NO ACTION"
-                  }
-                ]
-              },
-              {
-                "name": "connection_blocked_senders",
-                "origin": "built_in",
-                "archived": false,
-                "label": "Connection blocked senders",
-                "description": "A connection's own blocked addresses and domains, one row each; none by default. They are part of the connection record (blocked_senders), sorted by kind then value, and add to the workspace blocklist for this mailbox only.",
-                "associable": false,
-                "resource": null,
-                "columns": [
-                  {
-                    "name": "id",
-                    "type": "TEXT",
-                    "kind": "uuid",
-                    "nullable": false,
-                    "primary_key": true,
-                    "default": null,
-                    "label": "Id",
-                    "description": "Unique id (UUIDv7).",
-                    "values": null,
-                    "exposed": false,
-                    "references": null
-                  },
-                  {
-                    "name": "connection_id",
-                    "type": "TEXT",
-                    "kind": "uuid",
-                    "nullable": false,
-                    "primary_key": false,
-                    "default": null,
-                    "label": "Connection id",
-                    "description": "The connection this entry belongs to.",
-                    "values": null,
-                    "exposed": false,
-                    "references": {
-                      "table": "connections",
-                      "column": "id"
-                    }
-                  },
-                  {
-                    "name": "kind",
-                    "type": "TEXT",
-                    "kind": "text",
-                    "nullable": false,
-                    "primary_key": false,
-                    "default": null,
-                    "label": "Kind",
-                    "description": "address (a full email address) or domain (a bare hostname).",
-                    "values": null,
-                    "exposed": false,
-                    "references": null
-                  },
-                  {
-                    "name": "value",
-                    "type": "TEXT",
-                    "kind": "text",
-                    "nullable": false,
-                    "primary_key": false,
-                    "default": null,
-                    "label": "Value",
-                    "description": "The blocked address or domain, trimmed and lowercase; unique per connection and kind.",
-                    "values": null,
-                    "exposed": false,
-                    "references": null
-                  },
-                  {
-                    "name": "created_at",
-                    "type": "TEXT",
-                    "kind": "timestamp",
-                    "nullable": false,
-                    "primary_key": false,
-                    "default": null,
-                    "label": "Created at",
-                    "description": "When the row was created.",
-                    "values": null,
-                    "exposed": false,
-                    "references": null
-                  }
-                ],
-                "derived": [],
-                "foreign_keys": [
-                  {
-                    "columns": ["connection_id"],
-                    "references": {
-                      "table": "connections",
                       "columns": ["id"]
                     },
                     "on_delete": "NO ACTION"

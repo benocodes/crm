@@ -57,7 +57,8 @@ CREATE TABLE tasks (
   assignee_id TEXT REFERENCES principals (id),
   created_by TEXT NOT NULL REFERENCES principals (id),
   deleted_at TEXT CONSTRAINT tasks_deleted_at_timestamp CHECK (deleted_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', deleted_at) = deleted_at, 0))),
-  additional_props TEXT NOT NULL DEFAULT '{}' CONSTRAINT tasks_additional_props CHECK (json_valid(additional_props) AND json_type(additional_props) = 'object')
+  additional_props TEXT NOT NULL DEFAULT '{}' CONSTRAINT tasks_additional_props CHECK (json_valid(additional_props) AND json_type(additional_props) = 'object'),
+  CONSTRAINT tasks_completed CHECK ((status = 'done') = (completed_at IS NOT NULL))
 ) STRICT;
 
 CREATE INDEX idx_tasks_assignee_id_status_due_at ON tasks (assignee_id, status, due_at, id);
@@ -597,18 +598,6 @@ CREATE TABLE connection_capture_labels (
   CONSTRAINT connection_capture_labels_unique UNIQUE (connection_id, label_id)
 ) STRICT;
 
-CREATE TABLE connection_blocked_senders (
-  id TEXT PRIMARY KEY NOT NULL
-    CONSTRAINT connection_blocked_senders_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
-  connection_id TEXT NOT NULL,
-  kind TEXT NOT NULL CONSTRAINT connection_blocked_senders_kind CHECK (kind IN ('address', 'domain')),
-  value TEXT NOT NULL,
-  created_at TEXT NOT NULL CONSTRAINT connection_blocked_senders_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
-  CONSTRAINT connection_blocked_senders_value CHECK (value = lower(value) AND value = trim(value) AND length(value) > 0 AND ((kind = 'address' AND instr(value, '@') > 1) OR (kind = 'domain' AND instr(value, '@') = 0))),
-  CONSTRAINT connection_blocked_senders_connection_fk FOREIGN KEY (connection_id) REFERENCES connections (id),
-  CONSTRAINT connection_blocked_senders_unique UNIQUE (connection_id, kind, value)
-) STRICT;
-
 CREATE TABLE blocked_senders (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT blocked_senders_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
@@ -616,12 +605,13 @@ CREATE TABLE blocked_senders (
   updated_at TEXT NOT NULL CONSTRAINT blocked_senders_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
   created_by TEXT NOT NULL REFERENCES principals (id),
   deleted_at TEXT CONSTRAINT blocked_senders_deleted_at_timestamp CHECK (deleted_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', deleted_at) = deleted_at, 0))),
+  connection_id TEXT REFERENCES connections (id),
   kind TEXT NOT NULL CONSTRAINT blocked_senders_kind CHECK (kind IN ('address', 'domain')),
   value TEXT NOT NULL,
   CONSTRAINT blocked_senders_value CHECK (value = lower(value) AND value = trim(value) AND length(value) > 0 AND ((kind = 'address' AND instr(value, '@') > 1) OR (kind = 'domain' AND instr(value, '@') = 0)))
 ) STRICT;
 
-CREATE UNIQUE INDEX idx_blocked_senders_live ON blocked_senders (kind, value) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX idx_blocked_senders_live ON blocked_senders (ifnull(connection_id, ''), kind, value) WHERE deleted_at IS NULL;
 
 -- The CRM reference tables ([[CORE721]] D13, [[CORE773]] D7, D11): instance-wide vocabularies with no organisation or attribution columns.
 -- Their rows are the only data genesis holds ([[CORE758]] D3): a new value is a row here, shipped with the code that handles it.

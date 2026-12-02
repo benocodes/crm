@@ -65,7 +65,15 @@ describe('resource semantics (D8, P2, P3)', () => {
       value: 'spam.example',
       created_by: e.userId,
     })
-    expect(Object.keys(r.body).sort()).toEqual(['created_at', 'created_by', 'id', 'kind', 'updated_at', 'value'])
+    expect(Object.keys(r.body).sort()).toEqual([
+      'connection_id',
+      'created_at',
+      'created_by',
+      'id',
+      'kind',
+      'updated_at',
+      'value',
+    ])
     expect((await call('GET', `${PATH}/${r.body.id}`)).body).toEqual(r.body)
     expect((await list()).body.data).toEqual([r.body])
   })
@@ -398,7 +406,8 @@ describe('effective settings (D11): captureSettingsRead sees what the operation 
     await del(a.body.id)
     expect((await run(c.id as string))!.blocked_domains).toEqual(['a.example', 'b.example', 'z.example'])
     const b = (await list('value=b.example')).body.data
-    expect(b).toEqual([]) // b.example is no longer a workspace entry, but the connection's own stays
+    // [[CORE817]] D22: b.example is no longer an instance-wide entry; the connection's own row is the one left, shown with its connection_id
+    expect(b.map((x: any) => x.connection_id)).toEqual([c.id])
     expect((await run(c.id as string))!.blocked_domains).toContain('b.example')
     // the workspace entry that was the only source drops out
     const only = await create({ kind: 'domain', value: 'only.example' })
@@ -416,7 +425,7 @@ describe('surfaces (D13)', () => {
     expect(Object.keys(col).sort()).toEqual(['get', 'post'])
     expect(Object.keys(mem).sort()).toEqual(['delete', 'get'])
     const schema = col.post.requestBody.content['application/json'].schema
-    expect(Object.keys(schema.properties).sort()).toEqual(['kind', 'value'])
+    expect(Object.keys(schema.properties).sort()).toEqual(['connection_id', 'kind', 'value'])
     expect(schema.additionalProperties).toBe(false)
     expect(col.post.description).toMatch(/vibase blocked-senders create/)
     expect(col.post.description).toMatch(/--kind domain --value/)

@@ -99,7 +99,7 @@ An answer is JSON. An error is `{"error": {"code": ..., "message": ...}}`.
 
 | Status and code | When |
 |---|---|
-| `202 received` | Accepted. The answer is the same when the honeypot was filled, when the sender is on the workspace blocklist and when the address is already a contact, so a bot learns nothing. The body is `{"status": "received"}`. |
+| `202 received` | Accepted. The answer is the same when the honeypot was filled, when the sender is on the instance-wide blocklist (a mailbox's own entries never apply to a form) and when the address is already a contact, so a bot learns nothing. The body is `{"status": "received"}`. |
 | `204` (preflight) | The answer to `OPTIONS` from an allowed origin, with the CORS headers. |
 | `400 validation_error` | The body could not be read, a cap was passed, or the email or phone is not valid. |
 | `403 origin_not_allowed` | `Origin` is missing or not one of the form's allowed origins. No CORS headers. |

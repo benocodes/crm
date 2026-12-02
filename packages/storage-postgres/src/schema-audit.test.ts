@@ -79,6 +79,7 @@ describe('schema audit normalisers', () => {
       'tasks_description_length',
       'tasks_status',
       'tasks_additional_props',
+      'tasks_completed',
     ])
   })
   it('D1 check names: none, when every named CHECK is a canonical _uuid or _timestamp one', () => {
