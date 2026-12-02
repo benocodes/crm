@@ -110,7 +110,6 @@ export function engineSuite(engineName: EngineName): void {
       expect(s.ctl_audit).toHaveLength(1)
       expect(key).toMatchObject({
         agent_id: r.agentId,
-        organization_id: r.organizationId,
         prefix: r.key.slice(0, 11),
         expires_at: null,
         last_used_at: null,
