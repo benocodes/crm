@@ -76,14 +76,14 @@
         {
           "binding": "DB",
           "database_name": "vb-crm-smoked1",
-          "database_id": "3e90ad87-00bb-44f0-94ea-5e325d2a1d74",
+          "database_id": "c4e9d56b-b422-4d7b-872e-318ee431bae8",
           "migrations_dir": "../storage-d1/migrations",
           "remote": true
         },
         {
           "binding": "CONTROL_DB",
           "database_name": "vb-control-smoked1",
-          "database_id": "34c736d6-6d48-4d57-af8d-9d1c4999e53a",
+          "database_id": "74db1f08-7c33-4f77-96f6-44eeb90b2f9f",
           "migrations_dir": "../storage-d1/control-migrations",
           "remote": true
         }
