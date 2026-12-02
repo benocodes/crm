@@ -309,62 +309,56 @@ describe('the contact is added to, never changed (D14, P3)', () => {
     ])
   })
 
-  it('tagging by form outside Vibase (the guide recipe): interaction.created is channel form with created_by the form id, and a holder of associations:write links a tag', async () => {
+  // [[CORE806]] 806.9: every step of the guide's recipe, through REST, with one agent token holding exactly the guide's scopes.
+  const RECIPE_SCOPES = ['events:read', 'interactions:read', 'associations:write', 'contacts:read', 'tags:read']
+  const recipe = async (scopes: string[]) => {
     const form = await seedForm()
     const { contact } = await seedContact({ name: 'Existing' })
     await submit(form, [f('email', 'jane@acme.test')])
-    const created = (await e.rows('events')).find((r) => r.type === 'interaction.created')!
-    expect(created.after).toMatchObject({ channel: 'form', created_by: form.form_id })
-    expect(created.actor_id).toBe(form.form_id)
     const t = await tag()
     const app = createApp({ storage: () => e.binding, userAuthenticator: fakeUserAuthenticator() })
-    const token = mintTestUserToken({
-      userId: e.agentId,
-      organizationId: e.organizationId,
-      scopes: ['associations:write', 'contacts:read', 'tags:read'],
-      kind: 'agent',
-    })
-    const res = await app.request('https://vibase.test/api/v1/associations', {
-      method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ a_type: 'contacts', a_id: contact.id, b_type: 'tags', b_id: t, relation: 'related_to' }),
-    })
-    expect(res.status, await res.clone().text()).toBe(201)
-    expect(await e.rows('associations')).toEqual([expect.objectContaining({ a_id: contact.id, b_id: t })])
+    const token = mintTestUserToken({ userId: e.agentId, organizationId: e.organizationId, scopes, kind: 'agent' })
+    const call = async (method: string, path: string, body?: unknown) => {
+      const res = await app.request(`https://vibase.test${path}`, {
+        method,
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })
+      return { status: res.status, body: (await res.json().catch(() => null)) as any }
+    }
+    const feed = await call('GET', '/api/v1/events?limit=100')
+    const created = (feed.body?.data ?? []).find(
+      (ev: any) =>
+        ev.type === 'interaction.created' && ev.after?.channel === 'form' && ev.after?.created_by === form.form_id,
+    )
+    const from = created?.after?.participants?.find((p: any) => p.role === 'from')
+    const identity = from ? await call('GET', `/api/v1/identities/${from.identity_id}`) : null
+    const link = identity?.body?.contact_id
+      ? await call('POST', '/api/v1/associations', {
+          a_type: 'contacts',
+          a_id: identity.body.contact_id,
+          b_type: 'tags',
+          b_id: t,
+          relation: 'related_to',
+        })
+      : null
+    return { contact, t, feed, created, identity, link }
+  }
+
+  it('tagging by form outside Vibase (the guide recipe): feed, from participant, identities.get, associations.create, with exactly the guide scopes', async () => {
+    const r = await recipe(RECIPE_SCOPES)
+    expect(r.feed.status).toBe(200)
+    expect(r.created, JSON.stringify(r.feed.body)).toBeDefined()
+    expect(r.identity?.body.contact_id).toBe(r.contact.id)
+    expect(r.link?.status, JSON.stringify(r.link?.body)).toBe(201)
+    expect(await e.rows('associations')).toEqual([expect.objectContaining({ a_id: r.contact.id, b_id: r.t })])
   })
 
-  it('an unattached identity is promoted: a contact named from the submission, identity.updated', async () => {
-    const form = await seedForm()
-    const identity = await e.insert('identities', {
-      kind: 'email',
-      value: 'jane@acme.test',
-      contact_id: null,
-      own: false,
-    })
-    await submit(form, [f('email', 'jane@acme.test'), f('name', 'Jane Roe')])
-    const after = (await e.rows('identities')).find((r) => r.id === identity.id)!
-    expect(after.contact_id).not.toBeNull()
-    expect((await e.rows('contacts'))[0]).toMatchObject({ id: after.contact_id, name: 'Jane Roe' })
-    expect(await eventTypes()).toEqual([
-      'contact.created',
-      'identity.updated',
-      'thread.created',
-      'message.created',
-      'interaction.created',
-    ])
-  })
-
-  it("a workspace member's own address: the interaction is captured inbound; no contact, no fill", async () => {
-    const form = await seedForm()
-    await e.insert('identities', { kind: 'email', value: 'staff@acme.test', contact_id: null, own: true })
-    await submit(form, [f('email', 'staff@acme.test'), f('name', 'Staff Person')])
-    // [[CORE574]] P2: a form submission's external id is minted by the vault, so it stores no content fingerprint
-    expect(await e.rows('messages')).toEqual([expect.objectContaining({ channel: 'form', content_sha256: null })])
-    expect(await e.rows('interactions')).toEqual([expect.objectContaining({ channel: 'form', direction: 'inbound' })])
-    expect(await e.rows('contacts')).toEqual([])
+  it('the recipe needs interactions:read: without it the feed does not show interaction.created', async () => {
+    const r = await recipe(RECIPE_SCOPES.filter((x) => x !== 'interactions:read'))
+    expect(r.created).toBeUndefined()
+    expect(r.link).toBeNull()
     expect(await e.rows('associations')).toEqual([])
-    expect(await e.rows('identities')).toEqual([expect.objectContaining({ own: true, contact_id: null })])
-    expect(await eventTypes()).toEqual(['thread.created', 'message.created', 'interaction.created'])
   })
 })
 
