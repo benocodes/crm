@@ -54,6 +54,16 @@ selectColumns(qc, 'tasks', ['nope'])
 // @ts-expect-error name belongs to agents, not tasks
 selectColumns(qc, 'tasks', ['name'])
 
+// [[CORE809]] D15: an execution's outcome is stored once, on action_executions
+const okOutcome = selectColumns(qc, 'action_executions', ['result', 'error_code', 'error_message', 'done_at'])
+const okRequest = selectColumns(qc, 'action_requests', ['status', 'decided_at'])
+// @ts-expect-error executed_at is no longer a column of action_requests
+selectColumns(qc, 'action_requests', ['executed_at'])
+// @ts-expect-error result is no longer a column of action_requests
+selectColumns(qc, 'action_requests', ['result'])
+// @ts-expect-error error_code is no longer a column of action_requests
+selectColumns(qc, 'action_requests', ['error_code'])
+
 // wrong value type
 // @ts-expect-error title is text
 eq('tasks', 'title', 5)
@@ -115,7 +125,7 @@ export {
   noKind,
   accountWithOrganisation,
 }
-export { inferred, okFilter, okNullable, okProjection, okPublic, publicColumns, status, columns }
+export { inferred, okFilter, okNullable, okOutcome, okRequest, okProjection, okPublic, publicColumns, status, columns }
 
 // hidden messaging columns ([[CORE58]] P5)
 // @ts-expect-error content_key is a secret column of messages
