@@ -13,7 +13,7 @@ A **connection** links a provider account to Vibase. Gmail is the supported emai
 | Message | What was sent, by whom, and when? |
 | Interaction | Who interacted with whom, in which direction, and when? |
 
-A thread groups a conversation. A message records its author, time, preview, and attachment metadata. An interaction links the communication to participant identities with roles such as `from`, `to`, `cc`, and `bcc`.
+A thread groups a conversation. A message records its time, preview, and attachment metadata. An interaction links the communication to participant identities with roles such as `from`, `to`, `cc`, and `bcc`; each participant also carries the display name the channel gave for that address (`name`, null when it gave none), so a sender's name lives on the participant, not on the message.
 
 The interaction model lets you find communication by contact or identity. Threads can also be associated with other CRM records, such as a deal.
 

@@ -184,7 +184,6 @@ export interface MessagesTable {
   kind: 'message' | 'reaction'
   external_id: string
   in_reply_to: string | null
-  author: JsonValue
   occurred_at: Timestamp
   preview: string
   content_key: string | null
@@ -393,6 +392,8 @@ export interface InteractionParticipantsTable {
   interaction_id: string
   identity_id: string
   role: 'from' | 'to' | 'cc' | 'bcc'
+  /** [[CORE810]] D17: the display name the channel gave for this address in this role; null when it gave none. */
+  name: string | null
 }
 export interface MessageAttachmentsTable {
   id: string
@@ -684,7 +685,6 @@ export const COLUMN_KINDS = {
     kind: 'text',
     external_id: 'text',
     in_reply_to: 'text',
-    author: 'json',
     occurred_at: 'timestamp',
     preview: 'text',
     content_key: 'text',
@@ -872,6 +872,7 @@ export const COLUMN_KINDS = {
     interaction_id: 'uuid',
     identity_id: 'uuid',
     role: 'text',
+    name: 'text',
   },
   message_attachments: {
     id: 'uuid',

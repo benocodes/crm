@@ -43,7 +43,6 @@ const capture = async (...senders: string[]) => {
   await ensureConnection(e.binding, e, C1)
   const messages = senders.map((from) =>
     captureMessage(e.organizationId, {
-      author: { user_id: from, user_name: from, full_name: from, is_bot: false },
       participants: [
         { kind: 'email', value: from, role: 'from' },
         { kind: 'email', value: OWNER, role: 'to' },

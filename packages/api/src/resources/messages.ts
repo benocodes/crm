@@ -4,9 +4,6 @@ import { definePreparedResource } from '../storage/definition.js'
 import { withColumnSorts } from '../storage/sorts.js'
 import { withColumnFilters } from '../storage/column-filters.js'
 
-/** The SDK `Author` in snake case without `is_me` ([[CORE25]]): for mail `user_id` is the address as written. */
-const author = z.object({ user_id: z.string(), user_name: z.string(), full_name: z.string(), is_bot: z.boolean() })
-
 /** An attachment as the message embeds it (D50): metadata only. `storage_key`, `fetch_metadata` and `fetch_error` stay in the database. */
 const attachment = z.object({
   id: z.uuid(),
@@ -42,7 +39,6 @@ export const messages = withColumnFilters(
         kind: z.enum(MESSAGE_KINDS),
         external_id: z.string(),
         in_reply_to: z.string().nullable(),
-        author,
         occurred_at: z.string(),
         preview: z
           .string()

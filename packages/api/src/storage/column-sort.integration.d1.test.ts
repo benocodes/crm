@@ -78,7 +78,6 @@ async function seedAttachments() {
     channel: 'email',
     kind: 'message',
     external_id: 'sort-probe',
-    author: {},
     occurred_at: T1,
     preview: '',
     content_key: 'sort-probe',

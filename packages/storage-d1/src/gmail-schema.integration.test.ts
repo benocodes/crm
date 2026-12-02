@@ -43,7 +43,6 @@ beforeAll(async () => {
       kind: 'message',
       external_id: 'm@x',
       in_reply_to: null,
-      author: '{"user_id":"u"}',
       occurred_at: AT,
       preview: 'p',
       content_key: 'orgs/x/',

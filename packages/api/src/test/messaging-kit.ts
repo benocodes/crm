@@ -24,7 +24,7 @@ export interface ConversationOpts {
   kind?: 'message' | 'reaction'
   /** A number n means n stored attachments at positions 0..n-1. */
   attachments?: number | readonly AttachmentSpec[]
-  participants?: readonly { identityId: string; role: 'from' | 'to' | 'cc' | 'bcc' }[]
+  participants?: readonly { identityId: string; role: 'from' | 'to' | 'cc' | 'bcc'; name?: string | null }[]
   direction?: 'inbound' | 'outbound'
   occurredAt?: string
   /** Reuse an existing thread (a second message of the same thread). */
@@ -110,7 +110,6 @@ export async function seedConversation(insert: Insert, opts: ConversationOpts = 
     kind,
     external_id: opts.externalId ?? `m${n}@acme.test`,
     in_reply_to: opts.inReplyTo ?? null,
-    author: { user_id: 'jane@acme.test', user_name: 'jane@acme.test', full_name: 'Jane', is_bot: false },
     occurred_at: occurredAt,
     preview: `Preview ${n}`,
     content_key: contentKey,
@@ -172,6 +171,7 @@ export async function seedConversation(insert: Insert, opts: ConversationOpts = 
         interaction_id: interactionId,
         identity_id: p.identityId,
         role: p.role,
+        name: p.name ?? null,
       })
   }
   const connectionId = await seedConnection(insert)

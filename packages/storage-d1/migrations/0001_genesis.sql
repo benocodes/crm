@@ -166,6 +166,7 @@ CREATE TABLE interaction_participants (
   interaction_id TEXT NOT NULL,
   identity_id TEXT NOT NULL,
   role TEXT NOT NULL,
+  name TEXT CONSTRAINT interaction_participants_name_length CHECK (name IS NULL OR (length(name) BETWEEN 1 AND 500)),
   CONSTRAINT interaction_participants_role CHECK (role IN ('from', 'to', 'cc', 'bcc')),
   CONSTRAINT interaction_participants_interaction_fk FOREIGN KEY (interaction_id) REFERENCES interactions (id),
   CONSTRAINT interaction_participants_identity_fk FOREIGN KEY (identity_id) REFERENCES identities (id)
@@ -690,7 +691,6 @@ CREATE TABLE messages (
   kind TEXT NOT NULL,
   external_id TEXT NOT NULL,
   in_reply_to TEXT,
-  author TEXT NOT NULL CONSTRAINT messages_author CHECK (json_valid(author)),
   occurred_at TEXT NOT NULL CONSTRAINT messages_occurred_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', occurred_at) = occurred_at, 0)),
   preview TEXT NOT NULL,
   content_key TEXT,

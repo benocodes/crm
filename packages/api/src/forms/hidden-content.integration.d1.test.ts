@@ -109,7 +109,7 @@ describe('invisible characters in a form submission', () => {
     expect((await e.rows('contacts')).map((c) => c.name)).toEqual(['Jane Roe'])
     expect(out).toBeDefined()
   })
-  it('the interaction participants and the author carry the clean name', async () => {
+  it('the interaction participants carry the clean name', async () => {
     const form = await seedForm({ name: `Web${HIDE}site` })
     await submit(form, [f('email', 'jane@acme.test'), f('name', `Jane${HIDE}`)])
     const threads = await e.rows('threads')
@@ -124,11 +124,9 @@ describe('invisible characters in a form submission', () => {
     await submit(form, [f('email', 'jane@acme.test'), f('name', `Jane${HIDE} Roe`)])
     expect((await e.rows('contacts')).map((c) => c.name)).toEqual(['Jane Roe'])
   })
-  it('the stored author is clean', async () => {
+  it('the stored participant name is clean', async () => {
     const form = await seedForm()
     await submit(form, [f('email', 'jane@acme.test'), f('name', `Jane${HIDE} Roe`)])
-    const author = (await e.rows('messages'))[0]!.author as Record<string, string>
-    expect(author.full_name).toBe('Jane Roe')
-    expect(author.user_name).toBe('Jane Roe')
+    expect((await e.rows('interaction_participants')).map((p) => p.name)).toEqual(['Jane Roe'])
   })
 })

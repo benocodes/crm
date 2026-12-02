@@ -187,13 +187,6 @@ describe('the mapper (D13, D15): body.md and original.json byte for byte', () =>
       sent_by_connection: false,
       attachments: [],
     })
-    expect(cm.message.author).toEqual({
-      userId: 'jane@acme.test',
-      userName: 'Jane',
-      fullName: 'Jane',
-      isBot: false,
-      isMe: false,
-    })
     expect(cm.raw.ext).toBe('json')
   })
 })

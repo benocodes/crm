@@ -277,12 +277,6 @@ export async function captureMessages(
       provider_thread_id: facts.provider_thread_id,
       occurred_at: facts.occurred_at,
       subject: facts.subject,
-      author: {
-        user_id: message.author.userId,
-        user_name: message.author.userName,
-        full_name: message.author.fullName,
-        is_bot: message.author.isBot === true,
-      },
       preview: messagePreview(message, facts.kind),
       content_key: null,
       sent_by_connection: facts.sent_by_connection,

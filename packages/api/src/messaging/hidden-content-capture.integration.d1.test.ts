@@ -82,10 +82,10 @@ describe('hidden content at capture, Gmail path on D1', () => {
     for (const n of names) expect(String(n ?? '')).not.toSatisfy((text: string) => INVISIBLE.test(text))
   })
 
-  it('the stored author names are clean', async () => {
+  it('the stored participant names are clean', async () => {
     await capture([gmailFixture('htmlOnly', withHeaders({ From: `Jane${HIDE} Roe <jane@acme.test>` }))])
-    const author = (await e.rows('messages'))[0]!.author as Record<string, string>
-    expect(author.full_name).toBe('Jane Roe')
+    const names = (await e.rows('interaction_participants')).filter((p) => p.role === 'from').map((p) => p.name)
+    expect(names).toEqual(['Jane Roe'])
   })
 
   it('the stored body, the preview and the fingerprint input carry no stripped character', async () => {

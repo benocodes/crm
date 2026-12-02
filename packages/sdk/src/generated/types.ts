@@ -3371,12 +3371,6 @@ export interface operations {
                             kind: "message" | "reaction";
                             external_id: string;
                             in_reply_to: string | null;
-                            author: {
-                                user_id: string;
-                                user_name: string;
-                                full_name: string;
-                                is_bot: boolean;
-                            };
                             occurred_at: string;
                             /** @description The first 200 characters of the body. Present only with messages:read. */
                             preview?: string;
@@ -3438,12 +3432,6 @@ export interface operations {
                         kind: "message" | "reaction";
                         external_id: string;
                         in_reply_to: string | null;
-                        author: {
-                            user_id: string;
-                            user_name: string;
-                            full_name: string;
-                            is_bot: boolean;
-                        };
                         occurred_at: string;
                         /** @description The first 200 characters of the body. Present only with messages:read. */
                         preview?: string;
@@ -3537,6 +3525,7 @@ export interface operations {
                                 identity_id: string;
                                 /** @enum {string} */
                                 role: "from" | "to" | "cc" | "bcc";
+                                name: string | null;
                             }[];
                             /** Format: uuid */
                             created_by: string;
@@ -3587,6 +3576,7 @@ export interface operations {
                             identity_id: string;
                             /** @enum {string} */
                             role: "from" | "to" | "cc" | "bcc";
+                            name: string | null;
                         }[];
                         /** Format: uuid */
                         created_by: string;

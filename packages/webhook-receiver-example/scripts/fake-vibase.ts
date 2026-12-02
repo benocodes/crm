@@ -1,4 +1,4 @@
-// A fake vault for the Workflow tests: the five routes the example calls, an in-memory request log, and switches for the failures the tests need.
+// A fake vault for the Workflow tests: the routes the example calls, an in-memory request log, and switches for the failures the tests need.
 // It keeps what a real vault answers (a record per get, `{ data, next_cursor }` per list, `{ error: { code, message } }` per refusal).
 export interface FakeInteraction {
   id: string
@@ -6,7 +6,7 @@ export interface FakeInteraction {
   direction: 'inbound' | 'outbound'
   thread_id: string | null
   message_id: string | null
-  participants: Array<{ identity_id: string; role: 'from' | 'to' | 'cc' | 'bcc' }>
+  participants: Array<{ identity_id: string; role: 'from' | 'to' | 'cc' | 'bcc'; name: string | null }>
 }
 export interface FakeRequest {
   method: string
@@ -30,7 +30,8 @@ export const IDS = {
 export class FakeVibase {
   requests: FakeRequest[] = []
   interactions = new Map<string, FakeInteraction>()
-  messages = new Map<string, { id: string; author: { user_id: string } }>()
+  /** Identity records by id: `value` is the address. */
+  identities = new Map<string, { id: string; kind: 'email'; value: string }>()
   contents = new Map<string, string>()
   connections: Array<{ id: string; identity_id: string; status: string }> = []
   actionRequests: Array<Record<string, unknown>> = []
@@ -45,11 +46,12 @@ export class FakeVibase {
       thread_id: IDS.thread,
       message_id: IDS.message,
       participants: [
-        { identity_id: IDS.senderIdentity, role: 'from' },
-        { identity_id: IDS.mailboxIdentity, role: 'to' },
+        { identity_id: IDS.senderIdentity, role: 'from', name: 'Casey Customer' },
+        { identity_id: IDS.mailboxIdentity, role: 'to', name: null },
       ],
     })
-    this.messages.set(IDS.message, { id: IDS.message, author: { user_id: 'customer@example.test' } })
+    this.identities.set(IDS.senderIdentity, { id: IDS.senderIdentity, kind: 'email', value: 'customer@example.test' })
+    this.identities.set(IDS.mailboxIdentity, { id: IDS.mailboxIdentity, kind: 'email', value: 'support@example.test' })
     this.contents.set(IDS.message, 'Hello, can you send the pricing sheet?')
     this.connections = [{ id: IDS.connection, identity_id: IDS.mailboxIdentity, status: 'active' }]
   }
@@ -81,9 +83,9 @@ export class FakeVibase {
         ? json(404, { error: { code: 'content_unavailable', message: 'none' } })
         : json(200, { content_type: 'text/markdown', content, version: 1 })
     }
-    if ((m = /^\/api\/v1\/messages\/([^/]+)$/.exec(url.pathname))) {
-      const row = this.messages.get(m[1]!)
-      return row ? json(200, row) : json(404, { error: { code: 'not_found', message: 'message not found' } })
+    if ((m = /^\/api\/v1\/identities\/([^/]+)$/.exec(url.pathname))) {
+      const row = this.identities.get(m[1]!)
+      return row ? json(200, row) : json(404, { error: { code: 'not_found', message: 'identity not found' } })
     }
     if (url.pathname === '/meta/v1/connections' && method === 'GET')
       return json(200, { data: this.connections, next_cursor: null })

@@ -1,4 +1,4 @@
-// The Workflow's body: read the inbound message with the example's own agent, draft a reply, propose it through the action-request rail. Node-safe (the Workflow class in
+// The Workflow's body: read the inbound interaction and message content with the example's own agent, draft a reply, propose it through the action-request rail. Node-safe (the Workflow class in
 // `workflow.ts` passes Cloudflare's `step`), so the tests run it against a fake vault. Every step returns plain data ([[API7]] D21, the workerd structured-clone rule).
 import { createVibase, type VibaseDeps } from './vibase.js'
 
@@ -28,10 +28,10 @@ interface InteractionRecord {
   direction: string
   thread_id: string | null
   message_id: string | null
-  participants: Array<{ identity_id: string; role: string }>
+  participants: Array<{ identity_id: string; role: string; name: string | null }>
 }
-interface MessageRecord {
-  author: { user_id: string }
+interface IdentityRecord {
+  value: string
 }
 interface ConnectionRecord {
   id: string
@@ -67,12 +67,15 @@ export async function runReply(event: { payload: unknown }, step: StepLike, deps
       !interaction.thread_id
     )
       return { skip: 'not_inbound_email' }
-    const message = await vibase.get<MessageRecord>(`/api/v1/messages/${interaction.message_id}`)
+    // The sender is the interaction's `from` participant: its identity's value is the address to answer.
+    const from = interaction.participants.find((p) => p.role === 'from')
+    if (!from) return { skip: 'no_sender' }
+    const sender = await vibase.get<IdentityRecord>(`/api/v1/identities/${from.identity_id}`)
     const content = await vibase.get<{ content: string }>(`/api/v1/messages/${interaction.message_id}/content`)
     return {
       skip: null,
       thread_id: interaction.thread_id,
-      sender: message.author.user_id,
+      sender: sender.value,
       content: content.content.slice(0, MAX_CONTENT_CHARS),
       recipient_identities: interaction.participants
         .filter((p) => p.role === 'to' || p.role === 'cc')

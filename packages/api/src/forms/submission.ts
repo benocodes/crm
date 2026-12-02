@@ -236,7 +236,7 @@ export async function captureFormSubmission(
   input: FormSubmissionInput,
 ): Promise<FormCaptureResult> {
   const raw = formSubmitter(input.form, input.fields)
-  // [[AGT588]] D4: the contact name the capture derives is the stripped one, as the message's author and participant name are.
+  // [[AGT588]] D4: the contact name the capture derives is the stripped one, as the participant name is.
   const cleanName = raw.name === undefined ? '' : stripInvisibleCharacters(raw.name)
   const submitter: FormSubmitter = cleanName === '' ? { kind: raw.kind, value: raw.value } : { ...raw, name: cleanName }
   const cm = stripInvisibleFromMessage(mapFormSubmission(input, submitter))
@@ -276,12 +276,6 @@ export async function captureFormSubmission(
       provider_thread_id: facts.provider_thread_id,
       occurred_at: facts.occurred_at,
       subject: facts.subject,
-      author: {
-        user_id: cm.message.author.userId,
-        user_name: cm.message.author.userName,
-        full_name: cm.message.author.fullName,
-        is_bot: false,
-      },
       preview: stored.preview,
       content_key: stored.content_key,
       sent_by_connection: false,

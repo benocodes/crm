@@ -4736,7 +4736,7 @@
                 "origin": "built_in",
                 "archived": false,
                 "label": "Interaction participants",
-                "description": "Who took part in an interaction, by identity and role.",
+                "description": "Who took part in an interaction, by identity and role, with the display name the channel gave for the address.",
                 "associable": false,
                 "resource": null,
                 "columns": [
@@ -4823,6 +4823,19 @@
                     "default": null,
                     "label": "Role",
                     "description": "from, to, cc or bcc.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "name",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": true,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Name",
+                    "description": "The display name the channel gave for this address in this role (as written on the message); null when it gave none.",
                     "values": null,
                     "exposed": false,
                     "references": null
@@ -5875,19 +5888,6 @@
                     "default": null,
                     "label": "In reply to",
                     "description": "The external id of the message this one replies to, if any.",
-                    "values": null,
-                    "exposed": true,
-                    "references": null
-                  },
-                  {
-                    "name": "author",
-                    "type": "TEXT",
-                    "kind": "json",
-                    "nullable": false,
-                    "primary_key": false,
-                    "default": null,
-                    "label": "Author",
-                    "description": "Who wrote it, as JSON (the author's user id, name and whether it is a bot).",
                     "values": null,
                     "exposed": true,
                     "references": null

@@ -42,15 +42,12 @@ function stripTree(root: unknown): void {
 
 /**
  * [[AGT588]] D4: cleans a read message before anything is derived from it (preview, fingerprint, stored body, contact names): `formatted`, `text`, the
- * author's names, the subject and every participant's display name. Mutates and returns `cm`.
+ * subject and every participant's display name. Mutates and returns `cm`.
  */
 export function stripInvisibleFromMessage(cm: ChannelMessage): ChannelMessage {
   const { message, facts } = cm
   stripTree(message.formatted)
   message.text = stripInvisibleCharacters(message.text)
-  const a = message.author
-  a.userName = stripInvisibleCharacters(a.userName)
-  a.fullName = stripInvisibleCharacters(a.fullName)
   if (facts.subject !== null) facts.subject = stripInvisibleCharacters(facts.subject)
   for (const p of facts.participants) if (p.name !== undefined) p.name = stripInvisibleCharacters(p.name)
   return cm

@@ -94,7 +94,6 @@ export function engineSuite(engineName: EngineName): void {
           kind: 'message',
           external_id: m.external_id,
           in_reply_to: null,
-          author: m.author,
           occurred_at: m.occurred_at,
           preview: m.preview,
           content_key: m.content_key,
@@ -195,9 +194,10 @@ export function engineSuite(engineName: EngineName): void {
           },
         ])
         expect(byType('interaction.created').after.participants).toEqual([
-          { identity_id: jane.id, role: 'from' },
-          { identity_id: owner.id, role: 'to' },
+          { identity_id: jane.id, role: 'from', name: null },
+          { identity_id: owner.id, role: 'to', name: null },
         ])
+        expect(byType('message.created').after).not.toHaveProperty('author')
         expect(byType('thread.created').resource_id).toBe(thread!.id)
         expect(byType('file.created').after).not.toHaveProperty('storage_key')
 
@@ -556,14 +556,13 @@ export function engineSuite(engineName: EngineName): void {
         expect(await counts()).toEqual(after)
       }
       const thread = (subject = 'Elsewhere') => e.insert('threads', { channel: 'email', subject })
-      const rawMessage = async (m: Pick<CaptureMessage, 'external_id' | 'author'>, threadId: string) =>
+      const rawMessage = async (m: Pick<CaptureMessage, 'external_id'>, threadId: string) =>
         e.insert('messages', {
           thread_id: threadId,
           channel: 'email',
           kind: 'message',
           external_id: m.external_id,
           in_reply_to: null,
-          author: m.author,
           occurred_at: '2026-10-22T07:00:00.000Z',
           preview: 'raced',
           content_key: `orgs/${e.organizationId}/messages/email/${'f'.repeat(64)}`,

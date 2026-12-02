@@ -24,12 +24,6 @@
                 "kind": "message",
                 "external_id": "<m4@fake.test>",
                 "in_reply_to": null,
-                "author": {
-                  "user_id": "carol@other.test",
-                  "user_name": "carol@other.test",
-                  "full_name": "carol",
-                  "is_bot": false
-                },
                 "occurred_at": "2026-10-22T07:40:00.000Z",
                 "preview": "See the invoice.",
                 "version": 1,
@@ -58,12 +52,6 @@
                 "kind": "reaction",
                 "external_id": "<m3@fake.test>",
                 "in_reply_to": "<m1@fake.test>",
-                "author": {
-                  "user_id": "bob@acme.test",
-                  "user_name": "bob@acme.test",
-                  "full_name": "bob",
-                  "is_bot": false
-                },
                 "occurred_at": "2026-10-22T07:30:00.000Z",
                 "preview": "👍",
                 "version": 1,
@@ -93,12 +81,6 @@
                 "kind": "message",
                 "external_id": "<m2@fake.test>",
                 "in_reply_to": "<m1@fake.test>",
-                "author": {
-                  "user_id": "owner@vibase.test",
-                  "user_name": "owner@vibase.test",
-                  "full_name": "owner",
-                  "is_bot": false
-                },
                 "occurred_at": "2026-10-22T07:20:00.000Z",
                 "preview": "Thanks, notes attached.",
                 "version": 1,
@@ -127,12 +109,6 @@
                 "kind": "message",
                 "external_id": "<m1@fake.test>",
                 "in_reply_to": null,
-                "author": {
-                  "user_id": "jane@acme.test",
-                  "user_name": "jane@acme.test",
-                  "full_name": "jane",
-                  "is_bot": false
-                },
                 "occurred_at": "2026-10-22T07:10:00.000Z",
                 "preview": "Plan Hello world, the numbers are attached.",
                 "version": 1,
@@ -191,11 +167,13 @@
                 "participants": [
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000011",
-                    "role": "from"
+                    "role": "from",
+                    "name": "carol"
                   },
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000007",
-                    "role": "to"
+                    "role": "to",
+                    "name": null
                   }
                 ],
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
@@ -212,11 +190,13 @@
                 "participants": [
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000009",
-                    "role": "from"
+                    "role": "from",
+                    "name": "bob"
                   },
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000007",
-                    "role": "to"
+                    "role": "to",
+                    "name": null
                   }
                 ],
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
@@ -374,12 +354,6 @@
                 "kind": "message",
                 "external_id": "<m1@fake.test>",
                 "in_reply_to": null,
-                "author": {
-                  "user_id": "jane@acme.test",
-                  "user_name": "jane@acme.test",
-                  "full_name": "jane",
-                  "is_bot": false
-                },
                 "occurred_at": "2026-10-22T07:10:00.000Z",
                 "preview": "Plan Hello world, the numbers are attached.",
                 "version": 1,
@@ -420,12 +394,6 @@
                 "kind": "message",
                 "external_id": "<m2@fake.test>",
                 "in_reply_to": "<m1@fake.test>",
-                "author": {
-                  "user_id": "owner@vibase.test",
-                  "user_name": "owner@vibase.test",
-                  "full_name": "owner",
-                  "is_bot": false
-                },
                 "occurred_at": "2026-10-22T07:20:00.000Z",
                 "preview": "Thanks, notes attached.",
                 "version": 1,
@@ -454,12 +422,6 @@
                 "kind": "reaction",
                 "external_id": "<m3@fake.test>",
                 "in_reply_to": "<m1@fake.test>",
-                "author": {
-                  "user_id": "bob@acme.test",
-                  "user_name": "bob@acme.test",
-                  "full_name": "bob",
-                  "is_bot": false
-                },
                 "occurred_at": "2026-10-22T07:30:00.000Z",
                 "preview": "👍",
                 "version": 1,
@@ -475,12 +437,6 @@
                 "kind": "message",
                 "external_id": "<m4@fake.test>",
                 "in_reply_to": null,
-                "author": {
-                  "user_id": "carol@other.test",
-                  "user_name": "carol@other.test",
-                  "full_name": "carol",
-                  "is_bot": false
-                },
                 "occurred_at": "2026-10-22T07:40:00.000Z",
                 "preview": "See the invoice.",
                 "version": 1,
@@ -521,12 +477,6 @@
             "kind": "message",
             "external_id": "<m1@fake.test>",
             "in_reply_to": null,
-            "author": {
-              "user_id": "jane@acme.test",
-              "user_name": "jane@acme.test",
-              "full_name": "jane",
-              "is_bot": false
-            },
             "occurred_at": "2026-10-22T07:10:00.000Z",
             "preview": "Plan Hello world, the numbers are attached.",
             "version": 1,
@@ -578,12 +528,6 @@
                 "kind": "message",
                 "external_id": "<m1@fake.test>",
                 "in_reply_to": null,
-                "author": {
-                  "user_id": "jane@acme.test",
-                  "user_name": "jane@acme.test",
-                  "full_name": "jane",
-                  "is_bot": false
-                },
                 "occurred_at": "2026-10-22T07:10:00.000Z",
                 "preview": "Plan Hello world, the numbers are attached.",
                 "version": 1,
@@ -624,12 +568,6 @@
                 "kind": "message",
                 "external_id": "<m2@fake.test>",
                 "in_reply_to": "<m1@fake.test>",
-                "author": {
-                  "user_id": "owner@vibase.test",
-                  "user_name": "owner@vibase.test",
-                  "full_name": "owner",
-                  "is_bot": false
-                },
                 "occurred_at": "2026-10-22T07:20:00.000Z",
                 "preview": "Thanks, notes attached.",
                 "version": 1,
@@ -658,12 +596,6 @@
                 "kind": "reaction",
                 "external_id": "<m3@fake.test>",
                 "in_reply_to": "<m1@fake.test>",
-                "author": {
-                  "user_id": "bob@acme.test",
-                  "user_name": "bob@acme.test",
-                  "full_name": "bob",
-                  "is_bot": false
-                },
                 "occurred_at": "2026-10-22T07:30:00.000Z",
                 "preview": "👍",
                 "version": 1,
@@ -693,12 +625,6 @@
                 "kind": "reaction",
                 "external_id": "<m3@fake.test>",
                 "in_reply_to": "<m1@fake.test>",
-                "author": {
-                  "user_id": "bob@acme.test",
-                  "user_name": "bob@acme.test",
-                  "full_name": "bob",
-                  "is_bot": false
-                },
                 "occurred_at": "2026-10-22T07:30:00.000Z",
                 "preview": "👍",
                 "version": 1,
@@ -728,12 +654,6 @@
                 "kind": "message",
                 "external_id": "<m2@fake.test>",
                 "in_reply_to": "<m1@fake.test>",
-                "author": {
-                  "user_id": "owner@vibase.test",
-                  "user_name": "owner@vibase.test",
-                  "full_name": "owner",
-                  "is_bot": false
-                },
                 "occurred_at": "2026-10-22T07:20:00.000Z",
                 "preview": "Thanks, notes attached.",
                 "version": 1,
@@ -801,11 +721,13 @@
                 "participants": [
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000005",
-                    "role": "from"
+                    "role": "from",
+                    "name": "jane"
                   },
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000007",
-                    "role": "to"
+                    "role": "to",
+                    "name": null
                   }
                 ],
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
@@ -822,15 +744,18 @@
                 "participants": [
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000009",
-                    "role": "cc"
+                    "role": "cc",
+                    "name": null
                   },
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000007",
-                    "role": "from"
+                    "role": "from",
+                    "name": "owner"
                   },
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000005",
-                    "role": "to"
+                    "role": "to",
+                    "name": null
                   }
                 ],
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
@@ -847,11 +772,13 @@
                 "participants": [
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000009",
-                    "role": "from"
+                    "role": "from",
+                    "name": "bob"
                   },
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000007",
-                    "role": "to"
+                    "role": "to",
+                    "name": null
                   }
                 ],
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
@@ -868,11 +795,13 @@
                 "participants": [
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000011",
-                    "role": "from"
+                    "role": "from",
+                    "name": "carol"
                   },
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000007",
-                    "role": "to"
+                    "role": "to",
+                    "name": null
                   }
                 ],
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
@@ -901,11 +830,13 @@
             "participants": [
               {
                 "identity_id": "0190b2c4-0000-7000-8000-000001000005",
-                "role": "from"
+                "role": "from",
+                "name": "jane"
               },
               {
                 "identity_id": "0190b2c4-0000-7000-8000-000001000007",
-                "role": "to"
+                "role": "to",
+                "name": null
               }
             ],
             "created_by": "0190b2c4-0000-7000-8000-00000000b001",
@@ -933,11 +864,13 @@
                 "participants": [
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000005",
-                    "role": "from"
+                    "role": "from",
+                    "name": "jane"
                   },
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000007",
-                    "role": "to"
+                    "role": "to",
+                    "name": null
                   }
                 ],
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
@@ -954,15 +887,18 @@
                 "participants": [
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000009",
-                    "role": "cc"
+                    "role": "cc",
+                    "name": null
                   },
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000007",
-                    "role": "from"
+                    "role": "from",
+                    "name": "owner"
                   },
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000005",
-                    "role": "to"
+                    "role": "to",
+                    "name": null
                   }
                 ],
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
@@ -1099,11 +1035,13 @@
                 "participants": [
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000005",
-                    "role": "from"
+                    "role": "from",
+                    "name": "jane"
                   },
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000007",
-                    "role": "to"
+                    "role": "to",
+                    "name": null
                   }
                 ],
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
@@ -1120,15 +1058,18 @@
                 "participants": [
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000009",
-                    "role": "cc"
+                    "role": "cc",
+                    "name": null
                   },
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000007",
-                    "role": "from"
+                    "role": "from",
+                    "name": "owner"
                   },
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000005",
-                    "role": "to"
+                    "role": "to",
+                    "name": null
                   }
                 ],
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
@@ -1159,15 +1100,18 @@
                 "participants": [
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000009",
-                    "role": "cc"
+                    "role": "cc",
+                    "name": null
                   },
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000007",
-                    "role": "from"
+                    "role": "from",
+                    "name": "owner"
                   },
                   {
                     "identity_id": "0190b2c4-0000-7000-8000-000001000005",
-                    "role": "to"
+                    "role": "to",
+                    "name": null
                   }
                 ],
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
@@ -1215,12 +1159,6 @@
                 "kind": "message",
                 "external_id": "<m1@fake.test>",
                 "in_reply_to": null,
-                "author": {
-                  "user_id": "jane@acme.test",
-                  "user_name": "jane@acme.test",
-                  "full_name": "jane",
-                  "is_bot": false
-                },
                 "occurred_at": "2026-10-22T07:10:00.000Z",
                 "preview": "Plan Hello world, the numbers are attached.",
                 "version": 1,
@@ -1261,12 +1199,6 @@
                 "kind": "message",
                 "external_id": "<m2@fake.test>",
                 "in_reply_to": "<m1@fake.test>",
-                "author": {
-                  "user_id": "owner@vibase.test",
-                  "user_name": "owner@vibase.test",
-                  "full_name": "owner",
-                  "is_bot": false
-                },
                 "occurred_at": "2026-10-22T07:20:00.000Z",
                 "preview": "Thanks, notes attached.",
                 "version": 1,
@@ -1295,12 +1227,6 @@
                 "kind": "reaction",
                 "external_id": "<m3@fake.test>",
                 "in_reply_to": "<m1@fake.test>",
-                "author": {
-                  "user_id": "bob@acme.test",
-                  "user_name": "bob@acme.test",
-                  "full_name": "bob",
-                  "is_bot": false
-                },
                 "occurred_at": "2026-10-22T07:30:00.000Z",
                 "preview": "👍",
                 "version": 1,
@@ -1316,12 +1242,6 @@
                 "kind": "message",
                 "external_id": "<m4@fake.test>",
                 "in_reply_to": null,
-                "author": {
-                  "user_id": "carol@other.test",
-                  "user_name": "carol@other.test",
-                  "full_name": "carol",
-                  "is_bot": false
-                },
                 "occurred_at": "2026-10-22T07:40:00.000Z",
                 "preview": "See the invoice.",
                 "version": 1,

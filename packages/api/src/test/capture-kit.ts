@@ -75,7 +75,6 @@ export function captureMessage(organizationId: string, over: CaptureOverrides = 
     provider_thread_id: `pt-${n}`,
     occurred_at: '2026-10-22T09:00:00.000Z',
     subject: `Subject ${n}`,
-    author: { user_id: 'jane@acme.test', user_name: 'jane@acme.test', full_name: 'Jane', is_bot: false },
     preview: `Preview ${n}`,
     content_key: kind === 'message' ? `orgs/${organizationId.toLowerCase()}/messages/email/${hex64()}` : null,
     sent_by_connection: false,

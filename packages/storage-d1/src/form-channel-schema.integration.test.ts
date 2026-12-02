@@ -169,7 +169,6 @@ const msg = (n: number, over: Record<string, unknown> = {}) => ({
   kind: 'message',
   external_id: `m${n}@y`,
   in_reply_to: null,
-  author: '{"user_id":"u"}',
   occurred_at: AT,
   preview: 'hi',
   content_key: 'orgs/x/',

@@ -102,7 +102,6 @@ export class FakeChannel implements ChannelPort<ConnectionRef> {
         threadId: `fake:${s.providerThreadId ?? `t-${s.providerMessageId}`}`,
         text: kind === 'reaction' ? markdown : toPlainText(formatted),
         formatted,
-        author: { userId: from, userName: from, fullName: from.split('@')[0]!, isBot: false, isMe: false },
         metadata: { dateSent: new Date(s.occurredAt ?? '2026-10-22T09:00:00.000Z'), edited: false },
         attachments: attachments.map((a, i) => ({
           type: a.type ?? 'file',

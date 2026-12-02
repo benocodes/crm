@@ -113,13 +113,11 @@ export function originalOf(input: FormSubmissionInput) {
 /** D13: the submission as a channel-port message. The submitter comes from `formSubmitter`. */
 export function mapFormSubmission(input: FormSubmissionInput, submitter: FormSubmitter): ChannelMessage {
   const formatted = bodyOf(input)
-  const display = submitter.name ?? submitter.value
   const message: VibaseMessage = {
     id: `form:${input.form.form_id}:${input.submission_id}`,
     threadId: `form:${input.form.form_id}:${submitter.kind}:${submitter.value}`,
     text: toPlainText(formatted),
     formatted,
-    author: { userId: submitter.value, userName: display, fullName: display, isBot: false, isMe: false },
     metadata: { dateSent: new Date(input.received_at), edited: false },
     attachments: [],
   }

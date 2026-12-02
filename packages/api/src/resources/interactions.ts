@@ -30,7 +30,13 @@ export const interactions = withColumnFilters(
         occurred_at: z.string(),
         thread_id: z.uuid().nullable(),
         message_id: z.uuid().nullable(),
-        participants: z.array(z.object({ identity_id: z.uuid(), role: z.enum(['from', 'to', 'cc', 'bcc']) })),
+        participants: z.array(
+          z.object({
+            identity_id: z.uuid(),
+            role: z.enum(['from', 'to', 'cc', 'bcc']),
+            name: z.string().nullable(),
+          }),
+        ),
         created_by: z.uuid(),
         created_at: z.string(),
       }),
@@ -38,7 +44,7 @@ export const interactions = withColumnFilters(
         participants: {
           table: 'interaction_participants',
           key: 'interaction_id',
-          columns: ['identity_id', 'role'],
+          columns: ['identity_id', 'role', 'name'],
           orderBy: ['role', 'identity_id'],
         },
       },

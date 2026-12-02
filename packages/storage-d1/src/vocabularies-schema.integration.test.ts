@@ -104,7 +104,6 @@ const rowFor: Record<string, () => Record<string, unknown>> = {
       channel: 'email',
       kind: 'message',
       external_id: `m${n}@x`,
-      author: '{}',
       occurred_at: AT,
       preview: 'p',
       content_key: 'k',

@@ -529,7 +529,6 @@ describe('the messaging slice (CORE25 C1)', () => {
     kind: 'message',
     external_id: `e${n}@y`,
     in_reply_to: null,
-    author: '{"user_id":"u"}',
     occurred_at: AT,
     preview: 'hi',
     content_key: 'orgs/x/',
@@ -627,7 +626,6 @@ describe('the messaging slice (CORE25 C1)', () => {
     const want: Record<string, string[]> = {
       threads: [],
       messages: [
-        'messages_author', // CORE679 D8: was unnamed
         'messages_content_key',
         'messages_content_sha256', // 0028, CORE574 D6
         'messages_preview_length',
@@ -635,7 +633,7 @@ describe('the messaging slice (CORE25 C1)', () => {
       ],
       interactions: ['interactions_direction', 'interactions_kind_pointers'],
       files: ['files_size_nonnegative', 'files_sha256_hex'],
-      interaction_participants: ['interaction_participants_role'],
+      interaction_participants: ['interaction_participants_name_length', 'interaction_participants_role'],
       message_attachments: [
         'message_attachments_type',
         'message_attachments_inline', // CORE679 D8: was unnamed
@@ -759,7 +757,7 @@ describe('the messaging slice (CORE25 C1)', () => {
     await insert('message_attachments', att({ position: 1 }))
   })
 
-  it('inline is 0/1; author and fetch_metadata are JSON', async () => {
+  it('inline is 0/1; fetch_metadata is JSON', async () => {
     const t = await insert('threads', thread())
     const m = await insert('messages', message(t))
     const att = (over: Record<string, unknown>) => ({
@@ -773,9 +771,6 @@ describe('the messaging slice (CORE25 C1)', () => {
     })
     expect(await refuse('message_attachments', att({ inline: 2 }))).toMatch(/CHECK|constraint/i)
     expect(await refuse('message_attachments', att({ fetch_metadata: 'not json' }))).toMatch(/CHECK|constraint/i)
-    expect(await refuse('messages', message(t, { author: 'not json', external_id: 'a@y' }))).toMatch(
-      /CHECK|constraint/i,
-    )
     await insert('message_attachments', att({ fetch_metadata: '{"a":1}' }))
   })
 

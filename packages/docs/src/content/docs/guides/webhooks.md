@@ -109,7 +109,7 @@ Pass the response's `next_cursor` as `after` until it is `null`. `vibase events 
 | Who | Scopes |
 |---|---|
 | The subscribing agent | `webhooks:write`, `webhooks:read`, `events:read`, and the read scope of each subscribed type (`interactions:read` for `interaction.created`) |
-| The workflow's agent (the example) | `interactions:read`, `messages:read`, `connections:read`, `action_requests:read`, and `messages:request_approval` to propose a reply (`messages:write` to send directly) |
+| The workflow's agent (the example) | `interactions:read`, `identities:read`, `messages:read`, `connections:read`, `action_requests:read`, and `messages:request_approval` to propose a reply (`messages:write` to send directly) |
 
 The two can be the same agent or different ones. Keeping them apart means the key your workflow engine holds cannot change subscriptions.
 
