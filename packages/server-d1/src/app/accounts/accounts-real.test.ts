@@ -44,7 +44,7 @@ const connect = async (actor: string, mailbox: string) => {
     randomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)),
   }
   const out = await connectMailbox(
-    { binding: binding, credentials: credentialStoreFor({ CONTROL_DB: w.control }, org) },
+    { binding: binding, credentials: credentialStoreFor({ CONTROL_DB: w.control }) },
     env,
     {
       google_sub: `sub-${mailbox}`,

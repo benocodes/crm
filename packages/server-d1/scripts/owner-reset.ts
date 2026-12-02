@@ -11,7 +11,7 @@
 // Nothing here prints: it returns the outcome; the per-run secret is only ever handed to `issueResetLink` and is kept nowhere, and no error message holds a token or a URL.
 import { INVITATION_TTL_MS, invitationUrl, newInvitationToken, normaliseInvitationEmail } from '@vibase/api'
 import { uuidv7 } from '@vibase/storage'
-import { openControlDb, reissueOwnerInvitation, type D1Like } from '@vibase/storage-d1'
+import { openControlDb, readControlMarker, reissueOwnerInvitation, type D1Like } from '@vibase/storage-d1'
 import { AUTH_SECRET_MIN_LENGTH } from '../src/auth-config.js'
 import { ResetAuditError, issueResetLink } from './reset-link.js'
 
@@ -109,6 +109,12 @@ export async function ownerReset(p: OwnerResetParams): Promise<OwnerResetResult>
           )
         const org = (await one('select id from organizations limit 1'))?.id as string | undefined
         if (!org) throw new OwnerResetRefusal('the CRM database has no organisation: initialise it first (bootstrap)')
+        // [[CORE803]] 803.2, 803.3: invitation rows carry no organisation, so the control pairing is the one guard, judged before the first read of them.
+        const marker = await readControlMarker(openControlDb(control))
+        if (!marker || marker.organizationId !== org)
+          throw new OwnerResetRefusal(
+            `the control database is not paired with this instance's organisation (${marker ? `it is paired with ${marker.organizationId}` : 'it holds no marker'}): nothing was changed`,
+          )
         if (p.dryRun) return { kind: 'dry-run', action: 'invitation', email: wanted! }
         if (p.confirm && !(await p.confirm({ action: 'invitation', email: wanted! }))) return { kind: 'declined' }
         const { token, hash } = await newInvitationToken(
@@ -121,7 +127,6 @@ export async function ownerReset(p: OwnerResetParams): Promise<OwnerResetResult>
           id,
           auditId: newId(),
           newAuditId: newId,
-          organizationId: org,
           email: wanted!,
           role: 'owner',
           tokenHash: hash,

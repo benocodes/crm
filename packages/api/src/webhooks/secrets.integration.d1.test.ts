@@ -41,7 +41,6 @@ describe('what is shown (D12)', () => {
       'created_by',
       'event_types',
       'id',
-      'organization_id',
       'status',
       'updated_at',
       'url',
@@ -90,11 +89,7 @@ describe('what is stored (D12)', () => {
     expect(String(row.sealed)).not.toContain(made.secret)
     expect(await openToken(KEY_BYTES, String(row.sealed))).toBe(made.secret)
     expect(row.key_version).toBe(3)
-    expect([row.subscription_id, row.organization_id, row.created_by]).toEqual([
-      made.id,
-      k.e.organizationId,
-      k.e.userId,
-    ])
+    expect([row.subscription_id, row.created_by]).toEqual([made.id, k.e.userId])
   })
 
   it('each sealing has its own IV: the same plaintext twice would not seal alike, and the key version follows the variable', async () => {
@@ -176,9 +171,9 @@ describe('configuration (D12)', () => {
       const at = '2026-11-12T09:00:00.000Z'
       await bare.control
         .prepare(
-          "INSERT INTO webhook_subscriptions (id, created_at, updated_at, organization_id, created_by, agent_id, url, event_types, status) VALUES (?, ?, ?, ?, ?, ?, ?, '[\"task.created\"]', 'active')",
+          "INSERT INTO webhook_subscriptions (id, created_at, updated_at, created_by, agent_id, url, event_types, status) VALUES (?, ?, ?, ?, ?, ?, '[\"task.created\"]', 'active')",
         )
-        .bind(id, at, at, bare.e.organizationId, bare.e.userId, a, URL_OK)
+        .bind(id, at, at, bare.e.userId, a, URL_OK)
         .run()
       const rotated = await bare.owner('POST', `${BASE}/${id}/rotate-secret`)
       expect([rotated.status, rotated.body.error.code]).toEqual([501, 'webhooks_not_configured'])

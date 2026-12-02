@@ -325,7 +325,6 @@ describe('description per kind ([[CORE605]] D9)', () => {
 describe('withColumnFilters and its load checks (D6)', () => {
   const shape = {
     id: z.uuid(),
-    organization_id: z.uuid(), // a control resource's column: never a filter (see resolveColumnFilters)
     name: z.string(),
     note: z.string().nullable(),
     n: z.number().int().nullable(),
@@ -334,7 +333,6 @@ describe('withColumnFilters and its load checks (D6)', () => {
   }
   const columns = {
     id: 'uuid',
-    organization_id: 'uuid',
     name: 'text',
     note: 'text',
     n: 'integer',
@@ -342,7 +340,7 @@ describe('withColumnFilters and its load checks (D6)', () => {
     labels: 'string_array',
     deleted_at: 'timestamp',
   } as const
-  it('exposes exactly the record fields that are columns of a filterable kind, minus organization_id, with their nullability', () => {
+  it('exposes exactly the record fields that are columns of a filterable kind, with their nullability', () => {
     const got = resolveColumnFilters({ name: 'widgets', columns, record: { shape } })
     expect(Object.fromEntries(Object.entries(got).map(([k, v]) => [k, [v.kind, v.nullable]]))).toEqual({
       id: ['uuid', false],
@@ -367,14 +365,6 @@ describe('withColumnFilters and its load checks (D6)', () => {
     expect(() =>
       resolveColumnFilters({ name: 'widgets', columns, record: { shape }, filters: { zzz: { schema: z.string() } } }),
     ).toThrow('filters key "zzz" is not a filterable column of widgets')
-    expect(() =>
-      resolveColumnFilters({
-        name: 'widgets',
-        columns,
-        record: { shape },
-        filters: { organization_id: { schema: z.string() } },
-      }),
-    ).toThrow('filters key "organization_id" is not a filterable column of widgets')
     expect(() =>
       resolveColumnFilters({ name: 'widgets', columns, record: { shape }, filters: { blob: { schema: z.string() } } }),
     ).toThrow('filters key "blob" is not a filterable column of widgets')

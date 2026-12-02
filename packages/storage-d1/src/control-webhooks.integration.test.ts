@@ -20,7 +20,6 @@ import { openLocalD1, type LocalD1 } from './test/index.js'
 
 // [[CORE327]] groups 2 to 6 (P2 to P5): the control store's webhook reads and writes on a real control-plane D1 (Miniflare). `control_audit` refuses DELETE, so nothing is emptied between tests:
 // every test makes its own agent and ids.
-const ORG = '0190b2c4-0000-7000-8000-00000000a001'
 const ACTOR = '0190b2c4-0000-7000-8000-00000000b001'
 const NOW = '2026-11-15T10:00:00.000Z'
 const HOUR = 3_600_000
@@ -60,7 +59,6 @@ const newSub = (over: Partial<NewWebhookSubscription> = {}): NewWebhookSubscript
   id: nextId(),
   secretId: nextId(),
   auditId: nextId(),
-  organizationId: ORG,
   actorId: ACTOR,
   agentId: nextId(),
   url: URL_SECRET,
@@ -505,7 +503,6 @@ describe('group 4: reads', () => {
     const rec = await getWebhookSubscription(c(), { id: a.id })
     expect(rec).toEqual({
       id: a.id,
-      organizationId: ORG,
       agentId: a.agentId,
       url: URL_SECRET,
       eventTypes: ['interaction.created'],
@@ -610,7 +607,7 @@ describe('group 4: reads', () => {
       expectedUpdatedAt: NOW,
     })
     const b = await make()
-    const got = await listDispatchableWebhooks(c(), { organizationId: ORG, eligibleAgentIds: [a.agentId] })
+    const got = await listDispatchableWebhooks(c(), { eligibleAgentIds: [a.agentId] })
     expect(got).toEqual([
       {
         subscriptionId: a.id,
@@ -621,19 +618,15 @@ describe('group 4: reads', () => {
       },
     ])
     expect(
-      (await listDispatchableWebhooks(c(), { organizationId: ORG, eligibleAgentIds: [a.agentId, b.agentId] })).map(
-        (t) => t.subscriptionId,
-      ),
+      (await listDispatchableWebhooks(c(), { eligibleAgentIds: [a.agentId, b.agentId] })).map((t) => t.subscriptionId),
     ).toEqual([a.id, b.id].sort())
-    expect(await listDispatchableWebhooks(c(), { organizationId: ORG, eligibleAgentIds: [] })).toEqual([])
-    expect(await listDispatchableWebhooks(c(), { organizationId: nextId(), eligibleAgentIds: [a.agentId] })).toEqual([])
+    expect(await listDispatchableWebhooks(c(), { eligibleAgentIds: [] })).toEqual([])
   })
 
   it('deliveries: id order, status filter, after cursor, no lease columns; null for a subscription the caller cannot see; empty for one with none', async () => {
     const a = await make()
     const events = [nextId(), nextId(), nextId()]
     await applyWebhookDispatchPage(c(), {
-      organizationId: ORG,
       subscriptionId: a.id,
       createdBy: ACTOR,
       expectedCursor: a.cursorEventId,
@@ -670,7 +663,6 @@ describe('group 4: reads', () => {
 
 describe('group 5: machinery (P3, invariant 3)', () => {
   const page = (a: { id: string }, expectedCursor: string, eventIds: string[], now = NOW) => ({
-    organizationId: ORG,
     subscriptionId: a.id,
     createdBy: ACTOR,
     expectedCursor,
@@ -685,7 +677,6 @@ describe('group 5: machinery (P3, invariant 3)', () => {
   }
   const claim = (over: Partial<Parameters<typeof claimWebhookDeliveries>[1]> = {}) =>
     claimWebhookDeliveries(c(), {
-      organizationId: ORG,
       cutoff: NOW,
       now: NOW,
       limit: 100,
@@ -778,8 +769,6 @@ describe('group 5: machinery (P3, invariant 3)', () => {
     const res = await claim()
     expect(mine(p.a.id, res.rows)).toEqual([])
     expect(mine(d.a.id, res.rows).map((r) => r.deleted)).toEqual([true])
-    const none = await claim({ organizationId: nextId() })
-    expect(none).toEqual({ rows: [], dead: 0, totalDue: 0 })
   })
 
   it('a row whose attempts are spent ends dead with sender_failed instead of being leased', async () => {

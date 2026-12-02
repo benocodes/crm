@@ -144,7 +144,7 @@ beforeEach(async () => {
     randomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)),
   }
   connection = (
-    await connectMailbox({ binding: binding, credentials: credentialStoreFor({ CONTROL_DB: w.control }, org) }, e, {
+    await connectMailbox({ binding: binding, credentials: credentialStoreFor({ CONTROL_DB: w.control }) }, e, {
       google_sub: 'send-worker-owner',
       mailbox: 'owner@vibase.test',
       own_addresses: ['owner@vibase.test'],
@@ -194,7 +194,7 @@ it('production tick caps real Gmail work at two and the next tick serves the rem
   const captured = await runGmailSync(
     {
       binding,
-      credentials: credentialStoreFor({ CONTROL_DB: w.control }, org),
+      credentials: credentialStoreFor({ CONTROL_DB: w.control }),
       organizationId: org,
       objects: r2ObjectStore(bucket),
       streams: nodeStreams(),
@@ -451,7 +451,7 @@ it('API220 D24: the Gmail rail worst case plus a webhook backlog stays within 50
   const captured = await runGmailSync(
     {
       binding,
-      credentials: credentialStoreFor({ CONTROL_DB: w.control }, org),
+      credentials: credentialStoreFor({ CONTROL_DB: w.control }),
       organizationId: org,
       objects: r2ObjectStore(bucket),
       streams: nodeStreams(),
@@ -550,7 +550,7 @@ it('production cap includes dispatch plus immediate terminal reconciliation, wit
   await runGmailSync(
     {
       binding,
-      credentials: credentialStoreFor({ CONTROL_DB: w.control }, org),
+      credentials: credentialStoreFor({ CONTROL_DB: w.control }),
       organizationId: org,
       objects: r2ObjectStore(bucket),
       streams: nodeStreams(),

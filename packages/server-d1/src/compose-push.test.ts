@@ -92,7 +92,7 @@ async function boot() {
     target: {
       env: () => env0,
       binding: b,
-      credentials: credentialStoreFor({ CONTROL_DB: w.control }, link.organizationId),
+      credentials: credentialStoreFor({ CONTROL_DB: w.control }),
       d1: w.d1,
     },
   }

@@ -70,7 +70,7 @@ export async function eligibleSubscriptions(d: DispatchDeps): Promise<DispatchTa
       .filter((a) => agentScopeSet(d.registry, a.scopes).has({ resource: 'events', action: 'read' }))
       .map((a) => [a.id, a.scopes]),
   )
-  const rows = await d.port.dispatchable({ organizationId, eligibleAgentIds: [...scopesOf.keys()] })
+  const rows = await d.port.dispatchable({ eligibleAgentIds: [...scopesOf.keys()] })
   return rows.map((r) => ({ ...r, scopes: scopesOf.get(r.agentId) ?? [] }))
 }
 
@@ -111,7 +111,6 @@ export async function applyPage(d: DispatchDeps, plan: PagePlan): Promise<{ move
     return { moved: false }
   const { target, events } = plan
   return d.port.applyPage({
-    organizationId,
     subscriptionId: target.subscriptionId,
     createdBy: target.createdBy,
     expectedCursor: target.cursor,

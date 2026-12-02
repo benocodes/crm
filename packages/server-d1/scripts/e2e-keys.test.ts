@@ -14,14 +14,13 @@ afterAll(() => pair.dispose())
 describe('the e2e scripts key helper', () => {
   it('mints the key in control with its audit row and writes nothing to the CRM database', async () => {
     const key = 'vk_' + Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')
-    const ids = { organizationId: uuidv7(), agentId: uuidv7(), actorId: uuidv7() }
+    const ids = { agentId: uuidv7(), actorId: uuidv7() }
     const { id } = await mintControlKey(pair.control, { ...ids, key })
     const rows = async (db: WorkerPair['d1'], q: string) => ((await db.prepare(q).all()).results ?? []) as any[]
     expect(await rows(pair.control, 'select * from api_keys')).toMatchObject([
       {
         id,
         agent_id: ids.agentId,
-        organization_id: ids.organizationId,
         created_by: ids.actorId,
         prefix: key.slice(0, 11),
         key_hash: await hashApiKey(key),

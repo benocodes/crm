@@ -185,7 +185,6 @@ async function invite(
     await createInvitation(openControlDb(w.control), {
       id,
       auditId: uuidv7(),
-      organizationId: orgId,
       email,
       role,
       ...(agentId ? { agentId } : {}),
@@ -444,7 +443,6 @@ describe('an agent invitation links the existing agent (AGT702 D16, D20, D1, D2)
         id: uuidv7(),
         auditId: uuidv7(),
         actorId: systemId,
-        organizationId: orgId,
         agentId: inv.agentId!,
         keyHash: hash,
         prefix,

@@ -136,7 +136,6 @@ async function claimWave(
   },
 ): Promise<Claimed> {
   const claimed = await port.claim({
-    organizationId: a.organizationId,
     cutoff: a.cutoff,
     now: a.now,
     limit: a.limit,

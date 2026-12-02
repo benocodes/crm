@@ -60,7 +60,6 @@ const newKey = (over: Partial<NewApiKey> = {}): NewApiKey => ({
   id: nextId(),
   auditId: nextId(),
   actorId: ACTOR,
-  organizationId: ORG,
   agentId: nextId(),
   keyHash: hashOf(),
   prefix: 'vk_abcdefgh',
@@ -96,7 +95,6 @@ describe('group 1: schema (P1, D4)', () => {
       'id',
       'created_at',
       'updated_at',
-      'organization_id',
       'agent_id',
       'key_hash',
       'prefix',
@@ -112,11 +110,10 @@ describe('group 1: schema (P1, D4)', () => {
     const a = await make()
     const dup = await run(
       control,
-      'insert into api_keys (id, created_at, updated_at, organization_id, agent_id, key_hash, prefix, created_by) values (?, ?, ?, ?, ?, ?, ?, ?)',
+      'insert into api_keys (id, created_at, updated_at, agent_id, key_hash, prefix, created_by) values (?, ?, ?, ?, ?, ?, ?)',
       nextId(),
       NOW,
       NOW,
-      ORG,
       a.agentId,
       a.keyHash,
       'vk_',
@@ -125,13 +122,12 @@ describe('group 1: schema (P1, D4)', () => {
     expect(dup).toMatch(/UNIQUE/i)
   })
 
-  it('the CHECKs refuse a malformed id, organisation, agent, creator and timestamp', async () => {
+  it('the CHECKs refuse a malformed id, agent, creator and timestamp', async () => {
     const ins = (over: Record<string, string>) => {
       const v = {
         id: nextId(),
         created_at: NOW,
         updated_at: NOW,
-        organization_id: ORG,
         agent_id: nextId(),
         key_hash: hashOf(),
         prefix: 'vk_',
@@ -140,11 +136,10 @@ describe('group 1: schema (P1, D4)', () => {
       }
       return run(
         control,
-        'insert into api_keys (id, created_at, updated_at, organization_id, agent_id, key_hash, prefix, created_by) values (?, ?, ?, ?, ?, ?, ?, ?)',
+        'insert into api_keys (id, created_at, updated_at, agent_id, key_hash, prefix, created_by) values (?, ?, ?, ?, ?, ?, ?)',
         v.id,
         v.created_at,
         v.updated_at,
-        v.organization_id,
         v.agent_id,
         v.key_hash,
         v.prefix,
@@ -156,7 +151,6 @@ describe('group 1: schema (P1, D4)', () => {
       { id: 'not-a-uuid' },
       { created_at: 'yesterday' },
       { updated_at: '2026-11-16' },
-      { organization_id: 'x' },
       { agent_id: 'x' },
       { created_by: 'x' },
     ])
@@ -180,7 +174,6 @@ describe('group 2: insert writes the key and its audit row in one batch (P2, D9 
   it('writes the key row and exactly one api_key.created row, with no key, hash or hash fragment', async () => {
     const a = await make({ expiresAt: plus(NOW, HOUR) })
     expect(await keyRow(a.id)).toMatchObject({
-      organization_id: ORG,
       agent_id: a.agentId,
       key_hash: a.keyHash,
       prefix: 'vk_abcdefgh',
@@ -231,9 +224,7 @@ describe('group 3: revoke (P3)', () => {
     const a = await make()
     const later = plus(NOW, HOUR)
     const auditId = nextId()
-    expect(await revokeApiKey(c(), { id: a.id, organizationId: ORG, auditId, actorId: ACTOR, now: later })).toBe(
-      'revoked',
-    )
+    expect(await revokeApiKey(c(), { id: a.id, auditId, actorId: ACTOR, now: later })).toBe('revoked')
     expect(await keyRow(a.id)).toMatchObject({ revoked_at: later, updated_at: later })
     const log = (await audit(a.id)).filter((r) => r.action === 'api_key.revoked')
     expect(log).toHaveLength(1)
@@ -244,27 +235,18 @@ describe('group 3: revoke (P3)', () => {
   it('an already revoked key returns unchanged: no write, no audit row', async () => {
     const a = await make()
     const t1 = plus(NOW, HOUR)
-    expect(await revokeApiKey(c(), { id: a.id, organizationId: ORG, auditId: nextId(), actorId: ACTOR, now: t1 })).toBe(
-      'revoked',
-    )
+    expect(await revokeApiKey(c(), { id: a.id, auditId: nextId(), actorId: ACTOR, now: t1 })).toBe('revoked')
     const auditId = nextId()
-    expect(
-      await revokeApiKey(c(), { id: a.id, organizationId: ORG, auditId, actorId: ACTOR, now: plus(t1, HOUR) }),
-    ).toBe('already_revoked')
+    expect(await revokeApiKey(c(), { id: a.id, auditId, actorId: ACTOR, now: plus(t1, HOUR) })).toBe('already_revoked')
     expect(await keyRow(a.id)).toMatchObject({ revoked_at: t1, updated_at: t1 })
     expect((await audit(a.id)).filter((r) => r.action === 'api_key.revoked')).toHaveLength(1)
     expect((await rows('select count(*) as n from control_audit where id = ?', auditId))[0]!.n).toBe(0)
   })
 
-  it("a missing key, or another organisation's, is not_found and writes nothing", async () => {
+  it('a missing key is not_found and writes nothing', async () => {
     const a = await make()
     const auditId = nextId()
-    expect(await revokeApiKey(c(), { id: nextId(), organizationId: ORG, auditId, actorId: ACTOR, now: NOW })).toBe(
-      'not_found',
-    )
-    expect(await revokeApiKey(c(), { id: a.id, organizationId: nextId(), auditId, actorId: ACTOR, now: NOW })).toBe(
-      'not_found',
-    )
+    expect(await revokeApiKey(c(), { id: nextId(), auditId, actorId: ACTOR, now: NOW })).toBe('not_found')
     expect((await keyRow(a.id))!.revoked_at).toBeNull()
     expect((await rows('select count(*) as n from control_audit where id = ?', auditId))[0]!.n).toBe(0)
   })
@@ -276,9 +258,7 @@ describe('group 3: revoke (P3)', () => {
     const store = racing(() =>
       control.prepare('update api_keys set updated_at = ? where id = ?').bind(bumped, a.id).run(),
     )
-    expect(
-      await revokeApiKey(store, { id: a.id, organizationId: ORG, auditId, actorId: ACTOR, now: plus(NOW, HOUR) }),
-    ).toBe('drifted')
+    expect(await revokeApiKey(store, { id: a.id, auditId, actorId: ACTOR, now: plus(NOW, HOUR) })).toBe('drifted')
     expect(await keyRow(a.id)).toMatchObject({ revoked_at: null, updated_at: bumped })
     expect((await rows('select count(*) as n from control_audit where id = ?', auditId))[0]!.n).toBe(0)
   })
@@ -290,7 +270,7 @@ describe('group 3: revoke (P3)', () => {
     const store = racing(() =>
       control.prepare('update api_keys set revoked_at = ?, updated_at = ? where id = ?').bind(now, now, a.id).run(),
     )
-    expect(await revokeApiKey(store, { id: a.id, organizationId: ORG, auditId, actorId: ACTOR, now })).toBe('drifted')
+    expect(await revokeApiKey(store, { id: a.id, auditId, actorId: ACTOR, now })).toBe('drifted')
     expect(await keyRow(a.id)).toMatchObject({ revoked_at: now, updated_at: now })
     expect((await rows('select count(*) as n from control_audit where id = ?', auditId))[0]!.n).toBe(0)
   })
@@ -302,9 +282,7 @@ describe('group 3: revoke (P3)', () => {
     const store = racing(() =>
       control.prepare('update api_keys set revoked_at = ? where id = ?').bind(theirs, a.id).run(),
     )
-    expect(
-      await revokeApiKey(store, { id: a.id, organizationId: ORG, auditId, actorId: ACTOR, now: plus(NOW, HOUR) }),
-    ).toBe('drifted')
+    expect(await revokeApiKey(store, { id: a.id, auditId, actorId: ACTOR, now: plus(NOW, HOUR) })).toBe('drifted')
     expect(await keyRow(a.id)).toMatchObject({ revoked_at: theirs, updated_at: NOW })
     expect((await rows('select count(*) as n from control_audit where id = ?', auditId))[0]!.n).toBe(0)
   })
@@ -314,7 +292,6 @@ describe('group 3: revoke (P3)', () => {
     expect(
       await revokeApiKey(c(), {
         id: a.id,
-        organizationId: ORG,
         auditId: nextId(),
         actorId: ACTOR,
         now: plus(NOW, HOUR),
@@ -332,7 +309,6 @@ describe('group 4: lookup by hash and the stamp (P4, P5)', () => {
     const revoked = await make()
     await revokeApiKey(c(), {
       id: revoked.id,
-      organizationId: ORG,
       auditId: nextId(),
       actorId: ACTOR,
       now: plus(NOW, MIN),
@@ -340,7 +316,6 @@ describe('group 4: lookup by hash and the stamp (P4, P5)', () => {
     expect(await findApiKeyByHash(c(), live.keyHash)).toEqual({
       id: live.id,
       agentId: live.agentId,
-      organizationId: ORG,
       lastUsedAt: null,
       revokedAt: null,
       expiresAt: null,
@@ -373,18 +348,17 @@ describe('group 4: lookup by hash and the stamp (P4, P5)', () => {
 
 describe('group 5: list and get as the CRM resource reads them', () => {
   it('the same rows, order, paging and agent filter as the CRM read over the same seeded keys, never key_hash', async () => {
-    const ORG2 = '0190b2c4-0000-7000-8000-00000000a0ff'
     const USER = '0190b2c4-0000-7000-8000-00000000b0ff'
     const AG1 = nextId()
     const AG2 = nextId()
-    await seedDeployment(crm, { organizationId: ORG2 })
+    await run(control, 'delete from api_keys') // the table holds one organisation's keys: nothing scopes this list but the table's own rows
+    await seedDeployment(crm, { organizationId: ORG })
     await seedPrincipal(crm, { id: USER, kind: 'user' })
     await seedAgent(crm, { id: AG1, createdBy: USER })
     await seedAgent(crm, { id: AG2, createdBy: USER })
     const made: NewApiKey[] = []
     for (const [i, agentId] of [AG1, AG2, AG1, AG2, AG1].entries()) {
       const k = newKey({
-        organizationId: ORG2,
         agentId,
         actorId: USER,
         expiresAt: i === 3 ? plus(NOW, HOUR) : null,
@@ -403,7 +377,6 @@ describe('group 5: list and get as the CRM resource reads them', () => {
         .slice(0, a.limit)
         .map((k) => ({
           id: k.id,
-          organizationId: k.organizationId,
           agentId: k.agentId,
           prefix: k.prefix,
           lastUsedAt: null,
@@ -428,40 +401,35 @@ describe('group 5: list and get as the CRM resource reads them', () => {
         { limit: 1, agentId: AG2 },
       ],
     ] as const) {
-      expect(await listApiKeys(c(), { organizationId: ORG2, ...q })).toEqual(await crmRead(crmQ))
+      expect(await listApiKeys(c(), { ...q })).toEqual(await crmRead(crmQ))
     }
-    const first = await listApiKeys(c(), { organizationId: ORG2, limit: 2 })
+    const first = await listApiKeys(c(), { limit: 2 })
     const next = { after: first[1]!.id, limit: 10 }
-    expect(await listApiKeys(c(), { organizationId: ORG2, ...next })).toEqual(await crmRead(next))
-    expect((await listApiKeys(c(), { organizationId: ORG2, limit: 10 })).map((r) => r.id)).toEqual(
-      made.map((k) => k.id).sort(),
-    )
-    expect(JSON.stringify(await listApiKeys(c(), { organizationId: ORG2, limit: 10 }))).not.toContain('keyHash')
-    expect(JSON.stringify(await listApiKeys(c(), { organizationId: ORG2, limit: 10 }))).not.toContain(made[0]!.keyHash)
+    expect(await listApiKeys(c(), { ...next })).toEqual(await crmRead(next))
+    expect((await listApiKeys(c(), { limit: 10 })).map((r) => r.id)).toEqual(made.map((k) => k.id).sort())
+    expect(JSON.stringify(await listApiKeys(c(), { limit: 10 }))).not.toContain('keyHash')
+    expect(JSON.stringify(await listApiKeys(c(), { limit: 10 }))).not.toContain(made[0]!.keyHash)
     // get
     const one = made[3]!
-    expect(await getApiKey(c(), { id: one.id, organizationId: ORG2 })).toEqual(
-      (await crmRead({ limit: 10 })).find((r) => r.id === one.id),
-    )
-    expect(await getApiKey(c(), { id: one.id, organizationId: ORG })).toBeNull()
-    expect(await getApiKey(c(), { id: nextId(), organizationId: ORG2 })).toBeNull()
-    expect(JSON.stringify(await getApiKey(c(), { id: one.id, organizationId: ORG2 }))).not.toContain(one.keyHash)
+    expect(await getApiKey(c(), { id: one.id })).toEqual((await crmRead({ limit: 10 })).find((r) => r.id === one.id))
+    expect(await getApiKey(c(), { id: nextId() })).toBeNull()
+    expect(JSON.stringify(await getApiKey(c(), { id: one.id }))).not.toContain(one.keyHash)
   })
 
-  it('an organisation with no keys lists nothing', async () => {
-    expect(await listApiKeys(c(), { organizationId: nextId(), limit: 10 })).toEqual([])
+  it('an empty table lists nothing', async () => {
+    await run(control, 'delete from api_keys')
+    expect(await listApiKeys(c(), { limit: 10 })).toEqual([])
   })
 })
 
 describe('group 6: list sorts, orders and filters (CORE351 P4)', () => {
-  const ORG3 = '0190b2c4-0000-7000-8000-00000000a0c3'
   const seeded: Array<NewApiKey & { lastUsedAt: string | null; revokedAt: string | null }> = []
   const AGS = [nextId(), nextId()]
   beforeAll(async () => {
+    await run(control, 'delete from api_keys')
     // ten keys: ties on updated_at, nulls in last_used_at and expires_at, two agents, one revoked
     for (let i = 0; i < 10; i++) {
       const k = newKey({
-        organizationId: ORG3,
         agentId: AGS[i % 2]!,
         prefix: i % 3 === 0 ? 'vk_alpha' : 'vk_beta',
         expiresAt: i % 4 === 0 ? null : plus(NOW, (i % 3) * HOUR),
@@ -481,8 +449,7 @@ describe('group 6: list sorts, orders and filters (CORE351 P4)', () => {
       seeded.push({ ...k, lastUsedAt, revokedAt })
     }
   })
-  const page = async (a: Omit<Parameters<typeof listApiKeys>[1], 'organizationId'>) =>
-    (await listApiKeys(c(), { organizationId: ORG3, ...a })).map((r) => r.id)
+  const page = async (a: Parameters<typeof listApiKeys>[1]) => (await listApiKeys(c(), { ...a })).map((r) => r.id)
 
   it('the column sorts order by the value, null first ascending and last descending, ties by id in the same direction', async () => {
     const col = (name: 'last_used_at' | 'expires_at' | 'updated_at' | 'created_at') =>
@@ -515,7 +482,6 @@ describe('group 6: list sorts, orders and filters (CORE351 P4)', () => {
   it('a position continues exactly after the last row of the previous page, for a null and a non-null value', async () => {
     for (const order of ['asc', 'desc'] as const) {
       const all = await listApiKeys(c(), {
-        organizationId: ORG3,
         sort: { column: 'last_used_at', order, position: null },
         limit: 20,
       })
@@ -561,7 +527,6 @@ describe('group 6: list sorts, orders and filters (CORE351 P4)', () => {
   it('a column that is not a filterable column is refused before any SQL is built', async () => {
     await expect(
       listApiKeys(c(), {
-        organizationId: ORG3,
         filters: [{ column: 'key_hash', not: false, op: 'eq', value: 'x' } as unknown as ApiKeyFilter],
         limit: 5,
       }),

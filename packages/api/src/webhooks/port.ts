@@ -7,7 +7,6 @@ export type WebhookStatus = 'active' | 'paused' | 'disabled'
 export type WebhookDeliveryStatus = 'pending' | 'delivered' | 'dead' | 'cancelled'
 export interface WebhookSubscriptionRecord {
   id: string
-  organizationId: string
   agentId: string
   url: string
   eventTypes: string[]
@@ -64,7 +63,6 @@ export interface NewWebhookSubscription {
   id: string
   secretId: string
   auditId: string
-  organizationId: string
   /** The calling principal: `created_by` of every row and the audit `actor_id`. */
   actorId: string
   agentId: string
@@ -127,9 +125,8 @@ export interface WebhooksPort {
     subscriptionIds: string[]
     inForceAt?: string
   }): Promise<Array<{ subscriptionId: string; sealed: string; createdAt: string }>>
-  dispatchable(a: { organizationId: string; eligibleAgentIds: string[] }): Promise<WebhookDispatchTarget[]>
+  dispatchable(a: { eligibleAgentIds: string[] }): Promise<WebhookDispatchTarget[]>
   applyPage(a: {
-    organizationId: string
     subscriptionId: string
     createdBy: string
     expectedCursor: string
@@ -137,7 +134,6 @@ export interface WebhooksPort {
     now: string
   }): Promise<{ moved: boolean }>
   claim(a: {
-    organizationId: string
     cutoff: string
     now: string
     limit: number

@@ -7,7 +7,6 @@ import { withColumnFilters } from '../storage/column-filters.js'
 // Never key_hash (a secret column: the type rejects it here), never the plaintext key: it exists only in the create response.
 export const apiKeyRecord = z.object({
   id: z.uuid(),
-  organization_id: z.uuid(),
   agent_id: z.uuid(),
   prefix: z.string(),
   last_used_at: z.string().nullable(),
@@ -27,7 +26,6 @@ export const API_KEY_COLUMN_KINDS = {
   id: 'uuid',
   created_at: 'timestamp',
   updated_at: 'timestamp',
-  organization_id: 'uuid',
   agent_id: 'uuid',
   prefix: 'text',
   last_used_at: 'timestamp',

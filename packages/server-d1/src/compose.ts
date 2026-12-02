@@ -323,9 +323,9 @@ function withBearerCors(res: Response, origin: string): Response {
  * [[CORE758]] D8: the connection credentials' port, over the Worker's control binding (never `DB`) and the instance's organisation, which the caller takes from its CRM binding (the deployment row).
  * The OAuth callback, the connection delete and every token resolver (the sync run, the watch renewal, the send transport) are handed one of these.
  */
-export function credentialStoreFor(env: Pick<D1WorkerEnv, 'CONTROL_DB'>, organizationId: string): CredentialStore {
+export function credentialStoreFor(env: Pick<D1WorkerEnv, 'CONTROL_DB'>): CredentialStore {
   if (!env.CONTROL_DB) throw new Error('the credential store needs the CONTROL_DB binding')
-  return credentialStore(openControlDb(env.CONTROL_DB), organizationId)
+  return credentialStore(openControlDb(env.CONTROL_DB))
 }
 
 /**
@@ -441,6 +441,8 @@ export function composeD1Worker(
         ? { settings: { read: () => readConnectorSettings(control, GMAIL_DEFINITION.connector), clock } }
         : {}),
     })
+  /** [[CORE803]] 803.3: what the rail tick sends through while the control database is not paired with this one: nothing is read from control, and each attempt is retried by a later tick. */
+  const UNPAIRED_TRANSPORTS: TransportRegistry = { gmail: { resolve: async () => TRANSPORT_UNAVAILABLE } }
   // [[AGT8]] D52/D70: the real Gmail transport is shared by waitUntil and cron; test transports only arrive through `deps`.
   const transportsFor = (
     binding: D1Binding,
@@ -471,7 +473,7 @@ export function composeD1Worker(
           if (!controlDb) return TRANSPORT_UNAVAILABLE
           return gmailTransport({
             binding,
-            credentials: credentialStoreFor({ CONTROL_DB: controlDb }, binding.organizationId),
+            credentials: credentialStoreFor({ CONTROL_DB: controlDb }),
             organizationId: binding.organizationId,
             config,
             objects: r2ObjectStore(counted ? counted.bodies : env.BODIES!),
@@ -800,7 +802,7 @@ export function composeD1Worker(
   const googleKeys = createGoogleKeyCache({ fetch: deps.fetch ?? ((input, init) => fetch(input, init)), now: clock })
   const buildApp = (binding: D1Binding, googleFetch: typeof fetch | undefined): App => {
     // [[CORE758]] D8: one store for this app. Null only without CONTROL_DB, where every route but the health check and the documents is already refused.
-    const credentials = env.CONTROL_DB ? credentialStoreFor(env, binding.organizationId) : null
+    const credentials = env.CONTROL_DB ? credentialStoreFor(env) : null
     return createApp({
       credentials,
       storage: () => binding,
@@ -883,6 +885,9 @@ export function composeD1Worker(
 
   /** Re-resolved by every Workflow step ([[CHN5]] D11): nothing here is ever returned from a step. Throws (retryably) when the deployment cannot sync. */
   async function gmailSyncRuntime(googleFetch: typeof fetch | undefined): Promise<GmailSyncRuntime> {
+    // [[CORE803]] 803.3: the control pairing is judged before the first control read; a step that cannot prove it throws, which the Workflow retries.
+    const why = control ? await controlCondition(control, env.DB) : 'no_binding'
+    if (why !== 'ok') throw new Error(`Gmail sync cannot run: control plane ${why}`)
     const { config: c } = await gmailLoader.load()
     if (!c) throw new Error('Gmail is not configured on this deployment')
     if (!env.GMAIL_SYNC) throw new Error('the GMAIL_SYNC Workflow binding is missing')
@@ -892,7 +897,7 @@ export function composeD1Worker(
     return {
       pages: {
         binding: found.binding,
-        credentials: credentialStoreFor(env, found.organizationId),
+        credentials: credentialStoreFor(env),
         organizationId: found.organizationId,
         objects: r2ObjectStore(env.BODIES),
         streams: deps.streams ?? workerdStreams(),
@@ -963,21 +968,36 @@ export function composeD1Worker(
       ...(deps.extend ? { extend: deps.extend } : {}),
     })
     let failure: unknown
+    // [[CORE803]] 803.3: the control pairing is judged before the tick's first control read (the Gmail loader's settings, a credential). Unpaired, the tick's Gmail sends wait (retried by a later tick) and the webhooks are skipped.
+    let controlWhy: ControlCondition | 'no_binding' | 'failed' = 'no_binding'
+    let controlFailure: unknown
+    try {
+      if (controlCounted) controlWhy = await controlCondition(controlCounted, db)
+    } catch (err) {
+      console.error(
+        `[cron] ${controller.cron}: webhooks skipped, control check failed: ${err instanceof Error ? err.name : 'error'}`,
+      )
+      controlWhy = 'failed'
+      controlFailure = err
+    }
     try {
       const out = await railTick({
         binding: found.binding,
         registry: railRegistry,
-        transports: transportsFor(found.binding, {
-          budget,
-          fetch: outbound,
-          control: env.CONTROL_DB ? countD1(env.CONTROL_DB, budget) : undefined,
-          bodies: countCalls(
-            env.BODIES ?? ({} as R2BucketLike),
-            ['get', 'put', 'delete', 'createMultipartUpload'],
-            budget,
-          ),
-          instances: env.GMAIL_SYNC ? countCalls(env.GMAIL_SYNC, ['create'], budget) : undefined,
-        }),
+        transports:
+          controlWhy === 'ok' || controlWhy === 'no_binding' || deps.transports
+            ? transportsFor(found.binding, {
+                budget,
+                fetch: outbound,
+                control: env.CONTROL_DB ? countD1(env.CONTROL_DB, budget) : undefined,
+                bodies: countCalls(
+                  env.BODIES ?? ({} as R2BucketLike),
+                  ['get', 'put', 'delete', 'createMultipartUpload'],
+                  budget,
+                ),
+                instances: env.GMAIL_SYNC ? countCalls(env.GMAIL_SYNC, ['create'], budget) : undefined,
+              })
+            : UNPAIRED_TRANSPORTS,
         clock,
         newId,
         ...(deps.transports ? {} : { dueLimit: 2 }),
@@ -992,16 +1012,9 @@ export function composeD1Worker(
     // [[CORE337]] P2: webhook dispatch and the sender run only when the request path's control conditions hold (binding, control migrations current or ahead, the marker paired with the CRM's); otherwise both
     // are skipped with one line naming the reason. The sweeps above and below run as they do.
     let tickPort: ReturnType<typeof webhookStore> | null = null
-    try {
-      const why = controlCounted ? await controlCondition(controlCounted, db) : 'no_binding'
-      if (why === 'ok' && controlCounted) tickPort = webhookStore(controlCounted)
-      else console.log(`[cron] ${controller.cron}: webhooks skipped, control plane: ${why}`)
-    } catch (err) {
-      console.error(
-        `[cron] ${controller.cron}: webhooks skipped, control check failed: ${err instanceof Error ? err.name : 'error'}`,
-      )
-      failure ??= err
-    }
+    if (controlWhy === 'failed') failure ??= controlFailure
+    else if (controlWhy === 'ok' && controlCounted) tickPort = webhookStore(controlCounted)
+    else console.log(`[cron] ${controller.cron}: webhooks skipped, control plane: ${controlWhy}`)
     if (tickPort) {
       try {
         // At most half of what the rail left (D24); the sender takes the rest.
@@ -1079,6 +1092,12 @@ export function composeD1Worker(
       return
     }
     try {
+      // [[CORE803]] 803.3: the control pairing is judged before the first control read (the loader's settings, a credential): unpaired, the tick skips, as the rail tick's webhooks do.
+      const why = control ? await controlCondition(control, env.DB) : 'no_binding'
+      if (why !== 'ok') {
+        console.log(`[cron] ${controller.cron}: skipped, control plane: ${why}`)
+        return
+      }
       if (!(await gmailLoader.load()).config || !env.GMAIL_SYNC) {
         console.log(`[cron] ${controller.cron}: Gmail work skipped (Gmail or the GMAIL_SYNC binding is not configured)`)
         return
@@ -1108,7 +1127,7 @@ export function composeD1Worker(
           const cronFetch = recording.fetchFor({ id: `cron-${at}`, start: new Date(at) })
           const renewed = await renewWatches({
             binding: found.binding,
-            credentials: credentialStoreFor(env, found.organizationId),
+            credentials: credentialStoreFor(env),
             organizationId: found.organizationId,
             clock,
             newId,

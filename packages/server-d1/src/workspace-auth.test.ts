@@ -349,9 +349,9 @@ describe('me.get for an API-key agent (spec me.get)', () => {
     // [[CORE329]]: keys live in the control plane only.
     await w.control
       .prepare(
-        'insert into api_keys (id, created_at, updated_at, organization_id, agent_id, key_hash, prefix, created_by) values (?, ?, ?, ?, ?, ?, ?, ?)',
+        'insert into api_keys (id, created_at, updated_at, agent_id, key_hash, prefix, created_by) values (?, ?, ?, ?, ?, ?, ?)',
       )
-      .bind(uuidv7(NOW), at, at, org.organizationId, agentId, secret.hash, secret.prefix, sys)
+      .bind(uuidv7(NOW), at, at, agentId, secret.hash, secret.prefix, sys)
       .run()
     const res = await call(worker({ AUTH_PROVIDER: '' }), 'GET', '/meta/v1/me', secret.key)
     expect(res.status).toBe(200)

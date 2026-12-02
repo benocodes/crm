@@ -45,7 +45,8 @@ describe('each bootstrap path mints its key on the control plane (CORE356 group 
     expect(r.key).toMatch(/^vk_/)
     expect(await counts()).toEqual({ ctlKeys: 1, audit: 1, orgs: 1, events: 0 })
     const [key] = await rows(pair.control, 'select * from api_keys')
-    expect(key).toMatchObject({ id: r.apiKeyId, agent_id: r.agentId, organization_id: r.organizationId })
+    expect(key).toMatchObject({ id: r.apiKeyId, agent_id: r.agentId })
+    expect(key).not.toHaveProperty('organization_id')
     const actor =
       path === 'none'
         ? r.userId

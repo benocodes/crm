@@ -35,7 +35,6 @@ export interface ConnectorSettingsDeletion {
   now: string
 }
 export interface ConnectorSettingsChange extends ConnectorSettingsDeletion {
-  organizationId: string
   set: readonly ConnectorSettingValue[]
   clear: readonly string[]
 }
@@ -275,7 +274,6 @@ export function gmailSettingsHandler(deps: ConnectorSettingsHandlerDeps) {
     }
     await port.apply({
       connector: CONNECTOR,
-      organizationId,
       actorId: c.var.principal.actor.id,
       auditId: deps.newId(),
       now: deps.clock().toISOString(),

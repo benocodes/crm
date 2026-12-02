@@ -7,7 +7,6 @@ export type InvitationRole = 'owner' | 'member' | 'agent'
 /** An invitation as the control plane holds it, without its token or token hash. Timestamps are ISO-8601 text. */
 export interface InvitationRow {
   id: string
-  organizationId: string
   email: string
   role: InvitationRole
   expiresAt: string
@@ -24,7 +23,6 @@ export type InvitationDelivery = 'link' | 'email'
 export interface InvitationInsert {
   id: string
   auditId: string
-  organizationId: string
   email: string
   role: InvitationRole
   tokenHash: string

@@ -21,11 +21,10 @@ export interface ApiKeyState {
   revokedAt: string | null
   expiresAt: string | null
 }
-/** The immutable mapping of a key (id, agent, organisation) and its mutable fields as read. */
+/** The immutable mapping of a key (id, agent) and its mutable fields as read. */
 export interface ApiKeyLookup extends ApiKeyState {
   id: string
   agentId: string
-  organizationId: string
 }
 export interface ApiKeyControlPort {
   /** The key behind a hash; `null` when control has none. */
@@ -91,8 +90,8 @@ export function createApiKeyAuthenticator(opts: {
   const { port } = opts
   if (!port) return async () => null
   const max = opts.maxEntries ?? API_KEY_CACHE_MAX_ENTRIES
-  const cache = new Map<string, { id: string; agentId: string; organizationId: string }>()
-  const remember = (hash: string, m: { id: string; agentId: string; organizationId: string }) => {
+  const cache = new Map<string, { id: string; agentId: string }>()
+  const remember = (hash: string, m: { id: string; agentId: string }) => {
     cache.delete(hash)
     cache.set(hash, m)
     while (cache.size > max) cache.delete(cache.keys().next().value as string)
@@ -104,7 +103,7 @@ export function createApiKeyAuthenticator(opts: {
   /** P1 (a): the rules over a control key's state and its agent. A valid key last used a minute ago or never is stamped in control. */
   async function judge(
     storage: StorageBinding,
-    m: { id: string; agentId: string; organizationId: string },
+    m: { id: string; agentId: string },
     state: ApiKeyState,
     agent: AgentRow | null,
     now: Date,
@@ -113,14 +112,14 @@ export function createApiKeyAuthenticator(opts: {
     if (state.expiresAt !== null && Date.parse(state.expiresAt) <= now.getTime()) return null
     // [[CORE573]] D14: a delegated agent's key (issued before D13, or seeded) fails as a revoked one does; the key row is untouched.
     if (!agent || agent.disabled || agent.delegated) return null
-    // [[CORE799]] 799.3: an agent row carries no organisation any more, so the key's organisation is compared with the one this database serves: a key of another organisation is a revoked one.
-    if (storage.kind === 'd1' && storage.organizationId !== m.organizationId) return null
+    // [[CORE803]] 803.2: a key row carries no organisation; the control pairing check (control marker = CRM marker, composition's) is the one guard, so the principal's organisation is the binding's. Only a D1 binding has one (the parked Postgres composition has no control store).
+    if (storage.kind !== 'd1') return null
     const cutoff = now.getTime() - LAST_USED_THROTTLE_MS
     if (state.lastUsedAt === null || Date.parse(state.lastUsedAt) < cutoff)
       await port!.stampUsed({ id: m.id, now: now.toISOString() })
     return {
       actor: { id: m.agentId, kind: 'agent' },
-      organizationId: m.organizationId,
+      organizationId: storage.organizationId,
       scopes: ScopeSet.parse(agent.scopes),
     }
   }
@@ -139,7 +138,7 @@ export function createApiKeyAuthenticator(opts: {
     }
     const found = await port.findByHash(hash)
     if (!found) return null
-    const m = { id: found.id, agentId: found.agentId, organizationId: found.organizationId }
+    const m = { id: found.id, agentId: found.agentId }
     remember(hash, m)
     return judge(storage, m, found, await readAgent(storage, m.agentId), env.now)
   }

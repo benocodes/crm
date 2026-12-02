@@ -159,7 +159,7 @@ try {
     randomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)),
   }
   const connection = (
-    await connectMailbox({ binding, credentials: credentialStore(openControlDb(control), org) }, env, {
+    await connectMailbox({ binding, credentials: credentialStore(openControlDb(control)) }, env, {
       google_sub: 'e2e-mailbox',
       mailbox: 'owner@vibase.test',
       own_addresses: ['owner@vibase.test'],
@@ -174,7 +174,7 @@ try {
       secret = 'vk_' + Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')
     await seedAgent(d1, { id, createdBy: owner, name, scopes })
     // [[CORE356]] P5: the key is minted on CONTROL_DB through the control store.
-    await mintControlKey(control, { organizationId: org, agentId: id, actorId: owner, key: secret })
+    await mintControlKey(control, { agentId: id, actorId: owner, key: secret })
     return { id, secret }
   }
   const writer = await actor('composer', ['messages:read', 'messages:write', 'action_requests:read'])

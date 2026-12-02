@@ -193,7 +193,6 @@ export async function bootstrapD1(
       id,
       auditId: newId(),
       newAuditId: newId,
-      organizationId: link.organizationId,
       email,
       role: 'owner',
       tokenHash: hash,

@@ -23,7 +23,6 @@ const SCOPE_STRING = /^[a-z][a-z0-9_]*:(read|read_metadata|request_approval|writ
 
 export const webhookRecord = z.object({
   id: z.uuid(),
-  organization_id: z.uuid(),
   agent_id: z
     .uuid()
     .describe('The agent that owns the subscription: it receives only event types it could read itself.'),
@@ -198,7 +197,6 @@ function checkUrl(runtime: WebhooksRuntime | null, raw: string): void {
 
 const recordOf = (r: WebhookSubscriptionRecord): z.infer<typeof webhookRecord> => ({
   id: r.id,
-  organization_id: r.organizationId,
   agent_id: r.agentId,
   url: r.url,
   event_types: r.eventTypes,
@@ -313,7 +311,6 @@ async function createOperation(
     id,
     secretId: env.newId(),
     auditId: env.newId(),
-    organizationId: env.organizationId,
     actorId: env.actor.id,
     agentId,
     url: body.url,
@@ -328,7 +325,6 @@ async function createOperation(
     throw new ApiError(409, 'webhook_limit', `an agent may have ${MAX_SUBSCRIPTIONS_PER_AGENT} webhook subscriptions`)
   return {
     id,
-    organization_id: env.organizationId,
     agent_id: agentId,
     url: body.url,
     event_types: types,

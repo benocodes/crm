@@ -138,7 +138,6 @@ export async function openApiKeyKit(options: ApiKeyKitOptions = {}): Promise<Api
         id: uuidv7(),
         created_at: at,
         updated_at: at,
-        organization_id: e.organizationId,
         agent_id: e.agentId,
         key_hash: hash,
         prefix,

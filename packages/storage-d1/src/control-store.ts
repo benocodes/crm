@@ -108,7 +108,6 @@ export type InvitationRole = 'owner' | 'member' | 'agent'
 /** An invitation as the control plane holds it, without its token or token hash (neither is ever read back). Timestamps are ISO-8601 text. */
 export interface InvitationRecord {
   id: string
-  organizationId: string
   email: string
   role: InvitationRole
   expiresAt: string
@@ -126,7 +125,6 @@ export interface NewInvitation {
   id: string
   /** The `control_audit` row written in the same batch. */
   auditId: string
-  organizationId: string
   email: string
   role: InvitationRole
   tokenHash: string
@@ -140,11 +138,9 @@ export interface NewInvitation {
   now: string
 }
 
-const COLUMNS =
-  'id, organization_id, email, role, expires_at, created_by, created_at, accepted_at, revoked_at, delivery, agent_id'
+const COLUMNS = 'id, email, role, expires_at, created_by, created_at, accepted_at, revoked_at, delivery, agent_id'
 const recordOf = (r: Record<string, unknown>): InvitationRecord => ({
   id: r.id as string,
-  organizationId: r.organization_id as string,
   email: r.email as string,
   role: r.role as InvitationRole,
   expiresAt: r.expires_at as string,
@@ -194,13 +190,12 @@ const insertStatements = (d1: D1Like, a: NewInvitation): D1PreparedLike[] => [
   // Guarded insert: nothing is written when another live invitation holds the address (the one-live-per-email rule, judged in the same statement that writes).
   d1
     .prepare(
-      `insert into invitations (id, organization_id, email, role, expires_at, created_by, created_at, accepted_at, revoked_at, token_hash, delivery, agent_id)
-       select ?, ?, ?, ?, ?, ?, ?, null, null, ?, ?, ?
+      `insert into invitations (id, email, role, expires_at, created_by, created_at, accepted_at, revoked_at, token_hash, delivery, agent_id)
+       select ?, ?, ?, ?, ?, ?, null, null, ?, ?, ?
        where not exists (select 1 from invitations where email = ? and ${LIVE})`,
     )
     .bind(
       a.id,
-      a.organizationId,
       a.email,
       a.role,
       a.expiresAt,
@@ -658,7 +653,6 @@ export type WebhookStatus = 'active' | 'paused' | 'disabled'
 export type WebhookDeliveryStatus = 'pending' | 'delivered' | 'dead' | 'cancelled'
 export interface WebhookSubscriptionRecord {
   id: string
-  organizationId: string
   agentId: string
   url: string
   eventTypes: string[]
@@ -717,7 +711,6 @@ export interface NewWebhookSubscription {
   id: string
   secretId: string
   auditId: string
-  organizationId: string
   /** The calling principal: `created_by` of every row and the audit `actor_id`. */
   actorId: string
   agentId: string
@@ -743,10 +736,9 @@ export interface WebhookChange {
   ownerAgentId?: string
 }
 
-const WEBHOOK_COLUMNS = 'id, organization_id, agent_id, url, event_types, status, created_by, created_at, updated_at'
+const WEBHOOK_COLUMNS = 'id, agent_id, url, event_types, status, created_by, created_at, updated_at'
 const webhookOf = (r: Record<string, unknown>): WebhookSubscriptionRecord => ({
   id: r.id as string,
-  organizationId: r.organization_id as string,
   agentId: r.agent_id as string,
   url: r.url as string,
   eventTypes: JSON.parse(r.event_types as string) as string[],
@@ -784,15 +776,14 @@ export async function createWebhookSubscription(c: ControlDb, a: NewWebhookSubsc
   const results = await d1.batch([
     d1
       .prepare(
-        `insert into webhook_subscriptions (id, created_at, updated_at, organization_id, created_by, agent_id, url, event_types, status, deleted_at)
-         select ?, ?, ?, ?, ?, ?, ?, ?, 'active', null
+        `insert into webhook_subscriptions (id, created_at, updated_at, created_by, agent_id, url, event_types, status, deleted_at)
+         select ?, ?, ?, ?, ?, ?, ?, 'active', null
          where (select count(*) from webhook_subscriptions where agent_id = ? and deleted_at is null) < ?`,
       )
       .bind(
         a.id,
         a.now,
         a.now,
-        a.organizationId,
         a.actorId,
         a.agentId,
         a.url,
@@ -802,16 +793,16 @@ export async function createWebhookSubscription(c: ControlDb, a: NewWebhookSubsc
       ),
     d1
       .prepare(
-        `insert into webhook_secrets (id, created_at, organization_id, created_by, subscription_id, sealed, key_version)
-         select ?, ?, ?, ?, ?, ?, ? where ${SUBSCRIPTION_EXISTS}`,
+        `insert into webhook_secrets (id, created_at, created_by, subscription_id, sealed, key_version)
+         select ?, ?, ?, ?, ?, ? where ${SUBSCRIPTION_EXISTS}`,
       )
-      .bind(a.secretId, a.now, a.organizationId, a.actorId, a.id, a.sealed, a.keyVersion, a.id),
+      .bind(a.secretId, a.now, a.actorId, a.id, a.sealed, a.keyVersion, a.id),
     d1
       .prepare(
-        `insert into webhook_dispatch_state (subscription_id, created_at, organization_id, created_by, cursor_event_id, last_dispatched_at, last_success_at)
-         select ?, ?, ?, ?, ?, null, null where ${SUBSCRIPTION_EXISTS}`,
+        `insert into webhook_dispatch_state (subscription_id, created_at, created_by, cursor_event_id, last_dispatched_at, last_success_at)
+         select ?, ?, ?, ?, null, null where ${SUBSCRIPTION_EXISTS}`,
       )
-      .bind(a.id, a.now, a.organizationId, a.actorId, a.cursorEventId, a.id),
+      .bind(a.id, a.now, a.actorId, a.cursorEventId, a.id),
     d1
       .prepare(
         `${AUDIT_INSERT} select ?, ?, ?, 'webhook.created', 'webhook', id, json(?) from webhook_subscriptions where id = ?`,
@@ -911,8 +902,8 @@ export async function rotateWebhookSecret(
   const results = await d1.batch([
     d1
       .prepare(
-        `insert into webhook_secrets (id, created_at, organization_id, created_by, subscription_id, sealed, key_version)
-         select ?, ?, organization_id, ?, id, ?, ? from webhook_subscriptions where id = ? and deleted_at is null${OWNER}`,
+        `insert into webhook_secrets (id, created_at, created_by, subscription_id, sealed, key_version)
+         select ?, ?, ?, id, ?, ? from webhook_subscriptions where id = ? and deleted_at is null${OWNER}`,
       )
       .bind(a.secretId, a.now, a.actorId, a.sealed, a.keyVersion, a.id, ...owner(a.ownerAgentId)),
     d1
@@ -1050,17 +1041,17 @@ export async function readWebhookSecrets(
  */
 export async function listDispatchableWebhooks(
   c: ControlDb,
-  a: { organizationId: string; eligibleAgentIds: string[] },
+  a: { eligibleAgentIds: string[] },
 ): Promise<WebhookDispatchTarget[]> {
   if (a.eligibleAgentIds.length === 0) return []
   const res = await raw(c)
     .prepare(
       `select s.id as id, s.created_by as created_by, s.agent_id as agent_id, s.event_types as event_types, st.cursor_event_id as cursor_event_id
-       from webhook_subscriptions s join webhook_dispatch_state st on st.subscription_id = s.id and st.organization_id = s.organization_id
-       where s.organization_id = ? and s.status = 'active' and s.deleted_at is null and s.agent_id in (select value from json_each(?))
+       from webhook_subscriptions s join webhook_dispatch_state st on st.subscription_id = s.id
+       where s.status = 'active' and s.deleted_at is null and s.agent_id in (select value from json_each(?))
        order by s.id`,
     )
-    .bind(a.organizationId, JSON.stringify(a.eligibleAgentIds))
+    .bind(JSON.stringify(a.eligibleAgentIds))
     .all()
   return ((res.results ?? []) as Array<Record<string, unknown>>).map((r) => ({
     subscriptionId: r.id as string,
@@ -1078,7 +1069,6 @@ export async function listDispatchableWebhooks(
 export async function applyWebhookDispatchPage(
   c: ControlDb,
   a: {
-    organizationId: string
     subscriptionId: string
     createdBy: string
     expectedCursor: string
@@ -1093,14 +1083,13 @@ export async function applyWebhookDispatchPage(
   const results = await d1.batch([
     d1
       .prepare(
-        `insert into webhook_deliveries (id, created_at, organization_id, created_by, subscription_id, event_id, event_type, status, attempts, next_attempt_at)
-         select json_extract(value, '$.id'), ?, ?, ?, ?, json_extract(value, '$.event_id'), json_extract(value, '$.event_type'), 'pending', 0, ?
+        `insert into webhook_deliveries (id, created_at, created_by, subscription_id, event_id, event_type, status, attempts, next_attempt_at)
+         select json_extract(value, '$.id'), ?, ?, ?, json_extract(value, '$.event_id'), json_extract(value, '$.event_type'), 'pending', 0, ?
          from json_each(?) where ${atCursor}
          on conflict (subscription_id, event_id) do nothing`,
       )
       .bind(
         a.now,
-        a.organizationId,
         a.createdBy,
         a.subscriptionId,
         a.now,
@@ -1110,9 +1099,9 @@ export async function applyWebhookDispatchPage(
       ),
     d1
       .prepare(
-        `update webhook_dispatch_state set cursor_event_id = ?, last_dispatched_at = ? where subscription_id = ? and organization_id = ? and cursor_event_id = ?`,
+        `update webhook_dispatch_state set cursor_event_id = ?, last_dispatched_at = ? where subscription_id = ? and cursor_event_id = ?`,
       )
-      .bind(last.eventId, a.now, a.subscriptionId, a.organizationId, a.expectedCursor),
+      .bind(last.eventId, a.now, a.subscriptionId, a.expectedCursor),
   ])
   return { moved: (results[1]?.meta?.changes ?? 0) === 1 }
 }
@@ -1126,7 +1115,6 @@ export async function applyWebhookDispatchPage(
 export async function claimWebhookDeliveries(
   c: ControlDb,
   a: {
-    organizationId: string
     cutoff: string
     now: string
     limit: number
@@ -1144,20 +1132,20 @@ export async function claimWebhookDeliveries(
          select d.id as id, d.subscription_id as subscription_id, d.event_id as event_id, d.attempts as attempts, d.next_attempt_at as next_attempt_at,
            row_number() over (partition by d.subscription_id order by d.next_attempt_at, d.id) as rn
          from webhook_deliveries d
-         join webhook_subscriptions s on s.organization_id = d.organization_id and s.id = d.subscription_id
-         where d.organization_id = ? and d.status = 'pending' and d.next_attempt_at <= ?
+         join webhook_subscriptions s on s.id = d.subscription_id
+         where d.status = 'pending' and d.next_attempt_at <= ?
            and (d.lease_until is null or d.lease_until <= ?) and (s.status = 'active' or s.deleted_at is not null)
        )
        select due.id as id, due.subscription_id as subscription_id, due.event_id as event_id, due.attempts as attempts, s.url as url, s.deleted_at as deleted_at, s.agent_id as agent_id,
          count(*) over () as total_due
        from due
-       join webhook_subscriptions s on s.organization_id = ? and s.id = due.subscription_id
+       join webhook_subscriptions s on s.id = due.subscription_id
        left join json_each(?) c on c.key = due.subscription_id
        where due.rn <= coalesce(c.value, ?)
        order by due.next_attempt_at, due.id
        limit ?`,
     )
-    .bind(a.organizationId, a.cutoff, a.now, a.organizationId, JSON.stringify(a.caps), a.defaultCap, a.limit)
+    .bind(a.cutoff, a.now, JSON.stringify(a.caps), a.defaultCap, a.limit)
     .all()
   const found = ((res.results ?? []) as Array<Record<string, unknown>>).map((r) => ({
     id: r.id as string,
@@ -1178,29 +1166,29 @@ export async function claimWebhookDeliveries(
       d1
         .prepare(
           `update webhook_deliveries set status = 'dead', last_error = 'sender_failed', lease_until = null, lease_token = null
-           where organization_id = ? and id in (select value from json_each(?)) and status = 'pending' and attempts >= ?
+           where id in (select value from json_each(?)) and status = 'pending' and attempts >= ?
              and (lease_until is null or lease_until <= ?)`,
         )
-        .bind(a.organizationId, JSON.stringify(spent), a.maxAttempts, a.now),
+        .bind(JSON.stringify(spent), a.maxAttempts, a.now),
     )
   if (claim.length > 0)
     statements.push(
       d1
         .prepare(
           `update webhook_deliveries set attempts = attempts + 1, lease_until = ?, lease_token = ?, last_attempt_at = ?
-           where organization_id = ? and id in (select value from json_each(?)) and status = 'pending' and attempts < ?
+           where id in (select value from json_each(?)) and status = 'pending' and attempts < ?
              and next_attempt_at <= ? and (lease_until is null or lease_until <= ?)
-             and exists (select 1 from webhook_subscriptions s where s.organization_id = webhook_deliveries.organization_id and s.id = webhook_deliveries.subscription_id and (s.status = 'active' or s.deleted_at is not null))`,
+             and exists (select 1 from webhook_subscriptions s where s.id = webhook_deliveries.subscription_id and (s.status = 'active' or s.deleted_at is not null))`,
         )
-        .bind(a.leaseUntil, a.token, a.now, a.organizationId, JSON.stringify(claim), a.maxAttempts, a.cutoff, a.now),
+        .bind(a.leaseUntil, a.token, a.now, JSON.stringify(claim), a.maxAttempts, a.cutoff, a.now),
     )
   if (statements.length === 0) return { rows: [], dead: 0, totalDue }
   statements.push(
     d1
       .prepare(
-        `select id, status, lease_token from webhook_deliveries where organization_id = ? and id in (select value from json_each(?)) and (lease_token = ? or status = 'dead')`,
+        `select id, status, lease_token from webhook_deliveries where id in (select value from json_each(?)) and (lease_token = ? or status = 'dead')`,
       )
-      .bind(a.organizationId, JSON.stringify(found.map((r) => r.id)), a.token),
+      .bind(JSON.stringify(found.map((r) => r.id)), a.token),
   )
   const results = await d1.batch(statements)
   const outcome = (results[results.length - 1]?.results ?? []) as Array<Record<string, unknown>>
@@ -1265,7 +1253,6 @@ export async function recordWebhookDeliveries(
 // ---- API keys ([[CORE328]]; [[CORE259]] D3, D8, D11, D12): the `api_keys` table in the control database, dormant until CORE350/CORE351 ----
 export interface ApiKeyRecord {
   id: string
-  organizationId: string
   agentId: string
   prefix: string
   lastUsedAt: string | null
@@ -1279,7 +1266,6 @@ export interface ApiKeyRecord {
 export interface ApiKeyLookup {
   id: string
   agentId: string
-  organizationId: string
   lastUsedAt: string | null
   revokedAt: string | null
   expiresAt: string | null
@@ -1290,7 +1276,6 @@ export interface NewApiKey {
   auditId: string
   /** The principal acting (`created_by` and the audit `actor_id`), by value. */
   actorId: string
-  organizationId: string
   agentId: string
   keyHash: string
   prefix: string
@@ -1299,11 +1284,9 @@ export interface NewApiKey {
 }
 /** A key used more recently than this is not stamped again: one write a minute per key at most (as the CRM stamp, [[CORE15]]). */
 export const API_KEY_STAMP_THROTTLE_MS = 60_000
-const API_KEY_COLUMNS =
-  'id, organization_id, agent_id, prefix, last_used_at, revoked_at, expires_at, created_by, created_at, updated_at'
+const API_KEY_COLUMNS = 'id, agent_id, prefix, last_used_at, revoked_at, expires_at, created_by, created_at, updated_at'
 const apiKeyOf = (r: Record<string, unknown>): ApiKeyRecord => ({
   id: r.id as string,
-  organizationId: r.organization_id as string,
   agentId: r.agent_id as string,
   prefix: r.prefix as string,
   lastUsedAt: r.last_used_at as string | null,
@@ -1324,10 +1307,10 @@ export async function insertApiKey(c: ControlDb, a: NewApiKey): Promise<'created
     await d1.batch([
       d1
         .prepare(
-          `insert into api_keys (id, created_at, updated_at, organization_id, agent_id, key_hash, prefix, last_used_at, revoked_at, expires_at, created_by)
-           values (?, ?, ?, ?, ?, ?, ?, null, null, ?, ?)`,
+          `insert into api_keys (id, created_at, updated_at, agent_id, key_hash, prefix, last_used_at, revoked_at, expires_at, created_by)
+           values (?, ?, ?, ?, ?, ?, null, null, ?, ?)`,
         )
-        .bind(a.id, a.now, a.now, a.organizationId, a.agentId, a.keyHash, a.prefix, a.expiresAt, a.actorId),
+        .bind(a.id, a.now, a.now, a.agentId, a.keyHash, a.prefix, a.expiresAt, a.actorId),
       d1
         .prepare(
           `${AUDIT_INSERT} select ?, ?, ?, 'api_key.created', 'api_key', id, json_object('agent_id', agent_id, 'prefix', prefix, 'expires_at', expires_at) from api_keys where id = ? and key_hash = ?`,
@@ -1344,25 +1327,22 @@ export async function insertApiKey(c: ControlDb, a: NewApiKey): Promise<'created
 /**
  * Revokes a key as `api_keys.revoke` does today: an already revoked key is `already_revoked` with no statement and no audit row; otherwise ONE update guarded on `revoked_at IS NULL` and the stamp (`updated_at`: the
  * caller's `expectedUpdatedAt`, else the one this method reads) sets `revoked_at` and `updated_at` to `now`, with `api_key.revoked` in the same batch. A guard that matches nothing writes nothing, audit
- * included: `drifted`. `not_found` for a missing key or another organisation's.
+ * included: `drifted`. `not_found` for a missing key.
  */
 export async function revokeApiKey(
   c: ControlDb,
-  a: { id: string; organizationId: string; auditId: string; actorId: string; now: string; expectedUpdatedAt?: string },
+  a: { id: string; auditId: string; actorId: string; now: string; expectedUpdatedAt?: string },
 ): Promise<'revoked' | 'already_revoked' | 'not_found' | 'drifted'> {
   const d1 = raw(c)
-  const row = await d1
-    .prepare('select updated_at, revoked_at from api_keys where id = ? and organization_id = ?')
-    .bind(a.id, a.organizationId)
-    .first()
+  const row = await d1.prepare('select updated_at, revoked_at from api_keys where id = ?').bind(a.id).first()
   if (!row) return 'not_found'
   if (row.revoked_at !== null) return 'already_revoked'
   const results = await d1.batch([
     d1
       .prepare(
-        'update api_keys set revoked_at = ?, updated_at = ? where id = ? and organization_id = ? and revoked_at is null and updated_at = ?',
+        'update api_keys set revoked_at = ?, updated_at = ? where id = ? and revoked_at is null and updated_at = ?',
       )
-      .bind(a.now, a.now, a.id, a.organizationId, a.expectedUpdatedAt ?? (row.updated_at as string)),
+      .bind(a.now, a.now, a.id, a.expectedUpdatedAt ?? (row.updated_at as string)),
     d1
       .prepare(
         `${AUDIT_INSERT} select ?, ?, ?, 'api_key.revoked', 'api_key', id, json_object('agent_id', agent_id, 'prefix', prefix) from api_keys where id = ? and revoked_at = ? and updated_at = ? and changes() = 1`,
@@ -1372,19 +1352,16 @@ export async function revokeApiKey(
   return (results[0]?.meta?.changes ?? 0) === 1 ? 'revoked' : 'drifted'
 }
 
-/** The key behind a hash: the immutable mapping (key, agent, organisation) and the mutable fields, so a caller may cache the first and re-read the second ([[CORE259]] D11). `null` for an unknown hash. */
+/** The key behind a hash: the immutable mapping (key, agent) and the mutable fields, so a caller may cache the first and re-read the second ([[CORE259]] D11). `null` for an unknown hash. */
 export async function findApiKeyByHash(c: ControlDb, keyHash: string): Promise<ApiKeyLookup | null> {
   const r = await raw(c)
-    .prepare(
-      'select id, agent_id, organization_id, last_used_at, revoked_at, expires_at from api_keys where key_hash = ?',
-    )
+    .prepare('select id, agent_id, last_used_at, revoked_at, expires_at from api_keys where key_hash = ?')
     .bind(keyHash)
     .first()
   return r
     ? {
         id: r.id as string,
         agentId: r.agent_id as string,
-        organizationId: r.organization_id as string,
         lastUsedAt: r.last_used_at as string | null,
         revokedAt: r.revoked_at as string | null,
         expiresAt: r.expires_at as string | null,
@@ -1417,12 +1394,9 @@ export async function stampApiKeyUsed(c: ControlDb, a: { id: string; now: string
   return (res.meta?.changes ?? 0) === 1
 }
 
-/** A key by id within an organisation, as `api_keys.get` reads it: the record's columns, never `key_hash`. */
-export async function getApiKey(c: ControlDb, a: { id: string; organizationId: string }): Promise<ApiKeyRecord | null> {
-  const r = await raw(c)
-    .prepare(`select ${API_KEY_COLUMNS} from api_keys where id = ? and organization_id = ?`)
-    .bind(a.id, a.organizationId)
-    .first()
+/** A key by id, as `api_keys.get` reads it: the record's columns, never `key_hash`. */
+export async function getApiKey(c: ControlDb, a: { id: string }): Promise<ApiKeyRecord | null> {
+  const r = await raw(c).prepare(`select ${API_KEY_COLUMNS} from api_keys where id = ?`).bind(a.id).first()
   return r ? apiKeyOf(r) : null
 }
 
@@ -1485,21 +1459,20 @@ function filterSql(f: ApiKeyFilter): { text: string; binds: unknown[] } {
 }
 
 /**
- * An organisation's keys, as `api_keys.list` read them from the CRM table: id order after the `after` id by default; or the column `sort` with its position; narrowed by `filters` (ANDed). The caller asks for
+ * The keys, as `api_keys.list` read them from the CRM table: id order after the `after` id by default; or the column `sort` with its position; narrowed by `filters` (ANDed). The caller asks for
  * `limit + 1` to see whether a page follows.
  */
 export async function listApiKeys(
   c: ControlDb,
   a: {
-    organizationId: string
     filters?: readonly ApiKeyFilter[]
     after?: string
     sort?: ApiKeySort
     limit: number
   },
 ): Promise<ApiKeyRecord[]> {
-  const where = ['organization_id = ?']
-  const binds: unknown[] = [a.organizationId]
+  const where: string[] = []
+  const binds: unknown[] = []
   for (const f of a.filters ?? []) {
     const q = filterSql(f)
     where.push(q.text)
@@ -1542,7 +1515,9 @@ export async function listApiKeys(
     binds.push(a.after)
   }
   const res = await raw(c)
-    .prepare(`select ${API_KEY_COLUMNS} from api_keys where ${where.join(' and ')} order by ${order} limit ?`)
+    .prepare(
+      `select ${API_KEY_COLUMNS} from api_keys${where.length > 0 ? ` where ${where.join(' and ')}` : ''} order by ${order} limit ?`,
+    )
     .bind(...binds, a.limit)
     .all()
   return ((res.results ?? []) as Array<Record<string, unknown>>).map(apiKeyOf)
@@ -1555,7 +1530,7 @@ export const apiKeyStore = (c: ControlDb) => ({
   stampUsed: (a: { id: string; now: string }) => stampApiKeyUsed(c, a),
   create: (a: NewApiKey) => insertApiKey(c, a),
   revoke: (a: Parameters<typeof revokeApiKey>[1]) => revokeApiKey(c, a),
-  get: (a: { id: string; organizationId: string }) => getApiKey(c, a),
+  get: (a: { id: string }) => getApiKey(c, a),
   list: (a: Parameters<typeof listApiKeys>[1]) => listApiKeys(c, a),
 })
 
@@ -1617,7 +1592,6 @@ export interface ConnectorSettingsDeletion {
   now: string
 }
 export interface ConnectorSettingsChange extends ConnectorSettingsDeletion {
-  organizationId: string
   /** Rows to write: a new name is inserted, an existing one replaced in place. */
   set: readonly ConnectorSettingValue[]
   /** Names to delete. */
@@ -1654,11 +1628,11 @@ export async function applyConnectorSettings(c: ControlDb, a: ConnectorSettingsC
     ...a.set.map((s) =>
       d1
         .prepare(
-          `insert into connector_settings (connector, name, value, secret, key_version, organization_id, updated_at, updated_by) values (?, ?, ?, ?, ?, ?, ?, ?)
+          `insert into connector_settings (connector, name, value, secret, key_version, updated_at, updated_by) values (?, ?, ?, ?, ?, ?, ?)
            on conflict (connector, name) do update set value = excluded.value, secret = excluded.secret, key_version = excluded.key_version,
-             organization_id = excluded.organization_id, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+             updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
         )
-        .bind(a.connector, s.name, s.value, s.secret ? 1 : 0, s.keyVersion, a.organizationId, a.now, a.actorId),
+        .bind(a.connector, s.name, s.value, s.secret ? 1 : 0, s.keyVersion, a.now, a.actorId),
     ),
     d1
       .prepare('delete from connector_settings where connector = ? and name in (select value from json_each(?))')
@@ -1702,86 +1676,60 @@ export interface NewConnectionCredential extends ConnectionCredentialRecord {
 /** The connection's latest row by `created_at`, then `id`; null when it has none. */
 export async function readNewestConnectionCredential(
   c: ControlDb,
-  organizationId: string,
   connectionId: string,
 ): Promise<ConnectionCredentialRecord | null> {
   const row = await raw(c)
     .prepare(
-      'select id, sealed, key_version from connection_credentials where organization_id = ? and connection_id = ? order by created_at desc, id desc limit 1',
+      'select id, sealed, key_version from connection_credentials where connection_id = ? order by created_at desc, id desc limit 1',
     )
-    .bind(organizationId, connectionId)
+    .bind(connectionId)
     .first()
   return row ? { id: row.id as string, sealed: row.sealed as string, keyVersion: Number(row.key_version) } : null
 }
 
-const credentialInsert = (d1: D1Like, organizationId: string, a: NewConnectionCredential) =>
+const credentialInsert = (d1: D1Like, a: NewConnectionCredential) =>
   d1
     .prepare(
-      'insert into connection_credentials (id, created_at, organization_id, created_by, connection_id, sealed, key_version) values (?, ?, ?, ?, ?, ?, ?)',
+      'insert into connection_credentials (id, created_at, created_by, connection_id, sealed, key_version) values (?, ?, ?, ?, ?, ?)',
     )
-    .bind(a.id, a.createdAt, organizationId, a.createdBy, a.connectionId, a.sealed, a.keyVersion)
-const otherCredentialsDelete = (d1: D1Like, organizationId: string, connectionId: string, keepId: string) =>
-  d1
-    .prepare('delete from connection_credentials where organization_id = ? and connection_id = ? and id <> ?')
-    .bind(organizationId, connectionId, keepId)
+    .bind(a.id, a.createdAt, a.createdBy, a.connectionId, a.sealed, a.keyVersion)
+const otherCredentialsDelete = (d1: D1Like, connectionId: string, keepId: string) =>
+  d1.prepare('delete from connection_credentials where connection_id = ? and id <> ?').bind(connectionId, keepId)
 
-export async function insertConnectionCredential(
-  c: ControlDb,
-  organizationId: string,
-  a: NewConnectionCredential,
-): Promise<void> {
-  await credentialInsert(raw(c), organizationId, a).run()
+export async function insertConnectionCredential(c: ControlDb, a: NewConnectionCredential): Promise<void> {
+  await credentialInsert(raw(c), a).run()
 }
 
 /** Inserts `a` and deletes the connection's other rows in one control batch. */
-export async function rotateConnectionCredential(
-  c: ControlDb,
-  organizationId: string,
-  a: NewConnectionCredential,
-): Promise<void> {
+export async function rotateConnectionCredential(c: ControlDb, a: NewConnectionCredential): Promise<void> {
   const d1 = raw(c)
-  await d1.batch([
-    credentialInsert(d1, organizationId, a),
-    otherCredentialsDelete(d1, organizationId, a.connectionId, a.id),
-  ])
+  await d1.batch([credentialInsert(d1, a), otherCredentialsDelete(d1, a.connectionId, a.id)])
 }
 
 export async function deleteOtherConnectionCredentials(
   c: ControlDb,
-  organizationId: string,
   connectionId: string,
   keepId: string,
 ): Promise<void> {
-  await otherCredentialsDelete(raw(c), organizationId, connectionId, keepId).run()
+  await otherCredentialsDelete(raw(c), connectionId, keepId).run()
 }
 
-export async function deleteConnectionCredential(c: ControlDb, organizationId: string, id: string): Promise<void> {
-  await raw(c)
-    .prepare('delete from connection_credentials where organization_id = ? and id = ?')
-    .bind(organizationId, id)
-    .run()
+export async function deleteConnectionCredential(c: ControlDb, id: string): Promise<void> {
+  await raw(c).prepare('delete from connection_credentials where id = ?').bind(id).run()
 }
 
-export async function deleteAllConnectionCredentials(
-  c: ControlDb,
-  organizationId: string,
-  connectionId: string,
-): Promise<void> {
-  await raw(c)
-    .prepare('delete from connection_credentials where organization_id = ? and connection_id = ?')
-    .bind(organizationId, connectionId)
-    .run()
+export async function deleteAllConnectionCredentials(c: ControlDb, connectionId: string): Promise<void> {
+  await raw(c).prepare('delete from connection_credentials where connection_id = ?').bind(connectionId).run()
 }
 
-/** The credential store as the port `@vibase/api` declares: the functions above bound to one control handle and the instance's organisation, which no call passes. */
-export const credentialStore = (c: ControlDb, organizationId: string) => ({
-  newest: (connectionId: string) => readNewestConnectionCredential(c, organizationId, connectionId),
-  insert: (row: NewConnectionCredential) => insertConnectionCredential(c, organizationId, row),
-  rotate: (row: NewConnectionCredential) => rotateConnectionCredential(c, organizationId, row),
-  deleteOthers: (connectionId: string, keepId: string) =>
-    deleteOtherConnectionCredentials(c, organizationId, connectionId, keepId),
-  deleteById: (id: string) => deleteConnectionCredential(c, organizationId, id),
-  deleteAll: (connectionId: string) => deleteAllConnectionCredentials(c, organizationId, connectionId),
+/** The credential store as the port `@vibase/api` declares: the functions above bound to one control handle. */
+export const credentialStore = (c: ControlDb) => ({
+  newest: (connectionId: string) => readNewestConnectionCredential(c, connectionId),
+  insert: (row: NewConnectionCredential) => insertConnectionCredential(c, row),
+  rotate: (row: NewConnectionCredential) => rotateConnectionCredential(c, row),
+  deleteOthers: (connectionId: string, keepId: string) => deleteOtherConnectionCredentials(c, connectionId, keepId),
+  deleteById: (id: string) => deleteConnectionCredential(c, id),
+  deleteAll: (connectionId: string) => deleteAllConnectionCredentials(c, connectionId),
 })
 
 // ---- The first-party OAuth client store ([[CORE623]] D4, D5, D6, D9): create, list, get, update and delete over `auth_oauth_clients` and `auth_oauth_client_resources`, with hand-written SQL in the encodings

@@ -293,7 +293,6 @@ export async function mintControlKey(
       id: a.id,
       auditId: a.auditId,
       actorId: a.actorId,
-      organizationId: a.organizationId,
       agentId: a.agentId,
       keyHash: a.secret.hash,
       prefix: a.secret.prefix,

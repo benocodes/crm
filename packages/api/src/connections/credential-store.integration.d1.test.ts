@@ -25,21 +25,19 @@ const inControl = async <T = Record<string, unknown>>(sql: string) =>
   ((await e.control!.prepare(sql).all()).results ?? []) as T[]
 
 describe("the kit's credential store", () => {
-  it('round-trips on the control database, under the organisation of the tenant; there is no CRM table of that name', async () => {
+  it('round-trips on the control database; there is no CRM table of that name', async () => {
     const connection = uuidv7()
     const made = row(connection)
     await e.credentials!.insert(made)
     expect(await e.credentials!.newest(connection)).toEqual({ id: made.id, sealed: 'sealed-text', keyVersion: 1 })
-    expect(await inControl('select id, organization_id from connection_credentials')).toEqual([
-      { id: made.id, organization_id: e.organizationId },
-    ])
+    expect(await inControl('select id from connection_credentials')).toEqual([{ id: made.id }])
     expect(await namedInSchema(e.d1!, 'connection_credentials')).toEqual([])
     await e.credentials!.deleteAll(connection)
     expect(await e.credentials!.newest(connection)).toBeNull()
     expect(await inControl('select id from connection_credentials')).toEqual([])
   })
 
-  it('is emptied and bound to the new organisation by reset', async () => {
+  it('is emptied by reset', async () => {
     const connection = uuidv7()
     await e.credentials!.insert(row(connection))
     const first = e.organizationId
@@ -47,9 +45,7 @@ describe("the kit's credential store", () => {
     expect(await inControl('select id from connection_credentials')).toEqual([])
     await e.credentials!.insert(row(connection))
     expect(e.organizationId).not.toBe(first)
-    expect(await inControl('select organization_id from connection_credentials')).toEqual([
-      { organization_id: e.organizationId },
-    ])
+    expect(await inControl('select id from connection_credentials')).toHaveLength(1)
   })
 })
 

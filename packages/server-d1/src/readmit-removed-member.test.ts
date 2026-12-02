@@ -23,7 +23,6 @@ const PASSWORD = 'a long enough password 123'
 const DAY = 86_400_000
 const CARRIER = 'vibase-invitation'
 let w: WorkerPair
-let orgId: string
 let systemId: string
 let ownerId: string
 let ownerToken: string
@@ -147,7 +146,6 @@ async function invite(
     await createInvitation(openControlDb(w.control), {
       id,
       auditId: uuidv7(),
-      organizationId: orgId,
       email,
       role,
       ...(agentId ? { agentId } : {}),
@@ -200,7 +198,6 @@ beforeEach(async () => {
     },
     { control: openControlDb(w.control) },
   )
-  orgId = r.organizationId
   ownerToken = tokenOf(r.ownerInvitation!.url)
   systemId = (await crm("select id from principals where kind = 'system'"))[0]!.id
   wk = worker()

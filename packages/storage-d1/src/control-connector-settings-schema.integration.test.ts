@@ -15,7 +15,6 @@ import {
 
 // [[CHN737]] D1 ([[CHN747]] group 1): what `connector_settings` refuses, on a database built from the control genesis alone ([[CORE758]] D1, D3). Raw inserts are the permitted exception:
 // this proves what the database refuses, which no operation reaches.
-const ORG = '0190b2c4-0000-7000-8000-000000000001'
 const OWNER = '0190b2c4-0000-7000-8000-000000000002'
 const AT = '2026-12-01T09:00:00.000Z'
 // 36 characters, lower-case hex and dashes only, with a dash out of place.
@@ -52,7 +51,6 @@ const plain = (over: Record<string, unknown> = {}) => ({
   value: 'v',
   secret: 0,
   key_version: null,
-  organization_id: ORG,
   updated_at: AT,
   updated_by: OWNER,
   ...over,
@@ -81,11 +79,6 @@ describe('connector_settings refuses what D1 refuses', () => {
   })
 
   it.each([
-    [
-      'a misplaced dash in organization_id',
-      plain({ organization_id: MISPLACED }),
-      'connector_settings_organization_id_uuid',
-    ],
     ['a misplaced dash in updated_by', plain({ updated_by: MISPLACED }), 'connector_settings_updated_by_uuid'],
     [
       'an upper-case uuid',
@@ -111,12 +104,9 @@ describe('connector_settings refuses what D1 refuses', () => {
     expect((await insert(d1, 'connector_settings', row)) ?? 'accepted').toMatch(new RegExp(check))
   })
 
-  it.each(['connector', 'name', 'value', 'secret', 'organization_id', 'updated_at', 'updated_by'])(
-    'refuses a null %s',
-    async (column) => {
-      expect((await insert(d1, 'connector_settings', plain({ [column]: null }))) ?? 'accepted').toMatch(/NOT NULL/)
-    },
-  )
+  it.each(['connector', 'name', 'value', 'secret', 'updated_at', 'updated_by'])('refuses a null %s', async (column) => {
+    expect((await insert(d1, 'connector_settings', plain({ [column]: null }))) ?? 'accepted').toMatch(/NOT NULL/)
+  })
 
   it('refuses a second row for one (connector, name), and keeps the same name under another connector', async () => {
     expect(await insert(d1, 'connector_settings', plain({ name: 'client_id' }))).toBeNull()

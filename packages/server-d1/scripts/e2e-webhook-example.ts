@@ -191,7 +191,7 @@ try {
     randomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)),
   }
   const connection = (
-    await connectMailbox({ binding, credentials: credentialStore(openControlDb(control), org) }, env, {
+    await connectMailbox({ binding, credentials: credentialStore(openControlDb(control)) }, env, {
       google_sub: 'e2e-mailbox',
       mailbox: 'owner@vibase.test',
       own_addresses: ['owner@vibase.test'],
@@ -220,7 +220,7 @@ try {
     ],
   })
   // [[CORE356]] P5: the key is minted on CONTROL_DB through the control store.
-  await mintControlKey(control, { organizationId: org, agentId, actorId: owner, key: agentKey })
+  await mintControlKey(control, { agentId, actorId: owner, key: agentKey })
   const poll = async (label: string, check: () => Promise<boolean>, timeout = 60000) => {
     const stop = Date.now() + timeout
     while (Date.now() < stop) {

@@ -12,7 +12,6 @@ import {
 import { CONTROL_MIGRATIONS_DIR, openLocalD1, splitStatements, type LocalD1 } from './test/index.js'
 
 // [[CORE248]] D3: control 0003 adds `invitations.delivery` (not null default 'link', check link|email); the store writes and reads it; the audit rows carry it.
-const ORG = '0190b2c4-0000-7000-8000-00000000a001'
 const ACTOR = '0190b2c4-0000-7000-8000-00000000b001'
 const NOW = '2026-11-14T10:00:00.000Z'
 const DAY = 86_400_000
@@ -53,8 +52,8 @@ const apply = async (d1: D1Like, only: (f: string) => boolean) => {
 const insert = (d1: D1Like, email: string, extra = '') =>
   run(
     d1,
-    `insert into invitations (id, organization_id, email, role, token_hash, expires_at, created_by, created_at, accepted_at, revoked_at${extra ? ', delivery' : ''}) values (?, ?, ?, 'member', ?, ?, ?, ?, null, ${email.startsWith('revoked') ? "'" + plus(NOW, 1000) + "'" : 'null'}${extra ? ', ?' : ''})`,
-    ...[nextId(), ORG, email, hash(), plus(NOW, 7 * DAY), ACTOR, NOW, ...(extra ? [extra] : [])],
+    `insert into invitations (id, email, role, token_hash, expires_at, created_by, created_at, accepted_at, revoked_at${extra ? ', delivery' : ''}) values (?, ?, 'member', ?, ?, ?, ?, null, ${email.startsWith('revoked') ? "'" + plus(NOW, 1000) + "'" : 'null'}${extra ? ', ?' : ''})`,
+    ...[nextId(), email, hash(), plus(NOW, 7 * DAY), ACTOR, NOW, ...(extra ? [extra] : [])],
   )
 
 describe('the delivery column of the control schema', () => {
@@ -74,7 +73,6 @@ describe('the control store and delivery', () => {
   const inv = (over: Partial<NewInvitation> = {}): NewInvitation => ({
     id: nextId(),
     auditId: nextId(),
-    organizationId: ORG,
     email: `s${n}@x.test`,
     role: 'member',
     tokenHash: hash(),

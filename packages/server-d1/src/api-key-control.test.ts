@@ -20,14 +20,13 @@ const get = async (wk: ReturnType<typeof worker>, key: string, headers: Record<s
 }
 const ctl = () => openControlDb(w.control)
 const iso = (ms: number) => new Date(NOW.getTime() + ms).toISOString()
-async function controlKey(over: { expiresAt?: string | null; agent?: string; org?: string } = {}) {
+async function controlKey(over: { expiresAt?: string | null; agent?: string } = {}) {
   const { key, hash, prefix } = await generateApiKey((n) => crypto.getRandomValues(new Uint8Array(n)))
   const id = uuidv7(NOW)
   const r = await insertApiKey(ctl(), {
     id,
     auditId: uuidv7(NOW),
     actorId: agentId,
-    organizationId: over.org ?? orgId,
     agentId: over.agent ?? agentId,
     keyHash: hash,
     prefix,
@@ -69,7 +68,6 @@ describe('API keys through the composed Worker (CORE350)', () => {
     const revoked = await controlKey()
     await revokeApiKey(ctl(), {
       id: revoked.id,
-      organizationId: orgId,
       auditId: uuidv7(NOW),
       actorId: agentId,
       now: NOW.toISOString(),
@@ -85,17 +83,11 @@ describe('API keys through the composed Worker (CORE350)', () => {
     expect((await get(wk, k.key)).status).toBe(200)
     await revokeApiKey(ctl(), {
       id: k.id,
-      organizationId: orgId,
       auditId: uuidv7(NOW),
       actorId: agentId,
       now: NOW.toISOString(),
     })
     expect((await get(wk, k.key)).status).toBe(401)
-  })
-
-  it('a control key whose agent is in another organisation is 401', async () => {
-    const k = await controlKey({ org: '0190b2c4-0000-7000-8000-0000000000ff' })
-    expect((await get(worker(), k.key)).status).toBe(401)
   })
 
   it('a mismatched x-organization-id is 403 organization_forbidden for a control key, and a matching one passes', async () => {

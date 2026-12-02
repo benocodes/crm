@@ -201,7 +201,7 @@ try {
   }
   const binding = d1Binding(d1, { organizationId: org, authProvider: 'better-auth', authOrgId: 'metadata-scope-e2e' })
   const connection = (
-    await connectMailbox({ binding, credentials: credentialStore(openControlDb(control), org) }, env, {
+    await connectMailbox({ binding, credentials: credentialStore(openControlDb(control)) }, env, {
       google_sub: 'meta-e2e-mailbox',
       mailbox: MAILBOX,
       own_addresses: [MAILBOX],
@@ -223,7 +223,7 @@ try {
   for (const [name, a] of Object.entries(agents)) {
     a.key = 'vk_' + Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')
     await seedAgent(d1, { id: a.id, createdBy: owner, name: `agent-${name}`, scopes: a.scopes })
-    await mintControlKey(control, { organizationId: org, agentId: a.id, actorId: owner, key: a.key })
+    await mintControlKey(control, { agentId: a.id, actorId: owner, key: a.key })
     const created = await call(ownerToken, 'POST', '/meta/v1/webhooks', {
       url: `http://receiver.test/${name}`,
       event_types: ['message.created', 'thread.created'],
