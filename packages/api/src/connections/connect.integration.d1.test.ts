@@ -419,7 +419,7 @@ describe('reconnect (D31, D56)', () => {
 })
 
 describe('connect writes the credential first, in the control database (CORE758 D9)', () => {
-  const CRM_TABLES = [...CONNECTION_TABLES, 'connection_capture_labels', 'connection_blocked_senders']
+  const CRM_TABLES = [...CONNECTION_TABLES, 'connection_capture_labels', 'blocked_senders']
   /** The whole of what a connect may touch, in both databases: every row, not only counts. */
   const state = async () => ({
     crm: Object.fromEntries(await Promise.all(CRM_TABLES.map(async (t) => [t, await rows(t)]))),

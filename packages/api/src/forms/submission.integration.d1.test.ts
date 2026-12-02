@@ -445,8 +445,8 @@ describe('the workspace blocklist (D17, P2)', () => {
       granted_scopes: [],
       connected_at: SEED_AT,
     })
-    await e.insert('connection_blocked_senders', { connection_id: connectionId, kind: 'domain', value: 'evil.test' })
-    await e.insert('connection_blocked_senders', { connection_id: connectionId, kind: 'address', value: 'x@evil.test' })
+    await e.insert('blocked_senders', { connection_id: connectionId, kind: 'domain', value: 'evil.test' })
+    await e.insert('blocked_senders', { connection_id: connectionId, kind: 'address', value: 'x@evil.test' })
     expect(await blocked(form, 'x@evil.test')).toBe(false)
     expect((await submit(form, [f('email', 'x@evil.test')])).new_thread).toBe(true)
   })

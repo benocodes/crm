@@ -402,7 +402,6 @@ describe('the sending mailbox (D10) and the refusals that stay (D11)', () => {
       'connection_sync_state',
       'connection_sync_cursors',
       'connection_capture_labels',
-      'connection_blocked_senders',
       'message_sources',
       'thread_sources',
     ])
