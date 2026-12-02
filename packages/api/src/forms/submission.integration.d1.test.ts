@@ -360,6 +360,40 @@ describe('the contact is added to, never changed (D14, P3)', () => {
     expect(r.link).toBeNull()
     expect(await e.rows('associations')).toEqual([])
   })
+
+  it('an unattached identity is promoted: a contact named from the submission, identity.updated', async () => {
+    const form = await seedForm()
+    const identity = await e.insert('identities', {
+      kind: 'email',
+      value: 'jane@acme.test',
+      contact_id: null,
+      own: false,
+    })
+    await submit(form, [f('email', 'jane@acme.test'), f('name', 'Jane Roe')])
+    const after = (await e.rows('identities')).find((r) => r.id === identity.id)!
+    expect(after.contact_id).not.toBeNull()
+    expect((await e.rows('contacts'))[0]).toMatchObject({ id: after.contact_id, name: 'Jane Roe' })
+    expect(await eventTypes()).toEqual([
+      'contact.created',
+      'identity.updated',
+      'thread.created',
+      'message.created',
+      'interaction.created',
+    ])
+  })
+
+  it("a workspace member's own address: the interaction is captured inbound; no contact, no fill", async () => {
+    const form = await seedForm()
+    await e.insert('identities', { kind: 'email', value: 'staff@acme.test', contact_id: null, own: true })
+    await submit(form, [f('email', 'staff@acme.test'), f('name', 'Staff Person')])
+    // [[CORE574]] P2: a form submission's external id is minted by the vault, so it stores no content fingerprint
+    expect(await e.rows('messages')).toEqual([expect.objectContaining({ channel: 'form', content_sha256: null })])
+    expect(await e.rows('interactions')).toEqual([expect.objectContaining({ channel: 'form', direction: 'inbound' })])
+    expect(await e.rows('contacts')).toEqual([])
+    expect(await e.rows('associations')).toEqual([])
+    expect(await e.rows('identities')).toEqual([expect.objectContaining({ own: true, contact_id: null })])
+    expect(await eventTypes()).toEqual(['thread.created', 'message.created', 'interaction.created'])
+  })
 })
 
 describe('the workspace blocklist (D17, P2)', () => {
