@@ -116,10 +116,10 @@ describe('search indexes on an empty database and their shape', () => {
       const tables = (
         await all(
           db,
-          "SELECT name FROM sqlite_master WHERE name IN ('companies_search','notes_search','tasks_search') ORDER BY name",
+          "SELECT name FROM sqlite_master WHERE name IN ('companies_search','contacts_search','deals_search','notes_search','tasks_search') ORDER BY name",
         )
       ).map((r) => r.name)
-      expect(tables).toEqual(['companies_search', 'notes_search', 'tasks_search'])
+      expect(tables).toEqual(['companies_search', 'contacts_search', 'deals_search', 'notes_search', 'tasks_search'])
     } finally {
       await fresh.dispose()
     }

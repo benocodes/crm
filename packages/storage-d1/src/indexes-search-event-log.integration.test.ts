@@ -40,7 +40,8 @@ const run = (text: string, ...binds: unknown[]) =>
     .run()
 
 describe('D18: the tasks indexes', () => {
-  const cols = async (name: string) => (await all(`SELECT name FROM pragma_index_info('${name}') ORDER BY seqno`)).map((r) => r.name)
+  const cols = async (name: string) =>
+    (await all(`SELECT name FROM pragma_index_info('${name}') ORDER BY seqno`)).map((r) => r.name)
   it('idx_tasks_assignee_id_status_due_at is (assignee_id, status, due_at, id)', async () => {
     expect(await cols('idx_tasks_assignee_id_status_due_at')).toEqual(['assignee_id', 'status', 'due_at', 'id'])
   })
@@ -66,7 +67,12 @@ const contact = (n: number, name: string | null, deleted: string | null = null) 
     name,
     deleted,
   )
-const identity = (n: number, contactId: number | null, value: string, over: { own?: boolean; deleted?: string | null } = {}) =>
+const identity = (
+  n: number,
+  contactId: number | null,
+  value: string,
+  over: { own?: boolean; deleted?: string | null } = {},
+) =>
   run(
     'INSERT INTO identities (id, created_by, created_at, updated_at, kind, value, contact_id, own, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     id(n),
@@ -172,7 +178,14 @@ describe('D19: deals_search', () => {
       deleted,
     )
   beforeAll(async () => {
-    await run('INSERT INTO pipelines (id, created_by, created_at, updated_at, name) VALUES (?, ?, ?, ?, ?)', id(701), USER, AT, AT, 'Sales')
+    await run(
+      'INSERT INTO pipelines (id, created_by, created_at, updated_at, name) VALUES (?, ?, ?, ?, ?)',
+      id(701),
+      USER,
+      AT,
+      AT,
+      'Sales',
+    )
     await run(
       'INSERT INTO pipeline_stages (id, created_by, created_at, updated_at, pipeline_id, name, kind, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       id(702),
@@ -206,17 +219,35 @@ describe('D19: deals_search', () => {
 
 describe('D19: the tables are machinery', () => {
   it('the search tables and their triggers are exactly the five tables', async () => {
-    const t = (await all("SELECT name FROM sqlite_master WHERE name LIKE '%\\_search' ESCAPE '\\' ORDER BY name")).map((r) => r.name)
+    const t = (await all("SELECT name FROM sqlite_master WHERE name LIKE '%\\_search' ESCAPE '\\' ORDER BY name")).map(
+      (r) => r.name,
+    )
     expect(t).toEqual(['companies_search', 'contacts_search', 'deals_search', 'notes_search', 'tasks_search'])
-    const trg = (await all("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE '%\\_search\\_%' ESCAPE '\\' ORDER BY name")).map((r) => r.name)
+    const trg = (
+      await all(
+        "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE '%\\_search\\_%' ESCAPE '\\' ORDER BY name",
+      )
+    ).map((r) => r.name)
     expect(trg).toEqual(
       [
-        'companies_search_ai', 'companies_search_au', 'companies_search_ad',
-        'contacts_search_ai', 'contacts_search_au', 'contacts_search_ad',
-        'identities_search_ai', 'identities_search_au', 'identities_search_ad',
-        'deals_search_ai', 'deals_search_au', 'deals_search_ad',
-        'notes_search_ai', 'notes_search_au', 'notes_search_ad',
-        'tasks_search_ai', 'tasks_search_au', 'tasks_search_ad',
+        'companies_search_ai',
+        'companies_search_au',
+        'companies_search_ad',
+        'contacts_search_ai',
+        'contacts_search_au',
+        'contacts_search_ad',
+        'identities_search_ai',
+        'identities_search_au',
+        'identities_search_ad',
+        'deals_search_ai',
+        'deals_search_au',
+        'deals_search_ad',
+        'notes_search_ai',
+        'notes_search_au',
+        'notes_search_ad',
+        'tasks_search_ai',
+        'tasks_search_au',
+        'tasks_search_ad',
       ].sort(),
     )
   })
@@ -234,7 +265,9 @@ describe('D21: the closed event log', () => {
       USER,
     )
   it('has events_no_update and events_no_delete and no events_append_only', async () => {
-    const names = (await all("SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'events' ORDER BY name")).map((r) => r.name)
+    const names = (
+      await all("SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'events' ORDER BY name")
+    ).map((r) => r.name)
     expect(names).toEqual(['events_no_delete', 'events_no_update'])
   })
   it('refuses DELETE and UPDATE with append_only and keeps the row', async () => {
@@ -244,10 +277,14 @@ describe('D21: the closed event log', () => {
     expect(await all('SELECT id FROM events WHERE id = ?', id(1))).toHaveLength(1)
   })
   it('clearD1 empties events and leaves both triggers as genesis made them', async () => {
-    const before = await all("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'events' ORDER BY name")
+    const before = await all(
+      "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'events' ORDER BY name",
+    )
     await clearD1(d1)
     expect(await all('SELECT id FROM events')).toEqual([])
-    expect(await all("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'events' ORDER BY name")).toEqual(before)
+    expect(
+      await all("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'events' ORDER BY name"),
+    ).toEqual(before)
     await seed()
   })
 })

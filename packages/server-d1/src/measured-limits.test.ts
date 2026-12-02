@@ -630,7 +630,10 @@ describe('contacts search index cost (CORE813 813.3)', () => {
             .run(),
         )
         const rename = meta(
-          await d.prepare('UPDATE contacts SET name = ? WHERE id = ?').bind(`Renamed ${n}`, cid(Math.floor(n / 3))).run(),
+          await d
+            .prepare('UPDATE contacts SET name = ? WHERE id = ?')
+            .bind(`Renamed ${n}`, cid(Math.floor(n / 3)))
+            .run(),
         )
         const batch = await d.batch(
           [1, 2, 3, 4].flatMap((k) => addContact(800_000 + n * 10 + k, `new${k}@capture${n}.example`)),

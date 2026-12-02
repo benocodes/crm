@@ -61,7 +61,7 @@ const shownReal = async () =>
       !n.startsWith('sqlite_') &&
       n !== 'd1_migrations' &&
       !n.startsWith('auth_') &&
-      !/^(companies|notes|tasks)_search(_|$)/.test(n) &&
+      !/^(companies|contacts|deals|notes|tasks)_search(_|$)/.test(n) &&
       !HIDDEN.includes(n),
   )
 

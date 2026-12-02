@@ -57,7 +57,7 @@ describe('the CRM reference tables ([[CORE773]] D11)', () => {
       (t) =>
         !/^(_cf_|sqlite_)/.test(t.name) &&
         t.name !== 'd1_migrations' &&
-        !/^(companies|notes|tasks)_search(_|$)/.test(t.name),
+        !/^(companies|contacts|deals|notes|tasks)_search(_|$)/.test(t.name),
     )
 
   it('only deployment has an organization_id column ([[CORE799]] D1)', async () => {

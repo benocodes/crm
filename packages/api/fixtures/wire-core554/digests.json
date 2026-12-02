@@ -2,6 +2,6 @@
   "openapi-api": "9fe911d24ca4992a5ae73fe325f682134956cb3792ae914690cfad62582389c2",
   "openapi-meta": "b61219e6599fdbbae376c60733ae0fa3cd9c3c0b43f31f2c3b963a292363496b",
   "mcp-tools": "5ad36bc21ee9b40a4f166b8bb1eb09d8bec856f9394b3f7f057a652463acb82b",
-  "golden": "ec785b7b42b279c12895b5f5a3d083719102a3f4dbbcbddec2a56ee975a90db7",
-  "schema-get": "0ae45e284a08ac60a4ea0e11acac5576b50b55789d7bc139f46a20daaad98144"
+  "golden": "65343adcdb1c0ff9ab32513b572e044dd7aa3f249e4331a26f83bd9aee9ba8db",
+  "schema-get": "4376b8ee42c481d502f0bfb975c37fe9f3b737caf361db4f4fca59e81ff1bbba"
 }

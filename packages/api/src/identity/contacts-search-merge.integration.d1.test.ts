@@ -15,8 +15,12 @@ beforeEach(async () => {
 
 const hits = async (term: string) =>
   (
-    (await k.d1.prepare('SELECT id FROM contacts_search WHERE contacts_search MATCH ? ORDER BY id').bind(`"${term}"`).all())
-      .results as Array<{ id: string }>
+    (
+      await k.d1
+        .prepare('SELECT id FROM contacts_search WHERE contacts_search MATCH ? ORDER BY id')
+        .bind(`"${term}"`)
+        .all()
+    ).results as Array<{ id: string }>
   ).map((r) => r.id)
 
 describe('contacts.merge keeps contacts_search', () => {
@@ -40,6 +44,8 @@ describe('contacts.merge keeps contacts_search', () => {
     expect(await hits('moved.test')).toEqual([survivor.id])
     expect(await hits('source person')).toEqual([])
     expect(await hits('keep.test')).toEqual([survivor.id])
-    expect((await k.d1.prepare('SELECT id FROM contacts_search WHERE id = ?').bind(source.id).all()).results).toEqual([])
+    expect((await k.d1.prepare('SELECT id FROM contacts_search WHERE id = ?').bind(source.id).all()).results).toEqual(
+      [],
+    )
   })
 })

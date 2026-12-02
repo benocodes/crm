@@ -265,7 +265,7 @@ describe('the creation horizon (D5)', () => {
   })
 
   it('the cursor is the newest CRM event at creation; with an empty feed it is the nil position and the first event after is read from the start', async () => {
-    await k.crm('delete from events')
+    await k.reset()
     const made = await k.create(await k.seedAgent(TASKS))
     expect(await k.cursorOf(made.id)).toBe(NIL_CURSOR)
     const first = await k.rawEvent('task.created')

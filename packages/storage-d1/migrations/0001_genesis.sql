@@ -60,6 +60,10 @@ CREATE TABLE tasks (
   additional_props TEXT NOT NULL DEFAULT '{}' CONSTRAINT tasks_additional_props CHECK (json_valid(additional_props) AND json_type(additional_props) = 'object')
 ) STRICT;
 
+CREATE INDEX idx_tasks_assignee_id_status_due_at ON tasks (assignee_id, status, due_at, id);
+
+CREATE INDEX idx_tasks_status_due_at ON tasks (status, due_at, id);
+
 CREATE TABLE companies (
   id TEXT PRIMARY KEY NOT NULL
     CONSTRAINT companies_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
@@ -519,6 +523,25 @@ BEGIN
   DELETE FROM tasks_search WHERE id = old.id;
 END;
 
+CREATE VIRTUAL TABLE deals_search USING fts5(id UNINDEXED, name, tokenize = 'trigram');
+
+CREATE TRIGGER deals_search_ai AFTER INSERT ON deals
+WHEN new.deleted_at IS NULL
+BEGIN
+  INSERT INTO deals_search (id, name) VALUES (new.id, new.name);
+END;
+
+CREATE TRIGGER deals_search_au AFTER UPDATE OF name, deleted_at ON deals
+BEGIN
+  DELETE FROM deals_search WHERE id = old.id;
+  INSERT INTO deals_search (id, name) SELECT new.id, new.name WHERE new.deleted_at IS NULL;
+END;
+
+CREATE TRIGGER deals_search_ad AFTER DELETE ON deals
+BEGIN
+  DELETE FROM deals_search WHERE id = old.id;
+END;
+
 CREATE TABLE events (
   seq INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
   id TEXT NOT NULL UNIQUE
@@ -537,7 +560,12 @@ CREATE INDEX idx_events_resource_id_seq ON events (resource_id, seq);
 
 CREATE INDEX idx_events_type_seq ON events (type, seq);
 
-CREATE TRIGGER events_append_only BEFORE UPDATE ON events
+CREATE TRIGGER events_no_update BEFORE UPDATE ON events
+BEGIN
+  SELECT RAISE(ABORT, 'append_only');
+END;
+
+CREATE TRIGGER events_no_delete BEFORE DELETE ON events
 BEGIN
   SELECT RAISE(ABORT, 'append_only');
 END;
@@ -608,6 +636,55 @@ CREATE TABLE identities (
 CREATE UNIQUE INDEX idx_identities_address_unique ON identities (kind, value) WHERE deleted_at IS NULL;
 
 CREATE INDEX idx_identities_contact_id ON identities (contact_id);
+
+CREATE VIRTUAL TABLE contacts_search USING fts5(id UNINDEXED, name, identities, tokenize = 'trigram');
+
+CREATE TRIGGER contacts_search_ai AFTER INSERT ON contacts
+WHEN new.deleted_at IS NULL
+BEGIN
+  INSERT INTO contacts_search (id, name, identities)
+  SELECT c.id, c.name, (SELECT group_concat(i.value, char(10)) FROM identities i WHERE i.contact_id = c.id AND i.deleted_at IS NULL)
+  FROM contacts c WHERE c.id = new.id;
+END;
+
+CREATE TRIGGER contacts_search_au AFTER UPDATE OF name, deleted_at ON contacts
+BEGIN
+  DELETE FROM contacts_search WHERE id = old.id;
+  INSERT INTO contacts_search (id, name, identities)
+  SELECT c.id, c.name, (SELECT group_concat(i.value, char(10)) FROM identities i WHERE i.contact_id = c.id AND i.deleted_at IS NULL)
+  FROM contacts c WHERE c.id = new.id AND c.deleted_at IS NULL;
+END;
+
+CREATE TRIGGER contacts_search_ad AFTER DELETE ON contacts
+BEGIN
+  DELETE FROM contacts_search WHERE id = old.id;
+END;
+
+CREATE TRIGGER identities_search_ai AFTER INSERT ON identities
+WHEN new.contact_id IS NOT NULL
+BEGIN
+  DELETE FROM contacts_search WHERE id = new.contact_id;
+  INSERT INTO contacts_search (id, name, identities)
+  SELECT c.id, c.name, (SELECT group_concat(i.value, char(10)) FROM identities i WHERE i.contact_id = c.id AND i.deleted_at IS NULL)
+  FROM contacts c WHERE c.id = new.contact_id AND c.deleted_at IS NULL;
+END;
+
+CREATE TRIGGER identities_search_au AFTER UPDATE OF contact_id, value, deleted_at ON identities
+BEGIN
+  DELETE FROM contacts_search WHERE id = old.contact_id OR id = new.contact_id;
+  INSERT INTO contacts_search (id, name, identities)
+  SELECT c.id, c.name, (SELECT group_concat(i.value, char(10)) FROM identities i WHERE i.contact_id = c.id AND i.deleted_at IS NULL)
+  FROM contacts c WHERE (c.id = old.contact_id OR c.id = new.contact_id) AND c.deleted_at IS NULL;
+END;
+
+CREATE TRIGGER identities_search_ad AFTER DELETE ON identities
+WHEN old.contact_id IS NOT NULL
+BEGIN
+  DELETE FROM contacts_search WHERE id = old.contact_id;
+  INSERT INTO contacts_search (id, name, identities)
+  SELECT c.id, c.name, (SELECT group_concat(i.value, char(10)) FROM identities i WHERE i.contact_id = c.id AND i.deleted_at IS NULL)
+  FROM contacts c WHERE c.id = old.contact_id AND c.deleted_at IS NULL;
+END;
 
 CREATE TABLE forms (
   id TEXT PRIMARY KEY NOT NULL REFERENCES agents (id),
