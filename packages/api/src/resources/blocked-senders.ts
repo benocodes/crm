@@ -26,7 +26,7 @@ const record = z.object({
   updated_at: z.string(),
 })
 
-// [[CHN410]] P4: the same two normalisers as a connection's own list (`connections.update`), so both accept and refuse the same values; `created_by` and `organization_id` are never input.
+// [[CHN410]] P4: the same two normalisers as a connection's own list (`connections.update`), so both accept and refuse the same values; `created_by` is never input.
 const create = z.strictObject({
   kind: z.enum(['address', 'domain']).describe('address: one sender; domain: a bare domain, without subdomains.'),
   value: z.string().describe('An address (user@example.com) or a bare domain (example.com); stored lowercase.'),

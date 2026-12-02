@@ -22,7 +22,7 @@ const record = z.object({
   updated_at: z.string(),
 })
 
-// [[CORE130]] D6: the name is trimmed, 1-100 characters; `created_by` and `organization_id` are never input.
+// [[CORE130]] D6: the name is trimmed, 1-100 characters; `created_by` is never input.
 const fields = { name: z.string().trim().min(1).max(100) }
 const create = z.strictObject(fields)
 const update = create.partial()

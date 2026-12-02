@@ -24,7 +24,7 @@ const record = z.object({
   updated_at: z.string(),
 })
 
-// [[CORE129]] D3-D5: no colour (a presentation concern); the name is trimmed, 1-100 characters; `created_by` and `organization_id` are never input.
+// [[CORE129]] D3-D5: no colour (a presentation concern); the name is trimmed, 1-100 characters; `created_by` is never input.
 const fields = {
   name: z.string().trim().min(1).max(100),
   description: z.string().trim().min(1).max(1000).nullable().optional(),
