@@ -150,10 +150,10 @@ describe('group 1: the source holds D10, P1, P2', () => {
     expect(readFileSync(join(SOURCE, 'vibase.schema.json'), 'utf8')).toBe(EMPTY_SCHEMA_FILE)
     expect(problemsOf(copy((f, t) => (f === 'vibase.schema.json' ? t.trim() : t)))).toMatch(/vibase\.schema\.json/)
   })
-  it('P4: the README carries the button URL of the public template repo', () => {
-    expect(readFileSync(join(SOURCE, 'README.md'), 'utf8')).toContain(
-      'https://deploy.workers.cloudflare.com/?url=https://github.com/benocodes/deploy-vibase-to-cloudflare',
-    )
+  it('P4: the README says it is a template and points at the docs', () => {
+    const readme = readFileSync(join(SOURCE, 'README.md'), 'utf8')
+    expect(readme).toContain('This repository is a template.')
+    expect(readme).toContain('https://docs.vibase.ai')
   })
 })
 
