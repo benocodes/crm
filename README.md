@@ -15,6 +15,18 @@ It is for small firms, and the consultants and IT teams who build for them, who 
 
 **Full documentation: https://docs.vibase.ai** (concepts, quickstart, guides, API reference).
 
+## Deploy to Cloudflare
+
+Install an instance into your own Cloudflare account from the browser, with no terminal:
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/benocodes/deploy-vibase-to-cloudflare)
+
+The button copies the [template repository](https://github.com/benocodes/deploy-vibase-to-cloudflare) into your GitHub account, creates two D1 databases and an R2 bucket, and deploys the Worker. You need a Cloudflare account with a workers.dev subdomain; the Workers Paid plan is recommended (see [Sign-in](#sign-in)).
+
+When the build finishes, open `https://<your-worker>.<your-subdomain>.workers.dev/app/setup` and claim the instance as its owner. Claim it right away: until it has an owner, anyone who reaches that address can claim it.
+
+To install from the command line instead, see below.
+
 ## Install
 
 The command line is `@vibase/cli` (the `vibase` program); running an instance is the separate package `@vibase/server-d1` (the `vibase-server` program). Both need Node 22 or newer.
