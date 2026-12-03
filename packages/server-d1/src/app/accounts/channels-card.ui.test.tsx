@@ -33,7 +33,7 @@ beforeEach(() => history.replaceState(null, '', '/app/accounts'))
 
 const PATH = '/connector-settings/gmail'
 const VIEW_HREF = '/app/accounts?channel=gmail'
-const REMOVED = 'Removed. Takes effect within a minute.'
+const REMOVED = 'Removed. It takes effect within a minute.'
 const NONE_YET = 'No channel set up yet.'
 
 const card = () => screen.findByRole('region', { name: 'Channels' })

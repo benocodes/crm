@@ -299,7 +299,7 @@ test('8. Remove on the row asks, saying the mailbox resumes with the same client
   await expect(dialog()).not.toContainText(/reconnect/i)
   await axeBoth('gmail-remove-dialog')
   await dialog().getByRole('button', { name: 'Remove', exact: true }).click()
-  await expect(card()).toContainText('Removed. Takes effect within a minute.')
+  await expect(card()).toContainText('Removed. It takes effect within a minute.')
   await expect(dialog()).toHaveCount(0)
   await expectNoChannel()
   await expect(connectButtons()).toHaveCount(0)

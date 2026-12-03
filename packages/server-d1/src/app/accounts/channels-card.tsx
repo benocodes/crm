@@ -17,7 +17,7 @@ import { type GmailApi, type GmailSettings, KeysMissing, UNREADABLE } from './gm
 import { confirmTexts, panelState, secretUnusable } from './gmail-settings-model.js'
 
 const NONE_YET = 'No channel set up yet.'
-const REMOVED = 'Removed. Takes effect within a minute.'
+const REMOVED = 'Removed. It takes effect within a minute.'
 const SECRET_AGAIN = 'Enter the client secret again'
 
 interface Confirmation {
