@@ -294,7 +294,8 @@ function status() {
   }
 }
 
-const MILESTONE_FOLDER = /^(?:\d{3}-)?([A-Z]+)-/
+// The seq is three digits, plus a lowercase suffix when no number was free (`065a` sorts after `065`, before `066`; #764).
+const MILESTONE_FOLDER = /^(?:\d{3}[a-z]*-)?([A-Z]+)-/
 
 /**
  * The milestones of `knowledge/milestones/`: ranked folders `<seq>-<letter>-<slug>/` in rank order, then the finished

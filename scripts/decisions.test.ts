@@ -274,6 +274,11 @@ describe('decisions status', () => {
     expect(run('status').stdout).toBe('decisions: no milestone is active\n')
   })
 
+  it('reads a milestone whose seq carries a letter suffix (#764)', () => {
+    milestone('020a-H-hq', 'H', note('H', 'active', []))
+    expect(run('status').stdout).toBe('decisions: milestone-H.jsonl, budget not due\n')
+  })
+
   it('reports SPRINT.md against its line budget', () => {
     writeFileSync(join(knowledge, 'SPRINT.md'), 'line\n'.repeat(149))
     expect(run('status').stdout).toContain('SPRINT.md: 150 lines, budget 150, ok')
