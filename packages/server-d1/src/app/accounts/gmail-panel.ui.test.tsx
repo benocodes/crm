@@ -1,145 +1,52 @@
 // @vitest-environment happy-dom
-import axe from 'axe-core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createApi } from '../session/api.js'
-import type { GmailSettingsView } from '../session/types.js'
-import { AccountsPage } from './accounts.js'
+import {
+  button,
+  click,
+  CLIENT,
+  configuredView,
+  deploymentView,
+  dialog,
+  errorOf,
+  everythingRendered,
+  field,
+  inDialog,
+  keysMissingView,
+  NO_PUSH,
+  noDialog,
+  noViolations,
+  noViolationsInDialog,
+  ok,
+  panel,
+  PUSH,
+  PUSH_URL,
+  pushGroup,
+  queryButton,
+  queryField,
+  REDIRECT,
+  refusal,
+  type Reply,
+  rig,
+  type Script,
+  SECRET,
+  settle,
+  setupView,
+  show,
+  type,
+} from './test/gmail-rig.js'
 
-// [[CHN737]] D14 ([[CHN749]] groups 1-5, P1-P6): the owner's Gmail panel over the real API client and a fake fetch, so each request's method, path and body is what the app would send.
+// [[CHN737]] D14 ([[CHN749]] groups 1, 3-5, P1-P6) and [[UI828]] D1, D6: the Gmail channel's setup view at `/app/accounts?channel=gmail`, over the real API client and a fake fetch,
+// so each request's method, path and body is what the app would send. The Channels card and the row's Remove are in `channels-card.ui.test.tsx`.
+const VIEW = '/app/accounts?channel=gmail'
 afterEach(() => {
   cleanup()
   history.replaceState(null, '', '/app/accounts')
 })
-beforeEach(() => history.replaceState(null, '', '/app/accounts'))
+beforeEach(() => history.replaceState(null, '', VIEW))
 
-const ME = 'user-me'
-const RW = ['connections:read', 'connections:write']
 const PATH = '/connector-settings/gmail'
-const REDIRECT = 'https://w.test/oauth/callback/google'
-const PUSH_URL = 'https://w.test/inbound/gmail'
-const SECRET = 'SECRET-CANARY-1'
-const PUSH = {
-  topic_name: 'projects/p/topics/t',
-  push_subscription: 'projects/p/subscriptions/s',
-  push_service_account: 'push@p.iam.gserviceaccount.com',
-}
-const NO_PUSH = { topic_name: null, push_subscription: null, push_service_account: null }
-const CLIENT = 'a.apps.googleusercontent.com'
-
-const setupView = (over: Partial<GmailSettingsView> = {}): GmailSettingsView => ({
-  connector: 'gmail',
-  source: 'database',
-  settings: { client_id: null, ...NO_PUSH },
-  secrets: { client_secret: { set: false, usable: false } },
-  status: { configured: false, push: false, problems: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'] },
-  instance: { ready: true, missing: [] },
-  redirect_uri: REDIRECT,
-  push_endpoint: PUSH_URL,
-  connections: 0,
-  updated_at: null,
-  updated_by: null,
-  ...over,
-})
-const configuredView = (over: Partial<GmailSettingsView> = {}): GmailSettingsView =>
-  setupView({
-    settings: { client_id: CLIENT, ...NO_PUSH },
-    secrets: { client_secret: { set: true, usable: true } },
-    status: { configured: true, push: false, problems: [] },
-    updated_at: '2026-12-01T10:00:00.000Z',
-    updated_by: ME,
-    ...over,
-  })
-const deploymentView = (over: Partial<GmailSettingsView> = {}): GmailSettingsView =>
-  configuredView({ source: 'deployment', updated_at: null, updated_by: null, ...over })
-const keysMissingView = (): GmailSettingsView =>
-  setupView({ instance: { ready: false, missing: ['CREDENTIALS_KEY', 'OAUTH_STATE_SECRET'] } })
-
-interface Reply {
-  status: number
-  body?: unknown
-}
-const ok = (body: unknown): Reply => ({ status: 200, body })
-const refusal = (status: number, code: string, extra: Record<string, unknown> = {}): Reply => ({
-  status,
-  body: { error: { code, message: `server says ${code}`, ...extra } },
-})
-interface Call {
-  method: string
-  url: string
-  body: any
-}
-type Script = Reply | 'throw' | (() => Reply | Promise<Reply>)
-
-/** The real client over a fake fetch. `gmail` answers the settings endpoint: one script per method, a list consumed in order (the last one repeats). */
-function rig(
-  gmail: Partial<Record<'GET' | 'PUT' | 'DELETE', Script | Script[]>> = { GET: ok(setupView()) },
-  options: { connections?: () => unknown[]; authorize?: Reply } = {},
-) {
-  const calls: Call[] = []
-  const queues = new Map<string, Script[]>(Object.entries(gmail).map(([m, s]) => [m, Array.isArray(s) ? [...s] : [s]]))
-  const api = createApi({
-    origin: 'https://w.test',
-    getToken: async () => 't',
-    fetch: (async (input: string, init: RequestInit = {}) => {
-      const url = new URL(String(input))
-      const method = init.method ?? 'GET'
-      const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined
-      calls.push({ method, url: url.pathname + url.search, body })
-      const reply = async (): Promise<Reply> => {
-        if (url.pathname === PATH) {
-          const queue = queues.get(method)!
-          const script = queue.length > 1 ? queue.shift()! : queue[0]!
-          if (script === 'throw') throw new Error('network')
-          return typeof script === 'function' ? script() : script
-        }
-        if (url.pathname === '/meta/v1/connections/authorize')
-          return options.authorize ?? refusal(501, 'provider_not_configured')
-        if (url.pathname === '/meta/v1/connections')
-          return ok({ data: options.connections?.() ?? [], next_cursor: null })
-        if (method === 'DELETE') return { status: 204 }
-        return ok({ value: 'amy@x.test' })
-      }
-      const r = await reply()
-      return new Response(r.status === 204 ? null : JSON.stringify(r.body), { status: r.status })
-    }) as unknown as typeof fetch,
-  })
-  const gmailCalls = () => calls.filter((c) => c.url.startsWith(PATH))
-  const writes = () => gmailCalls().filter((c) => c.method !== 'GET')
-  return { api, calls, gmailCalls, writes }
-}
-const show = (r: ReturnType<typeof rig>, role = 'owner', scopes = RW) =>
-  render(<AccountsPage api={r.api} userId={ME} workspaceRole={role} scopes={scopes} navigate={() => {}} />)
-
-const panel = () => screen.findByRole('region', { name: 'Gmail' })
-const field = (name: string) => screen.getByLabelText(name, { exact: true }) as HTMLInputElement
-const queryField = (name: string) => screen.queryByLabelText(name, { exact: true }) as HTMLInputElement | null
-const button = (name: string) => screen.getByRole('button', { name })
-const queryButton = (name: string) => screen.queryByRole('button', { name })
-const errorOf = (input: HTMLInputElement) =>
-  (input.getAttribute('aria-describedby') ?? '')
-    .split(' ')
-    .map((id) => document.getElementById(id)?.textContent ?? '')
-    .join(' ')
-const pushGroup = () => screen.getByText('Push (optional)').closest('details') as HTMLDetailsElement
-const type = async (input: HTMLInputElement, text: string) => {
-  const user = userEvent.setup()
-  await user.clear(input)
-  if (text) await user.type(input, text)
-}
-const click = (name: string) => userEvent.setup().click(button(name))
-const dialog = () => screen.findByRole('alertdialog')
-const noDialog = () => waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-const inDialog = async (name: string) => userEvent.setup().click(within(await dialog()).getByRole('button', { name }))
-const noViolations = async () => {
-  const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
-  expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' ')}`)).toEqual([])
-}
-const settle = () => new Promise((r) => setTimeout(r, 20))
-/** The whole document as markup, and every input's current value. */
-const everythingRendered = () =>
-  [document.documentElement.outerHTML, ...[...document.querySelectorAll('input')].map((i) => i.value)].join('\n')
 
 describe('the four states (group 1: D14, P2)', () => {
   it('nothing stored: the set-up form with the client ID, a password secret field, push collapsed, the redirect URI with a copy button; no Remove', async () => {
@@ -160,7 +67,7 @@ describe('the four states (group 1: D14, P2)', () => {
     await noViolations()
   })
 
-  it('stored settings: the values, the secret as "set" behind Replace, the redirect URI and push endpoint, Remove', async () => {
+  it('stored settings: the values, the secret as "set" behind Replace, the redirect URI and push endpoint, no Remove', async () => {
     show(rig({ GET: ok(configuredView({ settings: { client_id: CLIENT, ...PUSH } })) }))
     const region = await panel()
     await waitFor(() => expect(field('Client ID').value).toBe(CLIENT))
@@ -172,7 +79,7 @@ describe('the four states (group 1: D14, P2)', () => {
     expect(button('Replace secret')).toBeTruthy()
     expect(region.textContent).toContain(REDIRECT)
     expect(region.textContent).toContain(PUSH_URL)
-    expect(button('Remove Gmail')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Remove/ })).toBeNull()
     await noViolations()
   })
 
@@ -240,112 +147,20 @@ describe('the four states (group 1: D14, P2)', () => {
     expect(queryButton('Remove Gmail')).toBeNull()
     await noViolations()
   })
-
   it.each<[string, Script]>([
     ['a 500', refusal(500, 'internal_error')],
     ['a 403', refusal(403, 'owner_required')],
     ['a thrown request', 'throw'],
-  ])('a GET that fails (%s) alerts with Retry; the list still loads; Retry recovers', async (_n, first) => {
-    const r = rig({ GET: [first, ok(setupView())] }, { connections: () => [connection('amy')] })
+  ])('a GET that fails (%s) alerts with Retry; Retry recovers', async (_n, first) => {
+    const r = rig({ GET: [first, ok(setupView())] })
     show(r)
     const region = await panel()
     expect((await within(region).findByRole('alert')).textContent).toContain('The Gmail settings could not be read.')
-    await screen.findByRole('region', { name: 'Your mailboxes' })
-    expect(screen.getByRole('button', { name: 'Disconnect: amy@x.test' })).toBeTruthy()
     await noViolations()
     await click('Retry')
     await waitFor(() => expect(field('Client ID')).toBeTruthy())
     expect(screen.queryByRole('alert')).toBeNull()
     expect(r.gmailCalls()).toHaveLength(2)
-  })
-
-  it('the panel sits above the mailbox lists', async () => {
-    show(rig())
-    const region = await panel()
-    const yours = await screen.findByRole('region', { name: 'Your mailboxes' })
-    expect(region.compareDocumentPosition(yours) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-})
-
-const connection = (id: string) => ({
-  id,
-  owner_id: ME,
-  identity_id: `i-${id}`,
-  status: 'active',
-  last_synced_at: null,
-  last_error_code: null,
-})
-
-describe('owner only (group 2: P1, P6)', () => {
-  it.each(['member', 'admin', 'none'])('%s: no panel and no request to the settings endpoint', async (role) => {
-    const r = rig()
-    show(r, role)
-    await screen.findByText('No mailbox connected yet')
-    await settle()
-    expect(screen.queryByRole('region', { name: 'Gmail' })).toBeNull()
-    expect(r.gmailCalls()).toEqual([])
-    expect(screen.getAllByRole('button', { name: 'Connect Gmail' })).toHaveLength(2)
-  })
-
-  it('the settings view of one connection asks for nothing either, even for an owner', async () => {
-    history.replaceState(null, '', '/app/accounts?connection=not-a-uuid')
-    const r = rig()
-    show(r)
-    await screen.findByText('This mailbox is not connected.')
-    expect(r.gmailCalls()).toEqual([])
-  })
-
-  it('without connections:read an owner is asked nothing', async () => {
-    const r = rig()
-    show(r, 'owner', ['connections:write'])
-    await screen.findByText("You don't have access to connected accounts.")
-    await settle()
-    expect(r.gmailCalls()).toEqual([])
-  })
-
-  it('the non-owner 501 notice says an owner sets Gmail up on this page', async () => {
-    show(rig(), 'member')
-    await screen.findByText('No mailbox connected yet')
-    await userEvent.setup().click(screen.getAllByRole('button', { name: 'Connect Gmail' })[0]!)
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'Gmail is not set up on this instance. An owner sets it up on this page.',
-    )
-  })
-
-  it.each<[string, Script]>([
-    ['not set up', ok(setupView())],
-    ['keys missing', ok(keysMissingView())],
-    ['stored but unusable', ok(configuredView({ status: { configured: false, push: false, problems: ['x'] } }))],
-    ['deployment, not configured', ok(deploymentView({ status: { configured: false, push: false, problems: ['x'] } }))],
-    ['an unread view', refusal(500, 'internal_error')],
-  ])('the owner has no Connect Gmail: %s', async (_n, get) => {
-    show(rig({ GET: get }))
-    await panel()
-    await screen.findByText('No mailbox connected yet')
-    await settle()
-    expect(screen.queryByRole('button', { name: 'Connect Gmail' })).toBeNull()
-  })
-
-  it.each<[string, Script]>([
-    ['from the database', ok(configuredView())],
-    ['by the deployment', ok(deploymentView())],
-  ])('the owner has Connect Gmail once configured %s', async (_n, get) => {
-    show(rig({ GET: get }))
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Connect Gmail' })).toHaveLength(2))
-  })
-
-  it('Connect Gmail appears after the save that configures Gmail and goes after Remove', async () => {
-    show(rig({ GET: ok(setupView()), PUT: ok(configuredView()), DELETE: ok(setupView()) }))
-    await panel()
-    await waitFor(() => expect(field('Client ID')).toBeTruthy())
-    expect(screen.queryByRole('button', { name: 'Connect Gmail' })).toBeNull()
-    await type(field('Client ID'), CLIENT)
-    await type(field('Client secret'), SECRET)
-    await click('Save')
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Connect Gmail' })).toHaveLength(2))
-    await click('Remove Gmail')
-    await inDialog('Remove')
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Connect Gmail' })).toBeNull())
   })
 })
 
@@ -504,13 +319,12 @@ describe('saving (group 3: P3, P5)', () => {
     expect(screen.queryByText(/takes effect within a minute/)).toBeNull()
   })
 
-  it('the notice clears on the next action too (opening Remove)', async () => {
+  it('the notice clears on the next action too (Replace secret)', async () => {
     show(rig({ GET: ok(configuredView()), PUT: ok(configuredView()) }))
     await ready()
     await click('Save')
     await saved()
-    await click('Remove Gmail')
-    await dialog()
+    await click('Replace secret')
     expect(screen.queryByText(/takes effect within a minute/)).toBeNull()
   })
 
@@ -558,7 +372,6 @@ describe('saving (group 3: P3, P5)', () => {
     await ready()
     await click('Save')
     expect((button('Save') as HTMLButtonElement).disabled).toBe(true)
-    expect((button('Remove Gmail') as HTMLButtonElement).disabled).toBe(true)
     await userEvent.setup().type(field('Client ID'), '{Enter}')
     expect(r.writes()).toHaveLength(1)
     release(ok(configuredView()))
@@ -662,119 +475,103 @@ describe('confirmation (group 4: P4, 749.1)', () => {
     await settle()
     expect(r.writes()).toHaveLength(1)
   })
-
-  it.each([
-    [0, 'No mailbox is connected'],
-    [1, '1 connected mailbox will stop syncing'],
-    [2, '2 connected mailboxes will stop syncing'],
-  ])('Remove asks first with %i connected; the text never says reconnect; Cancel sends nothing', async (n, text) => {
-    const r = rig({ GET: ok(configuredView({ connections: n })), DELETE: ok(setupView({ connections: n })) })
-    show(r)
-    await ready()
-    await click('Remove Gmail')
-    const box = await dialog()
-    expect(box.textContent).toContain(text)
-    if (n > 0) expect(box.textContent).toMatch(/resumes? when the same Google client is set again/)
-    expect(box.textContent).not.toMatch(/reconnect/i)
-    await noViolationsInDialog()
-    await inDialog('Cancel')
-    await noDialog()
-    expect(r.writes()).toEqual([])
-  })
-
-  it.each([
-    [2, `${PATH}?confirm_reconnect=true`],
-    [0, PATH],
-  ])('confirming Remove with %i connected sends DELETE %s, shows the set-up form and "Removed"', async (n, url) => {
-    const r = rig({ GET: ok(configuredView({ connections: n })), DELETE: ok(setupView({ connections: n })) })
-    show(r)
-    await ready()
-    await click('Remove Gmail')
-    await inDialog('Remove')
-    await screen.findByText(/^Removed\. It takes effect within a minute\.$/)
-    await noDialog()
-    expect(r.writes()).toEqual([{ method: 'DELETE', url, body: undefined }])
-    expect(field('Client ID').value).toBe('')
-    expect(field('Client secret').type).toBe('password')
-    expect(queryButton('Remove Gmail')).toBeNull()
-  })
-
-  it('a 409 connections_exist after a Remove confirmed for zero reopens it with the server’s count, and confirming sends confirm_reconnect', async () => {
-    const r = rig({
-      GET: ok(configuredView()),
-      DELETE: [refusal(409, 'connections_exist', { connections: 1 }), ok(setupView({ connections: 1 }))],
-    })
-    show(r)
-    await ready()
-    await click('Remove Gmail')
-    await inDialog('Remove')
-    await waitFor(async () => expect((await dialog()).textContent).toContain('1 connected mailbox will stop syncing'))
-    expect((await dialog()).textContent).not.toMatch(/reconnect/i)
-    expect(screen.queryByText(/takes effect/)).toBeNull()
-    await inDialog('Remove')
-    await screen.findByText(/^Removed\./)
-    await noDialog()
-    expect(r.writes().map((c) => c.url)).toEqual([PATH, `${PATH}?confirm_reconnect=true`])
-  })
-
-  it('a Remove that fails shows the panel alert and keeps the configured view', async () => {
-    show(rig({ GET: ok(configuredView()), DELETE: refusal(500, 'internal_error') }))
-    await ready()
-    await click('Remove Gmail')
-    await inDialog('Remove')
-    await noDialog()
-    expect((await within(await panel()).findByRole('alert')).textContent).toContain('server says internal_error')
-    expect(button('Remove Gmail')).toBeTruthy()
-  })
-
-  it('after a mailbox is disconnected on the page, Remove names the new count', async () => {
-    let rows = [connection('amy')]
-    const r = rig(
-      { GET: [ok(configuredView({ connections: 1 })), ok(configuredView({ connections: 0 }))] },
-      { connections: () => rows },
-    )
-    show(r)
-    await ready()
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Disconnect: amy@x.test' }))
-    rows = []
-    await inDialog('Disconnect')
-    await screen.findByText('Disconnected amy@x.test.')
-    await waitFor(() => expect(r.gmailCalls()).toHaveLength(2))
-    await ready()
-    await click('Remove Gmail')
-    expect((await dialog()).textContent).toContain('No mailbox is connected')
-  })
-
-  it.each<[string, Script]>([
-    ['refused', refusal(500, 'internal_error')],
-    ['thrown', 'throw'],
-  ])('a %s re-read of the count after a disconnect keeps the view and what is typed', async (_n, second) => {
-    let rows = [connection('amy')]
-    const r = rig({ GET: [ok(configuredView({ connections: 1 })), second] }, { connections: () => rows })
-    show(r)
-    await ready()
-    await type(field('Client ID'), 'half-typed')
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Disconnect: amy@x.test' }))
-    rows = []
-    await inDialog('Disconnect')
-    await screen.findByText('Disconnected amy@x.test.')
-    await waitFor(() => expect(r.gmailCalls()).toHaveLength(2))
-    await screen.findByText('No mailbox connected yet')
-    expect(field('Client ID').value).toBe('half-typed')
-    expect(within(await panel()).queryByRole('alert')).toBeNull()
-    await click('Remove Gmail')
-    expect((await dialog()).textContent).toContain('1 connected mailbox will stop syncing')
-  })
 })
 
-/** A Radix modal hides the rest of the page; happy-dom's axe flags the controls behind it, so they are left out (writing-tests §7). */
-async function noViolationsInDialog() {
-  const results = await axe.run(
-    { include: [document.body], exclude: [['[data-aria-hidden]']] },
-    { rules: { 'color-contrast': { enabled: false } } },
+describe('the view choice and the setup view (UI828 D1, D6)', () => {
+  const backLink = () => screen.getByRole('link', { name: 'Back to Connected accounts' })
+  const h1 = () => screen.getByRole('heading', { level: 1 }).textContent
+  const listReads = (r: ReturnType<typeof rig>) => r.calls.filter((c) => c.url.startsWith('/meta/v1/connections'))
+
+  it('?channel=gmail is the setup view: titled Gmail, a back link, no list read', async () => {
+    const r = rig()
+    show(r)
+    await ready()
+    expect(h1()).toBe('Gmail')
+    expect(document.title).toBe('Gmail · Connected accounts · Vibase')
+    expect(backLink().getAttribute('href')).toBe('/app/accounts')
+    expect(screen.queryByRole('region', { name: 'Channels' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Your mailboxes' })).toBeNull()
+    await settle()
+    expect(listReads(r)).toEqual([])
+  })
+
+  it('?connection wins over ?channel: the connection view, and no settings request', async () => {
+    history.replaceState(null, '', '/app/accounts?connection=not-a-uuid&channel=gmail')
+    const r = rig()
+    show(r)
+    await screen.findByText('This mailbox is not connected.')
+    await settle()
+    expect(screen.queryByRole('region', { name: 'Gmail' })).toBeNull()
+    expect(r.gmailCalls()).toEqual([])
+  })
+
+  it('neither parameter is the list: no setup form', async () => {
+    history.replaceState(null, '', '/app/accounts')
+    show(rig())
+    await screen.findByRole('region', { name: 'Your mailboxes' })
+    expect(queryField('Client ID')).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Back to Connected accounts' })).toBeNull()
+  })
+
+  it.each(['member', 'admin', 'none'])('%s on ?channel=gmail: the text, the back link, zero requests', async (role) => {
+    const r = rig()
+    show(r, role)
+    await screen.findByText('Only the workspace owner sets up channels.')
+    expect(backLink().getAttribute('href')).toBe('/app/accounts')
+    await settle()
+    expect(queryField('Client ID')).toBeNull()
+    expect(r.calls).toEqual([])
+    await noViolations()
+  })
+
+  it('an owner without connections:read is asked nothing on the view', async () => {
+    const r = rig()
+    show(r, 'owner', ['connections:write'])
+    await screen.findByText("You don't have access to connected accounts.")
+    await settle()
+    expect(r.calls).toEqual([])
+  })
+
+  it.each(['<b>x</b>', 'outlook', 'Gmail', '__proto__', ''])(
+    'an id outside the catalogue (%s): the literal id as text, the back link, zero requests',
+    async (id) => {
+      history.replaceState(null, '', `/app/accounts?channel=${encodeURIComponent(id)}`)
+      const r = rig()
+      show(r)
+      const text = await screen.findByText(/^There is no channel called/)
+      expect(text.textContent).toBe(`There is no channel called ${id}.`)
+      expect(text.querySelector('*')).toBeNull()
+      expect(backLink().getAttribute('href')).toBe('/app/accounts')
+      await settle()
+      expect(r.calls).toEqual([])
+      await noViolations()
+    },
   )
-  expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' ')}`)).toEqual([])
-}
+
+  it.each<[string, Script]>([
+    ['set up', ok(setupView())],
+    ['configured', ok(configuredView({ connections: 2 }))],
+    ['deployment', ok(deploymentView())],
+    ['keys missing', ok(keysMissingView())],
+  ])('the view has no Remove control: %s', async (_n, get) => {
+    show(rig({ GET: get }))
+    const region = await panel()
+    await waitFor(() => expect(region.textContent).not.toContain('Loading'))
+    expect(screen.queryAllByRole('button', { name: /Remove/ })).toEqual([])
+  })
+
+  it('a save leaves the person on the view', async () => {
+    show(rig({ GET: ok(setupView()), PUT: ok(configuredView()) }))
+    await ready()
+    await type(field('Client ID'), CLIENT)
+    await type(field('Client secret'), SECRET)
+    await click('Save')
+    await saved()
+    expect(window.location.pathname + window.location.search).toBe(VIEW)
+    expect(h1()).toBe('Gmail')
+    expect(backLink()).toBeTruthy()
+  })
+})
 
 describe('secrets stay out of view (group 5)', () => {
   it('after a save and after a reload the secret is nowhere in the document, and the configured view says only "set"', async () => {
