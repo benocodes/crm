@@ -139,7 +139,7 @@ function parseFull(
     typeof v === 'string' && v !== '' ? v : fail(`${key} must be a non-empty string`)
   const worker = str(json.worker, 'worker')
   const api_host = str(json.api_host, 'api_host')
-  if (!BARE_HOST.test(api_host)) fail('api_host must be a bare host such as api.example.com (no scheme, port or path)')
+  if (!BARE_HOST.test(api_host)) fail('api_host must be a bare host such as crm.example.com (no scheme, port or path)')
   // [[OPS308]] D12: `workers_dev` is a flag, absent meaning false (a custom-domain record stays as it was); a host under workers.dev needs it on.
   if (json.workers_dev !== undefined && typeof json.workers_dev !== 'boolean') fail('workers_dev must be true or false')
   const workers_dev = json.workers_dev === true
