@@ -375,7 +375,8 @@ Pub/Sub's tokens may be up to an hour old; Vibase accepts them until their `exp`
 
 There are two places for Gmail's values.
 
-**In the app (a running instance).** Sign in as the owner, open **Connected accounts** (`https://<api-host>/app/accounts`), and enter the
+**In the app (a running instance).** Sign in as the owner, open **Connected accounts** (`https://<api-host>/app/accounts`), on the
+**Channels** card choose **Add**, then **Set up** beside Gmail, and enter the
 client ID, the client secret and, for push, the three push values. The one redirect URI is `https://<api-host>/oauth/callback/google`.
 The values are kept in the control database and take effect within a minute, with no deploy. The instance needs `CREDENTIALS_KEY` and
 `OAUTH_STATE_SECRET`; `vibase-server upgrade` adds either one the Worker lacks.

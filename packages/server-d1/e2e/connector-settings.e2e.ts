@@ -1,4 +1,4 @@
-// [[CHN749]] E2E: the owner sets up, changes and removes Gmail on /app/accounts, in a real browser over a real Better Auth owner sign-in against a local Worker
+// [[CHN749]], [[UI828]] E2E: the owner sets up and changes Gmail on /app/accounts?channel=gmail and removes it from the Channels card on /app/accounts, in a real browser over a real Better Auth owner sign-in against a local Worker
 // (this worktree's local D1s from the real wrangler.jsonc). No request leaves localhost: a Playwright route answers `accounts.google.com`, so no token exchange runs.
 // Prerequisite: FRESH local state (`rm -rf .wrangler/state` in packages/server-d1; the script consumes the owner invitation, and `seed-connection.ts` and `bootstrap` open only that default state), and
 // `.dev.vars` holding `e2e:auth-pages`' set (AUTH_PROVIDER=better-auth, AUTH_SECRET 32+ chars, PUBLIC_BASE_URL=http://localhost:8787, dummy AUTH_GOOGLE_CLIENT_ID / AUTH_GOOGLE_CLIENT_SECRET,
@@ -67,6 +67,27 @@ const visit = async (url: string) => {
 }
 const noScroll = async () =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+/** At 375 px: no horizontal scroll, and the row's badge and actions sit inside the card's box (a scroll check alone passes clipped content). */
+const narrowCard = async (name: string) => {
+  await page.setViewportSize({ width: 375, height: 800 })
+  await noScroll()
+  const box = (await card().boundingBox())!
+  const row = channelRows().getByRole('listitem')
+  const parts = [
+    row.getByText('Set up', { exact: true }),
+    row.getByRole('link', { name: 'Edit: Gmail' }),
+    row.getByRole('button', { name: 'Remove: Gmail' }),
+  ]
+  for (const part of parts) {
+    const b = (await part.boundingBox())!
+    expect(b.x, `${name}: left edge inside the card`).toBeGreaterThanOrEqual(box.x)
+    expect(b.x + b.width, `${name}: right edge inside the card`).toBeLessThanOrEqual(box.x + box.width)
+    expect(b.y, `${name}: top inside the card`).toBeGreaterThanOrEqual(box.y)
+    expect(b.y + b.height, `${name}: bottom inside the card`).toBeLessThanOrEqual(box.y + box.height)
+  }
+  await page.screenshot({ path: join(SHOTS, `${name}--375.png`), fullPage: true })
+  await page.setViewportSize({ width: 1280, height: 720 })
+}
 /** At 375 px: no horizontal scroll, and the fields are not squeezed (a scroll check alone passes a collapsed column, writing-tests §7). */
 const narrow = async (name: string) => {
   await page.setViewportSize({ width: 375, height: 800 })
@@ -77,7 +98,10 @@ const narrow = async (name: string) => {
   await page.setViewportSize({ width: 1280, height: 720 })
 }
 
+/** The setup view: the page titled Gmail. */
 const panel = () => page.getByRole('region', { name: 'Gmail', exact: true })
+const card = () => page.getByRole('region', { name: 'Channels', exact: true })
+const channelRows = () => card().getByRole('list', { name: 'Channels', exact: true })
 const clientId = () => panel().getByLabel('Client ID', { exact: true })
 const secretField = () => panel().getByLabel('Client secret', { exact: true })
 const connectButtons = () => page.getByRole('button', { name: 'Connect Gmail' })
@@ -87,12 +111,36 @@ const press = (name: string) => panel().getByRole('button', { name, exact: true 
 const SAVED = 'Saved. It takes effect within a minute.'
 const openAccounts = async () => {
   await visit('/app/accounts')
+  await expect(card()).toBeVisible({ timeout: 20_000 })
+  await expect(card()).not.toContainText('Loading channels…')
+}
+const openGmail = async () => {
+  await visit('/app/accounts?channel=gmail')
   await expect(clientId()).toBeVisible({ timeout: 20_000 })
+}
+const backToAccounts = async () => {
+  await panel().getByRole('link', { name: 'Back to Connected accounts' }).click()
+  await page.waitForURL((u) => u.pathname === '/app/accounts' && u.search === '')
+  await expect(card()).not.toContainText('Loading channels…')
+}
+const expectNoChannel = async () => {
+  await expect(card()).toContainText('No channel set up yet.')
+  await expect(channelRows()).toHaveCount(0)
+  await expect(card().getByRole('button', { name: 'Add', exact: true })).toBeVisible()
+}
+const expectChannelRow = async () => {
+  const row = channelRows().getByRole('listitem')
+  await expect(row).toHaveCount(1)
+  await expect(row.getByText('Gmail', { exact: true })).toBeVisible()
+  await expect(row.getByText('Set up', { exact: true })).toBeVisible()
+  await expect(row.getByRole('link', { name: 'Edit: Gmail' })).toHaveAttribute('href', '/app/accounts?channel=gmail')
+  await expect(row.getByRole('button', { name: 'Remove: Gmail' })).toBeVisible()
+  await expect(card().getByRole('button', { name: 'Add', exact: true })).toHaveCount(0)
 }
 const expectSetUp = async () => {
   await expect(panel()).toContainText('Gmail is not set up yet.')
   await expect(secretField()).toBeVisible()
-  await expect(panel().getByRole('button', { name: 'Remove Gmail' })).toHaveCount(0)
+  await expect(panel().getByRole('button', { name: /Remove/ })).toHaveCount(0)
 }
 const expectConfigured = async (id: string) => {
   await expect(clientId()).toHaveValue(id)
@@ -109,7 +157,7 @@ const noSecretInPage = async () => {
   }
 }
 
-test('1. the owner claims the invitation and signs up: /app/accounts shows the set-up form with the redirect URI and no Connect Gmail', async () => {
+test('1. the owner claims the invitation and signs up: the Channels card has no channel, and Add, then Set up, opens the set-up form with the redirect URI', async () => {
   expect(INVITE_URL, 'E2E_INVITE_URL').toBeTruthy()
   await visit(INVITE_URL!)
   await page.getByLabel('Name').fill('Owner Person')
@@ -118,15 +166,24 @@ test('1. the owner claims the invitation and signs up: /app/accounts shows the s
   await page.getByRole('button', { name: 'Create account' }).click()
   await page.waitForURL((u) => u.pathname === '/app/home')
   await openAccounts()
+  await expectNoChannel()
+  // The absence of Connect Gmail is read once the lists are drawn.
+  await expect(mailboxes()).toContainText('No mailbox connected yet')
+  await expect(connectButtons()).toHaveCount(0)
+  await axeBoth('channels-empty')
+  await card().getByRole('button', { name: 'Add', exact: true }).click()
+  const setUp = card().getByRole('link', { name: 'Set up: Gmail' })
+  await expect(setUp).toHaveAttribute('href', '/app/accounts?channel=gmail')
+  await axeBoth('channels-add')
+  await setUp.click()
+  await page.waitForURL((u) => u.pathname === '/app/accounts' && u.search === '?channel=gmail')
+  await expect(clientId()).toBeVisible({ timeout: 20_000 })
   await expectSetUp()
   await expect(panel()).toContainText(`${BASE}/oauth/callback/google`)
   await expect(panel().getByRole('button', { name: 'Copy redirect URI' })).toBeVisible()
   await expect(secretField()).toHaveAttribute('type', 'password')
   await expect(panel().getByText('Push (optional)')).toBeVisible()
   await expect(panel().getByLabel('Pub/Sub topic')).toBeHidden()
-  // The absence of Connect Gmail is read once the lists are drawn.
-  await expect(mailboxes()).toContainText('No mailbox connected yet')
-  await expect(connectButtons()).toHaveCount(0)
   await axeBoth('gmail-setup')
   await narrow('gmail-setup')
 })
@@ -148,24 +205,28 @@ test('3. a value that is not a client ID is refused at its field, and a reload s
   await expect(clientId()).toHaveValue('not-a-client-id')
   await expect(secretField()).toHaveValue('')
   await axeBoth('gmail-setup-refused')
-  await openAccounts()
+  await openGmail()
   await expectSetUp()
 })
 
-test('4. saving configures Gmail: the secret reads "set" and is nowhere in the page, and Connect Gmail uses the saved client', async () => {
+test('4. saving configures Gmail: the secret reads "set" and is nowhere in the page, the card shows its row, and Connect Gmail uses the saved client', async () => {
   await clientId().fill(CLIENT_ID)
   await secretField().fill(SECRET)
   await press('Save')
   await expect(panel()).toContainText(SAVED)
   await expectConfigured(CLIENT_ID)
   await noSecretInPage()
-  await openAccounts()
+  await openGmail()
   await expectConfigured(CLIENT_ID)
   await noSecretInPage()
   await expect(panel()).toContainText(`${BASE}/inbound/gmail`)
-  await expect(connectButtons().first()).toBeVisible()
   await axeBoth('gmail-configured')
   await narrow('gmail-configured')
+  await backToAccounts()
+  await expectChannelRow()
+  await expect(connectButtons().first()).toBeVisible()
+  await axeBoth('channels-configured')
+  await narrowCard('channels-configured')
 
   await page.route('https://accounts.google.com/o/oauth2/v2/auth**', (route) =>
     route.fulfill({
@@ -194,7 +255,10 @@ test('5. a connected mailbox is listed', async () => {
   await expect(mailboxes()).toContainText(MAILBOX)
 })
 
-test('6. changing the client asks, naming the mailbox and reconnecting: Cancel keeps the old one, confirming saves', async () => {
+test('6. Edit opens the configured form, and changing the client asks, naming the mailbox and reconnecting: Cancel keeps the old one, confirming saves', async () => {
+  await card().getByRole('link', { name: 'Edit: Gmail' }).click()
+  await page.waitForURL((u) => u.search === '?channel=gmail')
+  await expectConfigured(CLIENT_ID)
   const change = async () => {
     await clientId().fill(OTHER_CLIENT_ID)
     await press('Save')
@@ -205,14 +269,14 @@ test('6. changing the client asks, naming the mailbox and reconnecting: Cancel k
   await axeBoth('gmail-change-client-dialog')
   await dialog().getByRole('button', { name: 'Cancel' }).click()
   await expect(dialog()).toHaveCount(0)
-  await openAccounts()
+  await openGmail()
   await expectConfigured(CLIENT_ID)
 
   await change()
   await dialog().getByRole('button', { name: 'Change client' }).click()
   await expect(panel()).toContainText(SAVED)
   await expect(dialog()).toHaveCount(0)
-  await openAccounts()
+  await openGmail()
   await expectConfigured(OTHER_CLIENT_ID)
 })
 
@@ -226,23 +290,29 @@ test('7. replacing the secret only does not ask', async () => {
   await noSecretInPage()
 })
 
-test('8. Remove asks, saying the mailbox resumes with the same client; confirming brings back the set-up form and keeps the mailbox', async () => {
-  await press('Remove Gmail')
+test('8. Remove on the row asks, saying the mailbox resumes with the same client; confirming leaves no row, Add offers Gmail, and the mailbox stays', async () => {
+  await openAccounts()
+  await expectChannelRow()
+  await card().getByRole('button', { name: 'Remove: Gmail' }).click()
   await expect(dialog()).toContainText('1 connected mailbox')
   await expect(dialog()).toContainText('resume when the same Google client is set again')
   await expect(dialog()).not.toContainText(/reconnect/i)
   await axeBoth('gmail-remove-dialog')
-  await dialog().getByRole('button', { name: 'Remove' }).click()
-  await expect(panel()).toContainText('Removed. It takes effect within a minute.')
+  await dialog().getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(card()).toContainText('Removed. It takes effect within a minute.')
   await expect(dialog()).toHaveCount(0)
-  await expectSetUp()
+  await expectNoChannel()
+  await expect(connectButtons()).toHaveCount(0)
   // The page takes clicks again after a dialog whose opener is gone.
-  await clientId().click()
-  await expect(clientId()).toBeFocused()
+  await card().getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(card().getByRole('link', { name: 'Set up: Gmail' })).toBeVisible()
+  await axeBoth('channels-removed')
   await openAccounts()
-  await expectSetUp()
+  await expectNoChannel()
   await expect(mailboxes()).toContainText(MAILBOX)
   await expect(connectButtons()).toHaveCount(0)
+  await openGmail()
+  await expectSetUp()
 })
 
 test('9. the control database holds no setting, and the audit rows name three updates and one removal, never the secret', async () => {
