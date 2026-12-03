@@ -21,6 +21,21 @@ const fail = (msg) => {
   process.exit(1)
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+// GitHub answers with a passing 5xx now and then. The tag is already pushed by then, so a rerun would refuse: retry
+// each read here, and if it keeps failing, say how to finish by hand.
+const RETRY_WAITS_S = [5, 15, 30, 60]
+const retrying = async (cmd, args, byHand, giveUp = () => undefined) => {
+  for (let i = 0; ; i++) {
+    const r = spawnSync(cmd, args, { stdio: 'inherit' })
+    if (r.status === 0) return
+    const final = giveUp()
+    if (final) fail(final)
+    if (i === RETRY_WAITS_S.length)
+      fail(`${cmd} ${args.join(' ')} failed ${i + 1} times. The tag is pushed: finish by hand.\n${byHand}`)
+    console.error(`prepare-release: ${cmd} failed; trying again in ${RETRY_WAITS_S[i]}s`)
+    await sleep(RETRY_WAITS_S[i] * 1000)
+  }
+}
 
 let version
 try {
@@ -64,34 +79,63 @@ if (dryRun) {
 run('git', ['tag', tag, releaseCommit])
 run('git', ['push', 'origin', tag])
 
-// Find the release.yml run this tag started, then wait for it.
+// Find the release.yml run this tag started, then wait for it. A failed `gh run list` is just one more empty poll.
+const listRuns = (args) => {
+  try {
+    return JSON.parse(out('gh', args))
+  } catch {
+    return []
+  }
+}
 let runId
 for (let i = 0; i < 30 && !runId; i++) {
-  const runs = JSON.parse(
-    out('gh', [
-      'run',
-      'list',
-      '-R',
-      REPO,
-      '--workflow',
-      'release.yml',
-      '--branch',
-      tag,
-      '--json',
-      'databaseId,headSha',
-      '--limit',
-      '5',
-    ]),
-  )
+  const runs = listRuns([
+    'run',
+    'list',
+    '-R',
+    REPO,
+    '--workflow',
+    'release.yml',
+    '--branch',
+    tag,
+    '--json',
+    'databaseId,headSha',
+    '--limit',
+    '5',
+  ])
   runId = runs.find((r) => r.headSha === releaseCommit)?.databaseId
   if (!runId) await sleep(5000)
 }
 if (!runId) fail(`no release.yml run appeared for ${tag}; check the Actions tab`)
 console.log(`Waiting for release.yml run ${runId} (https://github.com/${REPO}/actions/runs/${runId})`)
-run('gh', ['run', 'watch', String(runId), '-R', REPO, '--exit-status', '--interval', '20'])
-
+const runUrl = `https://github.com/${REPO}/actions/runs/${runId}`
+const download = ['release', 'download', tag, '-R', REPO, '--dir', dest, '--clobber']
+const byHand = [
+  `  check that the run succeeded: ${runUrl}`,
+  `  gh ${download.join(' ')}`,
+  `  cd ${dest} && shasum -a 256 -c SHA256SUMS`,
+].join('\n')
+// `watch --exit-status` also exits non-zero when the run itself failed: that is final, not worth a retry.
+const runFailed = () => {
+  try {
+    const { status, conclusion } = JSON.parse(
+      out('gh', ['run', 'view', String(runId), '-R', REPO, '--json', 'status,conclusion']),
+    )
+    return status === 'completed' && conclusion !== 'success'
+      ? `the release run ended in ${conclusion}: ${runUrl}`
+      : undefined
+  } catch {
+    return undefined
+  }
+}
 mkdirSync(dest, { recursive: true })
-run('gh', ['release', 'download', tag, '-R', REPO, '--dir', dest])
+await retrying(
+  'gh',
+  ['run', 'watch', String(runId), '-R', REPO, '--exit-status', '--interval', '20'],
+  byHand,
+  runFailed,
+)
+await retrying('gh', download, byHand)
 run('shasum', ['-a', '256', '-c', 'SHA256SUMS'], { cwd: dest })
 
 console.log(`\nVerified. Publish from ${dest}:`)
