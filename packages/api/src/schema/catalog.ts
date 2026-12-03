@@ -3,6 +3,7 @@ import { companiesDeclaration } from '../declarations/companies.js'
 import { contactsDeclaration } from '../declarations/contacts.js'
 import { dealsDeclaration } from '../declarations/deals.js'
 import { tasksDeclaration } from '../declarations/tasks.js'
+import { SYNCING_DESCRIPTION } from '../resources/connections.js'
 
 // API63 D6, D16: the code-owned meaning of the built-in tables. Physical facts (types, nullability, keys) come from the database;
 // this module adds what the database cannot declare. A migration that adds a table or column adds its text here, in the same
@@ -316,7 +317,7 @@ export const CATALOG: Catalog = {
     connections: {
       label: 'Connections',
       description:
-        "A mailbox connected to Vibase through its owner's Google account, under /meta/v1. Read it and disconnect it; connecting happens in the browser (connections.authorize). Syncing is read from last_synced_at and last_error_code.",
+        "A mailbox connected to Vibase through its owner's Google account, under /meta/v1. Read it and disconnect it; connecting happens in the browser (connections.authorize). Sync state is read from syncing, last_synced_at and last_error_code.",
       columns: {
         provider: 'The provider of the account; google only for now.',
         account_id:
@@ -339,6 +340,7 @@ export const CATALOG: Catalog = {
           'When the mailbox was last brought up to date; null until a sync has finished. Derived from the sync cursor, read-only.',
         last_error_code:
           'A short code for the last sync failure; null when the last run was fine or none ran. Derived from the sync state, read-only.',
+        syncing: SYNCING_DESCRIPTION,
       },
     },
     connection_capture_labels: {

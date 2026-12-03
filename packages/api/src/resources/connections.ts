@@ -5,6 +5,7 @@ import type { QueryContext } from '@vibase/storage'
 import { definePreparedResource, type DerivedDecl } from '../storage/definition.js'
 import { withColumnSorts } from '../storage/sorts.js'
 import { withColumnFilters } from '../storage/column-filters.js'
+import { LEASE_MS } from '../sync/lease.js'
 
 export type ConnectionRecord = {
   id: string
@@ -25,7 +26,12 @@ export type ConnectionRecord = {
   updated_at: string
   last_synced_at?: string | null
   last_error_code?: string | null
+  syncing?: boolean
 }
+
+/** The meaning of `syncing`, said once: the record schema and the schema catalog (`schema.get`) both use it ([[UI827]] D1). */
+export const SYNCING_DESCRIPTION =
+  'Whether a sync of this mailbox is running or about to start: a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only.'
 
 const record = z.object({
   id: z.uuid(),
@@ -82,6 +88,7 @@ const record = z.object({
     .describe(
       'A short code for the last sync failure; null when the last run was fine or none ran. Derived, read-only.',
     ),
+  syncing: z.boolean().optional().describe(SYNCING_DESCRIPTION),
 })
 
 /** The correlated scalar of a derived field: one indexed lookup by the connection id (the machinery tables key on it). */
@@ -90,9 +97,26 @@ const fromMachinery =
   (_qc: QueryContext, parent: (column: string) => Expression<unknown>): Expression<unknown> =>
     sql`(select ${sql.ref(`${table}.${column}`)} from ${sql.table(table)} where ${sql.ref(`${table}.connection_id`)} = ${parent('id')})`
 
+/**
+ * [[UI827]] D2-D5: true for an active connection whose sync lease is ahead of now, or whose recorded request is waiting to be served: made within
+ * the last `LEASE_MS` and later than both the last success and the last error. `exists`, so a connection with no state row reads false, never null.
+ * "Now" is D1's clock, compared as text with the stored ISO stamps (D3); SQLite only, the resource is `d1Only` (D6).
+ */
+const syncing = (_qc: QueryContext, parent: (column: string) => Expression<unknown>): Expression<unknown> => {
+  const now = sql`strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
+  const windowStart = sql`strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ${`-${LEASE_MS / 1000} seconds`})`
+  return sql`exists (select 1 from connection_sync_state s
+    where s.connection_id = ${parent('id')} and ${parent('status')} = 'active'
+      and (s.lease_until > ${now}
+        or (s.sync_requested_at > ${windowStart}
+          and (s.last_success_at is null or s.sync_requested_at > s.last_success_at)
+          and (s.last_error_at is null or s.sync_requested_at > s.last_error_at))))`
+}
+
 const derived = {
   last_synced_at: { kind: 'timestamp', expression: fromMachinery('connection_sync_cursors', 'last_synced_at') },
   last_error_code: { kind: 'text', expression: fromMachinery('connection_sync_state', 'last_error_code') },
+  syncing: { kind: 'boolean', expression: syncing },
 } as const satisfies Record<string, DerivedDecl>
 
 /**

@@ -9,6 +9,7 @@ import { createApi } from '../session/api.js'
 import { buildAccountsView } from './view-model.js'
 import { buildUpdate, saveAction, valuesFromRecord } from './settings-model.js'
 import { credentialStoreFor } from '../../compose.js'
+import { claimLease } from '../../../../api/src/sync/lease.js'
 
 // [[UI467]] group 6 (D2, D10, D12): the page's API client and view model over the REAL composed Worker on D1, as the owner and as a member, with two owners' mailboxes seeded through the connect operation.
 const KEY = new Uint8Array(32).fill(5)
@@ -106,6 +107,22 @@ async function viewAs(who: 'owner' | 'member') {
     }),
   }
 }
+
+// [[UI827]] D1, D2: the derived `syncing` field over the composed Worker. The lease is compared with D1's real clock (D3), so the claim uses it, not `NOW`.
+describe('syncing over real responses', () => {
+  it("connections.list shows a held lease as syncing and the owner's other mailbox as not", async () => {
+    const idle = await connect(ownerId, 'idle-mailbox@vibase.test')
+    const binding = d1Binding(w.d1, { organizationId: org, authProvider: 'clerk', authOrgId: ck.issuer.issuer })
+    expect(await claimLease({ binding, organizationId: org, clock: () => new Date() }, ownerConn, 'run-1')).toBe(true)
+    const list = await callerApi('owner').connections()
+    expect(list.status).toBe(200)
+    const syncing = Object.fromEntries(
+      (list.body as unknown as Array<{ id: string; syncing: unknown }>).map((c) => [c.id, c.syncing]),
+    )
+    expect(syncing[ownerConn]).toBe(true)
+    expect(syncing[idle]).toBe(false)
+  })
+})
 
 describe('the view model over real responses', () => {
   it("as the owner: own mailbox in Your accounts, the member's reauth_required one in Other members' accounts with Settings and Disconnect", async () => {

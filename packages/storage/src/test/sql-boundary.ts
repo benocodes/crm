@@ -355,6 +355,11 @@ export const ALLOW: AllowList = {
       reason:
         'json_each over the connection granted_scopes JSON text in the send connection lookup; no Postgres branch yet',
     },
+    'api/src/resources/connections.ts': {
+      count: 2,
+      reason:
+        "strftime for the database's clock and window start in the `syncing` derived field of a d1Only resource ([[UI827]] D3, D6); no dialect branch",
+    },
     'api/src/resources/forms.ts': {
       count: 1,
       reason: 'collate nocase on the form name duplicate check in a d1Only resource (501 on other engines)',
