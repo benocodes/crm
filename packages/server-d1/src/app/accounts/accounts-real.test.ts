@@ -108,7 +108,7 @@ async function viewAs(who: 'owner' | 'member') {
 }
 
 describe('the view model over real responses', () => {
-  it("as the owner: own mailbox in Your mailboxes, the member's reauth_required one in Other mailboxes with Settings and Disconnect", async () => {
+  it("as the owner: own mailbox in Your accounts, the member's reauth_required one in Other members' accounts with Settings and Disconnect", async () => {
     const { view, list } = await viewAs('owner')
     expect(list.map((c) => c.id).sort()).toEqual([ownerConn, memberConn].sort())
     expect(view.access).toBe(true)

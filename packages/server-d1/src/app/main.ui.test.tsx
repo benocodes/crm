@@ -121,7 +121,7 @@ describe('the mount on /accounts', () => {
     await mount('/app/accounts')
     await vi.waitFor(() => expect(document.querySelector('h1')?.textContent).toBe('Connected accounts'))
     expect(document.title).toBe('Connected accounts · Vibase')
-    await vi.waitFor(() => expect(document.body.textContent).toContain('No mailbox connected yet'))
+    await vi.waitFor(() => expect(document.body.textContent).toContain('No account connected yet'))
     expect(document.querySelector('nav a[aria-current="page"]')?.textContent).toBe('Connected accounts')
     expect(calls).toContain('GET /meta/v1/connections')
   })
