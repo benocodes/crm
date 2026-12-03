@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import axe from 'axe-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AccountsPage } from './accounts.js'
 
@@ -278,5 +278,36 @@ describe('Sync now (group 5: D9, P5)', () => {
     await click()
     await waitFor(() => expect(statusOf('amy@x.test')).toContain('Sync requested'))
     await noViolations()
+  })
+})
+
+// [[UI832]] ([[UI827]] D7, D9): the label on the rendered page, and no re-read of the list.
+describe('a syncing row (UI827 D7, D9)', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('shows Syncing…, keeps it after Sync now, and reads the list only on load', async () => {
+    // Installed before the render, so a timer the page might start is a fake one.
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const api = fakeApi({
+      connections: async () => ok([conn('amy', { syncing: true }), conn('bob', { syncing: false })]),
+    })
+    show(api)
+    await screen.findByText('amy@x.test')
+    const amy = () => within(rowOf('amy@x.test'))
+    expect(amy().getByText('Syncing…')).toBeTruthy()
+    expect(amy().queryByText('Not synced yet')).toBeNull()
+    expect(within(rowOf('bob@x.test')).queryByText('Syncing…')).toBeNull()
+    expect(within(rowOf('bob@x.test')).getByText('Not synced yet')).toBeTruthy()
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await user.click(screen.getByRole('button', { name: 'Sync now: amy@x.test' }))
+    await act(() => vi.advanceTimersByTimeAsync(10 * 60_000))
+
+    expect(api.syncConnection).toHaveBeenCalledExactlyOnceWith('amy')
+    expect(api.connections).toHaveBeenCalledTimes(1)
+    expect(amy().getByText('Sync requested. New mail appears shortly.')).toBeTruthy()
+    expect(amy().getByText('Syncing…')).toBeTruthy()
   })
 })

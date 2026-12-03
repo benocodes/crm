@@ -144,3 +144,59 @@ describe('access (D12) and the empty state (D2)', () => {
     expect(view([])).toMatchObject({ access: true, canConnect: true, yours: [], others: [] })
   })
 })
+
+// [[UI832]] ([[UI827]] D7): the sync meta by `syncing` x `last_synced_at`.
+describe('Syncing… on the row (UI827 D7)', () => {
+  const SYNCED = '2026-11-18T09:00:00.000Z'
+  const table: [boolean, string | null, string[]][] = [
+    [false, null, ['Not synced yet']],
+    [false, SYNCED, ['Last synced 3 hours ago']],
+    [true, null, ['Syncing…']],
+    [true, SYNCED, ['Syncing…', 'Last synced 3 hours ago']],
+  ]
+  it.each(table)('own row: syncing %s, last_synced_at %s -> %j', (syncing, last_synced_at, lines) => {
+    expect(view([conn('a', { syncing, last_synced_at })]).yours[0]!.meta).toEqual(lines)
+  })
+  it.each(table)("another member's row: syncing %s, last_synced_at %s -> %j", (syncing, last_synced_at, lines) => {
+    expect(view([conn('a', { syncing, last_synced_at, owner_id: OTHER })]).others[0]!.meta).toEqual([
+      "Another member's mailbox",
+      ...lines,
+    ])
+  })
+
+  it.each([
+    [null, ['Syncing…']],
+    [SYNCED, ['Syncing…', 'Last synced 3 hours ago']],
+  ])('the sync error line stays last (last_synced_at %s)', (last_synced_at, lines) => {
+    const v = view([conn('a', { syncing: true, last_synced_at, last_error_code: 'rate_limited' })])
+    expect(v.yours[0]!.meta).toEqual([...lines, 'Last sync failed. (rate_limited)'])
+  })
+
+  it.each([null, SYNCED])('a record with no syncing key reads like syncing: false (last_synced_at %s)', (at) => {
+    const without = conn('a', { last_synced_at: at })
+    expect('syncing' in without).toBe(false)
+    const expected = [at ? 'Last synced 3 hours ago' : 'Not synced yet']
+    expect(view([without]).yours[0]!.meta).toEqual(expected)
+    expect(view([{ ...without, syncing: false }]).yours[0]!.meta).toEqual(expected)
+  })
+
+  it('the ellipsis is the one character U+2026, not three dots', () => {
+    const line = view([conn('a', { syncing: true })]).yours[0]!.meta[0]!
+    expect([...line].map((c) => c.codePointAt(0))).toEqual([...[...'Syncing'].map((c) => c.codePointAt(0)), 0x2026])
+  })
+})
+
+// [[UI832]] ([[UI827]] D8): `syncing` changes no action.
+describe('Sync now is kept on a syncing row (UI827 D8)', () => {
+  const RW = ['connections:read', 'connections:write']
+  it.each([
+    ['yours', ME, RW, ['settings', 'sync', 'disconnect']],
+    ['others', OTHER, RW, ['settings', 'sync', 'disconnect']],
+    ['yours', ME, ['connections:read'], ['settings']],
+    ['others', OTHER, ['connections:read'], ['settings']],
+  ] as const)('%s row (owner %s, scopes %j) -> %j, syncing or not', (side, owner_id, scopes, actions) => {
+    const of = (syncing: boolean) => view([conn('a', { owner_id, syncing })], { scopes: [...scopes] })[side][0]!.actions
+    expect(of(true)).toEqual(actions)
+    expect(of(true)).toEqual(of(false))
+  })
+})
