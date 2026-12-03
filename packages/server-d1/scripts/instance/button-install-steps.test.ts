@@ -50,6 +50,8 @@ const json = (status: number, body: unknown) =>
 /** What the button's world adds to the setup kit's: the Worker's `/auth/claim` (claimable by default) and a way to break one read. */
 interface Opts extends WorldOpts {
   claim?: boolean | 'down' | 'bad-body'
+  /** Overrides one `/auth/claim` read; `undefined` falls through to `claim`. */
+  interceptClaim?: () => Response | undefined
   /** Overrides `/health` (called with the answer the Worker would give). */
   health?: (body: Record<string, unknown>) => Response | undefined
 }
@@ -57,6 +59,8 @@ function world(o: Opts = {}): SetupWorld {
   let s: SetupWorld
   const base = (url: string): Response | undefined => {
     if (url.endsWith('/auth/claim')) {
+      const overridden = o.interceptClaim?.()
+      if (overridden) return overridden
       if (o.claim === 'down') throw new TypeError('fetch failed')
       if (o.claim === 'bad-body') return json(200, { nope: true })
       return json(200, { claimable: o.claim !== false })
@@ -521,6 +525,28 @@ describe('5. verify reads /health and /auth/claim', () => {
     const s = world({ claim })
     expect(await run(s, mkClone()), s.w.all()).toBe(3)
     expect(s.w.err.join('\n')).toContain(needle)
+  })
+  it('a claim read that fails before it answers is read again: exit 0', async () => {
+    // Just after the secrets are put the Worker can still answer 500, or not at all (#836).
+    let reads = 0
+    const s = world({
+      interceptClaim: () => {
+        reads += 1
+        if (reads === 1) return json(500, { error: 'internal' })
+        if (reads === 2) throw new TypeError('fetch failed')
+        return undefined
+      },
+    })
+    expect(await run(s, mkClone()), s.w.all()).toBe(0)
+    expect(reads).toBe(3)
+    expect(s.w.out.at(-1)).toBe(`claim: ${URL_BASE}/app/setup`)
+  })
+  it('a claim read that never becomes valid fails within the bound, naming the last answer', async () => {
+    const s = world({ interceptClaim: () => json(500, {}) })
+    expect(await run(s, mkClone()), s.w.all()).toBe(3)
+    expect(s.w.err.join('\n')).toContain('/auth/claim answered 500, not a claim state')
+    expect(s.w.clock.t).toBeGreaterThanOrEqual(300_000)
+    expect(s.w.clock.t).toBeLessThan(400_000)
   })
   it('claimable: true prints the host and the claim URL last, exit 0', async () => {
     const s = world({ claim: true })
