@@ -122,6 +122,16 @@ describe('syncing over real responses', () => {
     expect(syncing[ownerConn]).toBe(true)
     expect(syncing[idle]).toBe(false)
   })
+
+  // [[UI832]] ([[UI827]] D7): the same real list through the page's view model.
+  it('the view shows Syncing… on the mailbox whose lease is held and Not synced yet on the idle one', async () => {
+    const idle = await connect(ownerId, 'idle-mailbox@vibase.test')
+    const binding = d1Binding(w.d1, { organizationId: org, authProvider: 'clerk', authOrgId: ck.issuer.issuer })
+    expect(await claimLease({ binding, organizationId: org, clock: () => new Date() }, ownerConn, 'run-1')).toBe(true)
+    const { view } = await viewAs('owner')
+    const meta = Object.fromEntries(view.yours.map((r) => [r.id, r.meta]))
+    expect(meta).toEqual({ [ownerConn]: ['Syncing…'], [idle]: ['Not synced yet'] })
+  })
 })
 
 describe('the view model over real responses', () => {
