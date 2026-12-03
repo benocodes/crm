@@ -5,11 +5,7 @@ description: Install Vibase into your Cloudflare account from a button, with no 
 
 The Deploy to Cloudflare button installs Vibase without a terminal: it copies a template repository into your GitHub account, creates the Cloudflare resources, builds and deploys the Worker. You then claim the instance in the browser. For the command-line install, see [Deploy Vibase](/deployment/self-hosting/).
 
-:::note
-The public template repository is not published yet. The button below carries a placeholder, `TEMPLATE_REPO`, in its address; it works once the repository is named.
-:::
-
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/TEMPLATE_REPO)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/benocodes/deploy-vibase-to-cloudflare)
 
 ## Before you start
 
