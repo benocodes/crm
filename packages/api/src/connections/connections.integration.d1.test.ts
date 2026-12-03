@@ -109,6 +109,7 @@ describe('connections.list and connections.get (D42)', () => {
       granted_scopes: ['openid', 'email'],
       last_synced_at: null,
       last_error_code: null,
+      syncing: false,
       created_by: e.userId,
     })
     expect(Object.keys(got.body).sort()).toEqual([
@@ -129,6 +130,7 @@ describe('connections.list and connections.get (D42)', () => {
       'owner_id',
       'provider',
       'status',
+      'syncing',
       'updated_at',
     ])
   })
