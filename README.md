@@ -4,7 +4,7 @@
 
 Every interaction (email today, more channels over time) lands in one database alongside your contacts, companies, notes, tasks and deals. The agents you bring read it and act on it through a command line, a remote MCP server or a REST API, and you decide what each agent may do. Vibase has no app of its own: it is the durable system of record that your agents, scripts and custom front ends share.
 
-It is for small firms, and the consultants and IT teams who build for them, who want one shared record of every customer interaction that their own agents can work from, safely.
+It is for GTM engineers and builders (solo founders running their own go-to-market, and the consultants and IT services firms who build for others) who want one shared record of every customer interaction that their own agents can work from, safely.
 
 - **One place for every interaction.** Email and your CRM records sit together, so every agent and person works from the same history. Email is supported today; more channels are on the roadmap below.
 - **Agents act within the authority you grant.** For each resource an owner grants an agent `read`, `request_approval` or `write`. An agent can act directly or propose for approval, and every write is attributed to the agent or person who made it.
