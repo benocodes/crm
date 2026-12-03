@@ -22,7 +22,7 @@ export interface AccountsView {
 }
 export type ConnectionLike = Pick<
   ConnectionRecord,
-  'id' | 'owner_id' | 'identity_id' | 'status' | 'last_synced_at' | 'last_error_code'
+  'id' | 'owner_id' | 'identity_id' | 'status' | 'last_synced_at' | 'last_error_code' | 'syncing'
 >
 
 /** D10: the sentences for the codes the sync engine writes (`markConnectionStatus`: `invalid_grant`, `owner_not_admitted`). Any other code reads "Last sync failed.". */
@@ -62,7 +62,10 @@ function row(
 ): AccountRowModel {
   const meta: string[] = []
   if (!own) meta.push("Another member's mailbox")
-  meta.push(c.last_synced_at ? `Last synced ${relativeTime(c.last_synced_at, now)}` : 'Not synced yet')
+  // [[UI827]] D7: `Syncing…` replaces "Not synced yet", and goes before the last-synced time when there is one.
+  if (c.syncing) meta.push('Syncing…')
+  if (c.last_synced_at) meta.push(`Last synced ${relativeTime(c.last_synced_at, now)}`)
+  else if (!c.syncing) meta.push('Not synced yet')
   if (c.last_error_code)
     meta.push(
       `${(Object.hasOwn(SYNC_ERROR_TEXT, c.last_error_code) ? SYNC_ERROR_TEXT[c.last_error_code] : undefined) ?? 'Last sync failed.'} (${c.last_error_code})`,
