@@ -14,6 +14,9 @@ export function panelState(view: GmailSettingsView): GmailPanelState {
   return view.updated_at === null ? 'setup' : 'configured'
 }
 
+/** A secret that is stored settings' to use and cannot be: the form asks for it again and so does the channel's row. */
+export const secretUnusable = (view: GmailSettingsView): boolean => !view.secrets.client_secret.usable
+
 export const fieldsFromView = ({ settings }: GmailSettingsView): GmailFields => ({
   client_id: settings.client_id ?? '',
   topic_name: settings.topic_name ?? '',

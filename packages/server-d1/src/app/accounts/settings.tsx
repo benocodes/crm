@@ -54,7 +54,7 @@ const CONTACT_OPTIONS: { value: ContactCreation; label: string }[] = [
 ]
 const nameOfLabel = (id: string) => SYSTEM_LABEL_OPTIONS.find((o) => o.id === id)?.name ?? id
 
-const BackLink = () => (
+export const BackLink = () => (
   <ui.Button asChild variant="link">
     <a href="/app/accounts">Back to Connected accounts</a>
   </ui.Button>

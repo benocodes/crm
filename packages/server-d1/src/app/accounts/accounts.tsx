@@ -1,13 +1,16 @@
 // [[UI467]] D2, D3, D4, D12 and [[UI468]] D6, D8, D9 ([[UI458]]): the Connected accounts page. The logic is the pure view model (`view-model.ts`) and the connect return (`connect-return.ts`); this file reads the list, draws it and runs Connect Gmail / Reconnect, Sync now and Disconnect.
-// `?connection=<id>` is the settings view instead of the lists (`settings.tsx`). An owner also gets the Gmail settings above the lists (`gmail-panel.tsx`, [[CHN749]]).
+// `?connection=<id>` is a connection's settings view instead of the lists (`settings.tsx`), `?channel=<id>` a channel's setup view (`channel-view.tsx`, [[UI828]] D1).
+// An owner also gets the Channels card above the lists (`channels-card.tsx`, [[UI828]] D3).
 // Every string from the vault is rendered as text, never markup. Without `connections:read` nothing is read (D12).
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, ResourceList, SettingsPage, SettingsSection, StatusBadge } from '@vibase/ui/components'
 import type { Api } from '../session/api.js'
 import type { ConnectionRecord } from '../session/types.js'
+import { ChannelsCard } from './channels-card.js'
+import { ChannelView } from './channel-view.js'
 import { describeReturn, takeConnectReturn } from './connect-return.js'
 import { DisconnectDialog } from './disconnect-dialog.js'
-import { type GmailApi, GmailPanel, useGmailSettings } from './gmail-panel.js'
+import { type GmailApi, useGmailSettings } from './gmail-panel.js'
 import { ConnectionSettings, type SettingsApi } from './settings.js'
 import { type AccountRowModel, buildAccountsView, disconnected, type RowNote, syncOutcome } from './view-model.js'
 
@@ -19,7 +22,7 @@ export interface AccountsPageProps {
   api: AccountsApi
   /** `me.get`'s user id: the split of Your / Other mailboxes is by `owner_id === userId`. */
   userId: string
-  /** The person's role in the workspace: only an `owner` gets the Gmail settings panel. */
+  /** The person's role in the workspace: only an `owner` gets the Channels card and a channel's setup view. */
   workspaceRole: string
   /** The active organisation's scopes (`me.get`). */
   scopes: readonly string[]
@@ -37,9 +40,12 @@ const LIST_UNREADABLE = 'The mailboxes could not be read. Try again.'
 const NOT_CONFIGURED = 'Gmail is not set up on this instance. An owner sets it up on this page.'
 const CONNECT_FAILED = 'Could not start connecting. Try again.'
 
-/** D6, D12: without `connections:read` nothing is read; `?connection=<id>` is the settings view, anything else the lists. */
+/** D6, D12: without `connections:read` nothing is read. [[UI828]] D1: `?connection=<id>`, then `?channel=<id>`, then the lists, chosen once per mount. */
 export function AccountsPage(props: AccountsPageProps) {
-  const [connectionId] = useState(() => new URLSearchParams(window.location.search).get('connection'))
+  const [{ connectionId, channelId }] = useState(() => {
+    const query = new URLSearchParams(window.location.search)
+    return { connectionId: query.get('connection'), channelId: query.get('channel') }
+  })
   if (!props.scopes.includes('connections:read'))
     return (
       <SettingsPage title="Connected accounts">
@@ -56,6 +62,8 @@ export function AccountsPage(props: AccountsPageProps) {
         {...(props.navigate ? { navigate: props.navigate } : {})}
       />
     )
+  if (channelId !== null)
+    return <ChannelView api={props.api} channelId={channelId} owner={props.workspaceRole === 'owner'} />
   return <AccountsList {...props} />
 }
 
@@ -237,7 +245,7 @@ function AccountsList({
         title="Connected accounts"
         description="The mailboxes connected to this workspace. Their conversations land in your CRM."
         {...(connectButton ? { actions: connectButton } : {})}
-        // The page's own loading line would take the owner's panel with it, and with that whatever is typed there: for the owner only the lists wait ([[CHN749]]).
+        // The page's own loading line would take the owner's Channels card with it: for the owner only the lists wait ([[CHN749]]).
         loading={!owner && load.kind === 'loading'}
         {...(load.kind === 'error' ? { error: LIST_UNREADABLE } : {})}
       >
@@ -245,7 +253,7 @@ function AccountsList({
           {outcome ? <Alert variant={outcome.variant}>{outcome.text}</Alert> : null}
           {notice ? <Alert variant="error">{notice}</Alert> : null}
           {gone ? <Alert variant="success">{gone}</Alert> : null}
-          {owner ? <GmailPanel api={api} gmail={gmail} /> : null}
+          {owner ? <ChannelsCard api={api} gmail={gmail} /> : null}
           {load.kind === 'error' ? (
             <div>
               <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>

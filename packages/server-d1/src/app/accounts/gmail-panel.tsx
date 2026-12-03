@@ -1,12 +1,11 @@
-// [[CHN737]] D14 ([[CHN749]] P1-P6): the owner's Gmail settings panel on the Connected accounts page, above the mailbox lists. The logic is `gmail-settings-model.ts`; this file reads the view, draws its four states and runs Save and Remove.
+// [[CHN737]] D14 ([[CHN749]] P1-P6), [[UI828]] D6: the owner's Gmail settings, in the channel's setup view (`channel-view.tsx`). The logic is `gmail-settings-model.ts`; this file reads the view (the Channels card reads it too), draws its four states and runs Save. Remove is on the card's row (`channels-card.tsx`).
 // The client secret lives only in its password input and, while a confirmation waits, in this component's memory. Every string from the vault is rendered as text, never markup.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Button, CommandBlock, ConfirmDialog, Field, SettingsRow, SettingsSection } from '@vibase/ui/components'
+import { Alert, Button, CommandBlock, ConfirmDialog, Field, SettingsRow } from '@vibase/ui/components'
 import type { Api, ApiResult } from '../session/api.js'
 import type { GmailSaveBody, GmailSettingsView } from '../session/types.js'
 import {
   clientChanged,
-  type ConfirmKind,
   confirmTexts,
   fieldsFromView,
   type GmailFields,
@@ -14,6 +13,7 @@ import {
   panelState,
   PUSH_SETTINGS,
   saveBody,
+  secretUnusable,
 } from './gmail-settings-model.js'
 
 export type GmailApi = Pick<Api, 'gmailSettings' | 'saveGmailSettings' | 'removeGmailSettings'>
@@ -36,7 +36,7 @@ export interface GmailSettings {
   recount(): void
 }
 
-/** The panel's view, held by the page because Connect Gmail depends on it. With `enabled` false (P1) nothing is ever requested. */
+/** The view, held by the list page because its Channels card and Connect Gmail depend on it, and by the setup view. With `enabled` false (P1) nothing is ever requested. */
 export function useGmailSettings(api: GmailApi, enabled: boolean): GmailSettings {
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -86,7 +86,7 @@ export function useGmailSettings(api: GmailApi, enabled: boolean): GmailSettings
   }
 }
 
-const UNREADABLE = 'The Gmail settings could not be read.'
+export const UNREADABLE = 'The Gmail settings could not be read.'
 const SECRET_UNUSABLE = 'The stored secret cannot be used: enter it again.'
 const LABELS: Record<GmailPlainSetting | 'client_secret', string> = {
   client_id: 'Client ID',
@@ -96,41 +96,42 @@ const LABELS: Record<GmailPlainSetting | 'client_secret', string> = {
   push_service_account: 'Push service account',
 }
 
+export const GMAIL_DESCRIPTION = 'The Google OAuth client this workspace connects mailboxes with.'
+
+/** The view's content under the page's "Gmail" heading. */
 export function GmailPanel({ api, gmail }: { api: GmailApi; gmail: GmailSettings }) {
-  // "Saved" / "Removed" sits here: the form below is replaced by the new view's.
+  // "Saved" sits here: the form below is replaced by the new view's.
   const [notice, setNotice] = useState<string | null>(null)
   const { load } = gmail
   return (
-    <SettingsSection title="Gmail" description="The Google OAuth client this workspace connects mailboxes with.">
-      <div className="flex flex-col gap-4">
-        {notice ? <Alert variant="success">{notice}</Alert> : null}
-        {load.kind === 'loading' ? (
-          <p className="text-sm text-muted-foreground">Loading Gmail settings…</p>
-        ) : load.kind === 'error' ? (
-          <div className="flex flex-col items-start gap-3">
-            <Alert variant="error">{UNREADABLE}</Alert>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setNotice(null)
-                gmail.reread()
-              }}
-            >
-              Retry
-            </Button>
-          </div>
-        ) : (
-          <GmailView
-            key={load.revision}
-            api={api}
-            view={load.view}
-            onNotice={setNotice}
-            onView={gmail.replace}
-            onStale={gmail.reread}
-          />
-        )}
-      </div>
-    </SettingsSection>
+    <div className="flex flex-col gap-4">
+      {notice ? <Alert variant="success">{notice}</Alert> : null}
+      {load.kind === 'loading' ? (
+        <p className="text-sm text-muted-foreground">Loading Gmail settings…</p>
+      ) : load.kind === 'error' ? (
+        <div className="flex flex-col items-start gap-3">
+          <Alert variant="error">{UNREADABLE}</Alert>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setNotice(null)
+              gmail.reread()
+            }}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : (
+        <GmailView
+          key={load.revision}
+          api={api}
+          view={load.view}
+          onNotice={setNotice}
+          onView={gmail.replace}
+          onStale={gmail.reread}
+        />
+      )}
+    </div>
   )
 }
 
@@ -149,18 +150,23 @@ function GmailView(props: ViewProps) {
     case 'deployment':
       return <ReadOnlyView view={view} />
     case 'keys-missing':
-      return (
-        <p className="text-sm">
-          This instance is missing {view.instance.missing.join(', ')}. Run{' '}
-          <code className="break-all">vibase-server upgrade --env &lt;env&gt;</code> to add what is missing, then reload
-          this page.
-        </p>
-      )
+      return <KeysMissing view={view} />
     case 'setup':
       return <GmailForm {...props} stored={false} />
     case 'configured':
       return <GmailForm {...props} stored />
   }
+}
+
+/** The instance lacks the keys a database channel needs: the names, and the command that adds them. */
+export function KeysMissing({ view }: { view: GmailSettingsView }) {
+  return (
+    <p className="text-sm">
+      This instance is missing {view.instance.missing.join(', ')}. Run{' '}
+      <code className="break-all">vibase-server upgrade --env &lt;env&gt;</code> to add what is missing, then reload
+      this page.
+    </p>
+  )
 }
 
 function Problems({ view }: { view: GmailSettingsView }) {
@@ -224,18 +230,16 @@ function ReadOnlyRow({ label, value }: { label: string; value: string }) {
   )
 }
 
-type Write = { kind: 'save'; body: GmailSaveBody } | { kind: 'remove' }
 interface Confirmation {
   /** Which opening of the dialog this is: a second one (the server's `409`) must not be closed by the first. */
   id: number
-  write: Write
+  body: GmailSaveBody
   count: number
 }
-const confirmKind = (write: Write): ConfirmKind => (write.kind === 'save' ? 'client' : 'remove')
 
 /** The set-up form (`stored` false) and the configured view's form. */
 function GmailForm({ api, view, stored, onNotice, onView, onStale }: ViewProps & { stored: boolean }) {
-  const usable = view.secrets.client_secret.usable
+  const usable = !secretUnusable(view)
   const [fields, setFields] = useState<GmailFields>(() => fieldsFromView(view))
   const [secret, setSecret] = useState('')
   // P2: an unusable stored secret opens its field.
@@ -258,11 +262,11 @@ function GmailForm({ api, view, stored, onNotice, onView, onStale }: ViewProps &
     clear()
     setFields((f) => ({ ...f, [name]: value }))
   }
-  const ask = (write: Write, count: number) => setConfirmation({ id: ++openings.current, write, count })
+  const ask = (body: GmailSaveBody, count: number) => setConfirmation({ id: ++openings.current, body, count })
 
-  function refused(r: ApiResult<GmailSettingsView>, write: Write): void {
+  function refused(r: ApiResult<GmailSettingsView>, body: GmailSaveBody): void {
     if (r.status === 409 && r.code === 'connections_exist' && r.connections !== undefined) {
-      ask(write, r.connections)
+      ask(body, r.connections)
       return
     }
     if (r.status === 409 && (r.code === 'set_by_deployment' || r.code === 'instance_keys_missing')) {
@@ -278,30 +282,22 @@ function GmailForm({ api, view, stored, onNotice, onView, onStale }: ViewProps &
       if (others.length > 0) setAlert(others.map((d) => d.message).join(' '))
       return
     }
-    setAlert(
-      r.message ??
-        `The settings could not be ${write.kind === 'save' ? 'saved' : 'removed'} (${r.code ?? r.status}). Try again.`,
-    )
+    setAlert(r.message ?? `The settings could not be saved (${r.code ?? r.status}). Try again.`)
   }
 
   /** `confirmed`: the person said yes to a dialog that named mailboxes, the only way `confirm_reconnect` is sent (P4). */
-  async function send(write: Write, confirmed: boolean): Promise<void> {
+  async function send(body: GmailSaveBody, confirmed: boolean): Promise<void> {
     if (inFlight.current) return
     inFlight.current = true
     setBusy(true)
     try {
-      const r =
-        write.kind === 'save'
-          ? await api.saveGmailSettings(confirmed ? { ...write.body, confirm_reconnect: true } : write.body)
-          : await api.removeGmailSettings(confirmed)
+      const r = await api.saveGmailSettings(confirmed ? { ...body, confirm_reconnect: true } : body)
       if (r.status === 200 && r.body) {
-        onNotice(`${write.kind === 'save' ? 'Saved' : 'Removed'}. It takes effect within a minute.`)
+        onNotice('Saved. It takes effect within a minute.')
         onView(r.body)
-      } else refused(r, write)
+      } else refused(r, body)
     } catch {
-      setAlert(
-        `The settings could not be ${write.kind === 'save' ? 'saved' : 'removed'}. Check your connection and try again.`,
-      )
+      setAlert('The settings could not be saved. Check your connection and try again.')
     } finally {
       // P3: emptied after every answer.
       setSecret('')
@@ -313,9 +309,9 @@ function GmailForm({ api, view, stored, onNotice, onView, onStale }: ViewProps &
   function save(): void {
     if (inFlight.current) return
     clear()
-    const write: Write = { kind: 'save', body: saveBody(fields, secretOpen ? secret : '') }
-    if (view.connections > 0 && clientChanged(view, fields.client_id)) ask(write, view.connections)
-    else void send(write, false)
+    const body = saveBody(fields, secretOpen ? secret : '')
+    if (view.connections > 0 && clientChanged(view, fields.client_id)) ask(body, view.connections)
+    else void send(body, false)
   }
 
   const field = (name: GmailPlainSetting) => (
@@ -328,7 +324,7 @@ function GmailForm({ api, view, stored, onNotice, onView, onStale }: ViewProps &
       {...(errors[name] ? { error: errors[name] } : {})}
     />
   )
-  const texts = confirmation ? confirmTexts(confirmKind(confirmation.write), confirmation.count) : null
+  const texts = confirmation ? confirmTexts('client', confirmation.count) : null
 
   return (
     <>
@@ -407,18 +403,6 @@ function GmailForm({ api, view, stored, onNotice, onView, onStale }: ViewProps &
           <Button type="submit" busy={busy}>
             Save
           </Button>
-          {stored ? (
-            <Button
-              variant="destructive"
-              disabled={busy}
-              onClick={() => {
-                clear()
-                ask({ kind: 'remove' }, view.connections)
-              }}
-            >
-              Remove Gmail
-            </Button>
-          ) : null}
         </div>
       </form>
       {confirmation && texts ? (
@@ -432,8 +416,7 @@ function GmailForm({ api, view, stored, onNotice, onView, onStale }: ViewProps &
           description={texts.description}
           cancelLabel="Cancel"
           confirmLabel={texts.confirmLabel}
-          destructive={confirmation.write.kind === 'remove'}
-          onConfirm={() => send(confirmation.write, confirmation.count > 0)}
+          onConfirm={() => send(confirmation.body, confirmation.count > 0)}
         />
       ) : null}
     </>

@@ -351,7 +351,8 @@ describe('Remove on the row (UI828 D5, group 4: CHN749 P4, 749.1, 749.10)', () =
     await waitFor(async () => expect((await dialog()).textContent).toContain('1 connected mailbox will stop syncing'))
     expect((await dialog()).textContent).not.toMatch(/reconnect/i)
     expect(screen.queryByText(/takes effect/i)).toBeNull()
-    expect(within(await card()).queryByRole('alert')).toBeNull()
+    // The page behind a dialog is hidden from the accessibility tree: the card's alert would still be in the document.
+    expect(document.querySelector('[role="alert"]')).toBeNull()
     await inDialog('Remove')
     await screen.findByText(REMOVED)
     await noDialog()
