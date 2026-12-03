@@ -238,7 +238,7 @@ describe('1. a first install runs every step in order and leaves setup’s insta
 
     // The run ends with the host and the claim URL.
     expect(s.w.out.at(-2)).toBe(`host: ${HOST}`)
-    expect(s.w.out.at(-1)).toBe(`claim: ${URL_BASE}/app/setup`)
+    expect(s.w.out.at(-1)).toBe(`${URL_BASE}/app/setup`)
     expect(s.w.err).toEqual([])
   })
 })
@@ -376,7 +376,7 @@ describe('2. resume after a failure at each step (matrix)', () => {
     } else {
       expect(deploys).toHaveLength(1)
     }
-    expect(s.w.out.slice(outMark).at(-1)).toBe(`claim: ${URL_BASE}/app/setup`)
+    expect(s.w.out.slice(outMark).at(-1)).toBe(`${URL_BASE}/app/setup`)
     // The instance is whole.
     const left = await leftBehind(s)
     expect(left.orgs).toEqual([WORKER])
@@ -539,7 +539,7 @@ describe('5. verify reads /health and /auth/claim', () => {
     })
     expect(await run(s, mkClone()), s.w.all()).toBe(0)
     expect(reads).toBe(3)
-    expect(s.w.out.at(-1)).toBe(`claim: ${URL_BASE}/app/setup`)
+    expect(s.w.out.at(-1)).toBe(`${URL_BASE}/app/setup`)
   })
   it('a claim read that never becomes valid fails within the bound, naming the last answer', async () => {
     const s = world({ interceptClaim: () => json(500, {}) })
@@ -548,10 +548,10 @@ describe('5. verify reads /health and /auth/claim', () => {
     expect(s.w.clock.t).toBeGreaterThanOrEqual(300_000)
     expect(s.w.clock.t).toBeLessThan(400_000)
   })
-  it('claimable: true prints the host and the claim URL last, exit 0', async () => {
+  it('claimable: true prints the setup address last, exit 0', async () => {
     const s = world({ claim: true })
     expect(await run(s, mkClone()), s.w.all()).toBe(0)
-    expect(s.w.out.slice(-2)).toEqual([`host: ${HOST}`, `claim: ${URL_BASE}/app/setup`])
+    expect(s.w.out.at(-1)).toBe(`${URL_BASE}/app/setup`)
   })
   it('claimable: false says the instance already has an owner, prints no claim URL, exit 0', async () => {
     const s = world({ claim: false })

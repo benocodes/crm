@@ -330,11 +330,11 @@ export async function runButtonInstall(argv: string[], deps: InstanceDeps): Prom
   }
   const host = p.record.api_host
   say(`${PROGRAM}: done`)
-  say(`host: ${host}`)
-  say(
-    run.claimable === true
-      ? `claim: https://${host}/app/setup`
-      : `this instance already has an owner: sign in at https://${host}/app/home`,
-  )
+  if (run.claimable === true) {
+    // The address alone on the last line: a person reading a build log has to find it and know what it is for.
+    say('Vibase is installed. One step is left: open this address and create your owner account.')
+    say('Do it now: until there is an owner, anyone who opens the address can become one.')
+    say(`https://${host}/app/setup`)
+  } else say(`this instance already has an owner: sign in at https://${host}/app/home`)
   return EXIT_DONE
 }
