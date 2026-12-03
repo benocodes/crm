@@ -29,7 +29,7 @@ The button creates two D1 databases (your CRM data, and sign-in and access data)
 4. creates the secrets the Worker needs (`AUTH_SECRET`, `CREDENTIALS_KEY`, `OAUTH_STATE_SECRET`) if they are absent;
 5. verifies the instance.
 
-The build log ends with the instance's host and the address `https://<host>/app/setup`. A step that fails is named and stops the build; fix the cause and push or retry, and each step resumes where it stopped.
+The build log ends with the address `https://<host>/app/setup`: open it and create your owner account. A step that fails is named and stops the build; fix the cause and push or retry, and each step resumes where it stopped.
 
 ## Claim the instance
 

@@ -23,7 +23,15 @@ import { withGeneratedConfig, withGeneratedConfigAsync } from './config.js'
 import { childEnv, readTrackerAt } from './gate.js'
 import { readOnce } from './reach.js'
 import { loadSecrets } from './secrets.js'
-import { deployArgs, migrateArgs, secretBulkArgs, secretListArgs, verify } from './upgrade.js'
+import {
+  deployArgs,
+  migrateArgs,
+  secretBulkArgs,
+  secretListArgs,
+  VERIFY_BOUND_MS,
+  VERIFY_INTERVAL_MS,
+  verify,
+} from './upgrade.js'
 import type { InstanceDeps, RunResult } from './types.js'
 
 /** The secrets the Worker needs that no one supplies: the installer generates the absent ones ([[OPS241]] D7). Never replaced, never read. */
@@ -208,13 +216,24 @@ export async function runSteps(
   const outcome: StepsOutcome = { results: [], failed: null }
   const verifyStep = async (): Promise<StepResult> => {
     const url = `https://${record.api_host}`
-    const bad = await verify(url, manifest.version, ['current'], deps, deps.now(), undefined, manifest.commit, {
+    // One bound for the whole step: the `/health` wait and the claim wait share it.
+    const start = deps.now()
+    const bad = await verify(url, manifest.version, ['current'], deps, start, undefined, manifest.commit, {
       digest: null,
     })
     if (bad !== null) return step('verify', 'fail', `${url}/health: ${bad}`)
-    const claim = await readOnce(deps.fetch, `${url}/auth/claim`)
-    const body = claim.answered && claim.status === 200 ? (claim.body as { claimable?: unknown } | null) : null
-    if (typeof body?.claimable !== 'boolean')
+    // Polled, not read once (#836): just after the secrets are put, `/health` can pass while this still answers 500.
+    const readClaim = async () => {
+      const reach = await readOnce(deps.fetch, `${url}/auth/claim`)
+      const body = reach.answered && reach.status === 200 ? (reach.body as { claimable?: unknown } | null) : null
+      return { reach, claimable: typeof body?.claimable === 'boolean' ? body.claimable : undefined }
+    }
+    let { reach: claim, claimable } = await readClaim()
+    while (claimable === undefined && deps.now() - start < VERIFY_BOUND_MS) {
+      await deps.sleep(VERIFY_INTERVAL_MS)
+      ;({ reach: claim, claimable } = await readClaim())
+    }
+    if (claimable === undefined)
       return step(
         'verify',
         'fail',
@@ -222,7 +241,7 @@ export async function runSteps(
           ? `${url}/auth/claim answered ${claim.status}, not a claim state`
           : `${url}/auth/claim did not answer`,
       )
-    outcome.claimable = body.claimable
+    outcome.claimable = claimable
     return step(
       'verify',
       'ok',
