@@ -1,5 +1,5 @@
 // OPS276: the env block `setup:remote` writes for a new instance, put into a copy of the repo's real wrangler.jsonc, reads under wrangler's own
-// reader with the vb- names, and leaves the existing env blocks (smoked1, hq) byte for byte as they were ([[OPS275]] lesson 1).
+// reader with the vb- names, and leaves the existing env block (smoked1) byte for byte as it was ([[OPS275]] lesson 1).
 // This file lives outside scripts/setup on purpose: config-fixture.test.ts keeps the setup tests off the repo's wrangler.jsonc.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -38,7 +38,7 @@ describe('the written block under wrangler', () => {
       expect(cfg.r2_buckets.find((b: { binding: string }) => b.binding === 'BODIES')!.bucket_name).toBe(
         'vb-bodies-acme',
       )
-      for (const env of ['smoked1', 'hq']) expect(blockText(w.state.configText, env)).toBe(blockText(REAL, env))
+      for (const env of ['smoked1']) expect(blockText(w.state.configText, env)).toBe(blockText(REAL, env))
     } finally {
       await db.dispose()
     }

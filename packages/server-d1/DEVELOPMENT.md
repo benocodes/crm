@@ -258,33 +258,6 @@ pnpm -C packages/server-d1 smoke:remote -- --base https://api.smoked1.vibase.ai 
 pnpm -C packages/server-d1 smoke:remote -- --base https://api.smoked1.vibase.ai --phase after --expect-version <sha>
 ```
 
-### Putting the workspace app on `hq` (user-run: every step is a hard stop for agents)
-
-`hq` (Worker `vault-hq`, `https://api.hq.vibase.ai`, Clerk production, keys in the gitignored `.env.hq`) gets the app pages (`/app/home`, `/app/agents`) with the next deploy,
-plus two vars: `CLERK_PUBLISHABLE_KEY` and `https://api.hq.vibase.ai` in `CLERK_AUTHORIZED_PARTIES`. Run, from the repository root:
-
-```bash
-# 1. Read-only plan. Expect config:write "update" naming env.hq.vars.CLERK_PUBLISHABLE_KEY and env.hq.vars.CLERK_AUTHORIZED_PARTIES, and nothing else.
-pnpm -C packages/server-d1 setup:remote -- --env hq --api-host api.hq.vibase.ai --owner-email <owner email> --clerk-production --dry-run
-
-# 2. The same without --dry-run: writes the two vars into wrangler.jsonc and stops.
-CONFIRM_REMOTE=1 pnpm -C packages/server-d1 setup:remote -- --env hq --api-host api.hq.vibase.ai --owner-email <owner email> --clerk-production
-
-# 3. Review and commit the wrangler.jsonc change (a clean tree is required to deploy).
-git diff packages/server-d1/wrangler.jsonc
-git add packages/server-d1/wrangler.jsonc && git commit -m "chore(hq): CLERK_PUBLISHABLE_KEY and the api origin as an authorized party (UI30)"
-
-# 4. The same command again: migrate is a no-op, deploy is "update" (it builds the pages first), secrets are left alone, verify is ok.
-CONFIRM_REMOTE=1 pnpm -C packages/server-d1 setup:remote -- --env hq --api-host api.hq.vibase.ai --owner-email <owner email> --clerk-production
-
-# 5. Smoke (<sha> is `git rev-parse HEAD`), then open the page in a browser and sign in.
-pnpm -C packages/server-d1 smoke:remote -- --base https://api.hq.vibase.ai --phase after --expect-version <sha>
-curl -s https://api.hq.vibase.ai/.well-known/vibase    # auth.publishable_key is the pk_live_ key
-open https://api.hq.vibase.ai/app/home
-```
-
-Optional, in the Clerk dashboard (Paths): set the Account Portal's after-sign-in URL to `https://api.hq.vibase.ai/app/home`.
-
 Before the first remote bootstrap writes anything, the CLI proves on the live database that a failed `batch()` leaves no
 marker (`atomicity probe: atomic`); if it does not, it stops. Migrations are expand-only with respect to the running
 Worker, because they run first. **Rollback** is `pnpm -C packages/server-d1 exec wrangler rollback --env <name>` of the
@@ -295,12 +268,12 @@ Worker only; the database is never rolled back (D1 Time Travel is a recovery act
 a single plain table still exports with `--table <name>`. A full-export path that drops and recreates the index tables is a
 follow-up.
 
-### Recording Google's real responses on `hq` (user-run: every step is a hard stop for agents)
+### Recording Google's real responses (user-run)
 
 The Gmail code was written from Google's documented shapes. To check them against the real thing, the Worker can write a **redacted** copy of
 each Google exchange to R2 ([[CHN5]] D78, D79). It is off unless `GOOGLE_RECORDING_UNTIL` holds an ISO-8601 UTC instant that is still ahead and
 at most 7 days away; absent, past, malformed or too far ahead means off (the last two are logged by variable name, never by value). It is a plain
-var read from the Worker's env (a secret works too). On `hq` it is already in `env.hq.vars` with a dated value (committed for the first run); remove it after the run. Only `env.hq` may carry it (a test checks).
+var read from the Worker's env (a secret works too). Set it for one run and never commit it (a test checks). The steps below are for an instance with an env block in `wrangler.jsonc` (`<env>`); recording on an instance that `vibase-server` manages is not covered.
 
 What is written: at most 3 recordings per call kind per sync run, plus up to 3 per distinct non-2xx status, in the env's `BODIES` bucket under
 `_recordings/<run start>-<instance or request id>/`, plus `_recordings/index.json` (the keys; `wrangler r2 object` cannot list). No D1 write, no event.
@@ -311,30 +284,28 @@ attachment's `data`) become `{ length, padding, alphabet_ok, decoded_bytes }`. N
 the shapes. Read every pulled file before it goes anywhere: your review is the second check.
 
 ```bash
-# 0. Redeploy hq to a build that has the recorder (migrate first only if migrations changed), and do NOT reconnect the mailbox with the recorder off:
+# 0. Redeploy <env> to a build that has the recorder (migrate first only if migrations changed), and do NOT reconnect the mailbox with the recorder off:
 #    the connect callback requests the first backfill, and an unrecorded one spends it. A reconnect WITH the recorder on is the only way to record the
 #    code exchange, ID token, profile and send-as list (they run at connect only); optional.
-CONFIRM_REMOTE=1 pnpm -C packages/server-d1 db:migrate:remote -- --env hq
+CONFIRM_REMOTE=1 pnpm -C packages/server-d1 db:migrate:remote -- --env <env>
 
-# 1. Turn it on: the var is already in env.hq.vars in packages/server-d1/wrangler.jsonc. Check its instant is still ahead and at most 7 days away at deploy time
-#    (else change it: UTC, ending in Z), commit, deploy.
-#      "GOOGLE_RECORDING_UNTIL": "2026-11-09T00:00:00Z"   (as committed on main, 1493548)
-# If it had to change: git add packages/server-d1/wrangler.jsonc && git commit -m "chore(hq): move the Google recorder switch (CHN153)"
-CONFIRM_REMOTE=1 pnpm -C packages/server-d1 deploy:remote -- --env hq
+# 1. Turn it on: add the var to env.<env>.vars in packages/server-d1/wrangler.jsonc (UTC, ending in Z, at most 7 days ahead), commit on a local branch
+#    (a clean tree is required to deploy), deploy.
+#      "GOOGLE_RECORDING_UNTIL": "<instant>"
+CONFIRM_REMOTE=1 pnpm -C packages/server-d1 deploy:remote -- --env <env>
 
 # 2. Run the supervised backfill: POST /meta/v1/connections/<id>/sync as the owner (connections.sync), then watch the run to the end
-#    (the connection's last_synced_at moves; `wrangler tail --env hq` shows [recording] lines only on a problem).
-curl -s -X POST -H "Authorization: Bearer <owner session token>" https://api.hq.vibase.ai/meta/v1/connections/<id>/sync
+#    (the connection's last_synced_at moves; `wrangler tail --env <env>` shows [recording] lines only on a problem).
+curl -s -X POST -H "Authorization: Bearer <owner session token>" https://<api-host>/meta/v1/connections/<id>/sync
 
-# 3. Pull (read-only: `wrangler r2 object get --remote` only) into the gitignored packages/server-d1/recordings-pull/hq/ and review every file.
-CONFIRM_REMOTE=1 pnpm -C packages/server-d1 recordings:pull -- --env hq
+# 3. Pull (read-only: `wrangler r2 object get --remote` only) into the gitignored packages/server-d1/recordings-pull/<env>/ and review every file.
+CONFIRM_REMOTE=1 pnpm -C packages/server-d1 recordings:pull -- --env <env>
 
-# 4. Turn it off: remove the var from wrangler.jsonc and deploy again (if you forget, the 7-day cap turns it off by itself).
-git add packages/server-d1/wrangler.jsonc && git commit -m "chore(hq): turn the Google recorder off (CHN153)"
-CONFIRM_REMOTE=1 pnpm -C packages/server-d1 deploy:remote -- --env hq
+# 4. Turn it off: remove the var, commit and deploy again (if you forget, the 7-day cap turns it off by itself).
+CONFIRM_REMOTE=1 pnpm -C packages/server-d1 deploy:remote -- --env <env>
 
-# 5. Delete the recordings from R2 once you have what you need (one command per key; the keys are in recordings-pull/hq/index.json).
-pnpm -C packages/server-d1 exec wrangler r2 object delete vault-hq-bodies/_recordings/index.json --remote --env hq
+# 5. Delete the recordings from R2 once you have what you need (one command per key; the keys are in recordings-pull/<env>/index.json).
+pnpm -C packages/server-d1 exec wrangler r2 object delete <bodies bucket>/_recordings/index.json --remote --env <env>
 ```
 
 Concurrent runs can race on `index.json` (it is read, extended and written back); run one sync at a time. Then hand the reviewed files to the agent
@@ -344,7 +315,7 @@ shape questions). `pnpm -C packages/api recordings:generate` rewrites only the s
 ## Google Cloud setup for Gmail (user-run)
 
 Nothing here is done by `setup:remote`, and no agent runs `gcloud` ([[CHN5]] D39): Google Cloud is configured in Google's console or `gcloud`, once per
-deployment. `<api-host>` is the Worker's host (for `hq`, `api.hq.vibase.ai`). The commands below follow Google's Pub/Sub and Gmail push documentation; compare
+deployment. `<api-host>` is the Worker's host (for `hq`, `hq.vibase.ai`). The commands below follow Google's Pub/Sub and Gmail push documentation; compare
 them with the ones you already use before running anything.
 
 ### 1. The project and the OAuth consent screen
