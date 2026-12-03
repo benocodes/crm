@@ -21,8 +21,8 @@
       "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "../storage-d1/migrations"
     },
-    // The control-plane database ([[CORE259]] D1): Better Auth's tables and the control marker, with its own compiled migrations and its own d1_migrations tracker. Local only for now: the smoked1 and hq
-    // env blocks bind none (the instance tooling creates and binds theirs, [[OPS260]]); a Worker in every auth mode (better-auth, clerk, unset) refuses without it ([[CORE326]]), and the remote scripts refuse an env that binds none until `setup:remote` has added one. Its own placeholder
+    // The control-plane database ([[CORE259]] D1): Better Auth's tables and the control marker, with its own compiled migrations and its own d1_migrations tracker. These two are the local ones;
+    // an env block binds its own (the instance tooling creates and binds it, [[OPS260]]); a Worker in every auth mode (better-auth, clerk, unset) refuses without it ([[CORE326]]), and the remote scripts refuse an env that binds none until `setup:remote` has added one. Its own placeholder
     // database_id (local wrangler and Miniflare key the SQLite file by it, so the same id would make DB and CONTROL_DB one database); every remote script refuses both.
     {
       "binding": "CONTROL_DB",
@@ -109,70 +109,6 @@
         "AUTH_PROVIDER": "better-auth",
         "PUBLIC_BASE_URL": "https://api.smoked1.vibase.ai",
         "CORS_ALLOWED_ORIGINS": ""
-      }
-    },
-    "hq": {
-      "name": "vault-hq",
-      // Smart Placement (OPS252): run the Worker near its D1 databases (WEUR), not near each caller; a connector's discovery check from the US was taking 2-3 s.
-      "placement": { "mode": "smart" },
-      "workers_dev": false,
-      "preview_urls": false,
-      "routes": [
-        {
-          "pattern": "api.hq.vibase.ai",
-          "custom_domain": true
-        }
-      ],
-      "observability": {
-        "enabled": true
-      },
-      "d1_databases": [
-        {
-          "binding": "DB",
-          "database_name": "vault-hq",
-          "database_id": "23fda5fd-1508-462a-b700-53ad047472e3",
-          "migrations_dir": "../storage-d1/migrations",
-          "remote": true
-        },
-        {
-          "binding": "CONTROL_DB",
-          "database_name": "vb-control-hq",
-          "database_id": "c3b621e9-0da4-4dca-acdb-5c02d82729db",
-          "migrations_dir": "../storage-d1/control-migrations",
-          "remote": true
-        }
-      ],
-      "r2_buckets": [
-        {
-          "binding": "BODIES",
-          "bucket_name": "vault-hq-bodies"
-        }
-      ],
-      // [[CHN432]] D7: the form route's ratelimits bindings (namespace ids of their own); they take effect only when the user deploys `hq` (a hard stop for agents).
-      "ratelimits": [
-        { "name": "FORM_IP_LIMITER", "namespace_id": "432005", "simple": { "limit": 10, "period": 60 } },
-        { "name": "FORM_LIMITER", "namespace_id": "432006", "simple": { "limit": 60, "period": 60 } }
-      ],
-      // The binding and the 15-minute cron ([[CHN5]] D76, D92): the supervised first backfill ran, so the cron renews watches and serves missed pushes. It takes
-      // effect only when the user deploys (a hard stop for agents).
-      // [[AGT8]] D54: and the per-minute cron of the execution rail; it registers only when the user next deploys `hq`.
-      "workflows": [{ "binding": "GMAIL_SYNC", "name": "vault-hq-mail-sync", "class_name": "GmailSyncWorkflow" }],
-      "triggers": { "crons": ["*/15 * * * *", "* * * * *"] },
-      "vars": {
-        "AUTH_PROVIDER": "better-auth",
-        "CLERK_ISSUER": "https://clerk.hq.vibase.ai",
-        "CLERK_AUTHORIZED_PARTIES": "https://api.hq.vibase.ai,https://app.hq.vibase.ai",
-        // The approvals app (packages/approvals-app) calls this API from the browser; it takes effect when the user next deploys `hq`.
-        "CORS_ALLOWED_ORIGINS": "https://app.hq.vibase.ai",
-        // [[UI255]] D9: the approvals app is a first-party app of the Better Auth session. Inert while hq runs Clerk (read only for better-auth); it takes effect when the user deploys the cutover ([[OPS252]]).
-        "AUTH_TRUSTED_ORIGINS": "https://app.hq.vibase.ai",
-        "CLERK_PUBLISHABLE_KEY": "pk_live_Y2xlcmsuaHEudmliYXNlLmFpJA",
-        "GOOGLE_CLIENT_ID": "525762252590-76slg8klsir57t6g22fgt06fpm9iot6l.apps.googleusercontent.com",
-        "GMAIL_TOPIC_NAME": "projects/vibase-hq/topics/gmail.watch",
-        "GMAIL_PUSH_SUBSCRIPTION": "projects/vibase-hq/subscriptions/gmail.push",
-        "GMAIL_PUSH_SERVICE_ACCOUNT": "gmail-push@vibase-hq.iam.gserviceaccount.com",
-        "PUBLIC_BASE_URL": "https://api.hq.vibase.ai",
-        "CREDENTIALS_KEY_VERSION": "1"
       }
     }
   }

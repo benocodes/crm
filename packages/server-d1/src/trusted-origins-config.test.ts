@@ -1,13 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { parse } from 'jsonc-parser'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { parseBuiltInAuthConfig } from './auth-config.js'
 import { composeD1Worker, type D1WorkerEnv } from './compose.js'
 import { clerkKit, openWorkerPair, type ClerkKit, type WorkerPair } from './test/kit.js'
 
 // [[UI255]] D6, group 1: `AUTH_TRUSTED_ORIGINS`, one case per entry shape. Accepted values reach `trustedOrigins`; a malformed one fails closed (500 internal, the log names the variable, never the value);
-// the variable is read only for `AUTH_PROVIDER=better-auth`. D9: the real `wrangler.jsonc`'s `hq` block names the approvals app and parses under the same rule.
+// the variable is read only for `AUTH_PROVIDER=better-auth`.
 const SECRET = 'a-valid-auth-secret-of-exactly-32!'
 const BASE = 'https://vibase.example.workers.dev'
 const VALID = { AUTH_PROVIDER: 'better-auth', AUTH_SECRET: SECRET, PUBLIC_BASE_URL: BASE } as const
@@ -115,19 +112,5 @@ describe('read only for better-auth', () => {
       expect((await get(unset, '/api/v1/contacts')).status).not.toBe(500)
     }
     expect(logged.filter((l) => /invalid auth configuration/.test(l))).toEqual([])
-  })
-})
-
-describe('D9: the real wrangler.jsonc', () => {
-  const config = parse(readFileSync(fileURLToPath(new URL('../wrangler.jsonc', import.meta.url)), 'utf8')) as {
-    env: Record<string, { vars: Record<string, string> }>
-  }
-  it('the hq block names the approvals app and the value parses under D6', () => {
-    const v = config.env.hq!.vars.AUTH_TRUSTED_ORIGINS
-    expect(v).toBe('https://app.hq.vibase.ai')
-    expect(
-      parseBuiltInAuthConfig({ ...VALID, PUBLIC_BASE_URL: 'https://api.hq.vibase.ai', AUTH_TRUSTED_ORIGINS: v })
-        .trustedOrigins,
-    ).toEqual(['https://app.hq.vibase.ai'])
   })
 })

@@ -82,11 +82,10 @@ describe('wrangler.jsonc (OPS4 C2)', () => {
     expect(c.account_id).toBeUndefined()
   })
 
-  it('smoked1 and hq bind DB and CONTROL_DB (OPS251, OPS252)', () => {
+  it('smoked1 binds DB and CONTROL_DB (OPS251)', () => {
     const bindings = (env: string) =>
       unstable_readConfig({ config: CONFIG, env }).d1_databases.map((d: { binding: string }) => d.binding)
     expect(bindings('smoked1')).toEqual(['DB', 'CONTROL_DB'])
-    expect(bindings('hq')).toEqual(['DB', 'CONTROL_DB'])
   })
 
   it('names no reserved production hostname or environment (D23)', () => {
@@ -155,14 +154,13 @@ describe('every run_worker_first list equals the constants the Worker serves (UI
   })
 })
 
-// [[CHN141]] D34, D76: the Workflow and the cron are Worker configuration of the instance they run in. `workflows` is not inherited by an env, so each states its own, and `triggers` is (OPS251: the replaced `smoked1` block carries no `triggers` key and runs both crons); `hq` got its cron after the supervised first backfill ([[CHN155]] D92; it takes effect at the user's deploy).
+// [[CHN141]] D34, D76: the Workflow and the cron are Worker configuration of the instance they run in. `workflows` is not inherited by an env, so each states its own, and `triggers` is (OPS251: the replaced `smoked1` block carries no `triggers` key and runs both crons).
 // [[AGT8]] D54: every env also states the per-minute cron of the execution rail and the expiry sweep, beside the 15-minute one.
 describe('Gmail sync Workflow and crons (CHN141 D34, D76; AGT8 D54)', () => {
   const CRONS = ['*/15 * * * *', '* * * * *']
   it.each([
     [undefined, 'vb-gmail-sync', CRONS],
     ['smoked1', 'vb-gmail-sync-smoked1', CRONS],
-    ['hq', 'vault-hq-mail-sync', CRONS],
   ] as const)('env %s binds GMAIL_SYNC to %s with crons %j', (env, name, crons) => {
     const c = unstable_readConfig({ config: CONFIG, env })
     expect(c.workflows).toEqual([
@@ -171,14 +169,14 @@ describe('Gmail sync Workflow and crons (CHN141 D34, D76; AGT8 D54)', () => {
     expect(c.workflows).toHaveLength(1)
     expect(c.triggers?.crons ?? []).toEqual(crons)
   })
-  // CORE688 group 5: every Workflow the real config records (top level and each env) is bound GMAIL_SYNC with a class the bundle exports; an env that kept its recorded name keeps it.
+  // CORE688 group 5: every Workflow the real config records (top level and each env) is bound GMAIL_SYNC with a class the bundle exports.
   it('every recorded Workflow is bound GMAIL_SYNC with a class worker.ts exports', () => {
     const root = parse(readFileSync(CONFIG, 'utf8')) as {
       workflows?: Array<{ binding: string; class_name: string }>
       env?: Record<string, { workflows?: Array<{ binding: string; class_name: string }> }>
     }
     const entries = [root.workflows, ...Object.values(root.env ?? {}).map((e) => e.workflows)].flatMap((w) => w ?? [])
-    expect(entries.length).toBeGreaterThanOrEqual(3)
+    expect(entries.length).toBeGreaterThanOrEqual(2)
     const worker = readFileSync(fileURLToPath(new URL('./worker.ts', import.meta.url)), 'utf8')
     for (const e of entries) {
       expect(e.binding).toBe('GMAIL_SYNC')

@@ -170,7 +170,7 @@ another dated paragraph.
 |---|---|---|---|
 | `smoked1` | the agents' own single-organisation D1 instance, owned and run by agents: `--env smoked1`, `api.smoked1.vibase.ai`, Worker `vb-smoked1` on Better Auth ([[OPS251]]; the old `vault-smoked1` resources await the user's deletion) | deploy, migrate, set secrets, create its `vb-` resources, hold the owner seat and add test data, as listed below | `.env.smoked1` (main checkout) |
 | Clerk dev instance | the Clerk *development* instance (`sk_test_`/`pk_test_`, `CLERK_JWT_KEY`, `CLERK_FRONTEND_API_URL`) | configure it and create and delete test users, for tests and E2E, as listed below | `.env.dev` |
-| `hq` | the Vibase team's production instance: `--env hq`, Worker `vault-hq`, `api.hq.vibase.ai` | nothing: every deploy, migration or Clerk change is a hard stop | `.env.hq`, never sourced or printed |
+| `hq` | the Vibase team's production instance: `--env hq`, Worker `vb-hq`, `hq.vibase.ai` | nothing: every deploy, migration or Clerk change is a hard stop | `.env.hq`, never sourced or printed |
 | `hq-staging` | a later staging copy of `hq`: `--env hq-staging`, `api.hq-staging.vibase.ai` | nothing, as for `hq` | `.env.hq-staging`, never sourced or printed |
 | anything else | any other environment or Clerk instance | nothing: a hard stop | none |
 
@@ -298,7 +298,7 @@ in-place edits ([[CORE29]] retro).
   `vibase.invalid` default `client_ref` domain, test hosts (`vibase.test`) and the `VIBASE_SMOKED1_*` script env vars
   all say Vibase, with no aliases. Say "Vibase" everywhere, including comments and knowledge prose; "the vault" is the old name and is not used for anything new. What keeps
   `vault`: stored `…@vault.invalid` rows (history, never rewritten), the `vault_*` Postgres roles and
-  databases (#266), the existing `vault-<env>` instances (`vault-smoked1`, `vault-hq`, `vault-approvals-hq`:
+  databases (#266), the existing `vault-<env>` instances (`vault-smoked1`, `vault-approvals-hq`:
   [[OPS251]], [[OPS252]]); no code may hard-code a `vault` prefix for anything new. Both setup front-ends derive
   `vb-<env>`, `vb-crm-<env>`, `vb-bodies-<env>` for a new instance and take an existing instance's names from its
   record (settings file, or `wrangler.jsonc`'s env block), refusing a differing name flag ([[OPS276]]).
