@@ -41,5 +41,4 @@ describe('across the config', () => {
     const [maj = 0, min = 0] = pinned.split('.').map(Number)
     expect(maj > 4 || (maj === 4 && min >= 36), pinned).toBe(true)
   })
-
 })
