@@ -35,7 +35,7 @@ import {
   setupView,
   show,
   type,
-} from './test/gmail-rig.js'
+} from '../../test/gmail-rig.js'
 
 // [[CHN737]] D14 ([[CHN749]] groups 1, 3-5, P1-P6) and [[UI828]] D1, D6: the Gmail channel's setup view at `/app/accounts?channel=gmail`, over the real API client and a fake fetch,
 // so each request's method, path and body is what the app would send. The Channels card and the row's Remove are in `channels-card.ui.test.tsx`.

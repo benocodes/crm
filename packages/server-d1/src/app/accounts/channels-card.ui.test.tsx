@@ -21,7 +21,7 @@ import {
   settle,
   setupView,
   show,
-} from './test/gmail-rig.js'
+} from '../../test/gmail-rig.js'
 import { confirmTexts } from './gmail-settings-model.js'
 
 // [[UI828]] D3-D5 and [[CHN749]] P1, P4, P6, 749.1: the owner's Channels card on the list view, over the real API client and a fake fetch. The setup view is `gmail-panel.ui.test.tsx`.

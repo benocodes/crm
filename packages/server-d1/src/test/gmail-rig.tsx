@@ -1,12 +1,12 @@
-// Shared by the Channels card and the channel setup view suites ([[UI828]], [[CHN749]]): the Gmail views the server answers, the real API client
+// Test support for the Channels card and the channel setup view suites ([[UI828]], [[CHN749]]): the Gmail views the server answers, the real API client
 // over a fake fetch, and the DOM helpers. The endpoint's path comes from the app's one copy ([[API503]] D2); each suite pins its own literal.
 import axe from 'axe-core'
 import { expect } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { APP_GMAIL_SETTINGS_PATH, createApi } from '../../session/api.js'
-import type { GmailSettingsView } from '../../session/types.js'
-import { AccountsPage } from '../accounts.js'
+import { APP_GMAIL_SETTINGS_PATH, createApi } from '../app/session/api.js'
+import type { GmailSettingsView } from '../app/session/types.js'
+import { AccountsPage } from '../app/accounts/accounts.js'
 
 export const ME = 'user-me'
 export const RW = ['connections:read', 'connections:write']
