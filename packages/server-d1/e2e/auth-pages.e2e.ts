@@ -470,13 +470,14 @@ test('11c. [UI467] Connected accounts: the sidebar row opens /app/accounts with 
   await axeBoth(page, 'app-accounts-empty')
   // The callback's return: the error is shown with its code, removed from the URL (other parameters kept), and gone after a reload.
   await visit('/app/accounts?error=consent_denied&x=1')
-  await expect(page.getByRole('alert')).toContainText('The connection was cancelled at Google. Nothing was connected.')
-  await expect(page.getByRole('alert')).toContainText('consent_denied')
+  // This Worker has no instance keys, so the Channels card has an alert of its own: the return's alert is picked by its code.
+  const returned = page.getByRole('alert').filter({ hasText: 'consent_denied' })
+  await expect(returned).toContainText('The connection was cancelled at Google. Nothing was connected.')
   await expect(page).toHaveURL((u) => u.pathname === '/app/accounts' && u.search === '?x=1')
   await axeBoth(page, 'app-accounts-return-error')
   await page.reload()
   await expect(yours).toContainText('No account connected yet')
-  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(returned).toHaveCount(0)
   await visit('/app/accounts?connection_id=0190b2c4-0000-7000-8000-000000000001')
   await expect(page.getByRole('status')).toContainText('Mailbox connected.')
   await expect(page).toHaveURL((u) => u.pathname === '/app/accounts' && u.search === '')
