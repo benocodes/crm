@@ -246,7 +246,7 @@ async function init(argv: string[], deps: InstanceDeps): Promise<number> {
   if (env === ABORTED) return bail()
   const apiHost = await input<string>({
     flag: 'api-host',
-    prompt: 'API host (a domain on your Cloudflare account, e.g. api.example.com): ',
+    prompt: 'API host (a domain on your Cloudflare account, e.g. crm.example.com): ',
     judge: (x) => judged(apiHostProblem(x), () => x),
   })
   if (apiHost === ABORTED) return bail()

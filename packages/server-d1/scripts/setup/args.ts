@@ -16,7 +16,7 @@ export const envNameProblem = (env: string): string | null =>
   ENV_SHAPE.test(env) ? null : `--env ${env}: lower-case letters, digits and dashes only`
 export function apiHostProblem(host: string): string | null {
   if (host.includes('*') || !HOST_SHAPE.test(host))
-    return `--api-host ${host}: expected a bare host name such as api.example.com (no scheme, path or wildcard)`
+    return `--api-host ${host}: expected a bare host name such as crm.example.com (no scheme, path or wildcard)`
   if (isWorkersDevHost(host))
     return `--api-host ${host}: a workers.dev host is derived from the account subdomain and the worker name, so it cannot be typed: use --workers-dev`
   return null
