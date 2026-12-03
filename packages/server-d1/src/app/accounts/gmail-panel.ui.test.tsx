@@ -524,6 +524,16 @@ describe('the view choice and the setup view (UI828 D1, D6)', () => {
     await noViolations()
   })
 
+  it('a non-owner on an id outside the catalogue is told about the owner, not the id', async () => {
+    history.replaceState(null, '', '/app/accounts?channel=outlook')
+    const r = rig()
+    show(r, 'member')
+    await screen.findByText('Only the workspace owner sets up channels.')
+    expect(screen.queryByText(/There is no channel called/)).toBeNull()
+    await settle()
+    expect(r.calls).toEqual([])
+  })
+
   it('an owner without connections:read is asked nothing on the view', async () => {
     const r = rig()
     show(r, 'owner', ['connections:write'])
