@@ -20,7 +20,7 @@ export type AccountsApi = Pick<Api, 'connections' | 'identityAddress' | 'authori
 
 export interface AccountsPageProps {
   api: AccountsApi
-  /** `me.get`'s user id: the split of Your / Other mailboxes is by `owner_id === userId`. */
+  /** `me.get`'s user id: the split of Your accounts / Other members' accounts is by `owner_id === userId`. */
   userId: string
   /** The person's role in the workspace: only an `owner` gets the Channels card and a channel's setup view. */
   workspaceRole: string
@@ -37,7 +37,10 @@ type Load =
   | { kind: 'ready'; connections: ConnectionRecord[]; addresses: Record<string, string | null> }
 
 const LIST_UNREADABLE = 'The mailboxes could not be read. Try again.'
-const NOT_CONFIGURED = 'Gmail is not set up on this instance. An owner sets it up on this page.'
+// [[UI828]] D8, 830.3: a `501 provider_not_configured` on Connect. The owner meets it only in a race: their button needs a configured view.
+const NOT_CONFIGURED = 'Gmail is not set up yet. Ask the workspace owner to set it up.'
+const NOT_CONFIGURED_OWNER = 'Gmail is not set up yet. Set it up on the Channels card.'
+const SET_UP_ABOVE = 'Set up a channel above to connect an account.'
 const CONNECT_FAILED = 'Could not start connecting. Try again.'
 
 /** D6, D12: without `connections:read` nothing is read. [[UI828]] D1: `?connection=<id>`, then `?channel=<id>`, then the lists, chosen once per mount. */
@@ -142,7 +145,9 @@ function AccountsList({
       }
       setNotice(
         r.status === 501 && r.code === 'provider_not_configured'
-          ? NOT_CONFIGURED
+          ? owner
+            ? NOT_CONFIGURED_OWNER
+            : NOT_CONFIGURED
           : `${CONNECT_FAILED} (${r.code ?? r.status})`,
       )
     } catch {
@@ -199,13 +204,15 @@ function AccountsList({
       </SettingsPage>
     )
 
-  // [[CHN749]] P6: the owner, who sees why, is offered Connect only once Gmail is configured.
-  const connectButton =
-    view.canConnect && (!owner || gmail.configured) ? (
-      <Button busy={busy} onClick={() => void connect()}>
-        Connect Gmail
-      </Button>
-    ) : undefined
+  // [[UI828]] D7, 830.1: Connect sits in Your accounts, once: the list's empty action, or below the list. [[CHN749]] P6: the owner, who sees why,
+  // is offered it only once Gmail is configured, and is pointed at the Channels card when the view says it is not; before the view is read, neither (830.2).
+  const connectSlot = !view.canConnect ? undefined : !owner || gmail.configured ? (
+    <Button busy={busy} onClick={() => void connect()}>
+      Connect Gmail
+    </Button>
+  ) : gmail.load.kind === 'ready' ? (
+    <p className="text-sm text-muted-foreground">{SET_UP_ABOVE}</p>
+  ) : undefined
   const items = (rows: AccountRowModel[]) =>
     rows.map((r) => ({
       id: r.id,
@@ -244,7 +251,6 @@ function AccountsList({
       <SettingsPage
         title="Connected accounts"
         description="The mailboxes connected to this workspace. Their conversations land in your CRM."
-        {...(connectButton ? { actions: connectButton } : {})}
         // The page's own loading line would take the owner's Channels card with it: for the owner only the lists wait ([[CHN749]]).
         loading={!owner && load.kind === 'loading'}
         {...(load.kind === 'error' ? { error: LIST_UNREADABLE } : {})}
@@ -264,20 +270,23 @@ function AccountsList({
             <p className="text-sm text-muted-foreground">Loading…</p>
           ) : (
             <>
-              <SettingsSection title="Your mailboxes">
-                <ResourceList
-                  label="Your connected mailboxes"
-                  items={items(view.yours)}
-                  emptyText="No mailbox connected yet"
-                  {...(connectButton ? { emptyAction: connectButton } : {})}
-                />
+              <SettingsSection title="Your accounts">
+                <div className="flex flex-col gap-3">
+                  <ResourceList
+                    label="Your connected accounts"
+                    items={items(view.yours)}
+                    emptyText="No account connected yet"
+                    {...(connectSlot ? { emptyAction: connectSlot } : {})}
+                  />
+                  {view.yours.length > 0 && connectSlot ? <div>{connectSlot}</div> : null}
+                </div>
               </SettingsSection>
               {view.others.length > 0 ? (
-                <SettingsSection title="Other mailboxes">
+                <SettingsSection title="Other members' accounts">
                   <ResourceList
-                    label="Other members' mailboxes"
+                    label="Other members' connected accounts"
                     items={items(view.others)}
-                    emptyText="No other mailboxes"
+                    emptyText="No other accounts"
                   />
                 </SettingsSection>
               ) : null}

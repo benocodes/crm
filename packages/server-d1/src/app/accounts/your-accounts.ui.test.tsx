@@ -46,9 +46,8 @@ describe('names (group 1: D7, 830.4)', () => {
         within(within(mine).getByRole('list', { name: 'Your connected accounts' })).getByText('amy@x.test'),
       ).toBeTruthy()
       const others = screen.getByRole('region', { name: "Other members' accounts" })
-      expect(
-        within(within(others).getByRole('list', { name: "Other members' connected accounts" })).getByText('bob@x.test'),
-      ).toBeTruthy()
+      const theirList = within(others).getByRole('list', { name: "Other members' connected accounts" })
+      expect(within(theirList).getByText("Another member's mailbox")).toBeTruthy()
       expect(screen.queryAllByRole('region', { name: /mailboxes/i })).toEqual([])
       expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Connected accounts')
       await noViolations()
@@ -161,7 +160,12 @@ describe('what a refused Connect says (group 4: D8, 830.3)', () => {
     ['member', 'a 403', refusal(403, 'user_required'), '(user_required)'],
     ['owner', 'a 403', refusal(403, 'user_required'), '(user_required)'],
     ['member', 'a 501 with another code', refusal(501, 'not_implemented'), '(not_implemented)'],
-    ['owner', 'a provider_not_configured that is not a 501', refusal(500, 'provider_not_configured'), '(provider_not_configured)'],
+    [
+      'owner',
+      'a provider_not_configured that is not a 501',
+      refusal(500, 'provider_not_configured'),
+      '(provider_not_configured)',
+    ],
   ])('%s: %s keeps "Could not start connecting"', async (role, _n, authorize, code) => {
     show(rig({ GET: ok(configuredView()) }, { authorize }), role)
     await connect()
