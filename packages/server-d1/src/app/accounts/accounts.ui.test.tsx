@@ -70,22 +70,22 @@ describe('lists and states (group 4: D2, D12)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Connected accounts' })).toBeTruthy()
     expect(screen.getByText('Loading…')).toBeTruthy()
     d.resolve(ok([conn('zed'), conn('amy'), conn('bob', { owner_id: 'someone' })]))
-    const yours = await screen.findByRole('region', { name: 'Your mailboxes' })
+    const yours = await screen.findByRole('region', { name: 'Your accounts' })
     expect(
       within(yours)
         .getAllByRole('listitem')
         .map((li) => li.textContent),
     ).toEqual([expect.stringContaining('amy@x.test'), expect.stringContaining('zed@x.test')])
-    const others = screen.getByRole('region', { name: 'Other mailboxes' })
+    const others = screen.getByRole('region', { name: "Other members' accounts" })
     expect(within(others).getByText('bob@x.test')).toBeTruthy()
     expect(within(others).getByText("Another member's mailbox")).toBeTruthy()
     expect(screen.queryByText('Loading…')).toBeNull()
   })
 
-  it('Other mailboxes is absent when nobody else owns one', async () => {
+  it('Other members’ accounts is absent when nobody else owns one', async () => {
     show(fakeApi({ connections: async () => ok([conn('amy')]) }))
-    await screen.findByRole('region', { name: 'Your mailboxes' })
-    expect(screen.queryByRole('region', { name: 'Other mailboxes' })).toBeNull()
+    await screen.findByRole('region', { name: 'Your accounts' })
+    expect(screen.queryByRole('region', { name: "Other members' accounts" })).toBeNull()
   })
 
   it('reads every page of the list: the real client over a two-page fake fetch', async () => {
@@ -175,13 +175,13 @@ describe('lists and states (group 4: D2, D12)', () => {
     expect(screen.getByText('Needs reconnect')).toBeTruthy()
   })
 
-  it('empty Your mailboxes says "No mailbox connected yet" with Connect Gmail for a writer (two buttons: the page actions and the empty state), and none for a reader', async () => {
+  it('empty Your accounts says "No account connected yet" with one Connect Gmail for a writer (its empty action), and none for a reader', async () => {
     show(fakeApi())
-    await screen.findByText('No mailbox connected yet')
-    expect(screen.getAllByRole('button', { name: 'Connect Gmail' })).toHaveLength(2)
+    await screen.findByText('No account connected yet')
+    expect(screen.getAllByRole('button', { name: 'Connect Gmail' })).toHaveLength(1)
     cleanup()
     show(fakeApi(), ['connections:read'])
-    await screen.findByText('No mailbox connected yet')
+    await screen.findByText('No account connected yet')
     expect(screen.queryByRole('button', { name: 'Connect Gmail' })).toBeNull()
   })
 
@@ -191,7 +191,7 @@ describe('lists and states (group 4: D2, D12)', () => {
     await noViolations()
     cleanup()
     show(fakeApi())
-    await screen.findByText('No mailbox connected yet')
+    await screen.findByText('No account connected yet')
     await noViolations()
     cleanup()
     show(fakeApi({ connections: async () => ({ status: 500, body: null }) }))
@@ -204,37 +204,39 @@ describe('lists and states (group 4: D2, D12)', () => {
 describe('Connect Gmail and Reconnect (group 3: D3)', () => {
   it('calls connections.authorize once, busy and disabled while waiting, then navigates to authorize_url', async () => {
     const d = deferred<Res<{ authorize_url: string; expires_at: string }>>()
-    const api = fakeApi({ authorizeGmail: () => d.promise })
+    const api = fakeApi({
+      connections: async () => ok([conn('amy', { status: 'reauth_required' })]),
+      authorizeGmail: () => d.promise,
+    })
     const navigate = show(api)
-    await screen.findByText('No mailbox connected yet')
-    const [first, second] = screen.getAllByRole('button', { name: 'Connect Gmail' })
+    await screen.findByText('amy@x.test')
+    const connect = screen.getByRole('button', { name: 'Connect Gmail' })
     const user = userEvent.setup()
-    await user.click(first!)
+    await user.click(connect)
     expect(api.authorizeGmail).toHaveBeenCalledTimes(1)
-    expect((first as HTMLButtonElement).disabled).toBe(true)
-    expect((second as HTMLButtonElement).disabled).toBe(true)
-    expect(first!.getAttribute('aria-busy')).toBe('true')
-    await user.click(second!)
-    await user.click(first!)
+    expect((connect as HTMLButtonElement).disabled).toBe(true)
+    expect(connect.getAttribute('aria-busy')).toBe('true')
+    await user.click(screen.getByRole('button', { name: 'Reconnect: amy@x.test' }))
+    await user.click(connect)
     expect(api.authorizeGmail).toHaveBeenCalledTimes(1)
     expect(navigate).not.toHaveBeenCalled()
     d.resolve(ok({ authorize_url: 'https://accounts.google.test/consent?x=1', expires_at: 't' }))
     await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('https://accounts.google.test/consent?x=1'))
   })
 
-  it('501 provider_not_configured shows the instance sentence, does not navigate, and the button is usable again', async () => {
+  it('501 provider_not_configured tells a member to ask the owner, does not navigate, and the button is usable again', async () => {
     const api = fakeApi({
       authorizeGmail: async () => ({ status: 501, body: null, code: 'provider_not_configured' }),
     })
     const navigate = show(api)
-    await screen.findByText('No mailbox connected yet')
+    await screen.findByText('No account connected yet')
     const user = userEvent.setup()
-    await user.click(screen.getAllByRole('button', { name: 'Connect Gmail' })[0]!)
+    await user.click(screen.getByRole('button', { name: 'Connect Gmail' }))
     expect((await screen.findByRole('alert')).textContent).toBe(
-      'Gmail is not set up on this instance. An owner sets it up on this page.',
+      'Gmail is not set up yet. Ask the workspace owner to set it up.',
     )
     expect(navigate).not.toHaveBeenCalled()
-    expect((screen.getAllByRole('button', { name: 'Connect Gmail' })[0] as HTMLButtonElement).disabled).toBe(false)
+    expect((screen.getByRole('button', { name: 'Connect Gmail' }) as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('another failure says "Could not start connecting. Try again." with the code; a thrown call too; the button is usable again', async () => {
@@ -246,13 +248,13 @@ describe('Connect Gmail and Reconnect (group 3: D3)', () => {
       },
     })
     const navigate = show(api)
-    await screen.findByText('No mailbox connected yet')
+    await screen.findByText('No account connected yet')
     const user = userEvent.setup()
-    await user.click(screen.getAllByRole('button', { name: 'Connect Gmail' })[0]!)
+    await user.click(screen.getByRole('button', { name: 'Connect Gmail' }))
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Could not start connecting. Try again. (user_required)',
     )
-    await user.click(screen.getAllByRole('button', { name: 'Connect Gmail' })[0]!)
+    await user.click(screen.getByRole('button', { name: 'Connect Gmail' }))
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Could not start connecting. Try again.'))
     expect(api.authorizeGmail).toHaveBeenCalledTimes(2)
     expect(navigate).not.toHaveBeenCalled()
@@ -260,8 +262,8 @@ describe('Connect Gmail and Reconnect (group 3: D3)', () => {
 
   it('a failure with no code falls back to the status', async () => {
     show(fakeApi({ authorizeGmail: async () => ({ status: 502, body: null }) }))
-    await screen.findByText('No mailbox connected yet')
-    await userEvent.setup().click(screen.getAllByRole('button', { name: 'Connect Gmail' })[0]!)
+    await screen.findByText('No account connected yet')
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Connect Gmail' }))
     expect((await screen.findByRole('alert')).textContent).toBe('Could not start connecting. Try again. (502)')
   })
 
@@ -293,7 +295,9 @@ describe('Connect Gmail and Reconnect (group 3: D3)', () => {
     show(api)
     await screen.findByText('amy@x.test')
     await userEvent.setup().click(screen.getByRole('button', { name: 'Reconnect: amy@x.test' }))
-    expect((await screen.findByRole('alert')).textContent).toMatch(/^Gmail is not set up on this instance/)
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Gmail is not set up yet. Ask the workspace owner to set it up.',
+    )
   })
 })
 
@@ -348,7 +352,7 @@ describe('the connect return (group 2: D4)', () => {
     await screen.findByRole('alert')
     cleanup()
     show(fakeApi())
-    await screen.findByText('No mailbox connected yet')
+    await screen.findByText('No account connected yet')
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.queryByRole('status')).toBeNull()
   })

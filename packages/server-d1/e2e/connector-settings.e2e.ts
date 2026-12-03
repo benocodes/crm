@@ -15,7 +15,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test'
 
 const INVITE_URL = process.env.E2E_INVITE_URL
 const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:8787'
@@ -67,24 +67,25 @@ const visit = async (url: string) => {
 }
 const noScroll = async () =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+const expectInside = async (outer: Locator, part: Locator, name: string) => {
+  const box = (await outer.boundingBox())!
+  const b = (await part.boundingBox())!
+  expect(b.x, `${name}: left edge inside the card`).toBeGreaterThanOrEqual(box.x)
+  expect(b.x + b.width, `${name}: right edge inside the card`).toBeLessThanOrEqual(box.x + box.width)
+  expect(b.y, `${name}: top inside the card`).toBeGreaterThanOrEqual(box.y)
+  expect(b.y + b.height, `${name}: bottom inside the card`).toBeLessThanOrEqual(box.y + box.height)
+}
 /** At 375 px: no horizontal scroll, and the row's badge and actions sit inside the card's box (a scroll check alone passes clipped content). */
 const narrowCard = async (name: string) => {
   await page.setViewportSize({ width: 375, height: 800 })
   await noScroll()
-  const box = (await card().boundingBox())!
   const row = channelRows().getByRole('listitem')
   const parts = [
     row.getByText('Set up', { exact: true }),
     row.getByRole('link', { name: 'Edit: Gmail' }),
     row.getByRole('button', { name: 'Remove: Gmail' }),
   ]
-  for (const part of parts) {
-    const b = (await part.boundingBox())!
-    expect(b.x, `${name}: left edge inside the card`).toBeGreaterThanOrEqual(box.x)
-    expect(b.x + b.width, `${name}: right edge inside the card`).toBeLessThanOrEqual(box.x + box.width)
-    expect(b.y, `${name}: top inside the card`).toBeGreaterThanOrEqual(box.y)
-    expect(b.y + b.height, `${name}: bottom inside the card`).toBeLessThanOrEqual(box.y + box.height)
-  }
+  for (const part of parts) await expectInside(card(), part, name)
   await page.screenshot({ path: join(SHOTS, `${name}--375.png`), fullPage: true })
   await page.setViewportSize({ width: 1280, height: 720 })
 }
@@ -105,7 +106,29 @@ const channelRows = () => card().getByRole('list', { name: 'Channels', exact: tr
 const clientId = () => panel().getByLabel('Client ID', { exact: true })
 const secretField = () => panel().getByLabel('Client secret', { exact: true })
 const connectButtons = () => page.getByRole('button', { name: 'Connect Gmail' })
-const mailboxes = () => page.getByRole('region', { name: 'Your mailboxes' })
+const accounts = () => page.getByRole('region', { name: 'Your accounts', exact: true })
+const accountsConnect = () => accounts().getByRole('button', { name: 'Connect Gmail' })
+const accountsSentence = () => accounts().getByText(SENTENCE, { exact: true })
+const SENTENCE = 'Set up a channel above to connect an account.'
+/** [[UI830]]: Connect Gmail once on the page, in Your accounts (none in the header), and no sentence. */
+const expectConnectInAccounts = async () => {
+  await expect(accountsConnect()).toBeVisible()
+  await expect(connectButtons()).toHaveCount(1)
+  await expect(accounts().getByText(SENTENCE)).toHaveCount(0)
+}
+/** [[UI830]]: the sentence in Your accounts in place of the button. */
+const expectSentenceInAccounts = async () => {
+  await expect(accountsSentence()).toBeVisible()
+  await expect(connectButtons()).toHaveCount(0)
+}
+/** At 375 px: no horizontal scroll, and the card's button or sentence sits inside the card's box. */
+const narrowAccounts = async (name: string, part: Locator) => {
+  await page.setViewportSize({ width: 375, height: 800 })
+  await noScroll()
+  await expectInside(accounts(), part, name)
+  await page.screenshot({ path: join(SHOTS, `${name}--375.png`), fullPage: true })
+  await page.setViewportSize({ width: 1280, height: 720 })
+}
 const dialog = () => page.getByRole('alertdialog')
 const press = (name: string) => panel().getByRole('button', { name, exact: true }).click()
 const SAVED = 'Saved. It takes effect within a minute.'
@@ -168,8 +191,8 @@ test('1. the owner claims the invitation and signs up: the Channels card has no 
   await openAccounts()
   await expectNoChannel()
   // The absence of Connect Gmail is read once the lists are drawn.
-  await expect(mailboxes()).toContainText('No mailbox connected yet')
-  await expect(connectButtons()).toHaveCount(0)
+  await expect(accounts()).toContainText('No account connected yet')
+  await expectSentenceInAccounts()
   await axeBoth('channels-empty')
   await card().getByRole('button', { name: 'Add', exact: true }).click()
   const setUp = card().getByRole('link', { name: 'Set up: Gmail' })
@@ -224,9 +247,10 @@ test('4. saving configures Gmail: the secret reads "set" and is nowhere in the p
   await narrow('gmail-configured')
   await backToAccounts()
   await expectChannelRow()
-  await expect(connectButtons().first()).toBeVisible()
+  await expectConnectInAccounts()
   await axeBoth('channels-configured')
   await narrowCard('channels-configured')
+  await narrowAccounts('accounts-connect-button', accountsConnect())
 
   await page.route('https://accounts.google.com/o/oauth2/v2/auth**', (route) =>
     route.fulfill({
@@ -235,7 +259,7 @@ test('4. saving configures Gmail: the secret reads "set" and is nowhere in the p
       body: '<!doctype html><title>Google stub</title><p>stub</p>',
     }),
   )
-  await mailboxes().getByRole('button', { name: 'Connect Gmail' }).click()
+  await accountsConnect().click()
   await page.waitForURL('https://accounts.google.com/**')
   const u = new URL(page.url())
   expect(`${u.origin}${u.pathname}`).toBe('https://accounts.google.com/o/oauth2/v2/auth')
@@ -252,7 +276,8 @@ test('5. a connected mailbox is listed', async () => {
     stdio: ['ignore', 'pipe', 'inherit'],
   })
   await openAccounts()
-  await expect(mailboxes()).toContainText(MAILBOX)
+  await expect(accounts()).toContainText(MAILBOX)
+  await expectConnectInAccounts()
 })
 
 test('6. Edit opens the configured form, and changing the client asks, naming the mailbox and reconnecting: Cancel keeps the old one, confirming saves', async () => {
@@ -302,15 +327,16 @@ test('8. Remove on the row asks, saying the mailbox resumes with the same client
   await expect(card()).toContainText('Removed. It takes effect within a minute.')
   await expect(dialog()).toHaveCount(0)
   await expectNoChannel()
-  await expect(connectButtons()).toHaveCount(0)
+  await expectSentenceInAccounts()
+  await narrowAccounts('accounts-sentence', accountsSentence())
   // The page takes clicks again after a dialog whose opener is gone.
   await card().getByRole('button', { name: 'Add', exact: true }).click()
   await expect(card().getByRole('link', { name: 'Set up: Gmail' })).toBeVisible()
   await axeBoth('channels-removed')
   await openAccounts()
   await expectNoChannel()
-  await expect(mailboxes()).toContainText(MAILBOX)
-  await expect(connectButtons()).toHaveCount(0)
+  await expect(accounts()).toContainText(MAILBOX)
+  await expectSentenceInAccounts()
   await openGmail()
   await expectSetUp()
 })

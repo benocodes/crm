@@ -67,7 +67,7 @@ describe('split, order and title', () => {
     expect(v.yours.map((r) => r.title)).toEqual(['Gmail account', 'Gmail account'])
   })
 
-  it('Other mailboxes is empty when nobody else owns one, and says "Another member\'s mailbox" in the meta otherwise, never an owner', () => {
+  it('Other members’ accounts is empty when nobody else owns one, and says "Another member\'s mailbox" in the meta otherwise, never an owner', () => {
     expect(view([conn('c1')]).others).toEqual([])
     const v = view([conn('c2', { owner_id: OTHER })], { addresses: { c2: 'b@x.test' } })
     expect(v.others[0]!.meta[0]).toBe("Another member's mailbox")

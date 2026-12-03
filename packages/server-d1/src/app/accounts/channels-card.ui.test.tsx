@@ -35,6 +35,7 @@ const PATH = '/connector-settings/gmail'
 const VIEW_HREF = '/app/accounts?channel=gmail'
 const REMOVED = 'Removed. It takes effect within a minute.'
 const NONE_YET = 'No channel set up yet.'
+const SENTENCE = 'Set up a channel above to connect an account.'
 
 const card = () => screen.findByRole('region', { name: 'Channels' })
 /** The card once its read has answered. */
@@ -59,7 +60,7 @@ describe('the card’s states (UI828 D3, group 1)', () => {
     const region = await loadedCard()
     expect(within(region).getByRole('heading', { level: 2, name: 'Channels' })).toBeTruthy()
     expect(region.textContent).toContain("Where this workspace's conversations come from.")
-    const yours = await screen.findByRole('region', { name: 'Your mailboxes' })
+    const yours = await screen.findByRole('region', { name: 'Your accounts' })
     expect(region.compareDocumentPosition(yours) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.queryByRole('region', { name: 'Gmail' })).toBeNull()
     expect(screen.queryByLabelText('Client ID')).toBeNull()
@@ -166,7 +167,7 @@ describe('the card’s states (UI828 D3, group 1)', () => {
     ['a 500', refusal(500, 'internal_error')],
     ['a 403', refusal(403, 'owner_required')],
     ['a thrown request', 'throw'],
-  ])('a GET that fails (%s): an alert with Retry in the card; the mailboxes load and work', async (_n, first) => {
+  ])('a GET that fails (%s): an alert with Retry in the card; the accounts load and work', async (_n, first) => {
     const r = rig(
       { GET: [first, ok(setupView())] },
       { connections: () => [{ ...connection('amy'), status: 'reauth_required' }] },
@@ -176,7 +177,7 @@ describe('the card’s states (UI828 D3, group 1)', () => {
     expect((await within(region).findByRole('alert')).textContent).toContain('The Gmail settings could not be read.')
     expect(region.textContent).not.toContain(NONE_YET)
     expect(await addButton()).toBeNull()
-    await screen.findByRole('region', { name: 'Your mailboxes' })
+    await screen.findByRole('region', { name: 'Your accounts' })
     expect(screen.getByRole('button', { name: 'Disconnect: amy@x.test' })).toBeTruthy()
     await noViolations()
     await userEvent.setup().click(screen.getByRole('button', { name: 'Reconnect: amy@x.test' }))
@@ -192,11 +193,11 @@ describe('owner only (UI828 group 2: CHN749 P1, P6)', () => {
   it.each(['member', 'admin', 'none'])('%s: no card and no request to the settings endpoint', async (role) => {
     const r = rig()
     show(r, role)
-    await screen.findByText('No mailbox connected yet')
+    await screen.findByText('No account connected yet')
     await settle()
     expect(screen.queryByRole('region', { name: 'Channels' })).toBeNull()
     expect(r.gmailCalls()).toEqual([])
-    expect(connectButtons()).toHaveLength(2)
+    expect(connectButtons()).toHaveLength(1)
   })
 
   it('the settings view of one connection asks for nothing either, even for an owner', async () => {
@@ -215,12 +216,12 @@ describe('owner only (UI828 group 2: CHN749 P1, P6)', () => {
     expect(r.gmailCalls()).toEqual([])
   })
 
-  it('the non-owner 501 notice says an owner sets Gmail up on this page', async () => {
+  it('the non-owner 501 notice asks them to ask the workspace owner', async () => {
     show(rig(), 'member')
-    await screen.findByText('No mailbox connected yet')
+    await screen.findByText('No account connected yet')
     await userEvent.setup().click(connectButtons()[0]!)
     expect((await screen.findByRole('alert')).textContent).toBe(
-      'Gmail is not set up on this instance. An owner sets it up on this page.',
+      'Gmail is not set up yet. Ask the workspace owner to set it up.',
     )
   })
 
@@ -233,7 +234,7 @@ describe('owner only (UI828 group 2: CHN749 P1, P6)', () => {
   ])('the owner has no Connect Gmail: %s', async (_n, get) => {
     show(rig({ GET: get }))
     await loadedCard()
-    await screen.findByText('No mailbox connected yet')
+    await screen.findByText('No account connected yet')
     await settle()
     expect(connectButtons()).toEqual([])
   })
@@ -243,7 +244,7 @@ describe('owner only (UI828 group 2: CHN749 P1, P6)', () => {
     ['by the deployment', ok(deploymentView())],
   ])('the owner has Connect Gmail once configured %s', async (_n, get) => {
     show(rig({ GET: get }))
-    await waitFor(() => expect(connectButtons()).toHaveLength(2))
+    await waitFor(() => expect(connectButtons()).toHaveLength(1))
   })
 })
 
@@ -320,8 +321,9 @@ describe('Remove on the row (UI828 D5, group 4: CHN749 P4, 749.1, 749.10)', () =
       )
       show(r)
       const region = await loadedCard()
-      const yours = await screen.findByRole('region', { name: 'Your mailboxes' })
-      expect(screen.getByRole('button', { name: 'Connect Gmail' })).toBeTruthy()
+      const yours = await screen.findByRole('region', { name: 'Your accounts' })
+      expect(await within(yours).findByRole('button', { name: 'Connect Gmail' })).toBeTruthy()
+      expect(screen.queryByText(SENTENCE)).toBeNull()
       const listReads = () => r.calls.filter((c) => c.url.startsWith('/meta/v1/connections')).length
       const before = listReads()
       await remove()
@@ -332,10 +334,11 @@ describe('Remove on the row (UI828 D5, group 4: CHN749 P4, 749.1, 749.10)', () =
       expect(rows(region)).toBeNull()
       expect(region.textContent).toContain(NONE_YET)
       expect(connectButtons()).toEqual([])
+      expect(within(yours).getByText(SENTENCE)).toBeTruthy()
       await click('Add')
       expect(screen.getByRole('link', { name: 'Set up: Gmail' })).toBeTruthy()
-      // The mailbox card is neither read again nor drawn again.
-      expect(screen.getByRole('region', { name: 'Your mailboxes' })).toBe(yours)
+      // Your accounts is neither read again nor drawn again.
+      expect(screen.getByRole('region', { name: 'Your accounts' })).toBe(yours)
       expect(listReads()).toBe(before)
     },
   )
@@ -445,7 +448,7 @@ describe('Remove on the row (UI828 D5, group 4: CHN749 P4, 749.1, 749.10)', () =
     await inDialog('Disconnect')
     await screen.findByText('Disconnected amy@x.test.')
     await waitFor(() => expect(r.gmailCalls()).toHaveLength(2))
-    await screen.findByText('No mailbox connected yet')
+    await screen.findByText('No account connected yet')
     expect(within(region).queryByRole('alert')).toBeNull()
     await remove()
     expect((await dialog()).textContent).toContain('1 connected mailbox will stop syncing')

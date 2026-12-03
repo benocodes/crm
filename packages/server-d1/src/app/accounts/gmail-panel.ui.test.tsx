@@ -490,7 +490,7 @@ describe('the view choice and the setup view (UI828 D1, D6)', () => {
     expect(document.title).toBe('Gmail · Connected accounts · Vibase')
     expect(backLink().getAttribute('href')).toBe('/app/accounts')
     expect(screen.queryByRole('region', { name: 'Channels' })).toBeNull()
-    expect(screen.queryByRole('region', { name: 'Your mailboxes' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Your accounts' })).toBeNull()
     await settle()
     expect(listReads(r)).toEqual([])
   })
@@ -508,7 +508,7 @@ describe('the view choice and the setup view (UI828 D1, D6)', () => {
   it('neither parameter is the list: no setup form', async () => {
     history.replaceState(null, '', '/app/accounts')
     show(rig())
-    await screen.findByRole('region', { name: 'Your mailboxes' })
+    await screen.findByRole('region', { name: 'Your accounts' })
     expect(queryField('Client ID')).toBeNull()
     expect(screen.queryByRole('link', { name: 'Back to Connected accounts' })).toBeNull()
   })

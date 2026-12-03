@@ -453,7 +453,7 @@ test('11b. [UI461] Home on the fresh instance: Get started above Who you are, Co
   await page.setViewportSize({ width: 1280, height: 720 })
 })
 
-test('11c. [UI467] Connected accounts: the sidebar row opens /app/accounts with it current and the title; an empty Your mailboxes with Connect Gmail; Connect Gmail with no Gmail configured says so and stays; the connect return is shown once and removed from the URL; axe clean in both themes, no horizontal scroll at 375 px', async () => {
+test('11c. [UI467] Connected accounts: the sidebar row opens /app/accounts with it current and the title; an empty Your accounts and, with no Gmail configured, the sentence pointing at the Channels card in place of Connect Gmail; the connect return is shown once and removed from the URL; axe clean in both themes, no horizontal scroll at 375 px', async () => {
   await visit('/app/home')
   const nav = page.getByRole('navigation', { name: 'Workspace' })
   await nav.getByRole('link', { name: 'Connected accounts' }).click()
@@ -461,24 +461,23 @@ test('11c. [UI467] Connected accounts: the sidebar row opens /app/accounts with 
   await expect(nav.getByRole('link', { name: 'Connected accounts' })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Connected accounts')
   await expect(page).toHaveTitle('Connected accounts · Vibase')
-  const yours = page.getByRole('region', { name: 'Your mailboxes' })
-  await expect(yours).toContainText('No mailbox connected yet')
-  await expect(page.getByRole('region', { name: 'Other mailboxes' })).toHaveCount(0)
+  const yours = page.getByRole('region', { name: 'Your accounts' })
+  await expect(yours).toContainText('No account connected yet')
+  await expect(page.getByRole('region', { name: "Other members' accounts" })).toHaveCount(0)
+  // The script's Worker has no Gmail connect configuration: the owner is offered no Connect Gmail ([[CHN749]] P6), anywhere on the page.
+  await expect(yours).toContainText('Set up a channel above to connect an account.')
+  await expect(page.getByRole('button', { name: 'Connect Gmail' })).toHaveCount(0)
   await axeBoth(page, 'app-accounts-empty')
-  // The script's Worker has no Gmail connect configuration: 501 provider_not_configured, and the page stays.
-  await yours.getByRole('button', { name: 'Connect Gmail' }).click()
-  await expect(page.getByRole('alert')).toContainText('Gmail is not set up on this instance.')
-  expect(new URL(page.url()).pathname).toBe('/app/accounts')
-  await axeBoth(page, 'app-accounts-not-configured')
   // The callback's return: the error is shown with its code, removed from the URL (other parameters kept), and gone after a reload.
   await visit('/app/accounts?error=consent_denied&x=1')
-  await expect(page.getByRole('alert')).toContainText('The connection was cancelled at Google. Nothing was connected.')
-  await expect(page.getByRole('alert')).toContainText('consent_denied')
+  // This Worker has no instance keys, so the Channels card has an alert of its own: the return's alert is picked by its code.
+  const returned = page.getByRole('alert').filter({ hasText: 'consent_denied' })
+  await expect(returned).toContainText('The connection was cancelled at Google. Nothing was connected.')
   await expect(page).toHaveURL((u) => u.pathname === '/app/accounts' && u.search === '?x=1')
   await axeBoth(page, 'app-accounts-return-error')
   await page.reload()
-  await expect(yours).toContainText('No mailbox connected yet')
-  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(yours).toContainText('No account connected yet')
+  await expect(returned).toHaveCount(0)
   await visit('/app/accounts?connection_id=0190b2c4-0000-7000-8000-000000000001')
   await expect(page.getByRole('status')).toContainText('Mailbox connected.')
   await expect(page).toHaveURL((u) => u.pathname === '/app/accounts' && u.search === '')
@@ -501,7 +500,7 @@ test('11d. [UI468] a mailbox: Settings, Sync now and Disconnect on its row; Sync
     .split('\n')
     .pop()!
   await visit('/app/accounts')
-  const yours = page.getByRole('region', { name: 'Your mailboxes' })
+  const yours = page.getByRole('region', { name: 'Your accounts' })
   const row = yours.getByRole('listitem').filter({ hasText: 'mailbox@e2e.test' })
   await expect(row).toContainText('Connected')
   await expect(row.getByRole('link', { name: 'Settings: mailbox@e2e.test' })).toBeVisible()
@@ -560,7 +559,7 @@ test('11d. [UI468] a mailbox: Settings, Sync now and Disconnect on its row; Sync
   await disconnect.click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect', exact: true }).click()
   await page.waitForURL((u) => u.pathname === '/app/accounts' && u.search === '')
-  await expect(page.getByRole('region', { name: 'Your mailboxes' })).toContainText('No mailbox connected yet')
+  await expect(page.getByRole('region', { name: 'Your accounts' })).toContainText('No account connected yet')
   await axeBoth(page, 'app-accounts-after-disconnect')
   // The disconnected id is no longer a mailbox.
   await visit(`/app/accounts?connection=${id}`)
