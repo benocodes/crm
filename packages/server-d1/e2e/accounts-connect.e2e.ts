@@ -90,7 +90,12 @@ test('1. the owner signs up and lands on /app/home: Get started shows Connect yo
   await expect(link).toHaveAttribute('href', '/app/accounts')
   await link.click()
   await page.waitForURL((u) => u.pathname === '/app/accounts')
-  await expect(page.getByRole('region', { name: 'Your mailboxes' })).toContainText('No mailbox connected yet')
+  await expect(page.getByRole('region', { name: 'Your accounts' })).toContainText('No account connected yet')
+  // [[UI830]]: Connect Gmail is in Your accounts, and nowhere else on the page.
+  await expect(
+    page.getByRole('region', { name: 'Your accounts' }).getByRole('button', { name: 'Connect Gmail' }),
+  ).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Connect Gmail' })).toHaveCount(1)
 })
 
 let state = ''
@@ -102,7 +107,7 @@ test('2. Connect Gmail navigates to Google (intercepted) with the configured cli
       body: '<!doctype html><title>Google stub</title><p>stub</p>',
     }),
   )
-  await page.getByRole('region', { name: 'Your mailboxes' }).getByRole('button', { name: 'Connect Gmail' }).click()
+  await page.getByRole('region', { name: 'Your accounts' }).getByRole('button', { name: 'Connect Gmail' }).click()
   await page.waitForURL('https://accounts.google.com/**')
   const u = new URL(page.url())
   expect(`${u.origin}${u.pathname}`).toBe('https://accounts.google.com/o/oauth2/v2/auth')
@@ -124,7 +129,7 @@ test('A. the owner is bounced from Google to the callback cross-site: the sessio
     })
   })
   await visit('/app/accounts')
-  await page.getByRole('region', { name: 'Your mailboxes' }).getByRole('button', { name: 'Connect Gmail' }).click()
+  await page.getByRole('region', { name: 'Your accounts' }).getByRole('button', { name: 'Connect Gmail' }).click()
   await page.waitForURL((u) => u.pathname === '/app/accounts' && u.search === '')
   const alert = page.getByRole('alert')
   await expect(alert).toContainText('consent_denied')
@@ -145,7 +150,7 @@ test('B. a browser with no session opening the same callback is refused: session
     await stranger.close()
   }
   await visit('/app/accounts')
-  await expect(page.getByRole('region', { name: 'Your mailboxes' })).toContainText('No mailbox connected yet')
+  await expect(page.getByRole('region', { name: 'Your accounts' })).toContainText('No account connected yet')
   await visit(`${BASE}/app/accounts?error=session_mismatch`)
   await expect(page.getByRole('alert')).toContainText(
     'Sign in to this workspace in this browser as the person who started the connection, then start again.',
