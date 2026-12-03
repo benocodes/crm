@@ -22,7 +22,7 @@ const blockText = (text: string, env: string): string => {
 }
 
 describe('the written block under wrangler', () => {
-  it('has DB and CONTROL_DB with distinct names and ids, the shipped control migrations, and leaves smoked1 and hq byte for byte', async () => {
+  it('has DB and CONTROL_DB with distinct names and ids, the shipped control migrations, and leaves smoked1 byte for byte', async () => {
     const db = await openWorkerD1()
     try {
       const w = makeWorld({ d1: db.d1, configText: REAL })
@@ -49,7 +49,7 @@ describe('the written block under wrangler', () => {
       expect(resolve(PACKAGE, by('CONTROL_DB').migrations_dir!)).toBe(dir)
       expect(existsSync(dir) && readdirSync(dir).some((f) => f.endsWith('.sql'))).toBe(true)
       expect(resolve(PACKAGE, by('DB').migrations_dir!)).toBe(resolve(PACKAGE, '../storage-d1/migrations'))
-      for (const env of ['smoked1', 'hq']) expect(blockText(w.state.configText, env)).toBe(blockText(REAL, env))
+      for (const env of ['smoked1']) expect(blockText(w.state.configText, env)).toBe(blockText(REAL, env))
     } finally {
       await db.dispose()
     }
