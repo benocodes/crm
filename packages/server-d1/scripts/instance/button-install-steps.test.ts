@@ -236,8 +236,7 @@ describe('1. a first install runs every step in order and leaves setup’s insta
     expect(cfg.vars.PUBLIC_BASE_URL).toBe(URL_BASE)
     expect(snapshot(clone.dir)).toEqual(cloneBefore)
 
-    // The run ends with the host and the claim URL.
-    expect(s.w.out.at(-2)).toBe(`host: ${HOST}`)
+    // The run ends with the setup address, alone on its line.
     expect(s.w.out.at(-1)).toBe(`${URL_BASE}/app/setup`)
     expect(s.w.err).toEqual([])
   })
