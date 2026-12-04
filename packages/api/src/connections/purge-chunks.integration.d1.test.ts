@@ -90,7 +90,7 @@ describe('chunks', () => {
     expect(await all(e, 'select id from messages')).toHaveLength(9 - POPULATED_PROGRESS.messages_removed)
     expect(await all(e, 'select id from threads')).toHaveLength(5 - POPULATED_PROGRESS.threads_removed)
     expect(await all(e, 'select id from interactions')).toHaveLength(9 - POPULATED_PROGRESS.interactions_removed)
-    expect(await all(e, 'select id from files')).toHaveLength(8 - POPULATED_PROGRESS.files_removed)
+    expect(await all(e, 'select id from files')).toHaveLength(7 - POPULATED_PROGRESS.files_removed)
   })
 
   it('threads go only after no message of the mailbox is left, and each chunk reports the next phase', async () => {

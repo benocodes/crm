@@ -135,7 +135,7 @@ describe('a thread by the messages and sources left to it', () => {
 
   it("every message gone and only the account's sources: removed, with its sources", async () => {
     const { parts } = await first(row1)
-    const m = kit.message('t2', { provider_thread_id: 'pt-t1' })
+    const m = kit.message('t2', { provider_thread_id: 'pt-t1', in_reply_to: 't1@purge.test' })
     await kit.capture(m, row2)
     expect(await threadRows(parts.thread)).toEqual({ thread: 1, sources: [CONN1, CONN2], messages: 2 })
     await purge()
