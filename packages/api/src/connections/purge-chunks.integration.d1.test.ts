@@ -120,6 +120,7 @@ describe('chunks', () => {
     const chunks = counter.state.chunks
     expect(chunks).toBeGreaterThan(4)
     const expected = await comparable(e)
+    expect(await progressOf(e, reference.id)).toEqual(POPULATED_PROGRESS)
 
     for (let k = 1; k <= chunks; k++) {
       const { id } = await scenario()
@@ -129,6 +130,11 @@ describe('chunks', () => {
       expect(await dump(e), `nothing of chunk ${k}`).toEqual(state.seen)
       expect(await runOn(e.binding as D1Binding, id, 2)).toEqual({ phase: 'rows_done' })
       expect(await comparable(e), `resumed after chunk ${k}`).toBe(expected)
+      expect(await progressOf(e, id), `counts after chunk ${k}`).toEqual(POPULATED_PROGRESS)
+      expect(
+        await all(e, 'select id from message_sources where connection_id in (?, ?)', CONN1, CONN2),
+        `nothing of the mailbox left after chunk ${k}`,
+      ).toEqual([])
     }
   })
 
@@ -137,6 +143,7 @@ describe('chunks', () => {
     const [queued] = await all(e, 'select * from connection_purges')
     await kit.run(id)
     const done = await dump(e)
+    expect(await progressOf(e, id)).toEqual(POPULATED_PROGRESS)
     // Only `progress` of the record is the engine's: status, counts, finished_at and updated_at are not (P1).
     expect(done.connection_purges).toEqual([{ ...queued, progress: done.connection_purges![0]!.progress }])
     expect(await kit.run(id)).toEqual({ phase: 'rows_done' })
