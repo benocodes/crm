@@ -67,15 +67,23 @@ export function prepareListQuery(
     limit?: unknown
     sort?: unknown
     order?: unknown
+    state?: unknown
     filters?: Record<string, string | readonly string[]>
   },
-): { after: string | null; limit: number; filters: Record<string, unknown>; sort: SortRequest | null } {
+): {
+  after: string | null
+  limit: number
+  filters: Record<string, unknown>
+  sort: SortRequest | null
+  deleted?: true
+} {
   const q = parseListQuery(def, raw)
   return {
     after: q.after === null ? null : q.after.toLowerCase(),
     limit: q.limit,
     filters: normalize(def, q.filters),
     sort: q.sort,
+    ...(q.deleted ? { deleted: q.deleted } : {}),
   }
 }
 

@@ -25,6 +25,7 @@ import { endpointTypesOf, type EndpointTypes } from './associations/definition.j
 import { embeddedFields, getWithAssociations, includeQuery } from './associations/embed.js'
 import { fullPath, type Surface } from './surfaces.js'
 import {
+  LIST_STATES,
   crudActions,
   parseInput,
   readActionOf,
@@ -410,6 +411,7 @@ export function resourceOperations(
     const query: Record<string, z.ZodType> = sortFields ? { after: sortFields.after! } : { after: z.uuid().optional() }
     query.limit = z.coerce.number().int().min(1).max(200).optional()
     Object.assign(query, filterFields(def))
+    if (def.deletedState) query.state = z.enum(LIST_STATES).describe(def.deletedState.description).optional()
     if (sortFields) {
       query.sort = sortFields.sort!
       query.order = sortFields.order!
@@ -429,11 +431,13 @@ export function resourceOperations(
         schema: z.object({ data: z.array(rec), next_cursor: sorts.length > 0 ? SORTED_NEXT : z.uuid().nullable() }),
       },
       prepare: (env, input) => {
-        const { after, limit, sort, order, ...filters } = input.query as Record<string, unknown>
+        const { after, limit, sort, order, ...rest } = input.query as Record<string, unknown>
+        // `state` is a parameter of a list that declares it ([[CHN857]] D4); on every other list it stays in `filters`, an unknown filter.
+        const { state, ...filters } = def.deletedState ? rest : { state: undefined, ...rest }
         // Without `sorts`, `sort` and `order` are not parameters: they stay in `filters`, where they are unknown filters, as they always were.
         const raw =
           sorts.length > 0
-            ? { after, limit, sort, order, filters: filters as Record<string, string> }
+            ? { after, limit, sort, order, state, filters: filters as Record<string, string> }
             : {
                 after,
                 limit,

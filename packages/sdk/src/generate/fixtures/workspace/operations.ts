@@ -1539,6 +1539,7 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "created_by": "query",
       "created_at": "query",
       "updated_at": "query",
+      "state": "query",
       "sort": "query",
       "order": "query"
     },

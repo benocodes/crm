@@ -55,7 +55,13 @@ type ListDef = {
   sorts?: readonly string[]
   sortKinds?: Readonly<Record<string, SortKind>>
   derived?: Record<string, { kind: string }>
+  deletedState?: { description: string }
 }
+
+/** [[CHN857]] D4: the values of `state` on a list that declares `deletedState`; the first is the default. */
+export const LIST_STATES = ['connected', 'disconnected'] as const
+/** [[CHN857]] P2: marks the cursor of the disconnected list. `.` is in neither a UUID nor base64url, so no connected cursor starts with it. */
+export const DISCONNECTED_CURSOR = 'disconnected.'
 
 /** The operand of a filter value that is a plain equality (bare, or `eq.<operand>`), else undefined. A bare value that starts like an operator is an operator expression, as the parser reads it. */
 function equalityOf(raw: string): string | undefined {
@@ -71,14 +77,40 @@ export function parseListQuery(
     limit?: unknown
     sort?: unknown
     order?: unknown
+    state?: unknown
     filters?: Record<string, string | readonly string[]>
   },
-): { after: string | null; limit: number; filters: Record<string, unknown>; sort: SortRequest | null } {
+): {
+  after: string | null
+  limit: number
+  filters: Record<string, unknown>
+  sort: SortRequest | null
+  /** Set when the soft-deleted rows are listed instead of the live ones ([[CHN857]] D4). */
+  deleted?: true
+} {
   let limit = 50
   if (raw.limit !== undefined) {
     const l = LIMIT.safeParse(raw.limit)
     if (!l.success) throw new ApiError(400, 'validation_error', `limit: ${issues(l.error)}`)
     limit = l.data
+  }
+  let deleted: boolean = false
+  let rawAfter = raw.after
+  if (raw.state !== undefined) {
+    if (!def.deletedState) throw new ApiError(400, 'validation_error', 'unknown filter: state')
+    if (typeof raw.state !== 'string' || !(LIST_STATES as readonly string[]).includes(raw.state))
+      throw new ApiError(400, 'validation_error', `state must be one of: ${LIST_STATES.join(', ')}`)
+    deleted = raw.state === 'disconnected'
+  }
+  if (def.deletedState && rawAfter !== undefined && rawAfter !== null) {
+    const marked = typeof rawAfter === 'string' && rawAfter.startsWith(DISCONNECTED_CURSOR)
+    if (marked !== deleted)
+      throw new ApiError(
+        400,
+        'invalid_cursor',
+        `after is not a cursor of state=${deleted ? 'disconnected' : 'connected'}`,
+      )
+    if (marked) rawAfter = (rawAfter as string).slice(DISCONNECTED_CURSOR.length)
   }
   const sorts = def.sorts ?? []
   for (const key of ['sort', 'order'] as const)
@@ -99,12 +131,21 @@ export function parseListQuery(
       field: raw.sort,
       order,
       kind,
-      position: raw.after === undefined || raw.after === null ? null : decodeCursor(raw.after, raw.sort, order, kind),
+      position: rawAfter === undefined || rawAfter === null ? null : decodeCursor(rawAfter, raw.sort, order, kind),
     }
   } else if (raw.order !== undefined) throw new ApiError(400, 'validation_error', 'order needs sort')
+  // [[CHN857]] P1: without `sort`, the disconnected list is the newest disconnect first: the sorted path over `deleted_at`.
+  else if (deleted)
+    sort = {
+      field: 'deleted_at',
+      order: 'desc',
+      kind: 'timestamp',
+      position:
+        rawAfter === undefined || rawAfter === null ? null : decodeCursor(rawAfter, 'deleted_at', 'desc', 'timestamp'),
+    }
   let after: string | null = null
-  if (sort === null && raw.after !== undefined && raw.after !== null) {
-    const a = z.uuid().safeParse(raw.after)
+  if (sort === null && rawAfter !== undefined && rawAfter !== null) {
+    const a = z.uuid().safeParse(rawAfter)
     if (!a.success)
       throw new ApiError(
         400,
@@ -156,5 +197,5 @@ export function parseListQuery(
       throw new ApiError(400, 'validation_error', `filter ${key}: ${err instanceof Error ? err.message : 'invalid'}`)
     }
   }
-  return { after, limit, filters: { ...conditions, ...filters }, sort }
+  return { after, limit, filters: { ...conditions, ...filters }, sort, ...(deleted ? { deleted } : {}) }
 }

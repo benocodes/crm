@@ -27,7 +27,12 @@ export type ConnectionRecord = {
   last_synced_at?: string | null
   last_error_code?: string | null
   syncing?: boolean
+  disconnected_at?: string | null
 }
+
+/** The meaning of `disconnected_at`, said once: the record schema and the schema catalog (`schema.get`) both use it ([[CHN857]] D4). */
+export const DISCONNECTED_AT_DESCRIPTION =
+  'When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only.'
 
 /** The meaning of `syncing`, said once: the record schema and the schema catalog (`schema.get`) both use it ([[UI827]] D1). */
 export const SYNCING_DESCRIPTION =
@@ -89,6 +94,7 @@ const record = z.object({
       'A short code for the last sync failure; null when the last run was fine or none ran. Derived, read-only.',
     ),
   syncing: z.boolean().optional().describe(SYNCING_DESCRIPTION),
+  disconnected_at: z.string().nullable().optional().describe(DISCONNECTED_AT_DESCRIPTION),
 })
 
 /** The correlated scalar of a derived field: one indexed lookup by the connection id (the machinery tables key on it). */
@@ -117,6 +123,8 @@ const derived = {
   last_synced_at: { kind: 'timestamp', expression: fromMachinery('connection_sync_cursors', 'last_synced_at') },
   last_error_code: { kind: 'text', expression: fromMachinery('connection_sync_state', 'last_error_code') },
   syncing: { kind: 'boolean', expression: syncing },
+  // The row's `deleted_at` ([[CHN857]] D4): derived, so no event carries it.
+  disconnected_at: { kind: 'timestamp', expression: (_qc, parent) => parent('deleted_at') },
 } as const satisfies Record<string, DerivedDecl>
 
 /**
@@ -136,6 +144,14 @@ export const connections = withColumnFilters(
       table: 'connections',
       d1Only: true,
       operations: ['list', 'get', 'delete'],
+      deletedState: {
+        description:
+          'connected (default) lists the connected mailboxes; disconnected lists the disconnected ones, newest disconnected first unless sort is given. A cursor belongs to the state it came from.',
+      },
+      descriptions: {
+        delete:
+          'Disconnect a mailbox: capture stops and its sign-in is forgotten; everything captured stays. To remove the mail too, use connections.purge.',
+      },
       derived,
       embed: {
         capture_labels: {

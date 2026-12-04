@@ -6235,7 +6235,10 @@ export interface paths {
         get: operations["connections.get"];
         put?: never;
         post?: never;
-        /** Delete a connection */
+        /**
+         * Delete a connection
+         * @description Disconnect a mailbox: capture stops and its sign-in is forgotten; everything captured stays. To remove the mail too, use connections.purge.
+         */
         delete: operations["connections.delete"];
         options?: never;
         head?: never;
@@ -7231,6 +7234,8 @@ export interface operations {
                 created_at?: string | string[];
                 /** @description Filter by updated_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: updated_at=gte.2026-11-01. A range is two conditions: updated_at=gte.2026-11-01&updated_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send updated_at=eq.<value> for a literal. */
                 updated_at?: string | string[];
+                /** @description connected (default) lists the connected mailboxes; disconnected lists the disconnected ones, newest disconnected first unless sort is given. A cursor belongs to the state it came from. */
+                state?: "connected" | "disconnected";
                 /** @description Sort by id or created_at or updated_at or last_synced_at. Stored columns need only this list's read scope; derived fields need the scopes that show them. null sorts as the lowest value: first in asc, last in desc. Ties break on id in the same direction. Newest first: sort=created_at&order=desc; for mail use sort=occurred_at&order=desc. Without sort the list is in ascending id order with UUID cursors. Paging is by keyset, not a snapshot: values can rise between pages (or fall), so a record may repeat in asc or be missed in desc. In descending mail date order, newly arrived mail ahead of the cursor is not seen; backfilled older mail behind it is. A complete walk uses the default order. An incremental walk also uses the default ascending id order. Mail created_at uses a temporary sort over the workspace's rows; id is indexed and follows capture order. */
                 sort?: "id" | "created_at" | "updated_at" | "last_synced_at";
                 /** @description Sort direction: asc (default) or desc. Needs sort. */
@@ -7305,6 +7310,8 @@ export interface operations {
                             last_error_code?: string | null;
                             /** @description Whether a sync of this mailbox is running or about to start: a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
                             syncing?: boolean;
+                            /** @description When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only. */
+                            disconnected_at?: string | null;
                         }[];
                         /** @description Opaque cursor for the next page, or null at the end. Pass it back as after, with the same sort and order. */
                         next_cursor: string | null;
@@ -7386,6 +7393,8 @@ export interface operations {
                         last_error_code?: string | null;
                         /** @description Whether a sync of this mailbox is running or about to start: a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
                         syncing?: boolean;
+                        /** @description When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only. */
+                        disconnected_at?: string | null;
                     };
                 };
             };
@@ -7507,6 +7516,8 @@ export interface operations {
                         last_error_code?: string | null;
                         /** @description Whether a sync of this mailbox is running or about to start: a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
                         syncing?: boolean;
+                        /** @description When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only. */
+                        disconnected_at?: string | null;
                     };
                 };
             };
