@@ -6,7 +6,11 @@ import { describe, expect, it } from 'vitest'
 // [[CORE876]] (876.2): the erasure classifier is dormant. Nothing outside tests imports or calls it; #882's `erasures.preview` is its first caller and changes this test.
 const PACKAGES = fileURLToPath(new URL('../../../', import.meta.url))
 const CLASSIFIER = 'api/src/erasures/classify.ts'
-const IMPORT = /(?:from|import)\s*\(?\s*['"][^'"]*(?:erasures\/|\.\/)classify(?:\.js)?['"]/
+/** The module by its folder, and by `./classify` only from a file beside it (another folder's `classify.ts` is another module). */
+const IMPORT = /(?:from|import)\s*\(?\s*['"][^'"]*erasures\/classify(?:\.js)?['"]/
+const SIBLING_IMPORT = /(?:from|import)\s*\(?\s*['"]\.\/classify(?:\.js)?['"]/
+const imports = (file: string, text: string) =>
+  IMPORT.test(text) || (file.startsWith('api/src/erasures/') && SIBLING_IMPORT.test(text))
 const NAME = /\bclassifyErasure\b/
 
 const code = (file: string) =>
@@ -42,7 +46,7 @@ function production(): string[] {
 
 describe('the callers of the erasure classifier', () => {
   it('no source or script outside tests imports it', () => {
-    expect(production().filter((f) => IMPORT.test(code(f)))).toEqual([])
+    expect(production().filter((f) => imports(f, code(f)))).toEqual([])
   })
 
   it('and none names classifyErasure', () => {
@@ -50,10 +54,10 @@ describe('the callers of the erasure classifier', () => {
   })
 
   it.each([
-    ["import { classifyErasure } from '../erasures/classify.js'"],
-    ["export * from './erasures/classify.js'"],
-    ["const m = await import('./classify.js')"],
-  ])('the import pattern catches %s', (line) => {
-    expect(IMPORT.test(line)).toBe(true)
+    ['api/src/rest/app.ts', "import { classifyErasure } from '../erasures/classify.js'"],
+    ['api/src/index.ts', "export * from './erasures/classify.js'"],
+    ['api/src/erasures/operations.ts', "const m = await import('./classify.js')"],
+  ])('the import patterns catch %s: %s', (file, line) => {
+    expect(imports(file, line)).toBe(true)
   })
 })
