@@ -1,5 +1,6 @@
 import { getCollection } from 'astro:content'
 import type { APIRoute } from 'astro'
+import { markdownPages } from '../markdown-pages'
 import { sections } from '../nav.mjs'
 
 // The agent table of contents: every page in sidebar order, linked to its markdown twin, with its description.
@@ -8,6 +9,7 @@ export const GET: APIRoute = async ({ site }) => {
   const origin = site ?? new URL('https://docs.vibase.ai')
   const pages = new Map((await getCollection('docs')).map((e) => [e.id, e.data]))
   const link = (path: string) => new URL(path, origin).href
+  const { api } = await markdownPages()
 
   const lines = [
     '# Vibase Docs',
@@ -28,13 +30,19 @@ export const GET: APIRoute = async ({ site }) => {
         `- [Workspace API, OpenAPI JSON](${link('/openapi/meta.json')}): every operation on the workspace API (\`/meta/v1\`)`,
         '- Your own instance also serves both documents, with its custom objects and fields, and `GET /.well-known/vibase` lists its URLs.',
       )
+      // Each operation page's markdown twin, under its document's overview.
+      for (const group of api) {
+        const [overview, ...operations] = group.pages
+        if (overview) lines.push(`- [${group.label}](${link(`/${overview.id}.md`)}): ${overview.description}`)
+        for (const page of operations) lines.push(`  - [${page.title}](${link(`/${page.id}.md`)}): ${page.description}`)
+      }
     }
   }
   lines.push(
     '',
     '## Optional',
     '',
-    `- [Full documentation](${link('/llms-full.txt')}): every page above concatenated in this order, for one fetch`,
+    `- [Full documentation](${link('/llms-full.txt')}): every page above except the API reference operations, concatenated in this order, for one fetch`,
     '',
   )
   return new Response(lines.join('\n'), { headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
