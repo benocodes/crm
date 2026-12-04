@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { UnitDriftError } from '@vibase/storage'
 import { withStaged } from '@vibase/storage-d1/test'
+import { deleteAssociation } from '../associations/operations.js'
+import { endpointTypesOf } from '../associations/definition.js'
+import { mergeOperation } from '../identity/merge.js'
+import { createVibaseRegistry } from '../operations.js'
 import { openD1Engine, type Engine } from '../test/engines.js'
 import {
   CONN1,
@@ -189,6 +193,68 @@ describe('P2 (a): a new live association to a removed record', () => {
     await refused(state)
     expect(await kit.run(purgeId)).toEqual({ phase: 'rows_done' })
     await softDeleted(link.id)
+  })
+})
+
+describe('P2 (a), extended (864.26): a link the chunk read is changed before the commit', () => {
+  const LATE = '2026-11-30T00:00:00.000Z'
+  const eventsOfLink = async (id: string) =>
+    all(e, 'select type, "before" from events where resource_id = ? order by seq', id)
+  const userDeletes = (id: string) => async () => {
+    await e.run(deleteAssociation(e.env({ as: 'user' }), endpointTypesOf(createVibaseRegistry().resources()), id))
+  }
+
+  /** The link deleted by its user keeps that delete's stamp and its one event; the purge adds neither. */
+  const stillTheUsers = async (id: string, state: ReturnType<typeof insideChunk>) => {
+    const [theirs] = state.before!.associations!.filter((r) => r.id === id)
+    expect(theirs!.deleted_at).not.toBeNull()
+    expect((await all(e, 'select * from associations where id = ?', id))[0]).toEqual(theirs)
+    expect((await eventsOfLink(id)).map((r) => r.type)).toEqual(['association.deleted'])
+    expect(await progressOf(e, purgeId)).toMatchObject({ links_removed: POPULATED_PROGRESS.links_removed - 1 })
+  }
+
+  it('deleted through associations.delete, messages chunk: nothing is written, and the next run leaves it alone', async () => {
+    const id = links.removedLinks.noteInteraction
+    const state = insideChunk(userDeletes(id))
+    await refused(state)
+    expect(await kit.run(purgeId)).toEqual({ phase: 'rows_done' })
+    await stillTheUsers(id, state)
+  })
+
+  it('deleted through associations.delete, threads chunk: nothing is written, and the next run leaves it alone', async () => {
+    const id = links.removedLinks.noteThread
+    await toThreads()
+    const state = insideChunk(userDeletes(id))
+    await refused(state)
+    expect(await kit.run(purgeId)).toEqual({ phase: 'rows_done' })
+    await stillTheUsers(id, state)
+  })
+
+  it('re-pointed by contacts.merge: nothing is written, and the next event names the survivor', async () => {
+    const id = links.removedLinks.contactFile
+    const survivor = kit.id()
+    await e.insert('contacts', { id: survivor, name: 'Survivor' })
+    const state = insideChunk(async () => {
+      await e.run(mergeOperation(e.env({ as: 'user' }), survivor, links.contact))
+    })
+    await refused(state)
+    expect(await kit.run(purgeId)).toEqual({ phase: 'rows_done' })
+    const deleted = (await eventsOfLink(id)).filter((r) => r.type === 'association.deleted')
+    expect(deleted).toHaveLength(1)
+    expect(JSON.parse(deleted[0]!.before as string)).toMatchObject({ a_type: 'contacts', a_id: survivor })
+  })
+
+  // One column at a time, `updated_at` left where it was unless it is the column: the guard does not lean on a stamp.
+  it.each([
+    ['deleted_at', () => LATE],
+    ['a_id', () => kit.id()],
+    ['updated_at', () => LATE],
+  ])('its %s alone moves: nothing is written', async (column, value) => {
+    const id = links.removedLinks.companyFile
+    const state = insideChunk(async () => {
+      await e.d1!.prepare(`update associations set "${column}" = ? where id = ?`).bind(value(), id).run()
+    })
+    await refused(state)
   })
 })
 
