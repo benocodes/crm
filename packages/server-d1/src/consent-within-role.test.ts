@@ -288,7 +288,9 @@ describe('2. the shared bound and the page read (P3, P4)', () => {
     const m = await person('member', 'member@x.test')
     const list = (await bound(wk, m.cookie)).json!.scopes
     for (const s of list) {
-      if (s.endsWith(':write')) expect(list, s).toContain(s.replace(/:write$/, ':request_approval'))
+      // A resource that declares no `request_approval` (`interactions`, [[CORE847]]) has none to hold.
+      if (s.endsWith(':write') && declared.includes(s.replace(/:write$/, ':request_approval')))
+        expect(list, s).toContain(s.replace(/:write$/, ':request_approval'))
       if (s.endsWith(':read') && declared.includes(s.replace(/:read$/, ':read_metadata')))
         expect(list, s).toContain(s.replace(/:read$/, ':read_metadata'))
     }
