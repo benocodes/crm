@@ -1,7 +1,7 @@
 import { enqueuedOperation } from '../executions/enqueue.js'
 import { sendInput } from './send-input.js'
 import { sql, type SqlBool } from 'kysely'
-import { defineOperation, readAll, readMaybe, unit, type QueryContext, type Row } from '@vibase/storage'
+import { defineOperation, memberOf, readAll, readMaybe, unit, type QueryContext, type Row } from '@vibase/storage'
 import type { Authorisation, PrepareContext } from '../registry.js'
 import type { PreparedEnv } from '../storage/definition.js'
 import { ApiError } from '../errors.js'
@@ -31,13 +31,19 @@ export function sendAnchorQuery(connection: string, thread: string) {
 }
 
 /**
- * [[CORE135]] D13: the addresses whose live `email` identity belongs to a live contact with `do_not_contact`. The list is one bound value (D1 allows 100
- * parameters a statement, and a send names up to 50 addresses beside the rest); the addresses are compared as stored, both sides lower-case already.
+ * [[CORE135]] D13: the addresses whose live `email` identity belongs to a live contact with `do_not_contact`. `memberOf` binds the list as one value (D1
+ * allows 100 parameters a statement); the addresses are compared as stored, both sides lower-case already.
  */
-export function flaggedRecipientsQuery(addresses: string[]) {
-  return sql<Row>`select i.value as address from identities i join contacts c on c.id = i.contact_id
-    where i.kind='email' and i.value in (select value from json_each(${JSON.stringify(addresses)}))
-      and i.deleted_at is null and c.deleted_at is null and c.do_not_contact=1`
+export function flaggedRecipientsQuery(qc: QueryContext, addresses: readonly string[]) {
+  return qc.db
+    .selectFrom('identities')
+    .innerJoin('contacts', 'contacts.id', 'identities.contact_id')
+    .select('identities.value as address')
+    .where('identities.kind', '=', 'email')
+    .where(memberOf(qc, 'identities', 'value', addresses))
+    .where('identities.deleted_at', 'is', null)
+    .where('contacts.deleted_at', 'is', null)
+    .where('contacts.do_not_contact', '=', 1)
 }
 const recipientsOf = (args: Record<string, unknown>): string[] =>
   [args.to, args.cc, args.bcc].flatMap((list) => (list ?? []) as string[])
@@ -49,7 +55,7 @@ async function authorise(env: PreparedEnv, args: Record<string, unknown>, ctx: P
   const anchor = args.mode === 'reply' ? sendAnchorQuery(id, String(args.thread_id)) : null
   // [[CORE135]] D13: every category but `service` is checked, so a category this code does not know is refused to a flagged contact, never let through.
   const recipients = recipientsOf(args)
-  const flagged = args.category === 'service' ? null : flaggedRecipientsQuery(recipients)
+  const checked = args.category !== 'service'
   const planned = await ctx.read(
     defineOperation<{ connection: Row | null; anchor: Row | null; flagged: readonly Row[] }>({
       name: 'messages.send.authorise',
@@ -57,7 +63,7 @@ async function authorise(env: PreparedEnv, args: Record<string, unknown>, ctx: P
       reads: (qc) => ({
         connection: readMaybe(connection.compile(qc.db)),
         ...(anchor ? { anchor: readMaybe(anchor.compile(qc.db)) } : {}),
-        ...(flagged ? { flagged: readAll(flagged.compile(qc.db)) } : {}),
+        ...(checked ? { flagged: readAll(flaggedRecipientsQuery(qc, recipients)) } : {}),
       }),
       build: (found) =>
         unit({
@@ -87,14 +93,14 @@ async function authorise(env: PreparedEnv, args: Record<string, unknown>, ctx: P
   const a = planned.anchor
   // Pin every selected fact, including the independently mutable source and identity rows. The same selector in the guard also pins latest eligibility.
   // The recipients are not a pinned fact: the guard asks again at commit, so a flag set or an identity moved in between aborts the unit.
-  const guards = (_qc: QueryContext) => [
+  const guards = (qc: QueryContext) => [
     sql<SqlBool>`exists(select 1 from (${connection}) c where c.identity_id=${c.identity_id} and c.owner_id=${c.owner_id} and c.account_id=${c.account_id} and c.updated_at=${c.updated_at} and c.granted_scopes=${c.granted_scopes} and c.mailbox=${c.mailbox})`,
     ...(a && anchor
       ? [
           sql<SqlBool>`exists(select 1 from (${anchor}) a where a.message_id=${a.message_id} and a.external_id=${a.external_id} and a.source_id=${a.source_id} and a.provider_message_id=${a.provider_message_id} and a.provider_thread_id=${a.provider_thread_id} and a.occurred_at=${a.occurred_at})`,
         ]
       : []),
-    ...(flagged ? [sql<SqlBool>`not exists (${flagged})`] : []),
+    ...(checked ? [sql<SqlBool>`not exists ${flaggedRecipientsQuery(qc, recipients)}`] : []),
   ]
   return {
     clientRefDomain: String(c.mailbox).split('@')[1],
