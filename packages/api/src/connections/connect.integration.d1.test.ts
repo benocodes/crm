@@ -8,7 +8,8 @@ import { createApp } from '../rest/app.js'
 import { controlCredentials, openD1Engine, type Engine } from '../test/engines.js'
 import { FAKE_ENDPOINTS, FAKE_GMAIL_BASE, FakeGoogle, type ConsentOptions, type FakeAccount } from '../test/google.js'
 import { fakeUserAuthenticator, mintTestUserToken } from '../test/user-auth.js'
-import type { CallbackSession } from './callback.js'
+import type { GmailSyncInstances } from '../sync/request.js'
+import { CONNECT_ERROR_TEXT, type CallbackSession } from './callback.js'
 import { parseGmailConfig } from './config.js'
 import { fixedGmailLoader } from '../test/gmail-loader.js'
 import { deploymentGmailLoader } from './gmail-loader.js'
@@ -17,6 +18,7 @@ import type { CredentialStore } from './credential-store.js'
 import { GMAIL_READONLY, GMAIL_SEND } from './google.js'
 import { signState } from './state.js'
 import { namedInSchema } from '@vibase/storage-d1/test'
+import { ensureConnection } from '../test/capture-kit.js'
 
 // CHN140 D3, D4, D9, D10, D31, D55-D57: the connect flow end to end on a local D1 binding: authorize, Google's consent (faked), the
 // callback and the one unit it runs. Every Google call goes to FakeGoogle; nothing reaches the network.
@@ -79,6 +81,7 @@ const buildApp = (
     session?: CallbackSession
     /** The callback's credential port; the delete's is always the real one. */
     credentials?: CredentialStore
+    instances?: GmailSyncInstances
   } = {},
 ) => {
   return createApp({
@@ -95,6 +98,7 @@ const buildApp = (
       credentials: over.credentials ?? e.credentials!,
       policy,
       session: over.session ?? BETTER_AUTH_SESSION,
+      ...(over.instances ? { instances: over.instances } : {}),
       ...(over.defaultReturnPath ? { defaultReturnPath: over.defaultReturnPath } : {}),
       roleOf:
         over.roleOf ??
@@ -1099,4 +1103,151 @@ describe('the return target (UI469 D5)', () => {
       }
     },
   )
+})
+
+// [[CHN868]] group 4 (CHN857 D21, P4, P5; 868.5): no account is connected while a purge of it is unfinished.
+describe('no reconnect while a purge of the account is unfinished (CHN868 D21)', () => {
+  const TEXT = 'This mailbox is being removed from the workspace. Connect it again once that has finished.'
+  /** A disconnected row of an unrelated account: what a record's `connection_id` names (a foreign key; the refusal reads the account only). */
+  let named: string
+  beforeEach(async () => {
+    named = uuidv7()
+    await ensureConnection(e.binding, e, named)
+    await e.update('connections', named, { deleted_at: now.toISOString() })
+  })
+  const ofAnn = async () => (await rows('connections')).filter((c) => c.account_id === ANN.sub)
+  /** A purge record of the account, as the request of #870 will queue it. */
+  const queuePurge = async (accountId = ANN.sub, over: Record<string, unknown> = {}) => {
+    const done = over.status === 'done'
+    await e.insert('connection_purges', {
+      id: uuidv7(),
+      provider: 'google',
+      account_id: accountId,
+      connection_id: named,
+      mailbox: 'ann@example.test',
+      status: 'queued',
+      progress: {},
+      created_by: e.userId,
+      ...(done ? { counts: {}, finished_at: now.toISOString() } : {}),
+      ...over,
+    })
+  }
+  /** Ann connected once, then disconnected: the state a purge is asked from. */
+  const disconnected = async () => {
+    expect((await connect()).status).toBe(200)
+    const first = (await ofAnn())[0]!
+    expect((await api('DELETE', `/meta/v1/connections/${first.id}`)).status).toBe(204)
+    return first
+  }
+  const CRM_TABLES = [...CONNECTION_TABLES, 'connection_capture_labels', 'connection_purges']
+  const state = async () => ({
+    crm: Object.fromEntries(await Promise.all(CRM_TABLES.map(async (t) => [t, await rows(t)]))),
+    control: await creds(),
+  })
+  /** The app with every credential write and Workflow create counted: a refusal must attempt neither, not only leave neither behind. */
+  const watched = () => {
+    const attempts = { credentials: 0, syncs: 0 }
+    const built = buildApp(env, {
+      credentials: {
+        ...e.credentials!,
+        insert: async (row) => {
+          attempts.credentials++
+          await e.credentials!.insert(row)
+        },
+      },
+      instances: {
+        create: async () => {
+          attempts.syncs++
+          return {}
+        },
+      },
+    })
+    return { app: built, attempts }
+  }
+  const refusedFor = async (res: Response) => {
+    expect(res.status).toBe(409)
+    const body = await res.text()
+    expect(body).toContain('<code>purge_in_progress</code>')
+    expect(body).toContain(TEXT)
+  }
+
+  it.each(['queued', 'running'])(
+    'a %s purge of the account: 409 purge_in_progress, and nothing is written or attempted',
+    async (status) => {
+      await disconnected()
+      await queuePurge(ANN.sub, { status })
+      const before = await state()
+      const w = watched()
+      await refusedFor(await connect(ANN, { app: w.app }))
+      expect(await state()).toEqual(before)
+      expect(w.attempts).toEqual({ credentials: 0, syncs: 0 })
+    },
+  )
+
+  it('with a return page the refusal travels as the error code', async () => {
+    await queuePurge()
+    const withReturn = buildApp(env, { defaultReturnPath: '/app/accounts' })
+    const res = await connect(ANN, { app: withReturn })
+    expect(res.status).toBe(302)
+    expect(new URL(res.headers.get('location')!).searchParams.get('error')).toBe('purge_in_progress')
+  })
+
+  it('the table holds D21 text for the code', () => {
+    expect(CONNECT_ERROR_TEXT.purge_in_progress).toBe(TEXT)
+  })
+
+  it.each([
+    ['no purge record at all', async () => {}],
+    ['a purge of another account', () => queuePurge('sub-bob')],
+  ])('%s: the connect goes through as today', async (_name, seed) => {
+    await seed()
+    const w = watched()
+    expect((await connect(ANN, { app: w.app })).status).toBe(200)
+    expect(await ofAnn()).toHaveLength(1)
+    expect(w.attempts).toEqual({ credentials: 1, syncs: 1 })
+  })
+
+  it('after the purge is done the account connects as a new connection with no cursor of the old one', async () => {
+    const first = await disconnected()
+    await queuePurge(ANN.sub, { status: 'done' })
+    expect((await connect({ ...ANN, historyId: '900' })).status).toBe(200)
+    const conns = await ofAnn()
+    expect(conns).toHaveLength(2)
+    const second = conns.find((c) => c.id !== first.id)!
+    expect(second).toMatchObject({ deleted_at: null, status: 'active' })
+    expect((await rows('connection_sync_cursors')).find((c) => c.connection_id === second.id)).toMatchObject({
+      cursor: '900',
+      page_token: null,
+      last_synced_at: null,
+    })
+  })
+
+  it.each([
+    ['a new connection', false],
+    ['the reconnect of a live one', true],
+  ])('a purge queued after the check and before the commit refuses %s with nothing written', async (_name, live) => {
+    if (live) expect((await connect()).status).toBe(200)
+    now = new Date('2026-11-06T10:00:00.000Z')
+    let before: Awaited<ReturnType<typeof state>> | undefined
+    const racing = buildApp(env, {
+      credentials: {
+        ...e.credentials!,
+        // The credential is written between the callback's check and the connect unit: the record lands after the unit's reads, before its commit.
+        insert: async (row) => {
+          await e.credentials!.insert(row)
+          e.betweenPlanAndCommit(async () => {
+            await queuePurge()
+            before = await state()
+          })
+        },
+      },
+    })
+    await refusedFor(await connect(ANN, { app: racing }))
+    expect(before).toBeDefined()
+    // The CRM is as it was when the record landed, and the refused connect's credential is taken back (a live connection keeps its own).
+    const after = await state()
+    expect(after.crm).toEqual(before!.crm)
+    expect(after.control).toEqual(before!.control.slice(0, -1))
+    expect(after.control).toHaveLength(live ? 1 : 0)
+  })
 })

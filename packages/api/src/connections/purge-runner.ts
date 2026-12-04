@@ -43,6 +43,10 @@ export const PURGE_DELETE_MARGIN_MS = 15 * 60_000
 /** How long a claim or a renewal holds: longer than the run's budget plus that margin. */
 export const PURGE_LEASE_MS = 20 * 60_000
 
+/** What the tick's stage passes to the engine. */
+export const PURGE_TICK_CHUNK_SIZE = 25
+export const PURGE_TICK_MAX_KEYS = 25
+
 /** What `last_error_code` holds: a class, never a message or a key. */
 export type PurgeErrorCode = 'connection_live' | 'not_found' | 'drift' | 'object_store' | 'internal'
 
