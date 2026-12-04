@@ -93,7 +93,10 @@ describe('one purge at a time in the workspace (P1)', () => {
     const older = await w.kit.queue({ created_at: SEEDED_AT })
     expect(younger < older).toBe(true)
     const untouched = await w.record(younger)
-    engine.after = () => w.advance(PURGE_RUN_MS)
+    // A run does one piece of work; the `rows_done` answer a later run starts with costs nothing.
+    engine.after = (kind, phase) => {
+      if (!(kind === 'rows' && phase === 'rows_done')) w.advance(PURGE_RUN_MS)
+    }
     let out
     let runs = 0
     do {
@@ -179,8 +182,8 @@ describe('one run at a time (P2)', () => {
       seen.push({ token: r.lease_token, until: r.lease_until, at: w.now })
     }
     engine.after = () => w.advance(PURGE_RUN_MS / 4)
-    expect((await w.run({ chunkSize: 2 })).outcome).toBe('running')
-    expect((await w.run({ chunkSize: 2 })).outcome).toBe('running')
+    expect((await w.run({ chunkSize: 1 })).outcome).toBe('running')
+    expect((await w.run({ chunkSize: 1 })).outcome).toBe('running')
     expect(seen).toHaveLength(8)
     for (const s of seen) expect(s.until).toBe(iso(s.at + PURGE_LEASE_MS))
     expect(new Set(seen.slice(0, 4).map((s) => s.token)).size).toBe(1)

@@ -42,7 +42,6 @@ const HIDDEN = [
   'connection_sync_cursors',
   'search_keys',
   'purge_staged',
-  'connection_purges',
   'connection_purge_objects',
 ]
 const PRESENT = [

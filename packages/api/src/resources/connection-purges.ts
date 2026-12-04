@@ -1,0 +1,74 @@
+import { z } from 'zod'
+import { definePreparedResource } from '../storage/definition.js'
+import { withColumnSorts } from '../storage/sorts.js'
+import { withColumnFilters } from '../storage/column-filters.js'
+import { CONNECTION_PROVIDERS } from '../vocabularies.js'
+
+/** The names of a finished purge's counts ([[CHN857]] D18). The engine tallies them in `progress`; a name absent there is 0. */
+export const PURGE_COUNT_NAMES = [
+  'messages_removed',
+  'messages_detached',
+  'threads_removed',
+  'interactions_removed',
+  'files_removed',
+  'objects_deleted',
+  'events_scrubbed',
+  'links_removed',
+  'requests_detached',
+] as const
+export type PurgeCounts = Record<(typeof PURGE_COUNT_NAMES)[number], number>
+
+const count = (description: string) => z.number().int().describe(description)
+const counts = z.object({
+  messages_removed: count('Messages removed: only this mailbox held them.'),
+  messages_detached: count('Messages kept because another mailbox or a form also holds them.'),
+  threads_removed: count('Threads removed.'),
+  interactions_removed: count('Captured interactions removed.'),
+  files_removed: count('Attachment files removed.'),
+  objects_deleted: count('Stored objects (message bodies and attachment bytes) deleted.'),
+  events_scrubbed: count('Events of removed records emptied of their content.'),
+  links_removed: count('Links to removed records removed.'),
+  requests_detached: count('Action requests that no longer point at a removed record.'),
+})
+
+const record = z.object({
+  id: z.uuid(),
+  provider: z.enum(CONNECTION_PROVIDERS).describe('The provider of the purged account.'),
+  account_id: z.string().describe("The provider's stable id for the account whose mail is removed."),
+  connection_id: z.uuid().describe('The connection the purge was asked on.'),
+  mailbox: z.string().describe("The mailbox's address."),
+  status: z
+    .enum(['queued', 'running', 'done'])
+    .describe('queued until it starts, running while it removes mail, done once nothing of the mailbox is left.'),
+  counts: counts.nullable().describe('How much went, once done; null before.'),
+  created_by: z.uuid().describe('The person who asked for the purge.'),
+  created_at: z.string(),
+  updated_at: z.string().describe('When the status last changed.'),
+  finished_at: z.string().nullable().describe('When the purge finished; null until done.'),
+})
+export type ConnectionPurgeRecord = z.infer<typeof record>
+
+/**
+ * The record of a mailbox purge ([[CHN857]] D18, [[CHN860]]): read-only here, under `connections:read`. Its writer is the purge runner
+ * (`connections/purge-runner.ts`); the table's `progress`, lease and error columns are machinery, not fields of the record, so no read, filter, sort
+ * or event carries them. D1 only.
+ */
+export const connectionPurges = withColumnFilters(
+  withColumnSorts(
+    definePreparedResource({
+      surface: 'meta',
+      name: 'connection_purges',
+      eventName: 'connection_purge',
+      table: 'connection_purges',
+      scopeResource: 'connections',
+      d1Only: true,
+      operations: ['list', 'get'],
+      descriptions: {
+        list: 'Mailbox purges: which mailbox is being, or was, removed from the workspace with its mail, who asked, how far it is (queued, running, done) and, once done, how much went (counts, never content). Filter by status or mailbox. Example: vibase connection-purges list --status eq.running',
+        get: 'One mailbox purge; read it again to follow its status. Example: vibase connection-purges get <id>',
+      },
+      record,
+    }),
+    [],
+  ),
+)

@@ -40,9 +40,14 @@ beforeEach(async () => {
   w = await runnerWorld(e)
 })
 
-/** Every engine call uses up the run's time budget, so one run makes one call. */
+/**
+ * Every engine call that works uses up the run's time budget, so one run does one piece of work. The `rows_done` answer a later run starts with
+ * is a read: it costs nothing here, or no run would ever reach the objects phase.
+ */
 const oneCallARun = () => {
-  engine.after = () => w.advance(PURGE_RUN_MS)
+  engine.after = (kind, phase) => {
+    if (!(kind === 'rows' && phase === 'rows_done')) w.advance(PURGE_RUN_MS)
+  }
 }
 const small = { chunkSize: 2, maxKeys: 2 }
 const countsOf = (progress: Record<string, number>) => Object.fromEntries(NINE.map((k) => [k, progress[k] ?? 0]))
@@ -258,7 +263,9 @@ describe('failures (P5): the code is recorded, nothing else changes, the next ru
       name: 'an R2 listing failure',
       phase: 'objects',
       code: 'object_store',
-      inject: () => {
+      inject: async () => {
+        // Blob keys sort first and need no listing: without them the first call to R2 is a listing.
+        await e.d1!.prepare("delete from connection_purge_objects where kind = 'blob'").run()
         const real = w.store.list.bind(w.store)
         w.store.list = async () => {
           w.store.list = real
