@@ -64,7 +64,13 @@ export interface ErasureKit {
   identity(value: string, over?: Record<string, unknown>): Promise<string>
   company(name: string): Promise<string>
   /** Captures one message with these addresses (first the sender); `reply` joins the thread of an earlier one. */
-  mail(addresses: readonly string[], over?: { source?: string; reply?: Mail; attachments?: number }): Promise<Mail>
+  mail(
+    addresses: readonly string[],
+    over?: { source?: string; reply?: Mail; attachments?: number; subject?: string | null; kind?: 'reaction' },
+  ): Promise<Mail>
+  /** A deal in a pipeline of its own. */
+  deal(name: string, over?: Record<string, unknown>): Promise<string>
+  tag(name: string): Promise<string>
   /** A logged interaction naming these identities. */
   logged(identityIds: readonly string[], over?: Record<string, unknown>): Promise<string>
   note(over?: Record<string, unknown>): Promise<string>
@@ -165,6 +171,8 @@ export async function openErasureKit(
         in_reply_to: over.reply?.externalId ?? null,
         participants: addresses.map((value, i) => ({ kind: 'email', value, role: i === 0 ? 'from' : 'to' })),
         attachments: Array.from({ length: over.attachments ?? 0 }, (_, i) => storedAttachment(e.organizationId, i)),
+        ...(over.subject !== undefined ? { subject: over.subject } : {}),
+        ...(over.kind ? { kind: over.kind, content_key: null } : {}),
       })
       await runCapture(e, {
         source: { kind: 'connection', id: over.source ?? MAILBOX_1 },
@@ -185,6 +193,12 @@ export async function openErasureKit(
         fileIds: files.map((f) => f.file_id as string),
       }
     },
+    deal: async (name, over = {}) => {
+      const pipeline = await add('pipelines', { name: `Pipeline ${++n}` })
+      const stage = await add('pipeline_stages', { name: 'New', pipeline_id: pipeline, kind: 'open', position: 0 })
+      return add('deals', { name, pipeline_id: pipeline, stage_id: stage, ...over })
+    },
+    tag: (name) => add('tags', { name }),
     logged: async (identityIds, over = {}) => {
       const id = await insert('interactions', {
         kind: 'meeting',
