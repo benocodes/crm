@@ -1,8 +1,9 @@
 ---
 import Default from '@astrojs/starlight/components/PageTitle.astro'
+import { hasMarkdownTwin } from '../markdown-pages'
 const { entry } = Astro.locals.starlightRoute
 const id = entry.id
-const hasMarkdown = (entry as { filePath?: string }).filePath?.endsWith('.md') ?? false
+const hasMarkdown = await hasMarkdownTwin(id)
 ---
 
 <Default {...Astro.props}><slot /></Default>
