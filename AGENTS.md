@@ -303,7 +303,7 @@ in-place edits ([[CORE29]] retro).
   `vb-<env>`, `vb-crm-<env>`, `vb-bodies-<env>` for a new instance and take an existing instance's names from its
   record (settings file, or `wrangler.jsonc`'s env block), refusing a differing name flag ([[OPS276]]).
 - UUIDv7 primary keys (`uuid_generate_v7()`), never v4.
-- Migrations: forward-only, one `0001_genesis.sql` per D1 database. Genesis is open while there are no users (758.2): a schema change edits it in place, re-pins `genesis-pin.test.ts` and adds a reinstall changeset; instances are reinstalled, never upgraded, across it. Detail: `db-schema-and-migrations`.
+- Migrations: forward-only. Both D1 genesis files (`0001_genesis.sql`) are frozen (135.31): every schema change is a numbered migration from `0002`, proven over a populated database, with a `server-d1` changeset; instances upgrade to it. Detail: `db-schema-and-migrations`.
 - Commits: Conventional Commits (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`, ...). Branches:
   `<type>/<issue#>-<slug>`.
 - Work in a git **worktree** per cycle; never switch branches in the main checkout.

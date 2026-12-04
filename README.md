@@ -21,7 +21,7 @@ Install an instance into your own Cloudflare account from the browser, with no t
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/benocodes/deploy-vibase-to-cloudflare)
 
-The button copies the [template repository](https://github.com/benocodes/deploy-vibase-to-cloudflare) into your GitHub account, creates two D1 databases and an R2 bucket, and deploys the Worker. You need a Cloudflare account with a workers.dev subdomain; the Workers Paid plan is recommended (see [Sign-in](#sign-in)).
+The button copies the [template repository](https://github.com/benocodes/deploy-vibase-to-cloudflare) into your GitHub account, creates two D1 databases and an R2 bucket, and deploys the Worker. You need a Cloudflare account with a workers.dev subdomain; the Workers Paid plan is recommended (see [Sign-in](https://github.com/benocodes/crm#sign-in)).
 
 When the build finishes, open `https://<your-worker>.<your-subdomain>.workers.dev/app/setup` and claim the instance as its owner. Claim it right away: until it has an owner, anyone who reaches that address can claim it.
 

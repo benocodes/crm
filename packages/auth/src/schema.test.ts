@@ -17,9 +17,9 @@ const statements = (text: string) =>
     .filter(Boolean)
 
 // [[CORE243]] D4, [[CORE259]] D4/D13, [[CORE678]] D6: control genesis BEGINS with the offline-generated DDL, then the control marker, then the rest of the control schema. A library upgrade
-// or an option change that alters the schema fails here, and the change edits the head of control genesis.
-// Genesis is open (758.2): while there are no users a schema change edits `0001_genesis.sql` in place, with no numbered migration; `genesis-pin.test.ts` pins its hash,
-// the edit re-pins it and adds a changeset; every instance is reinstalled, never upgraded, across a genesis change. The freeze ([[OPS681]]) returns by user ruling once there are users.
+// or an option change that alters the schema fails here.
+// Control genesis is frozen (ruling 135.31): such a change ships as a numbered control migration (`0002_*` onwards), never as a change to genesis ([[OPS681]] D5), and the
+// cycle that makes it reworks this test to compare what Better Auth generates with the migrated `auth_*` tables.
 // SQLite's catalogue spells the leading CREATE keywords in capitals, so those are compared in lower case.
 describe('the auth schema (D4)', () => {
   it('control genesis begins with exactly what Better Auth generates for the composed options, then control_deployment', async () => {
