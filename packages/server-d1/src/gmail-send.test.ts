@@ -260,10 +260,10 @@ it('production tick caps real Gmail work at two and the next tick serves the rem
   expect(mail.sendRequests).toHaveLength(2)
   expect(m.queries + external).toBeLessThanOrEqual(50)
   expect({ queries: m.queries, external, total: m.queries + external }).toEqual({
-    queries: 27,
+    queries: 28,
     external: 10,
-    total: 37,
-  }) // API220: 22 + the webhook sender's one claim read (no subscription here, so no write and no fetch); CORE337: + the tick's cold control gate (migration state, deployment, marker) and the dispatcher's control read
+    total: 38,
+  }) // API220: 22 + the webhook sender's one claim read (no subscription here, so no write and no fetch); CORE337: + the tick's cold control gate (migration state, deployment, marker) and the dispatcher's control read; CHN868: + the idle purge stage's one claim read
   // [[CORE337]] P2: the credential reads and rotations, now control queries, are spent from the tick's budget like the rest.
   expect(spent).toBe(m.queries + external)
   expect(m.maxParameters).toBeLessThanOrEqual(100)
@@ -615,10 +615,10 @@ it('production cap includes dispatch plus immediate terminal reconciliation, wit
   )
   expect(measured.queries + external).toBeLessThanOrEqual(50)
   expect({ queries: measured.queries, external, total: measured.queries + external }).toEqual({
-    queries: 27,
+    queries: 28,
     external: 10,
-    total: 37,
-  }) // API220: 22 + the webhook sender's one claim read (no subscription here, so no write and no fetch); CORE337: + the tick's cold control gate (migration state, deployment, marker) and the dispatcher's control read
+    total: 38,
+  }) // API220: 22 + the webhook sender's one claim read (no subscription here, so no write and no fetch); CORE337: + the tick's cold control gate (migration state, deployment, marker) and the dispatcher's control read; CHN868: + the idle purge stage's one claim read
   expect(mail.sendRequests).toHaveLength(2)
   expect(starts).toBe(2)
   expect((await sql("select count(*) n from action_executions where status='done'"))[0].n).toBe(2)

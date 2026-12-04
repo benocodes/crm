@@ -16,6 +16,7 @@ import {
   unit,
   type EventReceipt,
   type PreparedOperation,
+  type QueryContext,
   type Row,
   type Step,
 } from '@vibase/storage'
@@ -47,6 +48,33 @@ export interface ConnectInput {
 export interface ConnectResult {
   connection_id: string
   created: boolean
+}
+
+/** [[CHN868]] ([[CHN857]] D21): the account has a purge that is not `done`, so it is not connected. Nothing was written. */
+export class PurgeInProgress extends Error {
+  override name = 'PurgeInProgress'
+  constructor() {
+    super('a purge of this account is not finished')
+  }
+}
+
+/** The records of a purge of this Google account that is not `done`. */
+const unfinished = (qc: QueryContext, accountId: string) =>
+  qc.db
+    .selectFrom('connection_purges')
+    .select('connection_purges.id')
+    .where('connection_purges.provider', '=', 'google')
+    .where('connection_purges.account_id', '=', accountId)
+    .where('connection_purges.status', '<>', 'done')
+
+/** Whether the account is being purged: what the callback asks before it writes anything, and `connectMailbox` after its unit drifted. */
+export function purgeUnfinishedOperation(accountId: string): PreparedOperation<boolean> {
+  return defineOperation<boolean>({
+    name: 'connections.connect_purge',
+    mutates: false,
+    reads: (qc) => ({ purge: readMaybe(unfinished(qc, accountId).limit(1)) }),
+    build: (found) => unit({ steps: [], events: [], decode: () => Boolean(found.maybe('purge')) }),
+  })
 }
 
 const EXISTING = 'connect:existing'
@@ -85,7 +113,8 @@ export function connectOperation(env: PreparedEnv, input: ConnectInput): Prepare
       const row = found.maybe(EXISTING)
       // [[CORE758]] D9: the live row is not the one the credential was stored under (another connect of this account committed in between).
       if (row && String(row.id) !== newConnectionId) throw new UnitDriftError('connections.connect')
-      const steps: Step[] = []
+      // [[CHN868]] P5: asserted at commit, so a purge queued since the callback asked aborts the whole unit.
+      const steps: Step[] = [assertStep(qc, sql<SqlBool>`not exists ${unfinished(qc, input.google_sub)}`)]
       const events: EventReceipt[] = []
       // 1. The own identities: each program's statements and events, in address order; its result select is not ours.
       programs.forEach((p, i) => {

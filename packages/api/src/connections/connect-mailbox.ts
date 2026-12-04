@@ -1,9 +1,23 @@
 // A connect across the two databases ([[CORE758]] D9, ruling 758.4), the only caller of the connect unit. The two writes are not atomic, so their order and the compensation are the guarantee:
 // the credential goes to the control database first, then the CRM unit runs with the same connection id. Whatever fails, the CRM database never holds a connection without a credential; the most
 // that can be left behind is a sealed row that nothing reads, or an extra newest row holding the token the person just granted. The OAuth callback calls it; so do the test kits and the local scripts.
-import { defineOperation, execute, readMaybe, unit, type PreparedOperation, type StorageBinding } from '@vibase/storage'
+import {
+  UnitDriftError,
+  defineOperation,
+  execute,
+  readMaybe,
+  unit,
+  type PreparedOperation,
+  type StorageBinding,
+} from '@vibase/storage'
 import type { PreparedEnv } from '../storage/definition.js'
-import { connectOperation, type ConnectInput, type ConnectResult } from './connect.js'
+import {
+  PurgeInProgress,
+  connectOperation,
+  purgeUnfinishedOperation,
+  type ConnectInput,
+  type ConnectResult,
+} from './connect.js'
 import type { CredentialStore } from './credential-store.js'
 
 export interface ConnectMailboxDeps {
@@ -43,7 +57,7 @@ function liveConnectionOperation(accountId: string): PreparedOperation<string | 
   })
 }
 
-/** Throws when nothing was connected: the person retries. */
+/** Throws when nothing was connected: the person retries. `PurgeInProgress`: a purge of the account was queued while this connect ran ([[CHN868]] P5). */
 export async function connectMailbox(
   deps: ConnectMailboxDeps,
   env: PreparedEnv,
@@ -73,6 +87,11 @@ export async function connectMailbox(
       await deps.credentials.deleteById(credentialId)
     } catch {
       console.error('[gmail] credential not removed after a failed connect')
+    }
+    // The unit's assertions answer one drift: ask whether the purge is the reason.
+    if (err instanceof UnitDriftError) {
+      if ((await execute(deps.binding, identity, purgeUnfinishedOperation(connect.google_sub))).value)
+        throw new PurgeInProgress()
     }
     throw err
   }

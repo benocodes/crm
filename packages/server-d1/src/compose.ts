@@ -11,6 +11,9 @@ import {
   RAIL_CRON,
   railTick,
   dispatchWebhooks,
+  PURGE_TICK_CHUNK_SIZE,
+  PURGE_TICK_MAX_KEYS,
+  runNextPurge,
   googleRecording,
   SCOPE_POLICY,
   createApp,
@@ -936,8 +939,8 @@ export function composeD1Worker(
   }
 
   /**
-   * The per-minute tick ([[AGT8]] D54, [[API7]] D6): the expiry sweep, then the runner sweep, then webhook dispatch ([[API219]]), then the webhook sender ([[API220]]), behind the same gates as the
-   * Gmail tick (initialised, not behind its migrations). The three are independent: one failing does not stop the others, and the first failure is rethrown after all ran. Dispatch needs no
+   * The per-minute tick ([[AGT8]] D54, [[API7]] D6): the expiry sweep, then the runner sweep, then the mailbox purge ([[CHN857]] §E), then webhook dispatch ([[API219]]), then the webhook sender
+   * ([[API220]]), behind the same gates as the Gmail tick (initialised, not behind its migrations). The stages are independent: one failing does not stop the others, and the first failure is rethrown after all ran. Dispatch needs no
    * CREDENTIALS_KEY (rows are written whatever the key); the sender idles without it. All of them share one budget of D1 queries plus outbound fetches ([[API7]] D24, `CRON_TICK_BUDGET`).
    */
   let railRegistry: Registry | undefined
@@ -1016,9 +1019,34 @@ export function composeD1Worker(
     if (controlWhy === 'failed') failure ??= controlFailure
     else if (controlWhy === 'ok' && controlCounted) tickPort = webhookStore(controlCounted)
     else console.log(`[cron] ${controller.cron}: webhooks skipped, control plane: ${controlWhy}`)
+    // [[CHN868]] ([[CHN857]] §E, 860.18): the purge of a mailbox's captured mail, one run a tick. It reads no control table, so it runs whatever the
+    // control condition. Its slice is at most half of what is left; the runner asks it before each step, and dispatch and the sender split the rest.
+    // Its lines name a purge by id and code only: never an address or content (860.20).
+    if (!env.BODIES) console.log(`[cron] ${controller.cron}: purge skipped, the BODIES bucket is missing`)
+    else {
+      try {
+        const out = await runNextPurge({
+          binding: found.binding,
+          objects: r2ObjectStore(countCalls(env.BODIES, ['list', 'delete'], budget)),
+          clock,
+          newId,
+          budget: budget.slice(Math.floor(budget.remaining() / 2)),
+          chunkSize: PURGE_TICK_CHUNK_SIZE,
+          maxKeys: PURGE_TICK_MAX_KEYS,
+        })
+        const id = 'purge_id' in out ? ` ${out.purge_id}` : ''
+        const code = out.outcome === 'failed' ? ` (${out.code})` : ''
+        const line = `[cron] ${controller.cron}: purge ${out.outcome}${id}${code}`
+        if (out.outcome === 'failed' || out.outcome === 'lease_lost') console.error(line)
+        else console.log(line)
+      } catch (err) {
+        console.error(`[cron] ${controller.cron}: purge stage failed: ${err instanceof Error ? err.name : 'error'}`)
+        failure ??= err
+      }
+    }
     if (tickPort) {
       try {
-        // At most half of what the rail left (D24); the sender takes the rest.
+        // At most half of what is left (D24); the sender takes the rest.
         const out = await dispatchWebhooks({
           binding: found.binding,
           port: tickPort,

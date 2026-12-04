@@ -11,6 +11,7 @@ import { normalizeIdentityValue } from '../identity/normalize.js'
 import { ScopeSet } from '../scopes.js'
 import type { PreparedEnv } from '../storage/definition.js'
 import { connectMailbox } from './connect-mailbox.js'
+import { PurgeInProgress, purgeUnfinishedOperation } from './connect.js'
 import type { CredentialStore } from './credential-store.js'
 import type { GmailUse } from './gmail-loader.js'
 import { sealToken } from './credentials.js'
@@ -28,6 +29,7 @@ export type ConnectError =
   | 'session_mismatch'
   | 'exchange_failed'
   | 'temporarily_unavailable'
+  | 'purge_in_progress'
 
 /** The fixed text of each code, shown on the built-in page. Never provider text. Exported as a value so the workspace app's copy of the table ([[UI467]] P2) is checked against it, codes and sentences. */
 export const CONNECT_ERROR_TEXT: Record<ConnectError, string> = {
@@ -39,6 +41,7 @@ export const CONNECT_ERROR_TEXT: Record<ConnectError, string> = {
     'Sign in to this workspace in this browser as the person who started the connection, then start again.',
   exchange_failed: 'Google did not complete the connection. Start again.',
   temporarily_unavailable: 'The connection could not be completed right now. Try again in a minute.',
+  purge_in_progress: 'This mailbox is being removed from the workspace. Connect it again once that has finished.',
 }
 const STATUS: Record<ConnectError, number> = {
   state_invalid: 400,
@@ -48,6 +51,7 @@ const STATUS: Record<ConnectError, number> = {
   session_mismatch: 403,
   exchange_failed: 400,
   temporarily_unavailable: 503,
+  purge_in_progress: 409,
 }
 /** Own addresses of one connection: the profile address plus verified aliases, bounded so the connect unit stays one small batch. */
 export const MAX_OWN_ADDRESSES = 25
@@ -275,6 +279,19 @@ export function googleCallbackHandler(deps: CallbackDeps): (c: Context) => Promi
     )
       return refuse('not_a_member')
 
+    // [[CHN868]] ([[CHN857]] D21, P4): an account being purged is not connected. Asked before the first write (the watch at Google, the credential);
+    // the tokens are dropped with this request. The connect unit asserts it again at commit.
+    try {
+      const purging = await execute(
+        binding,
+        { kind: 'tenant', actorId: claims.user_id, organizationId },
+        purgeUnfinishedOperation(identity.sub),
+      )
+      if (purging.value) return refuse('purge_in_progress')
+    } catch {
+      return refuse('temporarily_unavailable')
+    }
+
     // The watch ([[CHN5]] D89), after the person is admitted and before the unit: a failure never refuses the connect. The connection commits without a row and the
     // next cron tick registers it. The log names the class and Google's status, never the address, the topic or a token.
     let watchExpiresAt: string | undefined
@@ -322,6 +339,7 @@ export function googleCallbackHandler(deps: CallbackDeps): (c: Context) => Promi
       if (target) return redirectTo(target, { connection_id: result.connection_id })
       return page('Connected', `<p>Connected <code>${escapeHtml(mailbox)}</code>. You can close this tab.</p>`, 200)
     } catch (err) {
+      if (err instanceof PurgeInProgress) return refuse('purge_in_progress')
       console.error(`[gmail] connect unit failed: ${err instanceof Error ? err.name : 'error'}`)
       return refuse('temporarily_unavailable')
     }

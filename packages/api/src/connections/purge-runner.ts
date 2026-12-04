@@ -1,6 +1,7 @@
 // [[CHN860]] ([[CHN857]] §E): the purge runner. One call does at most one purge's work: it claims the oldest record not `done`, drives the engine's
-// two phases within a time budget and writes the record's status, counts and events. DESTRUCTIVE through the engine, and dormant: nothing in
-// production calls it (#868 adds the cron stage and the kick).
+// two phases within a time budget and, when given one, a call budget, and writes the record's status, counts and events. DESTRUCTIVE through the
+// engine. Its one caller is the purge stage of the minute cron (`railScheduled`, [[CHN868]]); #870 adds the kick after a request (860.18, pinned by
+// `purge-runner-callers.test.ts`).
 //
 // What it guarantees to the engine (864.17, 864.23 to 864.25):
 //   - one purge at a time in the workspace: only the oldest unfinished record is worked, and no claim while any record is leased (P1);
@@ -28,10 +29,11 @@ import {
 } from '@vibase/storage'
 import type { ObjectStore } from '../objects/store.js'
 import { eventStatement } from '../outbox.js'
+import type { BudgetView } from '../webhooks/budget.js'
 import { PURGE_COUNT_NAMES, connectionPurges, type PurgeCounts } from '../resources/connection-purges.js'
 import { afterOf, columnsOf, toRecord } from '../storage/crud.js'
 import { internalEnv, type InternalEnv } from '../storage/internal.js'
-import { PurgeRefused, runPurge, runPurgeObjects } from './purge-engine.js'
+import { PURGE_CHUNK_SIZE, PURGE_OBJECT_KEYS, PurgeRefused, runPurge, runPurgeObjects } from './purge-engine.js'
 
 /** The time budget of one run: no engine call starts after it is spent. A caller may ask for less, never for more. */
 export const PURGE_RUN_MS = 20_000
@@ -43,13 +45,31 @@ export const PURGE_DELETE_MARGIN_MS = 15 * 60_000
 /** How long a claim or a renewal holds: longer than the run's budget plus that margin. */
 export const PURGE_LEASE_MS = 20 * 60_000
 
+/**
+ * What the tick's stage passes to the engine (860.21). A chunk's cost does not depend on its size, so it keeps the engine's; an objects call costs
+ * up to four per key, so it takes few: at `CRON_TICK_BUDGET` 50 the stage's slice after an idle rail sweep is 22, and a run must fit the claim, the
+ * rows-done read and one objects call in it (`purge-stage.test.ts` measures each).
+ */
+export const PURGE_TICK_CHUNK_SIZE = PURGE_CHUNK_SIZE
+export const PURGE_TICK_MAX_KEYS = 2
+
+/**
+ * The worst case of each step, in D1 queries (a `batch()` is one) plus R2 calls: what the call budget is asked for before the step starts. A rows
+ * call is what is next, the chunk's reads, its commit and what is next again. An objects call is what is next, the pending keys twice and, for each
+ * key, a list, a delete and the unit that forgets it (a prefix of more than a thousand objects would take more; a message has a few versions).
+ */
+const COST = { claim: 2, renew: 1, rows: 4, objects: 3, key: 4, finish: 2, release: 1 }
+
 /** What `last_error_code` holds: a class, never a message or a key. */
 export type PurgeErrorCode = 'connection_live' | 'not_found' | 'drift' | 'object_store' | 'internal'
 
 export type PurgeRunResult =
-  /** `idle`: no unfinished purge. `held`: another run holds a lease, or won the claim. Nothing was written. */
-  | { outcome: 'idle' | 'held' }
-  /** `running`: the budget was spent with work left. `lease_lost`: the token was replaced; the run wrote nothing since. */
+  /**
+   * `idle`: no unfinished purge. `held`: another run holds a lease, or won the claim. `deferred`: the call budget has no room to claim, so nothing
+   * was even read. Nothing was written.
+   */
+  | { outcome: 'idle' | 'held' | 'deferred' }
+  /** `running`: the time budget or the call budget was spent with work left. `lease_lost`: the token was replaced; the run wrote nothing since. */
   | { outcome: 'running' | 'done' | 'lease_lost'; purge_id: string }
   | { outcome: 'failed'; purge_id: string; code: PurgeErrorCode }
 
@@ -60,6 +80,11 @@ export interface PurgeRunOptions {
   clock?: () => Date
   newId?: () => string
   timeBudgetMs?: number
+  /**
+   * What the caller has left to spend in D1 queries plus R2 calls, spent by the caller's counting binding and store. Asked before the claim and
+   * before each engine call, lease renewal and the done write: a step that does not fit is not started. Absent: no limit.
+   */
+  budget?: BudgetView
   /** Passed to the engine: rows a chunk takes, and recorded keys an objects call takes. */
   chunkSize?: number
   maxKeys?: number
@@ -280,7 +305,11 @@ export async function runNextPurge(options: PurgeRunOptions): Promise<PurgeRunRe
   const budget = Math.min(options.timeBudgetMs ?? PURGE_RUN_MS, PURGE_RUN_MS)
   const startedAt = clock().getTime()
   const spent = () => clock().getTime() - startedAt >= budget
+  const fits = (cost: number) => options.budget === undefined || options.budget.remaining() >= cost
+  const objectsCost = COST.objects + COST.key * (maxKeys ?? PURGE_OBJECT_KEYS)
 
+  // The claim keeps room to give the lease up again.
+  if (!fits(COST.claim + COST.release)) return { outcome: 'deferred' }
   let claimed: Claim
   try {
     claimed = await write(claim(env()))
@@ -312,6 +341,9 @@ export async function runNextPurge(options: PurgeRunOptions): Promise<PurgeRunRe
   let inObjects = false
   try {
     while (!spent()) {
+      // The renewal, the call, and the write that ends the run after it (an objects call may end in the done write).
+      const step = phase === 'rows' ? COST.rows + COST.release : objectsCost + COST.finish
+      if (!fits(COST.renew + step)) break
       if (!(await under({ lease_until: until(clock()) }))) return { outcome: 'lease_lost', purge_id }
       inObjects = phase === 'objects'
       if (phase === 'rows') {
@@ -326,6 +358,7 @@ export async function runNextPurge(options: PurgeRunOptions): Promise<PurgeRunRe
       const answer = await runPurgeObjects(binding, purge_id, objects, maxKeys ? { maxKeys } : {})
       inObjects = false
       if (answer.phase === 'done') {
+        if (!fits(COST.finish)) break
         await write(finish(env(), lease))
         return { outcome: 'done', purge_id }
       }

@@ -59,6 +59,16 @@ describe('session_mismatch (CORE572 P3)', () => {
   })
 })
 
+// [[CHN868]] (CHN857 D21): the refusal of a reconnect while the mailbox is being removed.
+describe('the purge_in_progress code', () => {
+  const TEXT = 'This mailbox is being removed from the workspace. Connect it again once that has finished.'
+  it('is in both tables with the one sentence', () => {
+    expect((API_TEXT as Record<string, string>).purge_in_progress).toBe(TEXT)
+    expect(CONNECT_ERROR_TEXT.purge_in_progress).toBe(TEXT)
+    expect(describeReturn({ kind: 'error', code: 'purge_in_progress' }, null).text).toBe(`${TEXT} (purge_in_progress)`)
+  })
+})
+
 describe("the app's text table equals @vibase/api's (P2)", () => {
   it('has exactly the same codes and the same sentences', () => {
     expect(CONNECT_ERROR_TEXT).toEqual(API_TEXT)
@@ -66,6 +76,7 @@ describe("the app's text table equals @vibase/api's (P2)", () => {
       'consent_denied',
       'exchange_failed',
       'not_a_member',
+      'purge_in_progress',
       'scope_missing',
       'session_mismatch',
       'state_invalid',

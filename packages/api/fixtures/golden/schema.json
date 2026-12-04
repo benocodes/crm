@@ -4038,7 +4038,7 @@
                 "origin": "built_in",
                 "archived": false,
                 "label": "Events",
-                "description": "The outbox: one row per change to a record, written in the same unit as the change. Append-only: a stored event is never changed. Hooks and the agent cursor read it; no operation lists it yet.",
+                "description": "The outbox: one row per change to a record, written in the same unit as the change. Append-only, with one exception: when a mailbox is purged, the content of the events of its removed records is emptied, leaving their id, type and time. Hooks and the agent cursor read it; no operation lists it yet.",
                 "associable": false,
                 "resource": null,
                 "columns": [
