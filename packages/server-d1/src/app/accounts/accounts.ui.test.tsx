@@ -18,6 +18,10 @@ const ME = 'user-me'
 const RW = ['connections:read', 'connections:write']
 const conn = (id: string, over: Record<string, unknown> = {}) => ({
   id,
+  provider: 'google',
+  account_id: `sub-${id}`,
+  created_at: '2026-11-01T10:00:00.000Z',
+  disconnected_at: null,
   owner_id: ME,
   identity_id: `i-${id}`,
   status: 'active',
@@ -35,6 +39,8 @@ const fakeApi = (
   } = {},
 ) => ({
   connections: vi.fn(over.connections ?? (async () => ok([]))),
+  disconnectedConnections: vi.fn(async () => ok([])),
+  connectionPurges: vi.fn(async () => ok([])),
   identityAddress: vi.fn(over.identityAddress ?? (async (id: string) => ok(`${id.slice(2)}@x.test`))),
   authorizeGmail: vi.fn(
     over.authorizeGmail ?? (async () => ok({ authorize_url: 'https://accounts.google.test/consent', expires_at: 't' })),
@@ -99,6 +105,8 @@ describe('lists and states (group 4: D2, D12)', () => {
       getToken: async () => 't',
       fetch: (async (url: string) => {
         urls.push(String(url))
+        const none = new Response(JSON.stringify({ data: [], next_cursor: null }))
+        if (String(url).includes('state=disconnected') || String(url).includes('/connection-purges')) return none
         if (String(url).includes('/connections')) return new Response(JSON.stringify(pages.shift()))
         const id = String(url).split('/').pop()!
         return new Response(JSON.stringify({ id, value: `${id.slice(2)}@x.test` }))
@@ -109,7 +117,7 @@ describe('lists and states (group 4: D2, D12)', () => {
     )
     await screen.findByText('amy@x.test')
     expect(screen.getByText('bob@x.test')).toBeTruthy()
-    expect(urls.filter((u) => u.includes('/connections'))).toHaveLength(2)
+    expect(urls.filter((u) => u.includes('/connections') && !u.includes('state='))).toHaveLength(2)
   })
 
   it('a failed list is the page error; Retry reads it again and recovers', async () => {

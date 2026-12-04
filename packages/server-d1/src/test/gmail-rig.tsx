@@ -90,7 +90,11 @@ export function rig(
         if (url.pathname === '/meta/v1/connections/authorize')
           return options.authorize ?? refusal(501, 'provider_not_configured')
         if (url.pathname === '/meta/v1/connections')
-          return ok({ data: options.connections?.() ?? [], next_cursor: null })
+          return ok({
+            data: url.searchParams.get('state') === 'disconnected' ? [] : (options.connections?.() ?? []),
+            next_cursor: null,
+          })
+        if (url.pathname === '/meta/v1/connection-purges') return ok({ data: [], next_cursor: null })
         if (method === 'DELETE') return { status: 204 }
         return ok({ value: 'amy@x.test' })
       }
@@ -137,6 +141,10 @@ export const everythingRendered = () =>
 
 export const connection = (id: string) => ({
   id,
+  provider: 'google',
+  account_id: `sub-${id}`,
+  created_at: '2026-11-01T10:00:00.000Z',
+  disconnected_at: null,
   owner_id: ME,
   identity_id: `i-${id}`,
   status: 'active',

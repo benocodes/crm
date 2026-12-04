@@ -1,20 +1,42 @@
 // [[UI467]] D2, D3, D4, D12 and [[UI468]] D6, D8, D9 ([[UI458]]): the Connected accounts page. The logic is the pure view model (`view-model.ts`) and the connect return (`connect-return.ts`); this file reads the list, draws it and runs Connect Gmail / Reconnect, Sync now and Disconnect.
+// [[CHN861]] ([[CHN857]] D22): Disconnected mailboxes, Remove mailbox and mail (`purge-dialog.tsx`) and each purge's status, followed by `use-purge-polling.ts`.
 // `?connection=<id>` is a connection's settings view instead of the lists (`settings.tsx`), `?channel=<id>` a channel's setup view (`channel-view.tsx`, [[UI828]] D1).
 // An owner also gets the Channels card above the lists (`channels-card.tsx`, [[UI828]] D3).
 // Every string from the vault is rendered as text, never markup. Without `connections:read` nothing is read (D12).
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, ResourceList, SettingsPage, SettingsSection, StatusBadge } from '@vibase/ui/components'
 import type { Api } from '../session/api.js'
-import type { ConnectionRecord } from '../session/types.js'
+import type { ConnectionPurgeRecord, ConnectionRecord } from '../session/types.js'
 import { ChannelsCard } from './channels-card.js'
 import { ChannelView } from './channel-view.js'
 import { describeReturn, takeConnectReturn } from './connect-return.js'
 import { DisconnectDialog } from './disconnect-dialog.js'
 import { type GmailApi, useGmailSettings } from './gmail-panel.js'
 import { ConnectionSettings, type SettingsApi } from './settings.js'
-import { type AccountRowModel, buildAccountsView, disconnected, type RowNote, syncOutcome } from './view-model.js'
+import { PurgeDialog } from './purge-dialog.js'
+import { usePurgePolling } from './use-purge-polling.js'
+import {
+  type AccountRowModel,
+  buildAccountsView,
+  disconnected,
+  listedMailboxes,
+  PURGE_UNREACHABLE,
+  purgeRefusal,
+  type RowNote,
+  syncOutcome,
+} from './view-model.js'
 
-export type AccountsApi = Pick<Api, 'connections' | 'identityAddress' | 'authorizeGmail' | 'syncConnection'> &
+export type AccountsApi = Pick<
+  Api,
+  | 'connections'
+  | 'disconnectedConnections'
+  | 'connectionPurges'
+  | 'connectionPurge'
+  | 'purgeConnection'
+  | 'identityAddress'
+  | 'authorizeGmail'
+  | 'syncConnection'
+> &
   SettingsApi &
   GmailApi
 
@@ -34,7 +56,13 @@ export interface AccountsPageProps {
 type Load =
   | { kind: 'loading' }
   | { kind: 'error' }
-  | { kind: 'ready'; connections: ConnectionRecord[]; addresses: Record<string, string | null> }
+  | {
+      kind: 'ready'
+      /** Connected and disconnected rows alike; the view model tells them apart. */
+      connections: ConnectionRecord[]
+      purges: ConnectionPurgeRecord[]
+      addresses: Record<string, string | null>
+    }
 
 const LIST_UNREADABLE = 'The mailboxes could not be read. Try again.'
 // [[UI828]] D8, 830.3: a `501 provider_not_configured` on Connect. The owner meets it only in a race: their button needs a configured view.
@@ -103,12 +131,19 @@ function AccountsList({
     setNotes({})
     void (async () => {
       try {
-        const list = await api.connections()
+        const [live, gone, purges] = await Promise.all([
+          api.connections(),
+          api.disconnectedConnections(),
+          api.connectionPurges(),
+        ])
         if (!current) return
-        if (list.status < 200 || list.status >= 300 || !list.body) return setLoad({ kind: 'error' })
-        // P5: one address read per row, in parallel; a failed or refused read is a `null` address and does not fail the list.
+        const failed = [live, gone, purges].some((r) => r.status < 200 || r.status >= 300)
+        if (failed || !live.body || !gone.body || !purges.body) return setLoad({ kind: 'error' })
+        const connections = [...live.body, ...gone.body]
+        // P5: one address read per listed row, in parallel; a failed or refused read is a `null` address and does not fail the list.
+        const listed = listedMailboxes(connections).flatMap((m) => (m.disconnected ? [m.disconnected] : m.live))
         const entries = await Promise.all(
-          list.body.map(async (c): Promise<[string, string | null]> => {
+          listed.map(async (c): Promise<[string, string | null]> => {
             try {
               return [c.id, (await api.identityAddress(c.identity_id)).body]
             } catch {
@@ -116,7 +151,8 @@ function AccountsList({
             }
           }),
         )
-        if (current) setLoad({ kind: 'ready', connections: list.body, addresses: Object.fromEntries(entries) })
+        if (current)
+          setLoad({ kind: 'ready', connections, purges: purges.body, addresses: Object.fromEntries(entries) })
       } catch {
         if (current) setLoad({ kind: 'error' })
       }
@@ -189,14 +225,39 @@ function AccountsList({
     setAttempt((n) => n + 1)
   }
 
+  // [[CHN857]] D22: Remove mailbox and mail asks first; a `202` disconnects and queues, so the lists are read again.
+  const [purging, setPurging] = useState<AccountRowModel | null>(null)
+  async function purge(row: AccountRowModel, typed: string): Promise<void> {
+    let r: Awaited<ReturnType<AccountsApi['purgeConnection']>>
+    try {
+      r = await api.purgeConnection(row.id, typed)
+    } catch {
+      throw new Error(PURGE_UNREACHABLE)
+    }
+    if (r.status !== 202) throw new Error(purgeRefusal(r, row.title))
+    setGone(null)
+    gmail.recount()
+    setAttempt((n) => n + 1)
+  }
+
   const loaded = load.kind === 'ready' ? load : null
   const view = buildAccountsView({
     scopes,
     userId,
+    workspaceRole,
     connections: loaded?.connections ?? [],
+    purges: loaded?.purges ?? [],
     addresses: loaded?.addresses ?? {},
     now: now(),
   })
+  usePurgePolling(
+    api,
+    [...view.yours, ...view.others, ...view.disconnected].flatMap((r) => (r.pollPurgeId ? [r.pollPurgeId] : [])),
+    (record) =>
+      setLoad((l) =>
+        l.kind === 'ready' ? { ...l, purges: l.purges.map((p) => (p.id === record.id ? record : p)) } : l,
+      ),
+  )
   if (!view.access)
     return (
       <SettingsPage title="Connected accounts">
@@ -239,6 +300,8 @@ function AccountsList({
             return { label: 'Reconnect', onClick: () => void connect() }
           case 'disconnect':
             return { label: 'Disconnect', destructive: true, onClick: () => setConfirming({ row: r }) }
+          case 'purge':
+            return { label: 'Remove mailbox and mail', destructive: true, onClick: () => setPurging(r) }
         }
       }),
     }))
@@ -290,6 +353,15 @@ function AccountsList({
                   />
                 </SettingsSection>
               ) : null}
+              {view.disconnected.length > 0 ? (
+                <SettingsSection title="Disconnected mailboxes">
+                  <ResourceList
+                    label="Mailboxes no longer connected"
+                    items={items(view.disconnected)}
+                    emptyText="No disconnected mailbox"
+                  />
+                </SettingsSection>
+              ) : null}
             </>
           )}
         </div>
@@ -303,6 +375,16 @@ function AccountsList({
           address={confirming.row.title}
           anotherMembers={!confirming.row.own}
           onConfirm={() => disconnect(confirming.row)}
+        />
+      ) : null}
+      {purging ? (
+        <PurgeDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setPurging(null)
+          }}
+          address={purging.title}
+          onConfirm={(typed) => purge(purging, typed)}
         />
       ) : null}
     </>

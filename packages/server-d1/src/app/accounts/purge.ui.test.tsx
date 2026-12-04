@@ -76,9 +76,7 @@ function server(
     connections: vi.fn(async () => ok(live)),
     disconnectedConnections: vi.fn(async () => ok(gone)),
     connectionPurges: vi.fn(async () => ok(purges)),
-    connectionPurge: vi.fn(
-      over.connectionPurge ?? (async (id: string) => ok(purges.find((p) => p.id === id) ?? null)),
-    ),
+    connectionPurge: vi.fn(over.connectionPurge ?? (async (id: string) => ok(purges.find((p) => p.id === id) ?? null))),
     purgeConnection: vi.fn(
       over.purgeConnection ??
         (async (id: string) => {
@@ -191,9 +189,7 @@ describe('the Remove dialog (group 2)', () => {
     expect(within(dialog).getByLabelText('Type amy@x.test to confirm')).toBe(field())
     expect(field().type).toBe('text')
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeTruthy()
-    await waitFor(() =>
-      expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' })),
-    )
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' })))
     expect(confirmButton().disabled).toBe(true)
     expect(confirmButton().className).toContain('bg-destructive')
     await noViolations()
@@ -244,10 +240,7 @@ describe('the Remove dialog (group 2)', () => {
 
   it('Remove sends one request with the value as typed', async () => {
     let finish: (v: Res<unknown>) => void = () => {}
-    const s = server(
-      { live: [conn('amy')] },
-      { purgeConnection: () => new Promise((resolve) => (finish = resolve)) },
-    )
+    const s = server({ live: [conn('amy')] }, { purgeConnection: () => new Promise((resolve) => (finish = resolve)) })
     show(s.api)
     const user = await openFor('amy@x.test')
     await user.type(field(), 'AMY@x.Test')
@@ -259,7 +252,11 @@ describe('the Remove dialog (group 2)', () => {
   })
 
   it.each([
-    ['confirmation_mismatch', 400, "That is not this mailbox's address. Type it exactly as shown. (confirmation_mismatch)"],
+    [
+      'confirmation_mismatch',
+      400,
+      "That is not this mailbox's address. Type it exactly as shown. (confirmation_mismatch)",
+    ],
     [
       'not_connection_owner',
       403,
@@ -379,10 +376,7 @@ describe('the row’s status (group 3)', () => {
 
   it('a done record on the first read is Removed with no Removing… step (a small mailbox)', async () => {
     const user = setup()
-    const s = server(
-      { live: [conn('amy')] },
-      {},
-    )
+    const s = server({ live: [conn('amy')] }, {})
     const real = s.api.purgeConnection.getMockImplementation()!
     s.api.purgeConnection.mockImplementation(async (id, confirm) => {
       const r = await real(id, confirm)
@@ -468,7 +462,10 @@ describe('the row’s status (group 3)', () => {
 
   it('on load: an unfinished record is Removing… and polls', async () => {
     setup()
-    const s = server({ gone: [conn('amy', { disconnected_at: DISCONNECTED })], purges: [purge('amy', { status: 'running' })] })
+    const s = server({
+      gone: [conn('amy', { disconnected_at: DISCONNECTED })],
+      purges: [purge('amy', { status: 'running' })],
+    })
     show(s.api)
     expect(await screen.findByText('Removing…')).toBeTruthy()
     await advance(2000)

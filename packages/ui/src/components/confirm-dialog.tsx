@@ -3,6 +3,7 @@
 // `onConfirm` may return a promise: while it is pending both buttons are disabled and the dialog is `aria-busy`; resolved, the dialog closes
 // (`onOpenChange(false)`); rejected, it stays open with the error's message in an error Alert, cleared on the next attempt and on reopen.
 // `busy` and `error` props override that internal state for a caller that runs the action itself.
+// `confirmDisabled` holds Confirm back until the caller's own condition is met (a typed confirmation); Cancel and Escape are unaffected.
 import { AlertDialog } from 'radix-ui'
 import type { ReactNode } from 'react'
 import { useEffect, useRef, useState } from 'react'
@@ -20,6 +21,8 @@ export interface ConfirmDialogProps {
   confirmLabel: string
   /** Gives Confirm the destructive variant. */
   destructive?: boolean
+  /** Disables Confirm alone. */
+  confirmDisabled?: boolean
   onConfirm: () => void | Promise<void>
   busy?: boolean
   error?: string
@@ -34,6 +37,7 @@ export function ConfirmDialog({
   cancelLabel,
   confirmLabel,
   destructive = false,
+  confirmDisabled = false,
   onConfirm,
   busy,
   error,
@@ -97,7 +101,7 @@ export function ConfirmDialog({
             </AlertDialog.Cancel>
             <Button
               variant={destructive ? 'destructive' : 'default'}
-              disabled={isBusy}
+              disabled={isBusy || confirmDisabled}
               aria-busy={isBusy ? true : undefined}
               onClick={confirm}
             >

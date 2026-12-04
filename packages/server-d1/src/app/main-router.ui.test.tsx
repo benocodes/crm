@@ -28,6 +28,7 @@ const signedIn: Record<string, () => Response> = {
   'GET /auth/token': () => json({ token: 't' }),
   'GET /meta/v1/me': () => json(ME),
   'GET /meta/v1/connections': () => json({ data: [], next_cursor: null }),
+  'GET /meta/v1/connection-purges': () => json({ data: [], next_cursor: null }),
   'GET /meta/v1/agents': () => json({ data: [], next_cursor: null }),
 }
 const stubFetch = (routes: Record<string, () => Response>) => {

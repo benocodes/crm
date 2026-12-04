@@ -168,10 +168,7 @@ describe('Disconnected mailboxes (861.3)', () => {
 
   it("another member's says so; rows are ordered by address", () => {
     const v = view(
-      [
-        conn('c1', { owner_id: OTHER, disconnected_at: DISCONNECTED }),
-        conn('c2', { disconnected_at: DISCONNECTED }),
-      ],
+      [conn('c1', { owner_id: OTHER, disconnected_at: DISCONNECTED }), conn('c2', { disconnected_at: DISCONNECTED })],
       { addresses: { c1: 'zed@x.test', c2: 'amy@x.test' } },
     )
     expect(v.disconnected.map((r) => r.title)).toEqual(['amy@x.test', 'zed@x.test'])

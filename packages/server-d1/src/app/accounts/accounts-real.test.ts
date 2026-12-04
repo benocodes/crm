@@ -101,7 +101,9 @@ async function viewAs(who: 'owner' | 'member') {
     view: buildAccountsView({
       scopes: me.active_organization!.scopes,
       userId: me.user!.id,
+      workspaceRole: me.active_organization!.role!,
       connections: list.body!,
+      purges: [],
       addresses,
       now: NOW,
     }),
@@ -135,7 +137,7 @@ describe('syncing over real responses', () => {
 })
 
 describe('the view model over real responses', () => {
-  it("as the owner: own mailbox in Your accounts, the member's reauth_required one in Other members' accounts with Settings and Disconnect", async () => {
+  it("as the owner: own mailbox in Your accounts, the member's reauth_required one in Other members' accounts with Settings, Disconnect and Remove", async () => {
     const { view, list } = await viewAs('owner')
     expect(list.map((c) => c.id).sort()).toEqual([ownerConn, memberConn].sort())
     expect(view.access).toBe(true)
@@ -145,7 +147,7 @@ describe('the view model over real responses', () => {
         id: ownerConn,
         title: 'own-mailbox@vibase.test',
         status: { text: 'Connected', tone: 'neutral' },
-        actions: ['settings', 'sync', 'disconnect'],
+        actions: ['settings', 'sync', 'disconnect', 'purge'],
       }),
     ])
     expect(view.others).toEqual([
@@ -153,7 +155,7 @@ describe('the view model over real responses', () => {
         id: memberConn,
         title: 'a-member-mailbox@vibase.test',
         status: { text: 'Needs reconnect', tone: 'warning' },
-        actions: ['settings', 'disconnect'],
+        actions: ['settings', 'disconnect', 'purge'],
         meta: [
           "Another member's mailbox",
           'Not synced yet',
@@ -169,7 +171,7 @@ describe('the view model over real responses', () => {
       expect.objectContaining({
         id: memberConn,
         title: 'a-member-mailbox@vibase.test',
-        actions: ['settings', 'reconnect', 'disconnect'],
+        actions: ['settings', 'reconnect', 'disconnect', 'purge'],
       }),
     ])
     expect(view.others).toEqual([
