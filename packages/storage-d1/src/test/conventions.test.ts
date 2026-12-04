@@ -255,6 +255,28 @@ const cases: Case[] = [
     expect: ['check_named t_hi'],
   },
   {
+    name: 'C3 an admitted added-column CHECK is clean on its own database (CORE135 D20)',
+    sql: [
+      base(
+        'interactions',
+        "origin TEXT, deleted_at TEXT CONSTRAINT interactions_deleted_at_timestamp CHECK (deleted_at IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', deleted_at) = deleted_at, 0))) CONSTRAINT interactions_captured_not_deleted CHECK (origin = 'logged' OR deleted_at IS NULL)",
+      ),
+    ],
+    drop: ['interactions'],
+    expect: [],
+  },
+  {
+    name: 'C3 a multi-column column CHECK on that table under another name is still refused',
+    sql: [
+      base(
+        'interactions',
+        "origin TEXT, note TEXT CONSTRAINT interactions_other CHECK (origin = 'logged' OR note IS NULL)",
+      ),
+    ],
+    drop: ['interactions'],
+    expect: ['check_named interactions_other'],
+  },
+  {
     name: 'C3 a multi-column table constraint is clean',
     sql: [base('t', 'lo INTEGER, hi INTEGER, CONSTRAINT t_range CHECK (hi >= lo)')],
     drop: ['t'],

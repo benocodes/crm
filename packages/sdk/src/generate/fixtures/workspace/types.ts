@@ -3430,7 +3430,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             /** @enum {string} */
-                            channel: "email" | "form";
+                            channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
                             subject: string | null;
                             /** Format: uuid */
                             created_by: string;
@@ -3466,7 +3466,7 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         /** @enum {string} */
-                        channel: "email" | "form";
+                        channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
                         subject: string | null;
                         /** Format: uuid */
                         created_by: string;
@@ -3543,7 +3543,7 @@ export interface operations {
                             /** Format: uuid */
                             thread_id: string;
                             /** @enum {string} */
-                            channel: "email" | "form";
+                            channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
                             /** @enum {string} */
                             kind: "message" | "reaction";
                             external_id: string;
@@ -3604,7 +3604,7 @@ export interface operations {
                         /** Format: uuid */
                         thread_id: string;
                         /** @enum {string} */
-                        channel: "email" | "form";
+                        channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
                         /** @enum {string} */
                         kind: "message" | "reaction";
                         external_id: string;
@@ -3651,6 +3651,8 @@ export interface operations {
                 channel?: string | string[];
                 /** @description Filter by direction (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: direction=ilike.*acme*. A range is two conditions: direction=gte.a&direction=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send direction=eq.<value> for a literal. */
                 direction?: string | string[];
+                /** @description Filter by origin (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: origin=ilike.*acme*. A range is two conditions: origin=gte.a&origin=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send origin=eq.<value> for a literal. */
+                origin?: string | string[];
                 /** @description Filter by thread_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: thread_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send thread_id=eq.<value> for a literal. */
                 thread_id?: string | string[];
                 /** @description Filter by message_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: message_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send message_id=eq.<value> for a literal. */
@@ -3661,12 +3663,18 @@ export interface operations {
                 id?: string | string[];
                 /** @description Filter by occurred_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: occurred_at=gte.2026-11-01. A range is two conditions: occurred_at=gte.2026-11-01&occurred_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send occurred_at=eq.<value> for a literal. */
                 occurred_at?: string | string[];
+                /** @description Filter by summary (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: summary=ilike.*acme*. A range is two conditions: summary=gte.a&summary=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send summary=eq.<value> for a literal. */
+                summary?: string | string[];
+                /** @description Filter by external_ref (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: external_ref=ilike.*acme*. A range is two conditions: external_ref=gte.a&external_ref=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send external_ref=eq.<value> for a literal. */
+                external_ref?: string | string[];
                 /** @description Filter by created_by (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: created_by=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send created_by=eq.<value> for a literal. */
                 created_by?: string | string[];
                 /** @description Filter by created_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: created_at=gte.2026-11-01. A range is two conditions: created_at=gte.2026-11-01&created_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send created_at=eq.<value> for a literal. */
                 created_at?: string | string[];
-                /** @description Sort by id or created_at or occurred_at. Stored columns need only this list's read scope; derived fields need the scopes that show them. null sorts as the lowest value: first in asc, last in desc. Ties break on id in the same direction. Newest first: sort=created_at&order=desc; for mail use sort=occurred_at&order=desc. Without sort the list is in ascending id order with UUID cursors. Paging is by keyset, not a snapshot: values can rise between pages (or fall), so a record may repeat in asc or be missed in desc. In descending mail date order, newly arrived mail ahead of the cursor is not seen; backfilled older mail behind it is. A complete walk uses the default order. An incremental walk also uses the default ascending id order. Mail created_at uses a temporary sort over the workspace's rows; id is indexed and follows capture order. */
-                sort?: "id" | "created_at" | "occurred_at";
+                /** @description Filter by updated_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: updated_at=gte.2026-11-01. A range is two conditions: updated_at=gte.2026-11-01&updated_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send updated_at=eq.<value> for a literal. */
+                updated_at?: string | string[];
+                /** @description Sort by id or created_at or updated_at or occurred_at. Stored columns need only this list's read scope; derived fields need the scopes that show them. null sorts as the lowest value: first in asc, last in desc. Ties break on id in the same direction. Newest first: sort=created_at&order=desc; for mail use sort=occurred_at&order=desc. Without sort the list is in ascending id order with UUID cursors. Paging is by keyset, not a snapshot: values can rise between pages (or fall), so a record may repeat in asc or be missed in desc. In descending mail date order, newly arrived mail ahead of the cursor is not seen; backfilled older mail behind it is. A complete walk uses the default order. An incremental walk also uses the default ascending id order. Mail created_at uses a temporary sort over the workspace's rows; id is indexed and follows capture order. */
+                sort?: "id" | "created_at" | "updated_at" | "occurred_at";
                 /** @description Sort direction: asc (default) or desc. Needs sort. */
                 order?: "asc" | "desc";
             };
@@ -3687,12 +3695,16 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             /** @enum {string} */
-                            kind: "message" | "reaction";
+                            kind: "message" | "reaction" | "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment";
                             /** @enum {string} */
-                            channel: "email" | "form";
+                            channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
                             /** @enum {string} */
                             direction: "inbound" | "outbound";
                             occurred_at: string;
+                            /** @enum {string} */
+                            origin: "captured" | "logged";
+                            summary: string | null;
+                            external_ref: string | null;
                             /** Format: uuid */
                             thread_id: string | null;
                             /** Format: uuid */
@@ -3707,6 +3719,7 @@ export interface operations {
                             /** Format: uuid */
                             created_by: string;
                             created_at: string;
+                            updated_at: string;
                         }[];
                         /** @description Opaque cursor for the next page, or null at the end. Pass it back as after, with the same sort and order. */
                         next_cursor: string | null;
@@ -3738,12 +3751,16 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         /** @enum {string} */
-                        kind: "message" | "reaction";
+                        kind: "message" | "reaction" | "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment";
                         /** @enum {string} */
-                        channel: "email" | "form";
+                        channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
                         /** @enum {string} */
                         direction: "inbound" | "outbound";
                         occurred_at: string;
+                        /** @enum {string} */
+                        origin: "captured" | "logged";
+                        summary: string | null;
+                        external_ref: string | null;
                         /** Format: uuid */
                         thread_id: string | null;
                         /** Format: uuid */
@@ -3758,6 +3775,7 @@ export interface operations {
                         /** Format: uuid */
                         created_by: string;
                         created_at: string;
+                        updated_at: string;
                         associations?: {
                             /** Format: uuid */
                             id: string;
@@ -9991,7 +10009,7 @@ export type WorkspaceOperations = {
   'interactions.list': {
     namespace: 'interactions'
     method: 'list'
-    args: WithFilters<ArgsOf<ApiDocument.operations['interactions.list']>, { 'kind': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'channel': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'direction': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'thread_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'message_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'occurred_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    args: WithFilters<ArgsOf<ApiDocument.operations['interactions.list']>, { 'kind': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'channel': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'direction': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'origin': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'thread_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'message_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'occurred_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'summary': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'external_ref': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
     result: ResultOf<ApiDocument.operations['interactions.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['interactions.list'], 200>>
     proposable: false

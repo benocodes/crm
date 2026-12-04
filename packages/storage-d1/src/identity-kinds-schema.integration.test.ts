@@ -1,18 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { MIGRATIONS } from './migrations-manifest.js'
 import type { D1Like } from './binding.js'
-import {
-  clearD1,
-  createMigrationTracker,
-  MIGRATIONS_DIR,
-  openLocalD1,
-  recordMigrations,
-  splitStatements,
-  type LocalD1,
-} from './test/index.js'
-import { readMigrationState } from './migration-state.js'
+import { clearD1, MIGRATIONS_DIR, openLocalD1, splitStatements, type LocalD1 } from './test/index.js'
 import { seedDeployment, seedPrincipal } from './test/seed.js'
 
 // [[CORE721]] (D5, D6, D7, D13, D15) as the final schema, which the CRM genesis builds on its own ([[CORE758]] D1, D3): `identity_kinds` seeded with every kind
@@ -49,7 +39,7 @@ const all = async <T = Record<string, unknown>>(d1: D1Like, text: string, ...bin
       .bind(...binds)
       .all()
   ).results ?? []) as T[]
-/** A database built from the one-entry manifest and nothing else. */
+/** A database built from the genesis file and nothing else. */
 async function openFromGenesis(name: string): Promise<LocalD1> {
   const local = await openLocalD1([name], { migrate: false })
   await run(local.bindings[name]!, sqlOf(GENESIS))
@@ -70,25 +60,6 @@ const insert = (d1: D1Like, table: string, row: Record<string, unknown>) => {
       (e: Error) => e.message,
     )
 }
-
-// ---------------------------------------------------------------------------------------------------------------------
-// The manifest
-describe('the CRM manifest is the genesis alone', () => {
-  it('has exactly one entry, and a database built from it is behind with an empty tracker and current with the entry recorded', async () => {
-    const chain = MIGRATIONS.map((m) => m.name)
-    expect(chain).toEqual([GENESIS])
-    const local = await openFromGenesis('S')
-    try {
-      const d1 = local.bindings.S!
-      await createMigrationTracker(d1)
-      expect((await readMigrationState(d1, chain)).status).toBe('behind')
-      await recordMigrations(d1, chain)
-      expect((await readMigrationState(d1, chain)).status).toBe('current')
-    } finally {
-      await local.dispose()
-    }
-  })
-})
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The structure

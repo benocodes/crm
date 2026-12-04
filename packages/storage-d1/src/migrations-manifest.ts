@@ -4,4 +4,5 @@
 // the same change that creates it.
 export const MIGRATIONS: readonly { readonly name: string; readonly sha256: string }[] = [
   { name: '0001_genesis.sql', sha256: '9e398125015c23f40bb939e2a1e83a5e5bb21aee3017aba27f836e3597f3819d' },
+  { name: '0002_logged_interactions.sql', sha256: 'bade735efda64a132a81151b9c2085ee33518019adf0fc0dd89a78129ba07221' },
 ]

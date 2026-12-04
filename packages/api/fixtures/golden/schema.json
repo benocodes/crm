@@ -1471,6 +1471,32 @@
                 ]
               },
               {
+                "name": "association_relations",
+                "origin": "built_in",
+                "archived": false,
+                "label": "Association relations",
+                "description": "The kinds of link between two records: one row per relation the deployment accepts, referenced by associations.relation. Reference data added only by migrations; no operation reads or writes it.",
+                "associable": false,
+                "resource": null,
+                "columns": [
+                  {
+                    "name": "relation",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": false,
+                    "primary_key": true,
+                    "default": null,
+                    "label": "Relation",
+                    "description": "The relation name, for example related_to.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  }
+                ],
+                "derived": [],
+                "foreign_keys": []
+              },
+              {
                 "name": "associations",
                 "origin": "built_in",
                 "archived": false,
@@ -1552,10 +1578,13 @@
                     "primary_key": false,
                     "default": "'related_to'",
                     "label": "Relation",
-                    "description": "The kind of link; only related_to exists today.",
+                    "description": "The kind of link, a row of association_relations; only related_to exists today.",
                     "values": null,
                     "exposed": false,
-                    "references": null
+                    "references": {
+                      "table": "association_relations",
+                      "column": "relation"
+                    }
                   },
                   {
                     "name": "created_by",
@@ -1620,6 +1649,14 @@
                     "references": {
                       "table": "principals",
                       "columns": ["id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["relation"],
+                    "references": {
+                      "table": "association_relations",
+                      "columns": ["relation"]
                     },
                     "on_delete": "NO ACTION"
                   }
@@ -1880,7 +1917,7 @@
                     "primary_key": true,
                     "default": null,
                     "label": "Channel",
-                    "description": "The channel name, for example email or form.",
+                    "description": "The channel name, for example email or linkedin.",
                     "values": null,
                     "exposed": false,
                     "references": null
@@ -4675,7 +4712,7 @@
                     "primary_key": true,
                     "default": null,
                     "label": "Kind",
-                    "description": "The kind name, for example message or reaction.",
+                    "description": "The kind name, for example message or meeting.",
                     "values": null,
                     "exposed": false,
                     "references": null
@@ -4827,7 +4864,7 @@
                 "origin": "built_in",
                 "archived": false,
                 "label": "Interactions",
-                "description": "Something that happened between the organisation and others, on a timeline. Today each interaction is a message or reaction.",
+                "description": "Something that happened between the organisation and others, on a timeline. Captured rows come from a connected channel and never change; today they are all messages or reactions.",
                 "associable": true,
                 "resource": {
                   "name": "interactions",
@@ -4844,6 +4881,11 @@
                     },
                     {
                       "name": "created_at",
+                      "kind": "timestamp",
+                      "indexed": false
+                    },
+                    {
+                      "name": "updated_at",
                       "kind": "timestamp",
                       "indexed": false
                     },
@@ -4895,6 +4937,30 @@
                       "description": "Filter by occurred_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: occurred_at=gte.2026-11-01. A range is two conditions: occurred_at=gte.2026-11-01&occurred_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send occurred_at=eq.<value> for a literal."
                     },
                     {
+                      "name": "origin",
+                      "custom": false,
+                      "kind": "text",
+                      "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "like", "ilike"],
+                      "indexed": false,
+                      "description": "Filter by origin (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: origin=ilike.*acme*. A range is two conditions: origin=gte.a&origin=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send origin=eq.<value> for a literal."
+                    },
+                    {
+                      "name": "summary",
+                      "custom": false,
+                      "kind": "text",
+                      "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "is", "like", "ilike"],
+                      "indexed": false,
+                      "description": "Filter by summary (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: summary=ilike.*acme*. A range is two conditions: summary=gte.a&summary=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send summary=eq.<value> for a literal."
+                    },
+                    {
+                      "name": "external_ref",
+                      "custom": false,
+                      "kind": "text",
+                      "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "is", "like", "ilike"],
+                      "indexed": false,
+                      "description": "Filter by external_ref (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: external_ref=ilike.*acme*. A range is two conditions: external_ref=gte.a&external_ref=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send external_ref=eq.<value> for a literal."
+                    },
+                    {
                       "name": "thread_id",
                       "custom": false,
                       "kind": "uuid",
@@ -4925,6 +4991,14 @@
                       "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in"],
                       "indexed": false,
                       "description": "Filter by created_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: created_at=gte.2026-11-01. A range is two conditions: created_at=gte.2026-11-01&created_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send created_at=eq.<value> for a literal."
+                    },
+                    {
+                      "name": "updated_at",
+                      "custom": false,
+                      "kind": "timestamp",
+                      "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in"],
+                      "indexed": false,
+                      "description": "Filter by updated_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: updated_at=gte.2026-11-01. A range is two conditions: updated_at=gte.2026-11-01&updated_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send updated_at=eq.<value> for a literal."
                     },
                     {
                       "name": "identity_id",
@@ -4967,8 +5041,18 @@
                     "primary_key": false,
                     "default": null,
                     "label": "Kind",
-                    "description": "message or reaction.",
-                    "values": ["message", "reaction"],
+                    "description": "A row of interaction_kinds: message and reaction are captured; meeting, call, dm, follow, connection_request, connection_accepted and comment are for logged rows.",
+                    "values": [
+                      "message",
+                      "reaction",
+                      "meeting",
+                      "call",
+                      "dm",
+                      "follow",
+                      "connection_request",
+                      "connection_accepted",
+                      "comment"
+                    ],
                     "exposed": true,
                     "references": {
                       "table": "interaction_kinds",
@@ -4983,8 +5067,8 @@
                     "primary_key": false,
                     "default": null,
                     "label": "Channel",
-                    "description": "The channel it happened on: email or form.",
-                    "values": ["email", "form"],
+                    "description": "Where it happened: a row of channels. Capture writes email or form.",
+                    "values": ["email", "form", "linkedin", "x", "github", "discord", "phone", "video", "in_person"],
                     "exposed": true,
                     "references": {
                       "table": "channels",
@@ -4999,7 +5083,7 @@
                     "primary_key": false,
                     "default": null,
                     "label": "Thread id",
-                    "description": "The thread of the underlying message.",
+                    "description": "The thread of the underlying message; null for a logged row.",
                     "values": null,
                     "exposed": true,
                     "references": {
@@ -5015,7 +5099,7 @@
                     "primary_key": false,
                     "default": null,
                     "label": "Message id",
-                    "description": "The underlying message.",
+                    "description": "The underlying message; null for a logged row.",
                     "values": null,
                     "exposed": true,
                     "references": {
@@ -5076,6 +5160,71 @@
                     "description": "When the row was created.",
                     "values": null,
                     "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "summary",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": true,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Summary",
+                    "description": "A short text of what happened, at most 2000 characters; null when none was given.",
+                    "values": null,
+                    "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "external_ref",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": true,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "External ref",
+                    "description": "The reference the recorder gave to avoid logging one touch twice, unique per channel among live rows; null when none was given.",
+                    "values": null,
+                    "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "origin",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": "'captured'",
+                    "label": "Origin",
+                    "description": "captured (from a connected channel) or logged (recorded through the API).",
+                    "values": ["captured", "logged"],
+                    "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "updated_at",
+                    "type": "TEXT",
+                    "kind": "timestamp",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": "'1970-01-01T00:00:00.000Z'",
+                    "label": "Updated at",
+                    "description": "When the row last changed; equal to created_at for a captured row.",
+                    "values": null,
+                    "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "deleted_at",
+                    "type": "TEXT",
+                    "kind": "timestamp",
+                    "nullable": true,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Deleted at",
+                    "description": "When a logged row was deleted; null while it is live, and always null for a captured row.",
+                    "values": null,
+                    "exposed": false,
                     "references": null
                   }
                 ],
@@ -5766,8 +5915,8 @@
                     "primary_key": false,
                     "default": null,
                     "label": "Channel",
-                    "description": "The channel the message arrived on: email or form.",
-                    "values": ["email", "form"],
+                    "description": "The channel the message arrived on: a row of channels. Capture writes email or form.",
+                    "values": ["email", "form", "linkedin", "x", "github", "discord", "phone", "video", "in_person"],
                     "exposed": true,
                     "references": {
                       "table": "channels",
@@ -7377,8 +7526,8 @@
                     "primary_key": false,
                     "default": null,
                     "label": "Channel",
-                    "description": "Where the conversation happens: email or form.",
-                    "values": ["email", "form"],
+                    "description": "Where the conversation happens: a row of channels. Capture writes email or form.",
+                    "values": ["email", "form", "linkedin", "x", "github", "discord", "phone", "video", "in_person"],
                     "exposed": true,
                     "references": {
                       "table": "channels",

@@ -18,6 +18,7 @@ import { ApiError } from '../errors.js'
 import { eventStatement } from '../outbox.js'
 import { parseInput } from '../resources/define.js'
 import { formatScope } from '../scopes.js'
+import { ASSOCIATION_RELATIONS } from '../vocabularies.js'
 import type { AnyResource, TenantOperation } from '../registry.js'
 import { afterOf, receipt, resultStep, selectRecord, toRecord } from '../storage/crud.js'
 import type { PreparedEnv } from '../storage/definition.js'
@@ -48,7 +49,7 @@ const createBody = z.strictObject({
   a_id: z.uuid(),
   b_type: z.string().max(64),
   b_id: z.uuid(),
-  relation: z.literal('related_to').optional(),
+  relation: z.enum(ASSOCIATION_RELATIONS).optional(),
 })
 const listQuery = z.object({
   type: z.string().max(64),
@@ -60,7 +61,7 @@ const listQuery = z.object({
 const recordSchema = associations.record
 export const listItem = z.object({
   id: z.uuid(),
-  relation: z.enum(['related_to']),
+  relation: z.enum(ASSOCIATION_RELATIONS),
   neighbour_type: z.string(),
   neighbour_id: z.uuid(),
   created_by: z.uuid(),
@@ -108,7 +109,8 @@ export function createAssociation(
   types: EndpointTypes,
   input: unknown,
 ): PreparedOperation<AssociationRecord> {
-  const body = parseInput(createBody, input) as { a_type: string; a_id: string; b_type: string; b_id: string }
+  const body = parseInput(createBody, input) as z.infer<typeof createBody>
+  const relation = body.relation ?? 'related_to'
   const typeA = endpointType(types, body.a_type, 'a_type')
   const typeB = endpointType(types, body.b_type, 'b_type')
   if (!mayLink(typeA, typeB)) {
@@ -138,7 +140,7 @@ export function createAssociation(
       .selectFrom('associations')
       .select(sql<string>`${A('id')}`.as('id'))
       .where(
-        sql<SqlBool>`${A('a_type')} = ${lo.type} and ${A('a_id')} = ${lo.id} and ${A('b_type')} = ${hi.type} and ${A('b_id')} = ${hi.id} and ${A('relation')} = 'related_to'`,
+        sql<SqlBool>`${A('a_type')} = ${lo.type} and ${A('a_id')} = ${lo.id} and ${A('b_type')} = ${hi.type} and ${A('b_id')} = ${hi.id} and ${A('relation')} = ${relation}`,
       )
       .where(sql<SqlBool>`${A('deleted_at')} is null`)
   return defineOperation<AssociationRecord>({
@@ -163,7 +165,7 @@ export function createAssociation(
         ['a_id', 'uuid', lo.id],
         ['b_type', 'text', hi.type],
         ['b_id', 'uuid', hi.id],
-        ['relation', 'text', 'related_to'],
+        ['relation', 'text', relation],
       ]
       // The commit-time assertion (D4): both endpoints must still be live when the batch runs, or the insert applies to no row and the unit aborts.
       const insert = loose(qc)

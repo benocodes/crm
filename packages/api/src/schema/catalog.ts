@@ -126,7 +126,7 @@ export const CATALOG: Catalog = {
       description:
         'The channels a conversation can arrive through: one row per channel the deployment accepts, referenced by threads.channel, messages.channel and interactions.channel. Reference data added only by migrations; no operation reads or writes it.',
       columns: {
-        channel: 'The channel name, for example email or form.',
+        channel: 'The channel name, for example email or linkedin.',
       },
     },
     message_kinds: {
@@ -142,7 +142,7 @@ export const CATALOG: Catalog = {
       description:
         'The kinds of interaction on a timeline: one row per kind the deployment accepts, referenced by interactions.kind. Reference data added only by migrations; no operation reads or writes it.',
       columns: {
-        kind: 'The kind name, for example message or reaction.',
+        kind: 'The kind name, for example message or meeting.',
       },
     },
     connection_providers: {
@@ -151,6 +151,14 @@ export const CATALOG: Catalog = {
         'The providers an account can be connected through: one row per provider the deployment accepts, referenced by connections.provider. Reference data added only by migrations; no operation reads or writes it.',
       columns: {
         provider: 'The provider name, for example google.',
+      },
+    },
+    association_relations: {
+      label: 'Association relations',
+      description:
+        'The kinds of link between two records: one row per relation the deployment accepts, referenced by associations.relation. Reference data added only by migrations; no operation reads or writes it.',
+      columns: {
+        relation: 'The relation name, for example related_to.',
       },
     },
     users: {
@@ -199,7 +207,7 @@ export const CATALOG: Catalog = {
       label: 'Threads',
       description: 'A conversation: the messages that belong together, on one channel.',
       columns: {
-        channel: 'Where the conversation happens: email or form.',
+        channel: 'Where the conversation happens: a row of channels. Capture writes email or form.',
         subject: 'The conversation subject, if the channel has one.',
       },
     },
@@ -209,7 +217,7 @@ export const CATALOG: Catalog = {
         'One captured message (or reaction) in a thread. The body is not in the database: content_key points at stored content.',
       columns: {
         thread_id: 'The thread the message belongs to.',
-        channel: 'The channel the message arrived on: email or form.',
+        channel: 'The channel the message arrived on: a row of channels. Capture writes email or form.',
         kind: 'message or reaction.',
         external_id: "The channel's own id for the message (for email, the Message-ID header).",
         in_reply_to: 'The external id of the message this one replies to, if any.',
@@ -224,14 +232,20 @@ export const CATALOG: Catalog = {
     interactions: {
       label: 'Interactions',
       description:
-        'Something that happened between the organisation and others, on a timeline. Today each interaction is a message or reaction.',
+        'Something that happened between the organisation and others, on a timeline. Captured rows come from a connected channel and never change; today they are all messages or reactions.',
       columns: {
-        kind: 'message or reaction.',
-        channel: 'The channel it happened on: email or form.',
+        kind: 'A row of interaction_kinds: message and reaction are captured; meeting, call, dm, follow, connection_request, connection_accepted and comment are for logged rows.',
+        channel: 'Where it happened: a row of channels. Capture writes email or form.',
         direction: "inbound or outbound, from the organisation's point of view.",
         occurred_at: 'When it happened.',
-        thread_id: 'The thread of the underlying message.',
-        message_id: 'The underlying message.',
+        thread_id: 'The thread of the underlying message; null for a logged row.',
+        message_id: 'The underlying message; null for a logged row.',
+        summary: 'A short text of what happened, at most 2000 characters; null when none was given.',
+        external_ref:
+          'The reference the recorder gave to avoid logging one touch twice, unique per channel among live rows; null when none was given.',
+        origin: 'captured (from a connected channel) or logged (recorded through the API).',
+        updated_at: 'When the row last changed; equal to created_at for a captured row.',
+        deleted_at: 'When a logged row was deleted; null while it is live, and always null for a captured row.',
       },
     },
     interaction_participants: {
@@ -487,7 +501,7 @@ export const CATALOG: Catalog = {
         a_id: 'Record id of the first end.',
         b_type: 'Table of the second end.',
         b_id: 'Record id of the second end.',
-        relation: 'The kind of link; only related_to exists today.',
+        relation: 'The kind of link, a row of association_relations; only related_to exists today.',
       },
     },
   },

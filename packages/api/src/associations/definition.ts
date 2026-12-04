@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Scope } from '../scopes.js'
+import { ASSOCIATION_RELATIONS } from '../vocabularies.js'
 import { readActionOf, scopeResourceOf } from '../resources/define.js'
 import { columnKindsOf, definePreparedResource, type PreparedResource } from '../storage/definition.js'
 
@@ -21,7 +22,7 @@ export const associations = definePreparedResource({
     a_id: z.uuid(),
     b_type: z.string(),
     b_id: z.uuid(),
-    relation: z.enum(['related_to']),
+    relation: z.enum(ASSOCIATION_RELATIONS),
     created_by: z.uuid(),
     created_at: z.string(),
     updated_at: z.string(),
@@ -33,7 +34,7 @@ export type AssociationRecord = {
   a_id: string
   b_type: string
   b_id: string
-  relation: 'related_to'
+  relation: (typeof ASSOCIATION_RELATIONS)[number]
   created_by: string
   created_at: string
   updated_at: string
@@ -45,7 +46,7 @@ export interface EndpointType {
   readonly type: string
   /** The read scope needed to see rows of the type (a thread's is `messages:read_metadata`). */
   readonly read: Scope
-  /** Whether rows have `deleted_at` (threads and interactions have no `deleted_at`: they are live when they exist). */
+  /** Whether rows have `deleted_at` (a thread has none: it is live when it exists). */
   readonly softDeletes: boolean
   /** [[CORE129]] D8: the only types this one may be linked to; absent means any associable type. */
   readonly neighbours?: readonly string[]

@@ -40,14 +40,12 @@ const insert = (table: string, row: Record<string, unknown>) => {
   )
 }
 const one = async (text: string, ...binds: unknown[]) =>
-  (
-    (
-      await d1
-        .prepare(text)
-        .bind(...binds)
-        .all()
-    ).results ?? []
-  )[0] as Record<string, unknown> | undefined
+  ((
+    await d1
+      .prepare(text)
+      .bind(...binds)
+      .all()
+  ).results ?? [])[0] as Record<string, unknown> | undefined
 
 let seq = 100
 /** A logged call with no thread or message. */
@@ -130,7 +128,12 @@ describe('captured rows are fixed (D9: triggers)', () => {
 
   it('an UPDATE of a logged row is accepted, soft delete included', async () => {
     expect(
-      await attempt(`UPDATE interactions SET summary = 'x', occurred_at = ?, updated_at = ? WHERE id = ?`, LATER, LATER, LOGGED),
+      await attempt(
+        `UPDATE interactions SET summary = 'x', occurred_at = ?, updated_at = ? WHERE id = ?`,
+        LATER,
+        LATER,
+        LOGGED,
+      ),
     ).toBeNull()
     expect(await attempt('UPDATE interactions SET deleted_at = ? WHERE id = ?', LATER, LOGGED)).toBeNull()
   })
@@ -190,9 +193,19 @@ describe('the row CHECKs (D1, D1a)', () => {
 
   it('origin is closed, and defaults to captured with the constant updated_at that every writer overrides', async () => {
     expect(await insert('interactions', logged({ origin: 'imported' }))).toMatch(/interactions_origin/)
-    const row = { id: id(seq++), kind: 'call', channel: 'phone', direction: 'inbound', occurred_at: AT, created_by: USER, created_at: AT }
+    const row = {
+      id: id(seq++),
+      kind: 'call',
+      channel: 'phone',
+      direction: 'inbound',
+      occurred_at: AT,
+      created_by: USER,
+      created_at: AT,
+    }
     expect(await insert('interactions', row)).toBeNull()
-    expect(await one('SELECT origin, summary, external_ref, updated_at, deleted_at FROM interactions WHERE id = ?', row.id)).toEqual({
+    expect(
+      await one('SELECT origin, summary, external_ref, updated_at, deleted_at FROM interactions WHERE id = ?', row.id),
+    ).toEqual({
       origin: 'captured',
       summary: null,
       external_ref: null,
@@ -202,7 +215,9 @@ describe('the row CHECKs (D1, D1a)', () => {
   })
 
   it('summary is 1 to 2000 characters and external_ref 1 to 500, or null', async () => {
-    expect(await insert('interactions', logged({ summary: 'x'.repeat(2000), external_ref: 'r'.repeat(500) }))).toBeNull()
+    expect(
+      await insert('interactions', logged({ summary: 'x'.repeat(2000), external_ref: 'r'.repeat(500) })),
+    ).toBeNull()
     for (const [column, value] of [
       ['summary', ''],
       ['summary', 'x'.repeat(2001)],
@@ -215,8 +230,12 @@ describe('the row CHECKs (D1, D1a)', () => {
   })
 
   it('updated_at and deleted_at are timestamps', async () => {
-    expect(await insert('interactions', logged({ updated_at: 'now' }))).toMatch(/interactions_updated_at_timestamp/)
-    expect(await insert('interactions', logged({ deleted_at: 'now' }))).toMatch(/interactions_deleted_at_timestamp/)
+    expect(await insert('interactions', logged({ updated_at: '2026-12-04' }))).toMatch(
+      /interactions_updated_at_timestamp/,
+    )
+    expect(await insert('interactions', logged({ deleted_at: '2026-12-04' }))).toMatch(
+      /interactions_deleted_at_timestamp/,
+    )
   })
 })
 

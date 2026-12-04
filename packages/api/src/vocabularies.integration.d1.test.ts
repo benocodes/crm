@@ -8,13 +8,7 @@ import { interactions } from './resources/interactions.js'
 import { messages } from './resources/messages.js'
 import { threads } from './resources/threads.js'
 import { openD1Engine, type Engine } from './test/engines.js'
-import {
-  ASSOCIATION_RELATIONS,
-  CHANNELS,
-  CONNECTION_PROVIDERS,
-  INTERACTION_KINDS,
-  MESSAGE_KINDS,
-} from './index.js'
+import { ASSOCIATION_RELATIONS, CHANNELS, CONNECTION_PROVIDERS, INTERACTION_KINDS, MESSAGE_KINDS } from './index.js'
 
 // [[CORE773]] D8: one constant per open vocabulary, equal to its reference table's rows on a migrated database, and read by every runtime schema
 // over those values.

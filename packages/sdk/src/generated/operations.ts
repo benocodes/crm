@@ -3227,14 +3227,18 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "kind": "query",
       "channel": "query",
       "direction": "query",
+      "origin": "query",
       "thread_id": "query",
       "message_id": "query",
       "identity_id": "query",
       "contact_id": "query",
       "id": "query",
       "occurred_at": "query",
+      "summary": "query",
+      "external_ref": "query",
       "created_by": "query",
       "created_at": "query",
+      "updated_at": "query",
       "sort": "query",
       "order": "query"
     },
@@ -3274,6 +3278,21 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
         "max": 4
       },
       "direction": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "origin": {
         "kind": "text",
         "operators": [
           "eq",
@@ -3330,6 +3349,38 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
         ],
         "max": 4
       },
+      "summary": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "is",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "external_ref": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "is",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
       "created_by": {
         "kind": "uuid",
         "operators": [
@@ -3340,6 +3391,19 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
         "max": 4
       },
       "created_at": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in"
+        ],
+        "max": 4
+      },
+      "updated_at": {
         "kind": "timestamp",
         "operators": [
           "eq",

@@ -63,7 +63,13 @@ describe('0002 over a populated database (D22)', () => {
   it('keeps every earlier row and column, with the stated backfill, and no catalogue problem', async () => {
     const report = await proveUpgrade(options(step()))
     expect(report.foreignKeys).toBe(1)
-    expect(report.referencing).toEqual(['action_requests', 'interaction_participants', 'interactions', 'messages', 'threads'])
+    expect(report.referencing).toEqual([
+      'action_requests',
+      'interaction_participants',
+      'interactions',
+      'messages',
+      'threads',
+    ])
     expect(report.compared).toMatchObject({
       associations: 6,
       interactions: 3,
@@ -153,7 +159,8 @@ const upgraded = async <T>(sql: string, read: (d1: D1Like) => Promise<T>): Promi
     async ({ bindings }) => {
       const d1 = bindings.DB!
       await buildMigrationPrefix(d1, MIGRATIONS_DIR, THROUGH)
-      await d1.batch(splitStatements(sql).map((s) => d1.prepare(s)))
+      const statements = splitStatements(sql)
+      if (statements.length > 0) await d1.batch(statements.map((s) => d1.prepare(s)))
       return read(d1)
     },
     { migrate: false },

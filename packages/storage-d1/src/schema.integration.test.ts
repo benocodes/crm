@@ -631,7 +631,15 @@ describe('the messaging slice (CORE25 C1)', () => {
         'messages_preview_length',
         'messages_version_positive',
       ],
-      interactions: ['interactions_direction', 'interactions_kind_pointers'],
+      interactions: [
+        'interactions_direction',
+        'interactions_kind_pointers',
+        'interactions_summary_length', // CORE135 D1a, migration 0002
+        'interactions_external_ref_length',
+        'interactions_origin',
+        'interactions_logged_points_nowhere',
+        'interactions_captured_not_deleted',
+      ],
       files: ['files_size_nonnegative', 'files_sha256_hex'],
       interaction_participants: ['interaction_participants_name_length', 'interaction_participants_role'],
       message_attachments: [
@@ -664,7 +672,14 @@ describe('the messaging slice (CORE25 C1)', () => {
       ['ai', 'au', 'ad'].map((k) => `${t}_search_${k}`),
     )
     expect(trg.map((t) => t.name).sort()).toEqual(
-      [...CAPTURE.map((t) => `${t}_append_only`), 'events_no_update', 'events_no_delete', ...search].sort(),
+      [
+        ...CAPTURE.map((t) => `${t}_append_only`),
+        'interactions_no_delete', // CORE135 D9, migration 0002
+        'interaction_participants_captured_kept',
+        'events_no_update',
+        'events_no_delete',
+        ...search,
+      ].sort(),
     )
     for (const t of trg.filter((x) => x.name.endsWith('_append_only'))) expect(t.name).toBe(`${t.tbl_name}_append_only`)
   })

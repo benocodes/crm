@@ -9,6 +9,7 @@ import { bagColumnDescription } from '../storage/additional-props.js'
 import { aggregateDocument } from '../storage/aggregate.js'
 import { STATED_FILTER_COSTS } from '../storage/filter-costs.js'
 import { crudActions, readActionOf, resourcePath, scopeResourceOf } from '../resources/define.js'
+import { ASSOCIATION_RELATIONS } from '../vocabularies.js'
 import { AUTH_TABLE_PREFIX, CATALOG, HIDDEN_TABLES, defaultLabel, type Catalog } from './catalog.js'
 import type { SchemaDocument } from './document.js'
 import { KEY_SUFFIX } from '../custom/declaration.js'
@@ -279,7 +280,7 @@ export function buildSchemaDocument(input: BuildInput): SchemaDocument {
     tables,
     associations: {
       table: 'associations',
-      relations: ['related_to'],
+      relations: [...ASSOCIATION_RELATIONS],
       associable: input.resources
         .filter((d) => d.associable)
         .map((d) => d.table)

@@ -128,7 +128,8 @@ describe('associations table (CORE62, 0005)', () => {
   })
 
   it('an unknown relation is refused', async () => {
-    expect(await refuse(edge({ relation: 'champion' }))).toContain('associations_relation')
+    // [[CORE135]] D16: the relation is a key onto `association_relations`; SQLite's refusal names no constraint
+    expect(await refuse(edge({ relation: 'champion' }))).toContain('FOREIGN KEY constraint failed')
   })
 
   it('a second live edge for the pair is refused; a soft delete frees it', async () => {
