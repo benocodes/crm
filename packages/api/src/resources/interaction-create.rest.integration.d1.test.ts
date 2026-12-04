@@ -357,7 +357,8 @@ describe('references and counterpart (D5, planner 847.2)', () => {
   })
 
   it('an identity soft-deleted between plan and commit writes nothing', async () => {
-    k.beforeCommit(async () => void (await drop(them)))
+    // `us` is not the counterpart, so only the reference guard can see it go.
+    k.beforeCommit(async () => void (await drop(us)))
     const r = await log()
     expect([r.status, r.body.error?.code]).toEqual([400, 'invalid_reference'])
     expect(await counts()).toEqual(NOTHING)
