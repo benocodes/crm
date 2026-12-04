@@ -151,8 +151,9 @@ describe('the CRM reference tables ([[CORE773]] D11)', () => {
       expect((rows.results as { n: number }[])[0]!.n, name).toBeGreaterThan(0)
     }
   })
-  it('names the five tables', () => {
+  it('names the six tables', () => {
     expect([...CRM_REFERENCE_TABLES].sort()).toEqual([
+      'association_relations',
       'channels',
       'connection_providers',
       'identity_kinds',

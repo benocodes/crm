@@ -392,4 +392,20 @@ describe('capture integrity on d1', () => {
       expect(n).not.toBe(empty)
     })
   })
+
+  // [[CORE841]] ([[CORE135]] D1a): capture says where an interaction came from and stamps `updated_at` with the unit's clock, never the column default.
+  it('every captured interaction has origin captured and updated_at equal to created_at', async () => {
+    const { run } = setup([A, B])
+    await run(['pid-a', 'pid-b'])
+    const rows = await e.rows('interactions')
+    expect(rows).toHaveLength(2)
+    expect(rows.map((r) => [r.origin, r.updated_at, r.created_at])).toEqual([
+      ['captured', NOW, NOW],
+      ['captured', NOW, NOW],
+    ])
+    expect(rows.map((r) => [r.summary, r.external_ref, r.deleted_at])).toEqual([
+      [null, null, null],
+      [null, null, null],
+    ])
+  })
 })
