@@ -211,6 +211,9 @@ export interface D1WorkerEnv {
   GMAIL_SYNC?: GmailSyncInstances
 }
 
+/** What a purge request spends of the invocation ([[CHN870]] P5). */
+export const PURGE_REQUEST_COST = 0
+
 /** What the runtime hands `fetch` besides the request: only `waitUntil` is used ([[AGT8]] D49). */
 export interface ExecutionContextLike {
   waitUntil(promise: Promise<unknown>): void

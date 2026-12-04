@@ -32,6 +32,7 @@ export { openControlDb } from '@vibase/storage-d1'
 /** For the CLI's real-device-flow tests (a second package cannot import these directly): the Better Auth kit and the row seeds. */
 export { authKit, AUTH_BASE, AUTH_SECRET } from './auth-kit.js'
 export { seedAgent, seedMembership, seedPrincipal } from '@vibase/storage-d1/test/seed'
+export { seedMailbox, type SeededMailbox } from './mailbox.js'
 
 export interface WorkerD1 {
   readonly d1: D1Like
