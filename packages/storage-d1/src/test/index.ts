@@ -180,6 +180,9 @@ export async function clearD1(d1: D1Like): Promise<void> {
     'message_sources',
     'thread_sources',
     'forms',
+    // the purge tables name connections: objects first ([[CHN858]])
+    'connection_purge_objects',
+    'connection_purges',
     'connection_watches',
     'connection_sync_state',
     'connection_sync_cursors',
@@ -259,3 +262,4 @@ export async function forgetMigrations(d1: D1Like, names: readonly string[]): Pr
 export * from './conventions.js'
 export * from './reference-tables.js'
 export * from './upgrade.js'
+export * from './purge.js'
