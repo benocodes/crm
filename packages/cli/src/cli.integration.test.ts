@@ -50,6 +50,7 @@ beforeEach(async () => {
       'webhooks:read',
       'webhooks:write',
       'tasks:read',
+      'connections:read',
     ],
   })
   key = b.key
@@ -108,6 +109,29 @@ describe('against the D1 app', () => {
     JSON.parse(schema.stdout)
     noKey(me)
     noKey(schema)
+  })
+
+  it('connections list --state disconnected lists a disconnected mailbox with disconnected_at ([[CHN857]] D4)', async () => {
+    const owner = (await w.d1.prepare('select id from users').first()) as { id: string }
+    const at = '2026-11-01T10:00:00.000Z'
+    const identity = '0190b2c4-0000-7000-8000-0000000000a1'
+    const id = '0190b2c4-0000-7000-8000-0000000000a2'
+    await w.d1
+      .prepare(
+        "insert into identities (id, created_at, updated_at, created_by, kind, value, own) values (?, ?, ?, ?, 'email', 'gone@vibase.test', 1)",
+      )
+      .bind(identity, at, at, owner.id)
+      .run()
+    await w.d1
+      .prepare(
+        "insert into connections (id, created_at, updated_at, created_by, provider, account_id, identity_id, owner_id, status, granted_scopes, connected_at, deleted_at) values (?, ?, ?, ?, 'google', 'sub-gone', ?, ?, 'active', '[]', ?, ?)",
+      )
+      .bind(id, at, at, owner.id, identity, owner.id, at, at)
+      .run()
+    const r = await session()
+    expect(JSON.parse((await ok(r, ['connections', 'list'])).stdout).data).toEqual([])
+    const out = JSON.parse((await ok(r, ['connections', 'list', '--state', 'disconnected'])).stdout)
+    expect(out.data).toEqual([expect.objectContaining({ id, disconnected_at: at })])
   })
 
   it('create, get and list a contact', async () => {
