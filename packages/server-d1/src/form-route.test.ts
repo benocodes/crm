@@ -123,6 +123,30 @@ const send = (w: Workerd, path: string, o: Opts = {}) => {
 const HONEYPOT = new URLSearchParams({ email: 'x@example.com', _vb_hp: 'x' }).toString()
 const tripped = (w: Workerd, publicId: string, ip: string) => send(w, `/f/${publicId}`, { ip, body: HONEYPOT })
 
+/**
+ * Miniflare's `ratelimits` count in fixed windows of the wall clock (`floor(now / period)`) and a new window empties every bucket, so a burst that crosses a
+ * minute boundary is counted as two. Runs `burst` until one run lies inside one window; each run takes a form of its own, so no run inherits another's count.
+ * The burst only collects answers: the caller asserts on the run that counted.
+ */
+async function inOneWindow<T>(w: Workerd, burst: (publicId: string) => Promise<T>): Promise<T> {
+  const period = ratelimits.FORM_LIMITER!.simple.period * 1000
+  const window = () => Math.floor(Date.now() / period)
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const publicId = await seedForm(w)
+    const started = window()
+    const answers = await burst(publicId)
+    if (window() === started) return answers
+  }
+  throw new Error('no run of the burst fell inside one rate-limit window')
+}
+/** The statuses of `count` requests, one after another. */
+async function statuses(count: number, request: (i: number) => Promise<Response>): Promise<number[]> {
+  const out: number[] = []
+  for (let i = 0; i < count; i++) out.push((await request(i)).status)
+  return out
+}
+const LIMITED_AFTER = (allowed: number, status = 202) => [...Array<number>(allowed).fill(status), 429]
+
 describe('the route in the composed Worker (D1, P1, P2)', () => {
   let s: Started
   let id: string
@@ -179,28 +203,27 @@ describe('the route in the composed Worker (D1, P1, P2)', () => {
   })
 
   it('the connecting IP is CF-Connecting-IP: the 11th request from one address is limited and another address is not', async () => {
-    const own = await seedForm(s.w)
-    for (let i = 0; i < 10; i++) expect((await tripped(s.w, own, '192.0.2.10')).status, `request ${i + 1}`).toBe(202)
-    expect((await tripped(s.w, own, '192.0.2.10')).status).toBe(429)
-    expect((await tripped(s.w, own, '192.0.2.11')).status).toBe(202)
+    const got = await inOneWindow(s.w, async (own) => ({
+      one: await statuses(11, () => tripped(s.w, own, '192.0.2.10')),
+      another: (await tripped(s.w, own, '192.0.2.11')).status,
+    }))
+    expect(got).toEqual({ one: LIMITED_AFTER(10), another: 202 })
   })
 
   it('without the header the key is unknown:<public_id> (one shared bucket), and no other header is trusted for the IP', async () => {
-    const own = await seedForm(s.w)
     const ignored = (i: number): Record<string, string> => ({
       'x-forwarded-for': `203.0.113.${i}`,
       'x-real-ip': `203.0.113.${i}`,
       forwarded: `for=203.0.113.${i}`,
     })
-    for (let i = 0; i < 10; i++)
-      expect((await send(s.w, `/f/${own}`, { body: HONEYPOT, headers: ignored(i) })).status, `request ${i + 1}`).toBe(
-        202,
-      )
-    expect((await send(s.w, `/f/${own}`, { body: HONEYPOT, headers: ignored(99) })).status).toBe(429)
-    // an empty header is an absent one: the same bucket
-    expect((await send(s.w, `/f/${own}`, { body: HONEYPOT, ip: '' })).status).toBe(429)
-    // a real address has a bucket of its own
-    expect((await tripped(s.w, own, '192.0.2.12')).status).toBe(202)
+    const got = await inOneWindow(s.w, async (own) => ({
+      none: await statuses(11, (i) => send(s.w, `/f/${own}`, { body: HONEYPOT, headers: ignored(i) })),
+      // an empty header is an absent one: the same bucket
+      empty: (await send(s.w, `/f/${own}`, { body: HONEYPOT, ip: '' })).status,
+      // a real address has a bucket of its own
+      real: (await tripped(s.w, own, '192.0.2.12')).status,
+    }))
+    expect(got).toEqual({ none: LIMITED_AFTER(10), empty: 429, real: 202 })
   })
 
   it('without a TURNSTILE_SECRET_KEY the challenge is unavailable: 503, no siteverify call', async () => {
@@ -249,9 +272,11 @@ describe('the bindings, live from the real wrangler.jsonc (D7, P4)', () => {
 
   it('the 11th request in a window from one IP to one form answers 429 rate_limited with Retry-After: 60', async () => {
     const s = await start()
-    const id = await seedForm(s.w)
-    for (let i = 0; i < 10; i++) expect((await tripped(s.w, id, '192.0.2.30')).status).toBe(202)
-    const res = await tripped(s.w, id, '192.0.2.30')
+    const { before, res } = await inOneWindow(s.w, async (id) => ({
+      before: await statuses(10, () => tripped(s.w, id, '192.0.2.30')),
+      res: await tripped(s.w, id, '192.0.2.30'),
+    }))
+    expect(before).toEqual(Array(10).fill(202))
     expect(res.status).toBe(429)
     expect(res.headers.get('retry-after')).toBe('60')
     expect(((await res.json()) as any).error.code).toBe('rate_limited')
@@ -260,22 +285,25 @@ describe('the bindings, live from the real wrangler.jsonc (D7, P4)', () => {
 
   it('a preflight counts against the limiters too', async () => {
     const s = await start()
-    const id = await seedForm(s.w)
-    for (let i = 0; i < 10; i++)
-      expect((await send(s.w, `/f/${id}`, { method: 'OPTIONS', ip: '192.0.2.31' })).status).toBe(204)
-    expect((await send(s.w, `/f/${id}`, { method: 'OPTIONS', ip: '192.0.2.31' })).status).toBe(429)
+    const got = await inOneWindow(s.w, (id) =>
+      statuses(11, () => send(s.w, `/f/${id}`, { method: 'OPTIONS', ip: '192.0.2.31' })),
+    )
+    expect(got).toEqual(LIMITED_AFTER(10, 204))
   }, 60_000)
 
   it('11 requests from 11 IPs do not trip it; the per-form limit is 60 in a window, whatever the address', async () => {
     const s = await start()
-    const id = await seedForm(s.w)
-    for (let i = 1; i <= 60; i++) expect((await tripped(s.w, id, `198.18.0.${i}`)).status, `request ${i}`).toBe(202)
-    const res = await tripped(s.w, id, '198.18.0.200')
+    const { before, res, other } = await inOneWindow(s.w, async (id) => {
+      const before = await statuses(60, (i) => tripped(s.w, id, `198.18.0.${i + 1}`))
+      const res = await tripped(s.w, id, '198.18.0.200')
+      // another form has its own count
+      const other = (await tripped(s.w, await seedForm(s.w), '198.18.0.200')).status
+      return { before, res, other }
+    })
+    expect(before).toEqual(Array(60).fill(202))
     expect(res.status).toBe(429)
     expect(res.headers.get('retry-after')).toBe('60')
-    // another form has its own count
-    const other = await seedForm(s.w)
-    expect((await tripped(s.w, other, '198.18.0.200')).status).toBe(202)
+    expect(other).toBe(202)
   }, 120_000)
 
   it('with no bindings the route serves unthrottled', async () => {
