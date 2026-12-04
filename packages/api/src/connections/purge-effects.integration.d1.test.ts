@@ -94,15 +94,18 @@ describe('everything D6 names, and the connection rows, stays exactly as it was'
       origin: 'logged',
       summary: 'Called',
     })
-    await e.insert('interaction_participants', {
-      interaction_id: logged.id,
-      identity_id: removedOnly!.id,
-      role: 'from',
-    })
+    const [jane] = await all(e, "select id from identities where value = 'jane@acme.test'")
+    await e.insert('interaction_participants', { interaction_id: logged.id, identity_id: jane!.id, role: 'from' })
     await e.insert('identities', { kind: 'email', value: 'unattached@acme.test', contact_id: null, own: false })
     await kit.disconnect()
 
     // The contact capture created from removed mail only, and its identity, are there to be kept.
+    const named = await all(
+      e,
+      'select m.external_id from interaction_participants p join interactions i on i.id = p.interaction_id join messages m on m.id = i.message_id where p.identity_id = ?',
+      removedOnly!.id,
+    )
+    expect(named).toEqual([{ external_id: 'm8@purge.test' }])
     expect(removedOnly!.contact_id).toBeTruthy()
     const loggedBefore = await rowsById('interactions', [logged.id])
     const loggedParticipants = await all(
