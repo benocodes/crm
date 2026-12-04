@@ -46,7 +46,19 @@ describe.each(kinds)('ObjectStore (%s)', (name, make) => {
     await expect(store.delete('zzz')).resolves.toBeUndefined()
     for (const k of ['a', 'b', 'c']) expect(await store.get(k)).toBeNull()
   })
+  it('list: every key under the prefix and no other, empty for an unknown prefix', async () => {
+    const store = make()
+    for (const k of ['a/1', 'a/2/x', 'ab/3', 'b/a/4']) await store.put(k, 'x')
+    expect((await store.list('a/')).sort()).toEqual(['a/1', 'a/2/x'])
+    expect(await store.list('zzz/')).toEqual([])
+  })
   if (name === 'r2') {
+    it('list pages to the end', async () => {
+      const store = r2ObjectStore(fakeR2Bucket({ listPageSize: 2 }))
+      const keys = Array.from({ length: 7 }, (_, i) => `p/${i}`)
+      for (const k of keys) await store.put(k, 'x')
+      expect((await store.list('p/')).sort()).toEqual(keys)
+    })
     it('passes the content type to the bucket', async () => {
       const bucket = fakeR2Bucket()
       await r2ObjectStore(bucket).put('k', 'x', { contentType: 'text/plain' })

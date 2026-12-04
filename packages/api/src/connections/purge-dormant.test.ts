@@ -3,10 +3,11 @@ import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-// [[CHN859]] P6: the purge engine is dormant. Nothing outside tests imports its module or calls `runPurge`. #860, which adds the caller, deletes this file.
+// [[CHN859]] P6: the purge engine is dormant. Nothing outside tests imports its module or calls `runPurge` or the objects phase,
+// `runPurgeObjects` ([[CHN864]] P7). #860, which adds the caller, deletes this file.
 const PACKAGES = fileURLToPath(new URL('../../../', import.meta.url))
 const ENGINE = 'api/src/connections/purge-engine.ts'
-const USE = /(?:from|import)\s*\(?\s*['"][^'"]*purge-engine(?:\.js)?['"]|\brunPurge\s*\(/
+const USE = /(?:from|import)\s*\(?\s*['"][^'"]*purge-engine(?:\.js)?['"]|\brunPurge(?:Objects)?\s*\(/
 
 function sources(): string[] {
   const out: string[] = []
@@ -40,6 +41,7 @@ describe('the purge engine has no caller outside tests (P6)', () => {
     ["export * from './connections/purge-engine.js'"],
     ["const m = await import('./purge-engine.js')"],
     ['await runPurge(binding, id)'],
+    ['await runPurgeObjects(binding, id, objects)'],
   ])('the pattern catches %s', (line) => {
     expect(USE.test(line)).toBe(true)
   })

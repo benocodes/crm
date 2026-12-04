@@ -684,3 +684,13 @@ export async function runPurge(
     await execute(binding, identity, chunk(internalEnv(options), purgeId, ids))
   }
 }
+
+// RED STUB
+export async function runPurgeObjects(
+  _binding: D1Binding,
+  _purgeId: string,
+  _objects: unknown,
+  _options: { maxKeys?: number } = {},
+): Promise<{ phase: 'messages' | 'threads' | 'objects' | 'done' }> {
+  return { phase: 'done' }
+}

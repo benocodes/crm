@@ -18,7 +18,8 @@ export type FakeR2Bucket = R2BucketLike & {
   calls: FakeR2Call[]
 }
 
-export function fakeR2Bucket(): FakeR2Bucket {
+/** `listPageSize` caps one `list` answer (R2 caps at 1000 and may answer fewer), so a test meets real paging. */
+export function fakeR2Bucket(options: { listPageSize?: number } = {}): FakeR2Bucket {
   const objects = new Map<string, Uint8Array>()
   const contentTypes = new Map<string, string | undefined>()
   const gets: string[] = []
@@ -84,6 +85,14 @@ export function fakeR2Bucket(): FakeR2Bucket {
         size: copy.byteLength,
         ...(contentType === undefined ? {} : { httpMetadata: { contentType } }),
       }
+    },
+    async list({ prefix = '', cursor, limit = 1000 } = {}) {
+      const size = Math.min(limit, options.listPageSize ?? 1000)
+      // Like R2: lexicographic order, and the cursor is a position after the last key answered, so deletes do not skip keys.
+      const rest = [...objects.keys()].filter((k) => k.startsWith(prefix) && (!cursor || k > cursor)).sort()
+      const page = rest.slice(0, size)
+      const truncated = rest.length > page.length
+      return { objects: page.map((key) => ({ key })), truncated, ...(truncated ? { cursor: page.at(-1)! } : {}) }
     },
     async delete(keys) {
       for (const k of Array.isArray(keys) ? keys : [keys]) {
