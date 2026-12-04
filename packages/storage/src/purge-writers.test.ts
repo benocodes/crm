@@ -6,14 +6,17 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 // [[CHN858]] P5 ([[CHN857]] D10, D12): only the purge chunk may stage ids or change a stored event. The database refuses a delete of captured rows and an
 // update of `events` unless the id is staged, so a writer of `purge_staged` is what can lift the guards: this scan fails on any non-test file under a
-// package's `src/` or `scripts/` that inserts into or deletes from `purge_staged`, or updates `events`. The allow-list is empty until the purge engine
-// (#859) adds its chunk.
+// package's `src/` or `scripts/` that inserts into or deletes from `purge_staged`, or updates `events`. The allow-list holds the purge engine's module
+// alone ([[CHN859]]).
 // It also refuses REPLACE conflict resolution on ANY table, with no allow-list (decision 858.15): SQLite fires no delete or update trigger for the row a
 // REPLACE removes (recursive triggers are off), so such a write would pass every guard.
 const PACKAGES = fileURLToPath(new URL('../../', import.meta.url))
 
 /** Files (relative to `packages/`) allowed to write `purge_staged` or `events`, each with its reason. */
-const ALLOWED: Record<string, string> = {}
+const ALLOWED: Record<string, string> = {
+  'api/src/connections/purge-engine.ts':
+    "the purge chunk (CHN857 D10, D12, D15): it stages and unstages its ids in purge_staged and scrubs the removed records' events, nothing else",
+}
 
 const TABLE = (name: string) => `["'\`]?(?:main\\.)?["'\`]?${name}["'\`]?(?![\\w])`
 const PATTERNS: readonly RegExp[] = [
