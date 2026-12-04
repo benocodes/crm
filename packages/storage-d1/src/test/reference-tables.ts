@@ -10,4 +10,5 @@ export const CRM_REFERENCE_TABLES: readonly string[] = [
   'interaction_kinds',
   'connection_providers',
   'association_relations',
+  'message_categories',
 ]

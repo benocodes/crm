@@ -1757,7 +1757,8 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "merged_into_id": "query",
       "created_by": "query",
       "created_at": "query",
-      "updated_at": "query"
+      "updated_at": "query",
+      "do_not_contact": "query"
     },
     "body": false,
     "output": "json",
@@ -1853,6 +1854,14 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
           "in"
         ],
         "max": 4
+      },
+      "do_not_contact": {
+        "kind": "boolean",
+        "operators": [
+          "eq",
+          "neq"
+        ],
+        "max": 4
       }
     },
     "aggregateParams": [
@@ -1870,7 +1879,8 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "name": "body",
       "company_id": "body",
       "owner_id": "body",
-      "additional_props": "body"
+      "additional_props": "body",
+      "do_not_contact": "body"
     },
     "body": true,
     "output": "json",
@@ -1932,6 +1942,7 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "created_by": "query",
       "created_at": "query",
       "updated_at": "query",
+      "do_not_contact": "query",
       "sort": "query",
       "order": "query"
     },
@@ -2029,6 +2040,14 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
           "in"
         ],
         "max": 4
+      },
+      "do_not_contact": {
+        "kind": "boolean",
+        "operators": [
+          "eq",
+          "neq"
+        ],
+        "max": 4
       }
     }
   },
@@ -2069,7 +2088,8 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "name": "body",
       "company_id": "body",
       "owner_id": "body",
-      "additional_props": "body"
+      "additional_props": "body",
+      "do_not_contact": "body"
     },
     "body": true,
     "output": "json",

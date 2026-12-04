@@ -426,7 +426,8 @@ export function mergeOperation(
       const fill: Record<string, unknown> = {}
       const conflicts: MergeConflict[] = []
       for (const f of Object.keys(contacts.update!.shape)) {
-        if (f === 'additional_props') continue
+        // [[CORE135]] D15: do-not-contact is outside the fill and the conflict record (both values are non-null, so the rule below would keep the survivor's `false`).
+        if (f === 'additional_props' || f === 'do_not_contact') continue
         const mine = (survivor as Record<string, unknown>)[f]
         const theirs = (source as Record<string, unknown>)[f]
         if (mine === null && theirs !== null) fill[f] = theirs
@@ -434,6 +435,8 @@ export function mergeOperation(
         else if (mine !== null && theirs !== null && mine !== undefined && theirs !== undefined && mine !== theirs)
           conflicts.push({ field: f, source_value: theirs })
       }
+      // D15: an opt-out survives deduplication: the survivor carries it if either contact had it, in the fill's one update and event.
+      if (source.do_not_contact && !survivor.do_not_contact) fill.do_not_contact = true
       // [[CORE318]] D6: the bag fills per key in the same single update (survivor keys kept, source keys in key order, a key that would break the
       // limits stays on the source); the merge never fails on the bag, and nothing is written when no key fills.
       const filledBag = fillBag(survivor.additional_props, source.additional_props)

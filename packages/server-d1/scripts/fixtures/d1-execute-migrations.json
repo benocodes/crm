@@ -6,6 +6,9 @@
       },
       {
         "name": "0002_logged_interactions.sql"
+      },
+      {
+        "name": "0003_do_not_contact.sql"
       }
     ],
     "success": true,

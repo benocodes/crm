@@ -30,3 +30,5 @@ export const LOGGABLE_INTERACTION_KINDS = INTERACTION_KINDS.filter(
 export const CONNECTION_PROVIDERS = ['google'] as const
 /** The rows of `association_relations`: associations ([[CORE135]] D16). */
 export const ASSOCIATION_RELATIONS = ['related_to'] as const
+/** The rows of `message_categories` ([[CORE135]] D13a): what a send is. Nothing reads it until the send rail takes a category (CORE853). */
+export const MESSAGE_CATEGORIES = ['outreach', 'service'] as const

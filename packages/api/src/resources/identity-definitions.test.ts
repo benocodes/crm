@@ -101,6 +101,12 @@ describe('identity definitions', () => {
     expect(() => parseInput(contacts.update!, { merged_into_id: uuid })).toThrow()
   })
   it('fill fields', () => {
-    expect(Object.keys(contacts.update!.shape)).toEqual(['name', 'company_id', 'owner_id', 'additional_props'])
+    expect(Object.keys(contacts.update!.shape)).toEqual([
+      'name',
+      'company_id',
+      'owner_id',
+      'additional_props',
+      'do_not_contact',
+    ])
   })
 })

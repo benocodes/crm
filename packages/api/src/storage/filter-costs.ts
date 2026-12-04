@@ -48,6 +48,7 @@ export const STATED_FILTER_COSTS: readonly StatedFilterCost[] = [
   { list: 'contacts', filter: 'created_by', reason: COLUMN },
   { list: 'contacts', filter: 'created_at', reason: COLUMN },
   { list: 'contacts', filter: 'updated_at', reason: COLUMN },
+  { list: 'contacts', filter: 'do_not_contact', reason: COLUMN },
   { list: 'identities', filter: 'own', reason: COLUMN },
   { list: 'identities', filter: 'created_by', reason: COLUMN },
   { list: 'identities', filter: 'created_at', reason: COLUMN },
