@@ -1476,6 +1476,175 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
     "proposable": true,
     "filters": {}
   },
+  'connection_purges.get': {
+    "namespace": "connectionPurges",
+    "method": "get",
+    "http": "GET",
+    "path": "/meta/v1/connection-purges/{id}",
+    "fields": {
+      "id": "path"
+    },
+    "body": false,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
+  'connection_purges.list': {
+    "namespace": "connectionPurges",
+    "method": "list",
+    "http": "GET",
+    "path": "/meta/v1/connection-purges",
+    "fields": {
+      "after": "query",
+      "limit": "query",
+      "id": "query",
+      "provider": "query",
+      "account_id": "query",
+      "connection_id": "query",
+      "mailbox": "query",
+      "status": "query",
+      "created_by": "query",
+      "created_at": "query",
+      "updated_at": "query",
+      "finished_at": "query",
+      "sort": "query",
+      "order": "query"
+    },
+    "body": false,
+    "output": "json",
+    "paginated": true,
+    "proposable": false,
+    "filters": {
+      "id": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in"
+        ],
+        "max": 4
+      },
+      "provider": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "account_id": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "connection_id": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in"
+        ],
+        "max": 4
+      },
+      "mailbox": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "status": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "created_by": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in"
+        ],
+        "max": 4
+      },
+      "created_at": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in"
+        ],
+        "max": 4
+      },
+      "updated_at": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in"
+        ],
+        "max": 4
+      },
+      "finished_at": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "is"
+        ],
+        "max": 4
+      }
+    }
+  },
   'connections.authorize': {
     "namespace": "connections",
     "method": "authorize",
