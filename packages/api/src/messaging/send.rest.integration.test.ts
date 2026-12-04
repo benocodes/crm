@@ -482,7 +482,7 @@ it('expiry sweep and contact merge context events preserve private descriptors; 
 it('generated MCP send schema and calls use the registered 202 execution contract', async () => {
   const tool = deriveTools(k.registry).find((e) => e.op.name === 'messages.send')!.tool
   expect(Object.keys(tool.inputSchema.properties as object).sort()).toEqual(
-    ['connection_id', 'mode', 'thread_id', 'subject', 'to', 'cc', 'bcc', 'body', 'idempotency_key'].sort(),
+    ['connection_id', 'mode', 'thread_id', 'subject', 'category', 'to', 'cc', 'bcc', 'body', 'idempotency_key'].sort(),
   )
   expect(tool.description).toContain('messages:request_approval')
   expect(tool.description).toContain('messages:read')
@@ -526,7 +526,7 @@ it('OpenAPI send request and 202 receipt publish the same strict schema as the g
   expect(op['x-vibase-proposal']).toMatchObject({ eligible: true, request_scope: 'messages:request_approval' })
   const schema = op.requestBody.content['application/json'].schema
   expect(Object.keys(schema.properties).sort()).toEqual(
-    ['connection_id', 'mode', 'thread_id', 'subject', 'to', 'cc', 'bcc', 'body', 'idempotency_key'].sort(),
+    ['connection_id', 'mode', 'thread_id', 'subject', 'category', 'to', 'cc', 'bcc', 'body', 'idempotency_key'].sort(),
   )
   expect(schema.additionalProperties).toBe(false)
   expect(schema.required).toEqual(['connection_id', 'mode', 'body', 'idempotency_key'])

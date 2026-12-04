@@ -3908,6 +3908,7 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "connection_id": "body",
       "mode": "body",
       "thread_id": "body",
+      "category": "body",
       "subject": "body",
       "to": "body",
       "cc": "body",

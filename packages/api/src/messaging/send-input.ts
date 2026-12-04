@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { MESSAGE_CATEGORIES } from '../vocabularies.js'
 
 const bytes = (s: string) => new TextEncoder().encode(s).byteLength
 const address = z
@@ -17,6 +18,12 @@ export const sendInput = z
         'new requires subject and forbids thread_id; reply requires thread_id and messages:read, forbids subject, and uses the authorised anchor.',
       ),
     thread_id: z.uuid().optional(),
+    category: z
+      .enum(MESSAGE_CATEGORIES)
+      .default('outreach')
+      .describe(
+        'What the message is. outreach, the default, is refused to a recipient whose contact has do_not_contact; service (a support reply, an account notice, mail the person expects) is not.',
+      ),
     subject: z
       .string()
       .min(1)
