@@ -33,6 +33,7 @@ let refreshInvalid = false,
   refreshHold: (() => Promise<void>) | undefined,
   metadataHold: (() => Promise<void>) | undefined
 const seenSignals: unknown[] = []
+const postBodies: string[] = []
 const f: typeof fetch = async (input, init) => {
   const url = new URL(String(input))
   seenSignals.push(init?.signal)
@@ -45,6 +46,7 @@ const f: typeof fetch = async (input, init) => {
   }
   if (url.pathname.endsWith('/messages/send')) {
     posts++
+    postBodies.push(String(init?.body))
     if (failStatus)
       return Response.json(
         { error: { errors: [{ reason: failReason }], message: 'PROVIDER_SECRET_CANARY' } },
@@ -126,6 +128,7 @@ beforeEach(async () => {
   refreshInvalid = badSuccess = false
   refreshHold = metadataHold = undefined
   seenSignals.length = 0
+  postBodies.length = 0
   const env = {
     actor: { id: owner, kind: 'user' as const },
     organizationId: k.organizationId,
@@ -155,6 +158,18 @@ it('dispatch confirms exact RFC id/SENT before sync; result uses external id rat
   })
   expect([posts, refreshes, kicks]).toEqual([1, 1, 1])
   expect(seenSignals.every((s) => s === c.signal)).toBe(true)
+})
+it('the category is Vibase’s own: Gmail gets the same message for outreach and service ([[CORE853]] 853.7)', async () => {
+  const c = await call(),
+    t = gmailTransport(deps())
+  for (const category of ['outreach', 'service'])
+    expect((await t.dispatch({ ...c, arguments: { ...c.arguments, category } })).kind).toBe('sent')
+  expect(postBodies).toHaveLength(2)
+  expect(postBodies[1]).toBe(postBodies[0])
+  const { raw } = JSON.parse(postBodies[0]!) as { raw: string }
+  const mime = atob(raw.replaceAll('-', '+').replaceAll('_', '/'))
+  expect(mime).toContain('To: recipient@example.test')
+  expect(mime).not.toMatch(/outreach|service/i)
 })
 it('lost accepted POST and delayed search never permit a second POST; eventually positive evidence finds delivery', async () => {
   const c = await call(),
