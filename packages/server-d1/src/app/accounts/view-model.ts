@@ -132,3 +132,11 @@ export function buildAccountsView(input: {
       .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id))
   return { access, canConnect: canWrite, yours: sorted(true), others: sorted(false) }
 }
+
+// CHN861 red stubs: the behaviour follows.
+export function confirmsAddress(_typed: string, _address: string): boolean {
+  return false
+}
+export function purgeRefusal(_r: { status: number; code?: string; noToken?: true }, _address: string): string {
+  return ''
+}

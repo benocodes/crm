@@ -6,7 +6,7 @@ import { clerkUser, mintClerkToken } from '@vibase/api/test/clerk'
 import { d1Binding } from '@vibase/storage-d1'
 import { bootstrapD1, clerkKit, composeD1Worker, openWorkerD1, type ClerkKit, type WorkerD1 } from '../../test/kit.js'
 import { createApi } from '../session/api.js'
-import { buildAccountsView } from './view-model.js'
+import { buildAccountsView, purgeRefusal } from './view-model.js'
 import { buildUpdate, saveAction, valuesFromRecord } from './settings-model.js'
 import { credentialStoreFor } from '../../compose.js'
 import { claimLease } from '../../../../api/src/sync/lease.js'
@@ -274,5 +274,127 @@ describe('settings, sync and disconnect over real responses', () => {
     expect(gone.status).toBe(404)
     expect(await count()).toBe(before)
     expect((await api.deleteConnection(ownerConn)).status).toBe(404)
+  })
+})
+
+// [[CHN861]] group 4: the purge calls the page makes, and the view model over their real answers.
+describe('purge over real responses', () => {
+  const rows = async (who: 'owner' | 'member') => {
+    const api = callerApi(who)
+    const me = (await api.me()).body!
+    const live = await api.connections()
+    const gone = await api.disconnectedConnections()
+    const purges = await api.connectionPurges()
+    expect([live.status, gone.status, purges.status]).toEqual([200, 200, 200])
+    const addresses: Record<string, string | null> = {}
+    for (const c of [...live.body!, ...gone.body!]) addresses[c.id] = (await api.identityAddress(c.identity_id)).body
+    return {
+      live: live.body!,
+      gone: gone.body!,
+      purges: purges.body!,
+      view: buildAccountsView({
+        scopes: me.active_organization!.scopes,
+        userId: me.user!.id,
+        workspaceRole: me.active_organization!.role!,
+        connections: [...live.body!, ...gone.body!],
+        purges: purges.body!,
+        addresses,
+        now: new Date(),
+      }),
+    }
+  }
+
+  it('the owner purges: 202 with the record the page reads; the row is under Disconnected with status active, and get and list carry what the page reads', async () => {
+    const before = await rows('owner')
+    expect(before.view.yours[0]!.actions).toContain('purge')
+    expect(before.view.others[0]!.actions).toContain('purge')
+    expect(before.view.disconnected).toEqual([])
+    expect(before.purges).toEqual([])
+
+    const api = callerApi('owner')
+    const r = await api.purgeConnection(ownerConn, 'OWN-Mailbox@vibase.test')
+    expect(r.status).toBe(202)
+    expect(r.body).toMatchObject({
+      provider: 'google',
+      account_id: 'sub-own-mailbox@vibase.test',
+      status: 'queued',
+      counts: null,
+      finished_at: null,
+    })
+
+    const after = await rows('owner')
+    expect(after.live.map((c) => c.id)).toEqual([memberConn])
+    expect(after.gone).toEqual([
+      expect.objectContaining({
+        id: ownerConn,
+        provider: 'google',
+        account_id: 'sub-own-mailbox@vibase.test',
+        status: 'active',
+        disconnected_at: expect.stringMatching(/^\d{4}-/),
+        created_at: expect.stringMatching(/^\d{4}-/),
+      }),
+    ])
+    expect(after.view.yours).toEqual([])
+    expect(after.view.disconnected).toEqual([
+      expect.objectContaining({
+        id: ownerConn,
+        title: 'own-mailbox@vibase.test',
+        status: { text: 'Removing…', tone: 'warning' },
+        actions: [],
+        pollPurgeId: r.body!.id,
+      }),
+    ])
+    const record = {
+      id: r.body!.id,
+      provider: 'google',
+      account_id: 'sub-own-mailbox@vibase.test',
+      status: 'queued',
+      counts: null,
+      created_at: expect.stringMatching(/^\d{4}-/),
+      finished_at: null,
+    }
+    expect(after.purges).toEqual([expect.objectContaining(record)])
+    const one = await api.connectionPurge(r.body!.id)
+    expect(one.status).toBe(200)
+    expect(one.body).toMatchObject(record)
+
+    // A finished record, as the runner leaves it: the page reads the counts from get and list.
+    const counts = {
+      messages_removed: 2,
+      messages_detached: 0,
+      threads_removed: 2,
+      interactions_removed: 2,
+      files_removed: 0,
+      objects_deleted: 4,
+      events_scrubbed: 6,
+      links_removed: 0,
+      requests_detached: 0,
+    }
+    await w.d1
+      .prepare("update connection_purges set status = 'done', counts = ?, finished_at = ? where id = ?")
+      .bind(JSON.stringify(counts), new Date(Date.now() + 1000).toISOString(), r.body!.id)
+      .run()
+    expect((await api.connectionPurge(r.body!.id)).body).toMatchObject({ status: 'done', counts })
+    const finished = await rows('owner')
+    expect(finished.view.disconnected[0]).toMatchObject({ status: { text: 'Removed' }, actions: [] })
+    expect(finished.view.disconnected[0]!.meta).toContain('Deleted 2 messages, 2 threads and 0 attachments.')
+  })
+
+  it("a member gets no action on the owner's mailbox, and a request for it is 403 not_connection_owner with the page's words", async () => {
+    const { view } = await rows('member')
+    expect(view.others[0]!.actions).not.toContain('purge')
+    expect(view.yours[0]!.actions).toContain('purge')
+    const r = await callerApi('member').purgeConnection(ownerConn, 'own-mailbox@vibase.test')
+    expect([r.status, r.code]).toEqual([403, 'not_connection_owner'])
+    expect(purgeRefusal(r, 'own-mailbox@vibase.test')).toBe(
+      "Only the mailbox's owner or a workspace owner can remove this mailbox. (not_connection_owner)",
+    )
+    expect((await callerApi('member').connectionPurges()).body).toEqual([])
+  })
+
+  it('a wrong address is 400 confirmation_mismatch and queues nothing', async () => {
+    const r = await callerApi('owner').purgeConnection(ownerConn, 'own-mailbox@vibase.test ')
+    expect([r.status, r.code]).toEqual([400, 'confirmation_mismatch'])
+    expect((await callerApi('owner').connectionPurges()).body).toEqual([])
   })
 })

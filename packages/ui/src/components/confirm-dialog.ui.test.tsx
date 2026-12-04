@@ -137,6 +137,29 @@ describe('ConfirmDialog', () => {
     expect((screen.getByRole('button', { name: 'Keep' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
+  // [[CHN861]] 861.5: a caller can hold Confirm back until its own condition is met.
+  it('confirmDisabled disables Confirm only; absent or false changes nothing', async () => {
+    const onConfirm = vi.fn()
+    const { unmount } = render(<Host confirmDisabled onConfirm={onConfirm} />)
+    await openIt()
+    const confirm = () => screen.getByRole('button', { name: 'Disconnect' }) as HTMLButtonElement
+    expect(confirm().disabled).toBe(true)
+    expect(confirm().getAttribute('aria-busy')).toBeNull()
+    expect((screen.getByRole('button', { name: 'Keep' }) as HTMLButtonElement).disabled).toBe(false)
+    expect(screen.getByRole('alertdialog').getAttribute('aria-busy')).toBeNull()
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(confirm())
+    expect(onConfirm).not.toHaveBeenCalled()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    unmount()
+    for (const confirmDisabled of [undefined, false]) {
+      const view = render(<Host {...(confirmDisabled === false ? { confirmDisabled } : {})} />)
+      await openIt()
+      expect(confirm().disabled).toBe(false)
+      view.unmount()
+    }
+  })
+
   it('destructive gives Confirm the destructive variant; otherwise the primary one', async () => {
     const { unmount } = render(<Host destructive />)
     await openIt()

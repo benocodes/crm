@@ -57,6 +57,30 @@ describe('createApi', () => {
     expect(r.body).toBeNull()
   })
 
+  // [[CHN861]]: the Connected accounts page's purge calls.
+  it.each([
+    ['connections()', 'connections', '/meta/v1/connections?limit=200'],
+    ['disconnectedConnections()', 'disconnectedConnections', '/meta/v1/connections?limit=200&state=disconnected'],
+    ['connectionPurges()', 'connectionPurges', '/meta/v1/connection-purges?limit=200'],
+  ] as const)('%s: every page, the cursor passed back with the same query', async (_name, method, first) => {
+    const pages = [json({ data: [{ id: 'a' }], next_cursor: 'c 1' }), json({ data: [{ id: 'b' }], next_cursor: null })]
+    const { api, calls } = rig(() => pages.shift()!)
+    const r = await api[method]()
+    expect(r.body).toEqual([{ id: 'a' }, { id: 'b' }])
+    expect(calls.map((c) => c.url)).toEqual([`${ORIGIN}${first}`, `${ORIGIN}${first}&after=c%201`])
+  })
+
+  it('connectionPurge() reads one record; purgeConnection() posts confirm as typed', async () => {
+    const { api, calls } = rig(() => json({ id: 'p' }, 202))
+    await api.connectionPurge('a/b')
+    await api.purgeConnection('c/d', ' Amy@X.test ')
+    expect(calls.map((c) => [c.init.method, c.url])).toEqual([
+      ['GET', `${ORIGIN}/meta/v1/connection-purges/a%2Fb`],
+      ['POST', `${ORIGIN}/meta/v1/connections/c%2Fd/purge`],
+    ])
+    expect(JSON.parse(calls[1]!.init.body as string)).toEqual({ confirm: ' Amy@X.test ' })
+  })
+
   it('setDisabled(): PATCH /meta/v1/agents/{id} with {disabled}', async () => {
     const { api, calls } = rig(() => json({ id: 'x', disabled_at: 't' }))
     const r = await api.setDisabled('x/../y', true)
