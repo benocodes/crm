@@ -163,6 +163,12 @@ describe('the request unit (D20, D18)', () => {
     expect(await runner()).toEqual({ outcome: 'done', purge_id: res.body.id })
   })
 
+  it('the engine can then run: no live connection of the account is left', async () => {
+    const m = await mailbox(['live'])
+    const res = await purge(m.ids[0]!)
+    expect(await runner()).toEqual({ outcome: 'done', purge_id: res.body.id })
+  })
+
   it('a disconnected row with no live row: the record and its event only', async () => {
     const m = await mailbox(['disconnected'])
     const before = await state()
