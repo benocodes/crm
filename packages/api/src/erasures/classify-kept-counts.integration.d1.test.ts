@@ -73,6 +73,16 @@ describe('executions that name the person', () => {
   })
 })
 
+describe('what is not searched', () => {
+  // 876.5 names an execution's arguments and resolution; its result and error text are not read (876.16).
+  it('an execution naming the person only in its result or error message is not counted', async () => {
+    const finished = { done_at: AT }
+    await kit.execution({ ...finished, status: 'done', result: { to: PERSON } })
+    await kit.execution({ ...finished, status: 'failed', error_code: 'bounced', error_message: PERSON })
+    expect((await counts()).action_executions).toBe(0)
+  })
+})
+
 describe('conversations with others', () => {
   it('counts each thread and each logged interaction once, and none only between them and the team', async () => {
     const first = await kit.mail([PERSON, OUTSIDER])

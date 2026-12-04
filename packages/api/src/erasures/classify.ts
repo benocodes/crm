@@ -308,7 +308,7 @@ function namingCounts(
 
 interface RecordTable {
   table: string
-  /** Every declared reference to a record. A principal (an assignee, an owner) is not a record about anyone (876.12). */
+  /** Every declared reference to a record. A principal (an assignee, an owner) is not a record about anyone (876.11). */
   references: { column: string; target: string }[]
 }
 
@@ -566,7 +566,7 @@ export async function classifyErasure(
     .map(({ type, id }) => ({ type, id }))
     .sort(byTypeThenId)
 
-  // A conversation is the whole thread (D5): its interactions and its files go with it, so a record pointing at one points at an erased record (876.11).
+  // A conversation is the whole thread (D5): its interactions and its files go with it, so a record pointing at one points at an erased record (876.10).
   const parts = await readBatch(binding, 'erasure.conversations', (qc) => ({
     interactions: readAll(
       qc.db
