@@ -223,6 +223,8 @@ const removeButton = (row: Locator) => row.getByRole('button', { name: /^Remove 
 const axeBoth = async (name: string) => {
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme })
+    // A theme change runs the buttons' colour transitions: axe sampling one mid-way reports a contrast neither theme has.
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)))
     await page.screenshot({ path: join(OUT, `${name}--${scheme}.png`), fullPage: true })
     // A modal hides the page behind it with aria-hidden while its controls stay in the DOM: axe flags that by design (writing-tests §7).
     const results = await new AxeBuilder({ page }).exclude('[data-aria-hidden]').analyze()
