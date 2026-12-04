@@ -160,8 +160,13 @@ function groupBy<T>(rows: readonly T[], key: (r: T) => string): Map<string, T[]>
   return out
 }
 
-/** [[CORE574]] P3: columns the schema document does not list at all, not even as `exposed: false`: a fingerprint of a message's content is no business of a reader of the schema; [[CORE666]] D4: nor is the list a connector's latest sign-in approved. */
-const UNLISTED_COLUMNS: ReadonlySet<string> = new Set(['messages.content_sha256', 'agents.consented_scopes'])
+/** [[CORE574]] P3: columns the schema document does not list at all, not even as `exposed: false`: a fingerprint of a message's content is no business of a reader of the schema; [[CORE666]] D4: nor is the list a connector's latest sign-in approved; [[CHN858]] P3: nor is an event's scrub. */
+const UNLISTED_COLUMNS: ReadonlySet<string> = new Set([
+  'messages.content_sha256',
+  'agents.consented_scopes',
+  // [[CHN858]] P3: that an event was scrubbed is on no surface.
+  'events.scrubbed_at',
+])
 
 export function buildSchemaDocument(input: BuildInput): SchemaDocument {
   const catalog = input.catalog ?? CATALOG

@@ -41,6 +41,9 @@ const HIDDEN = [
   'connection_sync_state',
   'connection_sync_cursors',
   'search_keys',
+  'purge_staged',
+  'connection_purges',
+  'connection_purge_objects',
 ]
 const PRESENT = [
   'events',
@@ -119,6 +122,7 @@ describe('schema.get on the migrated D1 (D9)', () => {
         rows
           .filter((r) => !(name === 'messages' && r.name === 'content_sha256'))
           .filter((r) => !(name === 'agents' && r.name === 'consented_scopes'))
+          .filter((r) => !(name === 'events' && r.name === 'scrubbed_at'))
           .map((r) => [r.name, r.type, r.notnull === 1, r.dflt_value, r.pk > 0]),
       )
     }

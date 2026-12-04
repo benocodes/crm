@@ -9,6 +9,9 @@
       },
       {
         "name": "0003_do_not_contact.sql"
+      },
+      {
+        "name": "0004_purge_schema.sql"
       }
     ],
     "success": true,

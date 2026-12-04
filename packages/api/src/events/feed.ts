@@ -55,6 +55,12 @@ const EMPTY: StableFeed = { status: 'ok', events: [], has_more: false }
 const json = (v: unknown) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null))
 const COLUMNS = sql`id, created_at, type, resource_type, resource_id, actor_id, "before", "after"`
 
+/**
+ * [[CHN857]] D12, D13: an event a purge scrubbed (content emptied) is on no surface. Every read that hands an event out, or says a caller may see one, adds
+ * this; the lookups of a cursor do not, so an `after` naming a scrubbed event still resolves.
+ */
+export const notScrubbed = sql`scrubbed_at is null`
+
 /** The visibility predicate, or null when nothing at all is visible. */
 export function visible(d: FeedVisibility) {
   const parts = []
@@ -94,7 +100,7 @@ export function readStableFeed(d: StableFeedInput): PreparedOperation<StableFeed
       const reads: Record<string, ReturnType<typeof readAll>> = {}
       const seen = visible(d)
       if (seen !== null && !nothing) {
-        const filters = [seen]
+        const filters = [seen, notScrubbed]
         if (d.types) filters.push(sql`type in (${sql.join(d.types)})`)
         if (d.resourceType !== undefined) filters.push(sql`resource_type = ${d.resourceType}`)
         if (d.resourceId !== undefined) filters.push(sql`resource_id = ${d.resourceId}`)
@@ -133,7 +139,9 @@ export function readFeedEvent(d: FeedVisibility & { id: string }): PreparedOpera
       const seen = visible(d)
       const reads: Record<string, ReturnType<typeof readAll>> = {}
       if (seen !== null)
-        reads.event = readAll(sql`select ${COLUMNS} from events where id = ${d.id} and ${seen}`.compile(qc.db))
+        reads.event = readAll(
+          sql`select ${COLUMNS} from events where id = ${d.id} and ${seen} and ${notScrubbed}`.compile(qc.db),
+        )
       return reads
     },
     build: (found) =>

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { D1Like } from './binding.js'
-import { clearD1, openLocalD1, type LocalD1 } from './test/index.js'
+import { clearD1, openLocalD1, withStaged, type LocalD1 } from './test/index.js'
 import { seedDeployment, seedPrincipal } from './test/seed.js'
 
 const ORG = '0190b2c4-0000-7000-8000-00000000a001'
@@ -676,6 +676,9 @@ describe('the messaging slice (CORE25 C1)', () => {
         ...CAPTURE.map((t) => `${t}_append_only`),
         'interactions_no_delete', // CORE135 D9, migration 0002
         'interaction_participants_captured_kept',
+        ...['messages', 'threads', 'message_attachments', 'message_sources', 'thread_sources', 'files'].map(
+          (t) => `${t}_no_delete`, // CHN857 D11, migration 0004
+        ),
         'events_no_update',
         'events_no_delete',
         ...search,
@@ -684,13 +687,13 @@ describe('the messaging slice (CORE25 C1)', () => {
     for (const t of trg.filter((x) => x.name.endsWith('_append_only'))) expect(t.name).toBe(`${t.tbl_name}_append_only`)
   })
 
-  it('UPDATE on a capture table aborts with append_only and leaves the row; DELETE still works', async () => {
+  it('UPDATE on a capture table aborts with append_only and leaves the row; DELETE works only for a staged id', async () => {
     const t = await insert('threads', thread())
     const m = await insert('messages', message(t))
     expect(await fails(`UPDATE messages SET preview = 'x' WHERE id = ?`, m)).toContain('append_only')
     expect(await fails(`UPDATE threads SET subject = 'x' WHERE id = ?`, t)).toContain('append_only')
     expect((await all<{ preview: string }>('SELECT preview FROM messages WHERE id = ?', m))[0]!.preview).toBe('hi')
-    await d1.prepare('DELETE FROM messages WHERE id = ?').bind(m).run()
+    await withStaged(d1, [m], [d1.prepare('DELETE FROM messages WHERE id = ?').bind(m)])
     expect(await all('SELECT id FROM messages')).toEqual([])
   })
 

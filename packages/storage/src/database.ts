@@ -75,6 +75,8 @@ export interface EventsTable {
   actor_id: string
   before: JsonValue
   after: JsonValue
+  /** D1 only ([[CHN857]] D12): set by the purge scrub, which empties `before` and `after`. No program inserts it and no record shows it. */
+  scrubbed_at: ColumnType<Date | string | null, never, string>
 }
 export interface TasksTable {
   id: string
@@ -513,7 +515,40 @@ export interface ActionExecutionsTable {
   error_message: string | null
 }
 
+/** [[CHN857]] D10 (D1 only): the ids a purge may remove or scrub, within one unit; only the purge chunk writes it. */
+export interface PurgeStagedTable {
+  id: string
+}
+/** [[CHN857]] D18 (D1 only): one purge of one mailbox. `progress`, the lease and the last error are machinery. */
+export interface ConnectionPurgesTable {
+  id: string
+  provider: string
+  account_id: string
+  connection_id: string
+  mailbox: string
+  status: 'queued' | 'running' | 'done'
+  counts: JsonValue
+  progress: ColumnType<unknown, string | undefined, string>
+  lease_until: NullableTimestamp
+  lease_token: string | null
+  last_error_code: string | null
+  last_error_at: NullableTimestamp
+  finished_at: NullableTimestamp
+  created_by: string
+  created_at: Timestamp
+  updated_at: Timestamp
+}
+/** [[CHN857]] D16 (D1 only): an R2 key (a blob) or prefix (a message's) a purge still has to delete. */
+export interface ConnectionPurgeObjectsTable {
+  purge_id: string
+  key: string
+  kind: 'message_prefix' | 'blob'
+}
+
 export interface StorageDatabase {
+  purge_staged: PurgeStagedTable
+  connection_purges: ConnectionPurgesTable
+  connection_purge_objects: ConnectionPurgeObjectsTable
   action_executions: ActionExecutionsTable
   action_requests: ActionRequestsTable
   organizations: OrganizationsTable
@@ -605,7 +640,28 @@ export const COLUMN_KINDS = {
     actor_id: 'uuid',
     before: 'json',
     after: 'json',
+    scrubbed_at: 'timestamp',
   },
+  purge_staged: { id: 'uuid' },
+  connection_purges: {
+    id: 'uuid',
+    provider: 'text',
+    account_id: 'text',
+    connection_id: 'uuid',
+    mailbox: 'text',
+    status: 'text',
+    counts: 'json',
+    progress: 'json',
+    lease_until: 'timestamp',
+    lease_token: 'text',
+    last_error_code: 'text',
+    last_error_at: 'timestamp',
+    finished_at: 'timestamp',
+    created_by: 'uuid',
+    created_at: 'timestamp',
+    updated_at: 'timestamp',
+  },
+  connection_purge_objects: { purge_id: 'uuid', key: 'text', kind: 'text' },
   tasks: {
     id: 'uuid',
     created_at: 'timestamp',
