@@ -3,7 +3,7 @@ import { uuidv7, type D1Binding } from '@vibase/storage'
 import { d1Binding, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
 import type { ObjectDeclaration } from '../custom/declaration.js'
 import { LINK } from '../test/engines.js'
-import { AT, EXTEND, OBJECTS, openErasureKit, sorted, type ErasureKit } from '../test/erasure-kit.js'
+import { AT, EXTEND, OBJECTS, openErasureKit, sorted, type EarlierFile, type ErasureKit } from '../test/erasure-kit.js'
 
 // [[CORE876]] group 6 (876.2, 876.6): bounded on D1 and read-only. The schema has enough custom objects that one nested compound SELECT is needed (D1 allows 5 terms each).
 const MANY: Record<string, ObjectDeclaration> = Object.fromEntries(
@@ -17,6 +17,15 @@ const MANY: Record<string, ObjectDeclaration> = Object.fromEntries(
     } satisfies ObjectDeclaration,
   ]),
 )
+/** [[CORE882]] D28 (b): a required chain as long as the data, so a read per level would show in the statement count. */
+const CHAIN: Record<string, ObjectDeclaration> = {
+  chain__c: {
+    fields: {
+      signer: { kind: 'reference', target: 'contacts', required: true },
+      previous: { kind: 'reference', target: 'chain__c', required: true },
+    },
+  },
+}
 /** The widest object a schema may declare: 90 references, so a row's references span all three arrays and the OR chain is at its longest. */
 const WIDE: Record<string, ObjectDeclaration> = {
   wide__c: {
@@ -28,12 +37,28 @@ const WIDE: Record<string, ObjectDeclaration> = {
     ),
   },
 }
+/** [[CORE882]]: what an earlier schema file also had, now archived: a table, a column on a built-in, and a reference beside the widest object's 90. */
+const EARLIER = {
+  objects: {
+    ...OBJECTS,
+    ...MANY,
+    ...CHAIN,
+    wide__c: { fields: { old_ref: { kind: 'reference', target: 'companies' } } },
+    old__c: {
+      fields: {
+        who: { kind: 'reference', target: 'contacts' },
+        task: { kind: 'reference', target: 'tasks' },
+      },
+    },
+  } satisfies Record<string, ObjectDeclaration>,
+  extend: { ...EXTEND, tasks: { ...EXTEND.tasks, old_contact__c: { kind: 'reference', target: 'contacts' } } },
+} satisfies EarlierFile
 const THREADS = 600
 const IDENTITIES = 150
 
 let kit: ErasureKit
 beforeAll(async () => {
-  kit = await openErasureKit({ ...OBJECTS, ...MANY, ...WIDE }, EXTEND)
+  kit = await openErasureKit({ ...OBJECTS, ...MANY, ...CHAIN, ...WIDE }, EXTEND, EARLIER)
 }, 60_000)
 afterAll(() => kit.close())
 
@@ -179,11 +204,28 @@ async function seed(threads: number, identities: number) {
   )
   await bulk(
     'tasks',
-    rows.map((r) => ({ id: r.task, title: 't', contact__c: person, ...stamped })),
+    rows.map((r) => ({ id: r.task, title: 't', contact__c: person, old_contact__c: person, ...stamped })),
+  )
+  // The archived table names the person on every row and every second task, which is then kept.
+  await bulk(
+    'old__c',
+    rows.map((r, i) => ({ id: uuidv7(), who: person, task: i % 2 === 0 ? r.task : null, ...stamped })),
   )
   await bulk(
     'thing_0__c',
     rows.map((r) => ({ id: r.contract, signer: person, ...stamped })),
+  )
+  // One chain, `threads` long: the first signs the person, each later one requires the one before it.
+  const bystander = await kit.contact('Bob')
+  const chain = rows.map(() => uuidv7())
+  await bulk(
+    'chain__c',
+    chain.map((id, i) => ({
+      id,
+      signer: i === 0 ? person : bystander,
+      previous: chain[i === 0 ? 0 : i - 1],
+      ...stamped,
+    })),
   )
   await bulk(
     'thing_29__c',
@@ -237,9 +279,16 @@ describe('bounded on D1', () => {
     expect(sorted(c.unless_kept.threads)).toEqual(sorted(large.rows.map((r) => r.thread)))
     expect(sorted(c.unless_kept.interactions)).toEqual(sorted(large.rows.map((r) => r.logged)))
     expect(sorted(c.unless_kept.notes)).toEqual(sorted(large.rows.map((r) => r.note)))
-    expect(sorted(c.unless_kept.tasks)).toEqual(sorted(large.rows.map((r) => r.task)))
-    expect(c.always.custom_records).toHaveLength(THREADS)
-    expect(c.always.custom_records.every((r) => r.type === 'thing_0__c')).toBe(true)
+    expect(sorted(c.unless_kept.tasks)).toEqual(sorted(large.rows.filter((_, i) => i % 2 === 1).map((r) => r.task)))
+    expect(c.blockers.archived_references).toEqual([
+      { object: 'old__c', field: 'who', count: THREADS },
+      { object: 'tasks', field: 'old_contact__c', count: THREADS },
+    ])
+    // Every task and every custom record that requires nothing and names the person: its nullable reference is to be set to null.
+    expect(c.references_to_null).toHaveLength(THREADS * 2)
+    expect(c.always.custom_records.filter((r) => r.type === 'thing_0__c')).toHaveLength(THREADS)
+    expect(c.always.custom_records.filter((r) => r.type === 'chain__c')).toHaveLength(THREADS)
+    expect(c.always.custom_records).toHaveLength(THREADS * 2)
     expect(c.unless_kept.custom_records.map((r) => r.id).sort()).toEqual(sorted(large.rows.map((r) => r.project)))
     expect(c.kept_counts).toEqual({ threads: 0, interactions: 0, action_requests: 0, action_executions: 0 })
     expect(c.team).toHaveLength(1)
@@ -255,6 +304,8 @@ describe('the widest custom object', () => {
     const only = await kit.custom('wide__c', { [`ref_${position}`]: person })
     // The same reference, and a company in the last odd position: it points at something kept.
     await kit.custom('wide__c', { [`ref_${position}`]: person, ref_89: other })
+    // And one whose archived reference, the 91st, names a company.
+    await kit.custom('wide__c', { [`ref_${position}`]: person, old_ref: other })
     const c = await kit.classify(person)
     expect(c.unless_kept.custom_records).toEqual([{ type: 'wide__c', id: only }])
   })

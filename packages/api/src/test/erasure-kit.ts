@@ -88,13 +88,28 @@ export interface Mail {
   fileIds: string[]
 }
 
+/** A schema file as it stood before: what is in it and not in the current one is archived ([[CORE315]] D31). */
+export interface EarlierFile {
+  objects: Record<string, ObjectDeclaration>
+  extend: ExtendDeclarations
+}
+
 export async function openErasureKit(
   objects: Record<string, ObjectDeclaration> = OBJECTS,
   extend: ExtendDeclarations = EXTEND,
+  earlier?: EarlierFile,
 ): Promise<ErasureKit> {
   const e = await openD1Engine()
-  const applied = await applySchemaFile(e.d1!, objects, extend)
-  if (applied.refused.length > 0) throw new Error(JSON.stringify(applied.refused))
+  // As an instance reaches it: the earlier file is applied, then the current one, which drops nothing.
+  for (const file of [...(earlier ? [earlier] : []), { objects, extend }]) {
+    const applied = await applySchemaFile(e.d1!, file.objects, file.extend)
+    if (applied.refused.length > 0) throw new Error(JSON.stringify(applied.refused))
+  }
+  // Every table and extension column the database has, archived ones too: declare a table after the ones it references.
+  const tables = [...new Set([...Object.keys(earlier?.objects ?? {}), ...Object.keys(objects)])]
+  const columns = [earlier?.extend ?? {}, extend].flatMap((declared) =>
+    Object.entries(declared).flatMap(([table, fields]) => Object.keys(fields!).map((column) => `${table}.${column}`)),
+  )
   const definitions = definitionsOf(objects, extend)
   let n = 0
   const all = async (sql: string, ...params: unknown[]) =>
@@ -121,9 +136,17 @@ export async function openErasureKit(
     all,
     close: () => e.close(),
     reset: async () => {
-      for (const key of Object.keys(objects).reverse()) await all(`delete from "${key}"`)
-      for (const [table, fields] of Object.entries(extend))
-        for (const column of Object.keys(fields!)) await all(`update "${table}" set "${column}" = null`)
+      for (const at of new Set(columns)) {
+        const [table, column] = at.split('.')
+        await all(`update "${table}" set "${column}" = null`)
+      }
+      // Two tables may name each other through nullable references: empty those first, then the required ones allow the reverse order.
+      for (const table of tables)
+        for (const { c } of await all(
+          `select f."from" as c from pragma_foreign_key_list('${table}') f join pragma_table_info('${table}') i on i.name = f."from" where i."notnull" = 0 and f."table" <> 'principals'`,
+        ))
+          await all(`update "${table}" set "${c as string}" = null`)
+      for (const key of [...tables].reverse()) await all(`delete from "${key}"`)
       await e.reset()
       n = 0
       const own = await kit.identity('owner@vibase.test', { own: true })
