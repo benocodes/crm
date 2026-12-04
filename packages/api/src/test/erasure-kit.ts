@@ -1,0 +1,232 @@
+// Test-only ([[CORE876]]): one D1 with two custom objects and extension references, the rows an erasure classification reads, and the classifier over it. Mail goes through the
+// capture program (so threads, interactions, participants and files are what capture writes); everything else is inserted directly.
+import { uuidv7, type D1Binding } from '@vibase/storage'
+import { applySchemaFile } from '../custom/apply.js'
+import type { ObjectDeclaration } from '../custom/declaration.js'
+import type { ExtendDeclarations } from '../custom/extend.js'
+import { defineCustomObject } from '../custom/resource.js'
+import { classifyErasure, type ErasureDefinitions } from '../erasures/classify.js'
+import { createBuiltIns } from '../resources/built-ins.js'
+import { captureMessage, runCapture, storedAttachment } from './capture-kit.js'
+import { openD1Engine, type Engine, type RawRow } from './engines.js'
+
+export const MAILBOX_1 = '00000000-0000-7000-8000-0000000000c1'
+export const MAILBOX_2 = '00000000-0000-7000-8000-0000000000c2'
+export const AT = '2026-10-22T08:00:00.000Z'
+
+/** `contracts__c.signer` is required, so it is erased with its signer; every other contact reference is nullable. */
+export const OBJECTS: Record<string, ObjectDeclaration> = {
+  contracts__c: {
+    fields: {
+      title: { kind: 'text' },
+      signer: { kind: 'reference', target: 'contacts', required: true },
+    },
+  },
+  projects__c: {
+    fields: {
+      title: { kind: 'text' },
+      owner: { kind: 'reference', target: 'principals' },
+      contact: { kind: 'reference', target: 'contacts' },
+      second: { kind: 'reference', target: 'contacts' },
+      company: { kind: 'reference', target: 'companies' },
+      contract: { kind: 'reference', target: 'contracts__c' },
+      parent: { kind: 'reference', target: 'projects__c' },
+    },
+  },
+}
+export const EXTEND: ExtendDeclarations = {
+  tasks: {
+    contact__c: { kind: 'reference', target: 'contacts' },
+    company__c: { kind: 'reference', target: 'companies' },
+  },
+  companies: { contact__c: { kind: 'reference', target: 'contacts' } },
+}
+
+export const definitionsOf = (
+  objects: Record<string, ObjectDeclaration> = OBJECTS,
+  extend: ExtendDeclarations = EXTEND,
+): ErasureDefinitions => ({
+  builtIns: createBuiltIns(extend),
+  definitions: Object.entries(objects).map(([key, d]) => defineCustomObject(key, d)),
+})
+
+export type Ref = readonly [type: string, id: string]
+
+export interface ErasureKit {
+  e: Engine
+  definitions: ErasureDefinitions
+  /** Empties the database (custom rows and extension values first) and seeds the two mailboxes and the owner's own address. */
+  reset(): Promise<{ own: string }>
+  close(): Promise<void>
+  contact(name: string | null, over?: Record<string, unknown>): Promise<string>
+  /** A contact merged into `survivor`, as `contacts.merge` leaves it. */
+  merged(survivor: string, name: string): Promise<string>
+  identity(value: string, over?: Record<string, unknown>): Promise<string>
+  company(name: string): Promise<string>
+  /** Captures one message with these addresses (first the sender); `reply` joins the thread of an earlier one. */
+  mail(addresses: readonly string[], over?: { source?: string; reply?: Mail; attachments?: number }): Promise<Mail>
+  /** A logged interaction naming these identities. */
+  logged(identityIds: readonly string[], over?: Record<string, unknown>): Promise<string>
+  note(over?: Record<string, unknown>): Promise<string>
+  task(over?: Record<string, unknown>): Promise<string>
+  /** A row of a custom object. */
+  custom(table: string, values?: Record<string, unknown>): Promise<string>
+  /** An association, stored in canonical order. */
+  link(x: Ref, y: Ref, over?: { deleted?: boolean }): Promise<string>
+  blocked(value: string, over?: Record<string, unknown>): Promise<string>
+  request(over?: Record<string, unknown>): Promise<string>
+  execution(over?: Record<string, unknown>): Promise<string>
+  classify(contactId: string, binding?: D1Binding): ReturnType<typeof classifyErasure>
+  all(sql: string, ...params: unknown[]): Promise<RawRow[]>
+}
+
+export interface Mail {
+  externalId: string
+  messageId: string
+  threadId: string
+  interactionId: string
+  fileIds: string[]
+}
+
+export async function openErasureKit(
+  objects: Record<string, ObjectDeclaration> = OBJECTS,
+  extend: ExtendDeclarations = EXTEND,
+): Promise<ErasureKit> {
+  const e = await openD1Engine()
+  const applied = await applySchemaFile(e.d1!, objects, extend)
+  if (applied.refused.length > 0) throw new Error(JSON.stringify(applied.refused))
+  const definitions = definitionsOf(objects, extend)
+  let n = 0
+  const all = async (sql: string, ...params: unknown[]) =>
+    (
+      await e
+        .d1!.prepare(sql)
+        .bind(...params)
+        .all()
+    ).results as RawRow[]
+  const insert = async (table: string, values: Record<string, unknown>) => {
+    const row = { id: uuidv7(), ...values }
+    const cols = Object.keys(row)
+    await all(
+      `insert into "${table}" (${cols.map((c) => `"${c}"`).join(', ')}) values (${cols.map(() => '?').join(', ')})`,
+      ...Object.values(row),
+    )
+    return row.id as string
+  }
+  const add = async (table: string, values: Record<string, unknown>) =>
+    (await e.insert(table, { id: uuidv7(), ...values })).id as string
+  const kit: ErasureKit = {
+    e,
+    definitions,
+    all,
+    close: () => e.close(),
+    reset: async () => {
+      for (const key of Object.keys(objects).reverse()) await all(`delete from "${key}"`)
+      for (const [table, fields] of Object.entries(extend))
+        for (const column of Object.keys(fields!)) await all(`update "${table}" set "${column}" = null`)
+      await e.reset()
+      n = 0
+      const own = await kit.identity('owner@vibase.test', { own: true })
+      return { own }
+    },
+    contact: (name, over = {}) => add('contacts', { name, ...over }),
+    merged: (survivor, name) => kit.contact(name, { deleted_at: AT, merged_into_id: survivor }),
+    identity: (value, over = {}) => add('identities', { kind: 'email', value, contact_id: null, own: false, ...over }),
+    company: (name) => add('companies', { name }),
+    mail: async (addresses, over = {}) => {
+      const label = `er-${++n}`
+      const message = captureMessage(e.organizationId, {
+        external_id: `${label}@erase.test`,
+        provider_message_id: `pm-${label}`,
+        provider_thread_id: `pt-${label}`,
+        in_reply_to: over.reply?.externalId ?? null,
+        participants: addresses.map((value, i) => ({ kind: 'email', value, role: i === 0 ? 'from' : 'to' })),
+        attachments: Array.from({ length: over.attachments ?? 0 }, (_, i) => storedAttachment(e.organizationId, i)),
+      })
+      await runCapture(e, {
+        source: { kind: 'connection', id: over.source ?? MAILBOX_1 },
+        channel: 'email',
+        messages: [message],
+        contact_creation: 'none',
+      })
+      const [row] = await all(
+        'select m.id, m.thread_id, i.id as interaction_id from messages m join interactions i on i.message_id = m.id where m.external_id = ?',
+        message.external_id,
+      )
+      const files = await all('select file_id from message_attachments where message_id = ? order by position', row!.id)
+      return {
+        externalId: message.external_id,
+        messageId: row!.id as string,
+        threadId: row!.thread_id as string,
+        interactionId: row!.interaction_id as string,
+        fileIds: files.map((f) => f.file_id as string),
+      }
+    },
+    logged: async (identityIds, over = {}) => {
+      const id = await insert('interactions', {
+        kind: 'meeting',
+        channel: 'in_person',
+        direction: 'inbound',
+        origin: 'logged',
+        occurred_at: AT,
+        summary: 'Lunch',
+        created_by: e.userId,
+        created_at: AT,
+        updated_at: AT,
+        ...over,
+      })
+      for (const identity_id of identityIds)
+        await insert('interaction_participants', {
+          interaction_id: id,
+          identity_id,
+          role: 'to',
+          created_by: e.userId,
+          created_at: AT,
+        })
+      return id
+    },
+    note: (over = {}) => add('notes', { title: 'A note', content: 'text', ...over }),
+    task: (over = {}) =>
+      insert('tasks', { title: 'A task', created_by: e.userId, created_at: AT, updated_at: AT, ...over }),
+    custom: (table, values = {}) => insert(table, { created_by: e.userId, created_at: AT, updated_at: AT, ...values }),
+    link: (x, y, over = {}) => {
+      const [a, b] = x[0] < y[0] || (x[0] === y[0] && x[1] < y[1]) ? [x, y] : [y, x]
+      return add('associations', {
+        a_type: a[0],
+        a_id: a[1],
+        b_type: b[0],
+        b_id: b[1],
+        relation: 'related_to',
+        deleted_at: over.deleted ? AT : null,
+      })
+    },
+    blocked: (value, over = {}) => add('blocked_senders', { kind: 'address', value, connection_id: null, ...over }),
+    request: (over = {}) =>
+      add('action_requests', {
+        operation: 'messages.send',
+        arguments: {},
+        reason: 'follow up',
+        evidence: [],
+        status: 'pending',
+        expires_at: '2027-01-01T00:00:00.000Z',
+        ...over,
+      }),
+    execution: (over = {}) =>
+      add('action_executions', {
+        authorised_by: e.userId,
+        operation: 'messages.send',
+        arguments: {},
+        resolution: {},
+        status: 'queued',
+        client_ref: `ref-${++n}`,
+        input_hash: 'a'.repeat(64),
+        deadline_at: '2027-01-01T00:00:00.000Z',
+        next_attempt_at: AT,
+        ...over,
+      }),
+    classify: (contactId, binding) => classifyErasure(binding ?? (e.binding as D1Binding), contactId, definitions),
+  }
+  return kit
+}
+
+export const sorted = (ids: readonly string[]) => [...ids].sort()

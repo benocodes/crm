@@ -555,16 +555,17 @@ describe('re-admission of a removed member through Google (CORE302 P1, P3)', () 
     expect(errorOf(first.location)).toBeNull()
     const user = (await crm('select id from users'))[0]!
     // `memberships.delete` is proven in membership-writes; here the removal's effect on the vault is all that matters.
-    await w.d1
-      .prepare('update memberships set deleted_at = ? where user_id = ?')
-      .bind(new Date().toISOString(), user.id)
-      .run()
-    return user.id as string
+    const removedAt = Date.now()
+    await w.d1.prepare('update memberships set deleted_at = ? where user_id = ?').bind(iso(removedAt), user.id).run()
+    return { userId: user.id as string, removedAt }
   }
+  // CORE302 P1: only an invitation created strictly after the removal re-admits, so one minted in the removal's own millisecond is ignored.
+  // The tie itself is pinned in `readmit-removed-member.test.ts`; here the invitation is later by construction.
+  const reinvite = (removedAt: number) => invite('owner@x.test', 'member', { createdAt: removedAt + 1 })
 
   it('with a new live token: re-admitted with the invitation role, one event, the invitation accepted, a session whose /me answers that role', async () => {
-    const userId = await removedGoogleMember()
-    const { id, token } = await invite('owner@x.test', 'member')
+    const { userId, removedAt } = await removedGoogleMember()
+    const { id, token } = await reinvite(removedAt)
     const before = await vaultCounts()
     const { cb, location, url } = await google({ profile: { email: 'owner@x.test', email_verified: true }, token })
     expect(cb.status).toBe(302)
@@ -583,8 +584,8 @@ describe('re-admission of a removed member through Google (CORE302 P1, P3)', () 
   })
 
   it('the same Google sign-in without the token writes nothing and keeps the session (every vault request 403)', async () => {
-    await removedGoogleMember()
-    const { id } = await invite('owner@x.test', 'member')
+    const { removedAt } = await removedGoogleMember()
+    const { id } = await reinvite(removedAt)
     const crmBefore = await vaultCounts()
     const { cb, location } = await google({ profile: { email: 'owner@x.test', email_verified: true } })
     expect(cb.status).toBe(302)
