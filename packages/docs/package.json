@@ -7,8 +7,9 @@
   "scripts": {
     "openapi:generate": "tsx scripts/generate-openapi.ts",
     "dev": "pnpm openapi:generate && astro dev",
-    "build": "pnpm openapi:generate && astro build",
+    "build": "pnpm openapi:generate && astro build && node scripts/check-markdown-twins.mjs",
     "preview": "astro preview",
+    "test": "vitest run --config ../../vitest.config.ts",
     "typecheck": "pnpm openapi:generate && astro check",
     "og:generate": "tsx scripts/generate-og-image.ts"
   },
@@ -16,6 +17,7 @@
     "@astrojs/markdown-satteri": "^0.4.10",
     "@astrojs/starlight": "0.43.2",
     "astro": "7.4.13",
+    "github-slugger": "2.0.0",
     "starlight-openapi": "0.27.1"
   },
   "devDependencies": {

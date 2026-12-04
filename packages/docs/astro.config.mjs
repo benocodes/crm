@@ -1,6 +1,7 @@
 import { defineConfig } from 'astro/config'
 import starlight from '@astrojs/starlight'
 import { sections } from './src/nav.mjs'
+import { openApiSchemas } from './src/openapi-schemas.mjs'
 import starlightOpenAPI, { openAPISidebarGroups } from 'starlight-openapi'
 
 const site = process.env.DOCS_SITE_URL || 'https://docs.vibase.ai'
@@ -31,18 +32,13 @@ export default defineConfig({
       ],
       customCss: ['./src/styles/custom.css'],
       plugins: [
-        starlightOpenAPI([
-          {
-            base: 'api-reference/records',
-            schema: './public/openapi/api.json',
-            sidebar: { label: 'Records API', operations: { labels: 'operationId', badges: true } },
-          },
-          {
-            base: 'api-reference/workspace',
-            schema: './public/openapi/meta.json',
-            sidebar: { label: 'Workspace API', operations: { labels: 'operationId', badges: true } },
-          },
-        ]),
+        starlightOpenAPI(
+          openApiSchemas.map(({ base, schema, label }) => ({
+            base,
+            schema,
+            sidebar: { label, operations: { labels: 'operationId', badges: true } },
+          })),
+        ),
       ],
       sidebar: sections.map((section) =>
         section.api ? { label: section.label, items: [...section.items, ...openAPISidebarGroups] } : section,

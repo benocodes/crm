@@ -1,14 +1,15 @@
-import { getCollection } from 'astro:content'
 import type { APIRoute, GetStaticPaths } from 'astro'
-import { isMarkdownEntry, renderMarkdown, type DocEntry } from '../lib-markdown'
+import { type MarkdownPage, renderMarkdown } from '../lib-markdown'
+import { markdownPages } from '../markdown-pages'
 
 export const getStaticPaths: GetStaticPaths = async () => {
-  const entries = (await getCollection('docs')).filter((e) => isMarkdownEntry(e as DocEntry))
-  return entries.map((entry) => ({ params: { slug: entry.id }, props: { entry, ids: entries.map((e) => e.id) } }))
+  const { all } = await markdownPages()
+  return all.map((page) => ({ params: { slug: page.id }, props: { page } }))
 }
 
-export const GET: APIRoute = ({ props, site }) => {
-  const { entry, ids } = props as { entry: DocEntry; ids: string[] }
-  const body = renderMarkdown(entry, new Set(ids), site ?? new URL('https://docs.vibase.ai'))
+export const GET: APIRoute = async ({ props, site }) => {
+  const { page } = props as { page: MarkdownPage }
+  const { ids } = await markdownPages()
+  const body = renderMarkdown(page, ids, site ?? new URL('https://docs.vibase.ai'))
   return new Response(body, { headers: { 'Content-Type': 'text/markdown; charset=utf-8' } })
 }
