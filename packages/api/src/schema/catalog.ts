@@ -43,9 +43,8 @@ export const HIDDEN_TABLES: readonly string[] = [
   'connection_sync_state',
   'connection_sync_cursors',
   'search_keys',
-  // [[CHN858]]: the purge's staging and its pending R2 keys are machinery; the purge record is listed once it is a resource (#860).
+  // [[CHN858]]: the purge's staging and its pending R2 keys are machinery; the purge record itself is a resource ([[CHN860]]).
   'purge_staged',
-  'connection_purges',
   'connection_purge_objects',
 ]
 
@@ -368,6 +367,26 @@ export const CATALOG: Catalog = {
           'A short code for the last sync failure; null when the last run was fine or none ran. Derived from the sync state, read-only.',
         syncing: SYNCING_DESCRIPTION,
         disconnected_at: DISCONNECTED_AT_DESCRIPTION,
+      },
+    },
+    connection_purges: {
+      label: 'Connection purges',
+      description:
+        'One removal of a mailbox and the mail only it brought, under /meta/v1: which account, who asked, how far it is and, once done, how much went (counts, never content). Read-only; a purge record is never deleted. At most one unfinished purge per account.',
+      columns: {
+        provider: 'The provider of the purged account.',
+        account_id: "The provider's stable id for the account whose mail is removed.",
+        connection_id: 'The connection the purge was asked on.',
+        mailbox: "The mailbox's address.",
+        status: 'queued until it starts, running while it removes mail, done once nothing of the mailbox is left.',
+        counts: 'How much went, as a JSON object with one number per kind; null until done.',
+        progress: 'The running tallies of the purge; internal, never returned.',
+        lease_until: "When the current run's lease lapses; internal, never returned.",
+        lease_token: 'Identifies the run holding the lease; internal, never returned.',
+        last_error_code: "The class of the last run's failure; internal, never returned.",
+        last_error_at: 'When the last run failed; internal, never returned.',
+        finished_at: 'When the purge finished; null until done.',
+        created_by: 'The person who asked for the purge.',
       },
     },
     connection_capture_labels: {

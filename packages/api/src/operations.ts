@@ -24,6 +24,7 @@ import { agents } from './resources/agents.js'
 import { createBuiltIns, defaultBuiltIns } from './resources/built-ins.js'
 import type { ExtendDeclarations } from './custom/extend.js'
 import { connections } from './resources/connections.js'
+import { connectionPurges } from './resources/connection-purges.js'
 import { files } from './resources/files.js'
 import { identities } from './resources/identities.js'
 import { interactions } from './resources/interactions.js'
@@ -75,6 +76,7 @@ export function createVibaseRegistry(
     .registerResource(tags)
   registry.registerResource(pipelines).registerResource(pipelineStages).registerResource(b.deals)
   registry.registerResource(connections)
+  registry.registerResource(connectionPurges)
   registry.registerResource(blockedSenders)
   registry.registerResource(forms)
   registry.decorate('connections.delete', (op) =>

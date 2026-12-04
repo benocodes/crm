@@ -36,6 +36,21 @@ export const fixtures: Record<string, ContractFixture> = {
     },
     actors: ['user'],
   },
+  // Mailbox purge records ([[CHN860]]): read-only; seeded as the request will leave one, over a connection of the account.
+  connection_purges: {
+    async make(kit) {
+      const { id: connectionId } = await fixtures.connections!.make!(kit)
+      const purge = await kit.insert('connection_purges', {
+        provider: 'google',
+        account_id: `sub-${randomUUID()}`,
+        connection_id: connectionId,
+        mailbox: 'purged@contract.test',
+        status: 'queued',
+        progress: {},
+      })
+      return { id: purge.id as string }
+    },
+  },
   // The workspace blocklist (CHN410): create and delete are owner-only and human-only (`blocked_senders:write` is not agent-grantable); there is no update.
   blocked_senders: {
     input: async () => ({ kind: 'domain', value: `contract-${randomUUID()}.example` }),

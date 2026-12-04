@@ -6249,6 +6249,46 @@ export interface paths {
         patch: operations["connections.update"];
         trace?: never;
     };
+    "/meta/v1/connection-purges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List connection_purges
+         * @description Mailbox purges: which mailbox is being, or was, removed from the workspace with its mail, who asked, how far it is (queued, running, done) and, once done, how much went (counts, never content). Filter by status or mailbox. Example: vibase connection-purges list --status eq.running
+         */
+        get: operations["connection_purges.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meta/v1/connection-purges/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a connection_purge
+         * @description One mailbox purge; read it again to follow its status. Example: vibase connection-purges get <id>
+         */
+        get: operations["connection_purges.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meta/v1/blocked-senders": {
         parameters: {
             query?: never;
@@ -7518,6 +7558,186 @@ export interface operations {
                         syncing?: boolean;
                         /** @description When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only. */
                         disconnected_at?: string | null;
+                    };
+                };
+            };
+        };
+    };
+    "connection_purges.list": {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor: pass the next_cursor of the previous page back unchanged. With sort it must come from a page with the same sort and order; without sort it is the id of the last record. */
+                after?: string;
+                limit?: number;
+                /** @description Filter by id (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send id=eq.<value> for a literal. */
+                id?: string | string[];
+                /** @description Filter by provider (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: provider=ilike.*acme*. A range is two conditions: provider=gte.a&provider=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send provider=eq.<value> for a literal. */
+                provider?: string | string[];
+                /** @description Filter by account_id (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: account_id=ilike.*acme*. A range is two conditions: account_id=gte.a&account_id=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send account_id=eq.<value> for a literal. */
+                account_id?: string | string[];
+                /** @description Filter by connection_id (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: connection_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send connection_id=eq.<value> for a literal. */
+                connection_id?: string | string[];
+                /** @description Filter by mailbox (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: mailbox=ilike.*acme*. A range is two conditions: mailbox=gte.a&mailbox=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send mailbox=eq.<value> for a literal. */
+                mailbox?: string | string[];
+                /** @description Filter by status (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: status=ilike.*acme*. A range is two conditions: status=gte.a&status=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send status=eq.<value> for a literal. */
+                status?: string | string[];
+                /** @description Filter by created_by (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: created_by=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send created_by=eq.<value> for a literal. */
+                created_by?: string | string[];
+                /** @description Filter by created_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: created_at=gte.2026-11-01. A range is two conditions: created_at=gte.2026-11-01&created_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send created_at=eq.<value> for a literal. */
+                created_at?: string | string[];
+                /** @description Filter by updated_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: updated_at=gte.2026-11-01. A range is two conditions: updated_at=gte.2026-11-01&updated_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send updated_at=eq.<value> for a literal. */
+                updated_at?: string | string[];
+                /** @description Filter by finished_at (timestamp, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is. Example: finished_at=gte.2026-11-01. A range is two conditions: finished_at=gte.2026-11-01&finished_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send finished_at=eq.<value> for a literal. */
+                finished_at?: string | string[];
+                /** @description Sort by id or created_at or updated_at. Stored columns need only this list's read scope; derived fields need the scopes that show them. null sorts as the lowest value: first in asc, last in desc. Ties break on id in the same direction. Newest first: sort=created_at&order=desc; for mail use sort=occurred_at&order=desc. Without sort the list is in ascending id order with UUID cursors. Paging is by keyset, not a snapshot: values can rise between pages (or fall), so a record may repeat in asc or be missed in desc. In descending mail date order, newly arrived mail ahead of the cursor is not seen; backfilled older mail behind it is. A complete walk uses the default order. An incremental walk also uses the default ascending id order. Mail created_at uses a temporary sort over the workspace's rows; id is indexed and follows capture order. */
+                sort?: "id" | "created_at" | "updated_at";
+                /** @description Sort direction: asc (default) or desc. Needs sort. */
+                order?: "asc" | "desc";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /**
+                             * @description The provider of the purged account.
+                             * @enum {string}
+                             */
+                            provider: "google";
+                            /** @description The provider's stable id for the account whose mail is removed. */
+                            account_id: string;
+                            /**
+                             * Format: uuid
+                             * @description The connection the purge was asked on.
+                             */
+                            connection_id: string;
+                            /** @description The mailbox's address. */
+                            mailbox: string;
+                            /**
+                             * @description queued until it starts, running while it removes mail, done once nothing of the mailbox is left.
+                             * @enum {string}
+                             */
+                            status: "queued" | "running" | "done";
+                            /** @description How much went, once done; null before. */
+                            counts: {
+                                /** @description Messages removed: only this mailbox held them. */
+                                messages_removed: number;
+                                /** @description Messages kept because another mailbox or a form also holds them. */
+                                messages_detached: number;
+                                /** @description Threads removed. */
+                                threads_removed: number;
+                                /** @description Captured interactions removed. */
+                                interactions_removed: number;
+                                /** @description Attachment files removed. */
+                                files_removed: number;
+                                /** @description Stored objects (message bodies and attachment bytes) deleted. */
+                                objects_deleted: number;
+                                /** @description Events of removed records emptied of their content. */
+                                events_scrubbed: number;
+                                /** @description Links to removed records removed. */
+                                links_removed: number;
+                                /** @description Action requests that no longer point at a removed record. */
+                                requests_detached: number;
+                            } | null;
+                            /**
+                             * Format: uuid
+                             * @description The person who asked for the purge.
+                             */
+                            created_by: string;
+                            created_at: string;
+                            /** @description When the status last changed. */
+                            updated_at: string;
+                            /** @description When the purge finished; null until done. */
+                            finished_at: string | null;
+                        }[];
+                        /** @description Opaque cursor for the next page, or null at the end. Pass it back as after, with the same sort and order. */
+                        next_cursor: string | null;
+                    };
+                };
+            };
+        };
+    };
+    "connection_purges.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /**
+                         * @description The provider of the purged account.
+                         * @enum {string}
+                         */
+                        provider: "google";
+                        /** @description The provider's stable id for the account whose mail is removed. */
+                        account_id: string;
+                        /**
+                         * Format: uuid
+                         * @description The connection the purge was asked on.
+                         */
+                        connection_id: string;
+                        /** @description The mailbox's address. */
+                        mailbox: string;
+                        /**
+                         * @description queued until it starts, running while it removes mail, done once nothing of the mailbox is left.
+                         * @enum {string}
+                         */
+                        status: "queued" | "running" | "done";
+                        /** @description How much went, once done; null before. */
+                        counts: {
+                            /** @description Messages removed: only this mailbox held them. */
+                            messages_removed: number;
+                            /** @description Messages kept because another mailbox or a form also holds them. */
+                            messages_detached: number;
+                            /** @description Threads removed. */
+                            threads_removed: number;
+                            /** @description Captured interactions removed. */
+                            interactions_removed: number;
+                            /** @description Attachment files removed. */
+                            files_removed: number;
+                            /** @description Stored objects (message bodies and attachment bytes) deleted. */
+                            objects_deleted: number;
+                            /** @description Events of removed records emptied of their content. */
+                            events_scrubbed: number;
+                            /** @description Links to removed records removed. */
+                            links_removed: number;
+                            /** @description Action requests that no longer point at a removed record. */
+                            requests_detached: number;
+                        } | null;
+                        /**
+                         * Format: uuid
+                         * @description The person who asked for the purge.
+                         */
+                        created_by: string;
+                        created_at: string;
+                        /** @description When the status last changed. */
+                        updated_at: string;
+                        /** @description When the purge finished; null until done. */
+                        finished_at: string | null;
                     };
                 };
             };
@@ -9915,6 +10135,23 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['companies.update'], 200>
     proposable: true
     paginated: false
+  }
+  'connection_purges.get': {
+    namespace: 'connectionPurges'
+    method: 'get'
+    args: ArgsOf<MetaDocument.operations['connection_purges.get']>
+    result: ResultOf<MetaDocument.operations['connection_purges.get'], 200>
+    proposable: false
+    paginated: false
+  }
+  'connection_purges.list': {
+    namespace: 'connectionPurges'
+    method: 'list'
+    args: WithFilters<ArgsOf<MetaDocument.operations['connection_purges.list']>, { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'provider': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'account_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'connection_id': ['uuid', 'eq' | 'neq' | 'in']; 'mailbox': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'finished_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is'] }>
+    result: ResultOf<MetaDocument.operations['connection_purges.list'], 200>
+    item: ItemOf<ResultOf<MetaDocument.operations['connection_purges.list'], 200>>
+    proposable: false
+    paginated: true
   }
   'connections.authorize': {
     namespace: 'connections'

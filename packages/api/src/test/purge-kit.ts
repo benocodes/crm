@@ -103,7 +103,7 @@ export async function purgeKit(e: Engine): Promise<PurgeKit> {
     },
     queue: async (over = {}) => {
       const [first] = await all(e, 'select account_id from connections where id = ?', CONN1)
-      const purgeId = id()
+      const purgeId = (over.id as string | undefined) ?? id()
       await e.insert('connection_purges', {
         id: purgeId,
         provider: 'google',
