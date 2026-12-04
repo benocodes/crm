@@ -38,6 +38,7 @@ beforeEach(async () => {
       'contacts:write',
       'schema:read',
       'interactions:read',
+      'interactions:write',
       'deals:read',
       'deals:write',
       'pipelines:read',
@@ -210,7 +211,49 @@ describe('against the D1 app', () => {
     expect((await r.run(['contacts', 'list', '--never-contacted', 'maybe'])).code).toBe(2)
   })
 
-  /** Three contacts that were all contacted, at known times, through the capture unit of the API (D14): the CLI cannot write interactions. */
+  it('interactions create ([[CORE847]]): the command comes from the registry and logs a touch, participants as JSON', async () => {
+    const r = await session()
+    const contact = JSON.parse((await ok(r, ['contacts', 'create', '--name', 'Ada'])).stdout)
+    const them = JSON.parse(
+      (
+        await ok(r, [
+          'identities',
+          'create',
+          '--kind',
+          'email',
+          '--value',
+          'ada@example.com',
+          '--contact-id',
+          contact.id,
+        ])
+      ).stdout,
+    )
+    const made = JSON.parse(
+      (
+        await ok(r, [
+          'interactions',
+          'create',
+          '--kind',
+          'call',
+          '--channel',
+          'phone',
+          '--direction',
+          'outbound',
+          '--occurred-at',
+          '2026-01-02T10:00:00Z',
+          '--participants',
+          JSON.stringify([{ identity_id: them.id, role: 'to' }]),
+          '--external-ref',
+          'cli-1',
+        ])
+      ).stdout,
+    )
+    expect(made).toMatchObject({ origin: 'logged', external_ref: 'cli-1' })
+    const listed = JSON.parse((await ok(r, ['interactions', 'list', '--origin', 'logged'])).stdout)
+    expect(listed.data.map((x: any) => x.id)).toEqual([made.id])
+  })
+
+  /** Three contacts that were all contacted, at known times, through the capture unit of the API (D14): seeded by capture, not by `interactions create`. */
   const seedSorted = async (r: ReturnType<typeof rig>) => {
     const ids: string[] = []
     for (const name of ['A', 'B', 'C'])

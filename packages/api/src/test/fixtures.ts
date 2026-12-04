@@ -100,10 +100,27 @@ export const fixtures: Record<string, ContractFixture> = {
     patch: async () => ({ name: 'Renamed agent' }),
     actors: ['user'],
   },
-  // Messaging ([[CORE25]] C1): read-only resources, made by the capture unit ([[CORE68]] P15), the only writer they have.
+  // Messaging ([[CORE25]] C1): made by the capture unit ([[CORE68]] P15). Interactions can also be logged ([[CORE847]]).
   threads: { make: async (kit) => ({ id: (await kit.capture()).captured[0]!.thread_id }) },
   messages: { make: async (kit) => ({ id: (await kit.capture()).captured[0]!.message_id }) },
-  interactions: { make: async (kit) => ({ id: (await kit.capture()).captured[0]!.interaction_id }) },
+  interactions: {
+    make: async (kit) => ({ id: (await kit.capture()).captured[0]!.interaction_id }),
+    input: async (kit) => {
+      const contact = await kit.post('/api/v1/contacts', { name: 'Counterpart' })
+      const identity = await kit.post('/api/v1/identities', {
+        kind: 'email',
+        value: `${randomUUID()}@contract.example`,
+        contact_id: contact.id,
+      })
+      return {
+        kind: 'call',
+        channel: 'phone',
+        direction: 'outbound',
+        occurred_at: '2026-01-02T10:00:00.000Z',
+        participants: [{ identity_id: identity.id, role: 'to' }],
+      }
+    },
+  },
   files: { make: async (kit) => ({ id: await storedFileId(kit) }) },
 }
 
