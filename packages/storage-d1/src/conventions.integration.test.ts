@@ -9,6 +9,7 @@ import {
   buildMigrationPrefix,
   checkConventions,
   checkOrder,
+  exemptionsAt,
   openLocalD1,
   readCatalogue,
   splitStatements,
@@ -92,7 +93,8 @@ describe('a step after genesis answers to every rule but C11 and C12', () => {
     ).toEqual([])
   })
   it('the other rules find nothing', async () => {
-    const problems = checkConventions(await readCatalogue(stepped.bindings.CRM!), CONVENTION_EXEMPTIONS, 'crm')
+    const catalogue = await readCatalogue(stepped.bindings.CRM!)
+    const problems = checkConventions(catalogue, exemptionsAt(catalogue), 'crm')
     expect(problems.map((p) => `${p.rule} ${p.object}: ${p.message}`)).toEqual([])
   })
 })

@@ -172,7 +172,12 @@ describe('gmail capture tables', () => {
     const trg = await all<{ name: string; tbl_name: string }>(
       "select name, tbl_name from sqlite_master where type = 'trigger' and tbl_name in ('message_sources', 'thread_sources')",
     )
-    expect(trg.map((t) => t.name).sort()).toEqual(['message_sources_append_only', 'thread_sources_append_only'])
+    expect(trg.map((t) => t.name).sort()).toEqual([
+      'message_sources_append_only',
+      'message_sources_no_delete', // CHN857 D11, migration 0004
+      'thread_sources_append_only',
+      'thread_sources_no_delete',
+    ])
   })
 
   it('constrains the connection: provider google, status, scopes a JSON array, unique live account, composite identity key', async () => {

@@ -288,6 +288,13 @@ export const ADDED_COLUMN_CHECKS: readonly string[] = [
   'crm.interactions_captured_not_deleted',
 ]
 
+/**
+ * The exemptions that can apply to a catalogue built at a PREFIX of the migration chain: those whose table it has. A later migration's table says nothing
+ * about an earlier prefix. The fully migrated databases are checked against the whole list, where a missing table is `exemption_stale`.
+ */
+export const exemptionsAt = (catalogue: Catalogue): readonly ConventionExemption[] =>
+  CONVENTION_EXEMPTIONS.filter((e) => catalogue.tables.some((t) => t.name === e.table))
+
 export function checkConventions(
   catalogue: Catalogue,
   exemptions: readonly ConventionExemption[],
@@ -735,6 +742,12 @@ export const CONVENTION_EXEMPTIONS: readonly ConventionExemption[] = [
     table: 'connection_sync_state',
     column: 'run_id',
     reason: 'a Workflow run id supplied by the sync trigger, not a UUID Vibase mints',
+  },
+  {
+    database: 'crm',
+    table: 'connection_purges',
+    column: 'account_id',
+    reason: "the provider's account id, as on connections ([[CHN858]])",
   },
   { database: 'crm', table: 'messages', column: 'external_id', reason: "the provider's message id" },
   { database: 'crm', table: 'message_sources', column: 'provider_message_id', reason: "the provider's message id" },

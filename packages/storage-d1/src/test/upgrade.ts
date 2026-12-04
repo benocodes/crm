@@ -7,7 +7,7 @@
 // The seed must fill every table the step touches and every table that references one (read from the catalogue), or the harness refuses before the
 // step. A migration cycle calls `proveUpgrade` with the previous prefix, its own file as the step, and a seed of its own.
 import type { D1Like } from '../binding.js'
-import { CONVENTION_EXEMPTIONS, checkConventions, readCatalogue, type Catalogue } from './conventions.js'
+import { checkConventions, exemptionsAt, readCatalogue, type Catalogue } from './conventions.js'
 import { CONTROL_MIGRATIONS_DIR, MIGRATIONS_DIR, buildMigrationPrefix, openLocalD1, splitStatements } from './index.js'
 
 type Row = Record<string, unknown>
@@ -214,7 +214,7 @@ export async function proveUpgrade(options: UpgradeOptions): Promise<UpgradeRepo
     for (const v of await rowsOf(d1, 'PRAGMA foreign_key_check')) problems.push(`foreign_key_check: ${show(v)}`)
     for (const r of await rowsOf(d1, 'PRAGMA quick_check'))
       if (r.quick_check !== 'ok') problems.push(`quick_check: ${String(r.quick_check)}`)
-    for (const p of checkConventions(migrated, CONVENTION_EXEMPTIONS, database))
+    for (const p of checkConventions(migrated, exemptionsAt(migrated), database))
       problems.push(`catalogue: ${p.rule} ${p.object}: ${p.message}`)
 
     if (problems.length > 0) throw fail(problems)

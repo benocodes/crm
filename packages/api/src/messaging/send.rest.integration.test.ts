@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 import { execute, uuidv7 } from '@vibase/storage'
+import { withStaged } from '@vibase/storage-d1/test'
 import { openActionKit, type ActionKit, type Actor } from '../test/action-kit.js'
 import { connectMailbox } from '../connections/connect-mailbox.js'
 import { memoryObjectStore, type ObjectStore } from '../objects/store.js'
@@ -92,6 +93,16 @@ beforeEach(async () => {
   })
   connection = out.connection_id
 })
+/** [[CHN857]] D11: a source row is deleted only by id staged in the same unit. */
+async function removeSources(messageId: string) {
+  const { results } = await k.d1.prepare('select id from message_sources where message_id=?').bind(messageId).all()
+  await withStaged(
+    k.d1,
+    (results as { id: string }[]).map((r) => r.id),
+    [k.d1.prepare('delete from message_sources where message_id=?').bind(messageId)],
+  )
+}
+
 it('direct send writes an immutable descriptor and connection FK, no synthetic request/history; authorised get alone hydrates', async () => {
   const r = await direct()
   expect(r.status).toBe(202)
@@ -333,7 +344,7 @@ it('commit guard refuses an independently removed source', async () => {
   const a = await inbound()
   const reply = { mode: 'reply', thread_id: a.thread_id, subject: undefined }
   afterAuthorise(async () => {
-    await k.d1.prepare('delete from message_sources where message_id=?').bind(a.message_id).run()
+    await removeSources(a.message_id)
   })
   const out = await direct(writer, reply)
   expect(out.status).toBe(409)
@@ -509,7 +520,7 @@ it('approved reply source drift refuses its pending transition and execution ato
   })
   const before = await k.events()
   afterAuthorise(async () => {
-    await k.d1.prepare('delete from message_sources where message_id=?').bind(a.message_id).run()
+    await removeSources(a.message_id)
   })
   const out = await k.call(writer, 'POST', `${AR}/${p.body.id}/approve`, {})
   expect(out.status).toBe(409)

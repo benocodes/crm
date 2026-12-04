@@ -1042,7 +1042,7 @@ export interface paths {
         };
         /**
          * List the workspace's events in commit order
-         * @description The change feed: every write emits an event, served oldest first. Pass the previous page's next_cursor as after to continue; next_cursor is null when nothing more is stored. You see an event only if you could read its resource through that resource's own operations; hidden events are skipped, and a filter on a type you cannot read returns an empty page. An unknown after is 400 invalid_cursor.
+         * @description The change feed: every write emits an event, served oldest first. Pass the previous page's next_cursor as after to continue; next_cursor is null when nothing more is stored. You see an event only if you could read its resource through that resource's own operations; hidden events are skipped, and a filter on a type you cannot read returns an empty page. An unknown after is 400 invalid_cursor. Events of a record removed by a mailbox purge are skipped too, and an after naming one still works.
          */
         get: operations["events.list"];
         put?: never;
@@ -1062,7 +1062,7 @@ export interface paths {
         };
         /**
          * Get one event
-         * @description An event you may not read is 404, the same as an event that does not exist.
+         * @description An event you may not read is 404, the same as an event that does not exist. So is an event of a record removed by a mailbox purge.
          */
         get: operations["events.get"];
         put?: never;

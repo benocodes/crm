@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { SetLimitExceeded, uuidv7 } from '@vibase/storage'
 import { withFault } from '@vibase/storage/test'
+import { withStaged } from '@vibase/storage-d1/test'
 import { ApiError, mapStorageError } from '../errors.js'
 import { openEngines, type Engine, type EngineName, type RawRow } from '../test/engines.js'
 import {
@@ -628,7 +629,16 @@ export function engineSuite(engineName: EngineName): void {
         let t2: RawRow
         await drift([m], async () => {
           t2 = await thread()
-          await e.d1!.prepare('delete from thread_sources where provider_thread_id = ?').bind('g1').run()
+          const { results } = await e
+            .d1!.prepare('select id from thread_sources where provider_thread_id = ?')
+            .bind('g1')
+            .all()
+          // [[CHN857]] D11: a source row is deleted only by id staged in the same unit.
+          await withStaged(
+            e.d1!,
+            (results as { id: string }[]).map((r) => r.id),
+            [e.d1!.prepare('delete from thread_sources where provider_thread_id = ?').bind('g1')],
+          )
           await e.insert('thread_sources', { thread_id: t2.id, connection_id: C1, provider_thread_id: 'g1' })
         })
         await cap([m])

@@ -317,7 +317,7 @@ describe('D12: events_no_update allows exactly the scrub of a staged resource', 
   })
 
   it('a scrubbed_at that is not the canonical timestamp is refused by the CHECK', async () => {
-    for (const value of ['2026-12-04', 'now', '2026-12-04T10:00:00Z'])
+    for (const value of ['2026-12-04', 'yesterday', '2026-12-04T10:00:00Z'])
       expect(
         await staged([RESOURCE], update(`"before" = NULL, "after" = NULL, scrubbed_at = '${value}'`)),
         value,

@@ -85,7 +85,7 @@ describe('only the purge chunk writes purge_staged or updates events (P5)', () =
     ['a Kysely event update', "qc.db.updateTable('events').set({ before: null })"],
     ['a raw insert', "d1.prepare('INSERT INTO purge_staged (id) VALUES (?)')"],
     ['a quoted insert or ignore', 'sql`insert or ignore into "purge_staged" select id from messages`'],
-    ['a raw delete', 'sql`delete from purge_staged where id = ${id}`'],
+    ['a raw delete', 'sql`delete from purge_staged where id = 1`'],
     ['a raw event update', 'sql`update "events" set "after" = null`'],
     ['an event update split over lines', 'const q = `UPDATE events\n  SET scrubbed_at = ?`'],
     ['an event replace', "d1.prepare('insert or replace into events (id) values (?)')"],

@@ -43,6 +43,10 @@ export const HIDDEN_TABLES: readonly string[] = [
   'connection_sync_state',
   'connection_sync_cursors',
   'search_keys',
+  // [[CHN858]]: the purge's staging and its pending R2 keys are machinery; the purge record is listed once it is a resource (#860).
+  'purge_staged',
+  'connection_purges',
+  'connection_purge_objects',
 ]
 
 /** D6: a column's default label is its name with `_` as spaces and the first letter capitalised (`due_at` -> "Due at"). */

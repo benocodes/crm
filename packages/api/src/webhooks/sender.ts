@@ -3,7 +3,7 @@ import { defineOperation, execute, readAll, unit, type PreparedOperation, type S
 import { decodeBase64 } from '../connections/config.js'
 import { openToken } from '../connections/credentials.js'
 import { eventFor, feedVisibility, record as eventRecord } from '../events/operations.js'
-import { visible, type FeedEvent } from '../events/feed.js'
+import { notScrubbed, visible, type FeedEvent } from '../events/feed.js'
 import type { Registry } from '../registry.js'
 import type { BudgetView } from './budget.js'
 import { agentLive, agentScopeSet, readAgentsAndEvents } from './crm-reads.js'
@@ -195,7 +195,9 @@ function visibilityRead(a: { registry: Registry; rows: Candidate[] }): PreparedO
         const seen = visible(vis)
         if (seen !== null)
           reads[`vis:${agentId}`] = readAll(
-            sql`select id from events where id in (${sql.join(rows.map((r) => r.eventId))}) and ${seen}`.compile(qc.db),
+            sql`select id from events where id in (${sql.join(rows.map((r) => r.eventId))}) and ${seen} and ${notScrubbed}`.compile(
+              qc.db,
+            ),
           )
       }
       return reads
