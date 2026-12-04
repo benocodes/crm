@@ -38,7 +38,7 @@ beforeEach(async () => {
   const memory = memoryObjectStore()
   const fire = async (key: string) => {
     const hook = onWrite
-    if (!hook || !hook.match.test(key)) return
+    if (!hook?.match.test(key)) return
     onWrite = null
     await hook.run(key)
   }

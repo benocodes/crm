@@ -516,8 +516,8 @@ async function writesPending(
 ): Promise<boolean> {
   if (pending.size === 0) return false
   for (const e of chunk) {
-    // Stored content that is still the entry's is not written again; a purge since then would have moved the mark and discarded it.
-    if (e.existing || e.stored?.id === e.capture.external_id || e.capture.kind === 'reaction') continue
+    // Stored content is not written again: a changed decision, or a purge since it was written, has discarded it above.
+    if (e.existing || e.stored !== null || e.capture.kind === 'reaction') continue
     if (pending.has(await messageContentPrefix(ctx.organizationId, e.capture.channel, e.capture.external_id)))
       return true
   }
