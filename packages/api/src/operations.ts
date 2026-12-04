@@ -85,6 +85,9 @@ export function createVibaseRegistry(
   registry.registerResource(threads).registerResource(messages).registerResource(interactions).registerResource(files)
   // [[CORE847]]: D1 only (the columns are `0002`'s). A create that loses its `external_ref` pair to a concurrent writer drifts, and the second plan answers `409 interaction_exists` naming the winner.
   registry.decorate('interactions.create', (op) => ({ ...op, d1Only: true, replanOnDrift: true }))
+  // [[CORE848]]: D1 only too. No replan: a row changed meanwhile is `409 conflict`, as for every update and delete.
+  for (const name of ['interactions.update', 'interactions.delete'])
+    registry.decorate(name, (op) => ({ ...op, d1Only: true }))
   assertNeighbours(endpointTypesOf(registry.resources()))
   for (const op of associationOperations(() => registry.resources())) registry.register(op)
   for (const op of contentOperations()) registry.register(op)

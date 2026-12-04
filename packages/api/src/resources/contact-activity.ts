@@ -15,13 +15,15 @@ function latest(outboundOnly: boolean) {
   return (qc: QueryContext, parent: (column: string) => Expression<unknown>): Expression<unknown> => {
     const max = sql`max("interactions"."occurred_at")`
     const value = qc.dialect === 'postgres' ? sql`to_char(${max} at time zone 'UTC', ${sql.lit(PG_ISO)})` : max
+    // [[CORE848]] (D11): a deleted logged interaction does not count. `deleted_at` is D1's (migration `0002`); the parked Postgres table lacks it.
+    const live = qc.dialect === 'postgres' ? sql`` : sql` and "interactions"."deleted_at" is null`
     // CROSS JOIN pins SQLite's join order (contact -> identities -> participants -> interactions): left to itself the planner starts
     // from `interaction_participants` by organisation alone and walks every participant row per contact. Postgres ignores the hint.
     return sql`(select ${value}
       from "identities"
       cross join "interaction_participants"
       cross join "interactions"
-      where "identities"."contact_id" = ${parent('id')} and "identities"."deleted_at" is null and "interaction_participants"."identity_id" = "identities"."id" and "interactions"."id" = "interaction_participants"."interaction_id"${outboundOnly ? sql` and "interactions"."direction" = 'outbound'` : sql``})`
+      where "identities"."contact_id" = ${parent('id')} and "identities"."deleted_at" is null and "interaction_participants"."identity_id" = "identities"."id" and "interactions"."id" = "interaction_participants"."interaction_id"${live}${outboundOnly ? sql` and "interactions"."direction" = 'outbound'` : sql``})`
   }
 }
 

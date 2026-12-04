@@ -277,7 +277,8 @@ function buildCreate(
   const dedupKey = body.dedup_key ?? null
   const isSend = target.name === 'messages.send'
   const live = (table: 'contacts' | 'threads' | 'interactions' | 'messages', qc: QueryContext, refId: string) => {
-    const hasDeleted = table === 'contacts'
+    // [[CORE848]] (D11): a deleted logged interaction is no evidence. `interactions.deleted_at` is D1's (migration `0002`).
+    const hasDeleted = table === 'contacts' || (table === 'interactions' && qc.dialect === 'd1')
     let q = qc.db
       .selectFrom(table as 'contacts')
       .select(sql<number>`1`.as('one'))
@@ -293,13 +294,14 @@ function buildCreate(
       const reads: Record<string, ReturnType<typeof readMaybe>> = { [SYSTEM_PRINCIPAL_READ]: systemPrincipalRead(qc) }
       if (contactId) reads['ar:contact'] = readMaybe(live('contacts', qc, contactId))
       if (threadId) reads['ar:thread'] = readMaybe(live('threads', qc, threadId))
-      if (interactionId)
-        reads['ar:interaction'] = readMaybe(
-          qc.db
-            .selectFrom('interactions')
-            .select('interactions.thread_id')
-            .where('interactions.id', '=', interactionId),
-        )
+      if (interactionId) {
+        let q = qc.db
+          .selectFrom('interactions')
+          .select('interactions.thread_id')
+          .where('interactions.id', '=', interactionId)
+        if (qc.dialect === 'd1') q = q.where('interactions.deleted_at', 'is', null)
+        reads['ar:interaction'] = readMaybe(q)
+      }
       evidence.forEach((e, i) => {
         reads[`ar:evidence:${i}`] = readMaybe(live(e.type === 'message' ? 'messages' : 'interactions', qc, e.id))
       })
