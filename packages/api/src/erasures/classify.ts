@@ -32,7 +32,6 @@ import type { AnyResource } from '../registry.js'
 import type { BuiltInLookup } from '../resources/built-ins.js'
 import { foreignKeysQuery } from '../schema/operations.js'
 import type { ForeignKeyRow } from '../schema/build.js'
-import type { ReferenceTarget } from '../storage/definition.js'
 
 /** The composed definitions of the deployment, as its registry was built from them. Both are required: a stand-in would miss a reference. */
 export interface ErasureDefinitions {
