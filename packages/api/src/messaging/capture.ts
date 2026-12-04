@@ -482,9 +482,14 @@ export function recordMessages(
         )}
         where coalesce((select cast("thread_sources"."thread_id" as text) from "thread_sources"
           where ${sourceRef('thread_sources')} = ${source.id} and "thread_sources"."provider_thread_id" = "a"."pt"), '') <> coalesce("a"."thread_id", ''))`
+      // [[CHN857]] D3: nothing is captured after a disconnect commits. D1 only: the parked Postgres schema has no `connections` table.
+      const sourceLive =
+        source.kind === 'connection' && qc.dialect === 'd1'
+          ? sql<SqlBool>` and exists (select 1 from "connections" where "connections"."id" = ${source.id} and "connections"."deleted_at" is null)`
+          : sql<SqlBool>``
       const assertion = assertStep(
         qc,
-        sql<SqlBool>`${noneStillPresent('messages', 'external_id', resolution.absent)} and ${aliasesAsPlanned} and ${noneStillPresent('files', 'sha256', newBlobShas)}`,
+        sql<SqlBool>`${noneStillPresent('messages', 'external_id', resolution.absent)} and ${aliasesAsPlanned} and ${noneStillPresent('files', 'sha256', newBlobShas)}${sourceLive}`,
       )
 
       const firstMutation = resolveSteps.length === 0 ? ('first-mutation' as const) : undefined

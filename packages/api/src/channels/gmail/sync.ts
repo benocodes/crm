@@ -340,7 +340,7 @@ interface PageContext {
 
 /**
  * The frame every page shares: read the connection (not `active` → `inactive`, no Google call, no write), build the per-page token resolver and client, run
- * `body`, and turn the classified failures into outcomes ([[CHN5]] D16, D69). Anything else is thrown.
+ * `body`, and turn the classified failures into outcomes ([[CHN5]] D16, D69; a unit refused by a disconnect is `inactive`, [[CHN857]] D3). Anything else is thrown.
  */
 async function withPage<T extends PageResult | ScanStart>(
   deps: GmailSyncDeps,
@@ -358,6 +358,9 @@ async function withPage<T extends PageResult | ScanStart>(
       return { outcome: 'reauth' }
     }
     if (err instanceof Expired) return { outcome: 'expired' }
+    // [[CHN857]] D3: a capture unit refused because the connection was disconnected under the page. Any other drift is thrown.
+    if (err instanceof UnitDriftError && (await loadSyncState(deps, connectionId))?.deleted_at !== null)
+      return { outcome: 'inactive' }
     // A throttle from any call of the page, an attachment get included ([[CHN5]] D16, D83).
     if (isGmailThrottle(err)) return { outcome: 'throttled', retry_after_seconds: err.retryAfterSeconds }
     if (err instanceof ChannelThrottledError)
