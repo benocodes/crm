@@ -17,6 +17,15 @@ const MANY: Record<string, ObjectDeclaration> = Object.fromEntries(
     } satisfies ObjectDeclaration,
   ]),
 )
+/** [[CORE882]] D28 (b): a required chain as long as the data, so a read per level would show in the statement count. */
+const CHAIN: Record<string, ObjectDeclaration> = {
+  chain__c: {
+    fields: {
+      signer: { kind: 'reference', target: 'contacts', required: true },
+      previous: { kind: 'reference', target: 'chain__c', required: true },
+    },
+  },
+}
 /** The widest object a schema may declare: 90 references, so a row's references span all three arrays and the OR chain is at its longest. */
 const WIDE: Record<string, ObjectDeclaration> = {
   wide__c: {
@@ -33,6 +42,7 @@ const EARLIER = {
   objects: {
     ...OBJECTS,
     ...MANY,
+    ...CHAIN,
     wide__c: { fields: { old_ref: { kind: 'reference', target: 'companies' } } },
     old__c: {
       fields: {
@@ -48,7 +58,7 @@ const IDENTITIES = 150
 
 let kit: ErasureKit
 beforeAll(async () => {
-  kit = await openErasureKit({ ...OBJECTS, ...MANY, ...WIDE }, EXTEND, EARLIER)
+  kit = await openErasureKit({ ...OBJECTS, ...MANY, ...CHAIN, ...WIDE }, EXTEND, EARLIER)
 }, 60_000)
 afterAll(() => kit.close())
 
@@ -205,6 +215,18 @@ async function seed(threads: number, identities: number) {
     'thing_0__c',
     rows.map((r) => ({ id: r.contract, signer: person, ...stamped })),
   )
+  // One chain, `threads` long: the first signs the person, each later one requires the one before it.
+  const bystander = await kit.contact('Bob')
+  const chain = rows.map(() => uuidv7())
+  await bulk(
+    'chain__c',
+    chain.map((id, i) => ({
+      id,
+      signer: i === 0 ? person : bystander,
+      previous: chain[i === 0 ? 0 : i - 1],
+      ...stamped,
+    })),
+  )
   await bulk(
     'thing_29__c',
     rows.map((r) => ({ id: r.project, signer: person, ...stamped })),
@@ -264,8 +286,9 @@ describe('bounded on D1', () => {
     ])
     // Every task and every custom record that requires nothing and names the person: its nullable reference is to be set to null.
     expect(c.references_to_null).toHaveLength(THREADS * 2)
-    expect(c.always.custom_records).toHaveLength(THREADS)
-    expect(c.always.custom_records.every((r) => r.type === 'thing_0__c')).toBe(true)
+    expect(c.always.custom_records.filter((r) => r.type === 'thing_0__c')).toHaveLength(THREADS)
+    expect(c.always.custom_records.filter((r) => r.type === 'chain__c')).toHaveLength(THREADS)
+    expect(c.always.custom_records).toHaveLength(THREADS * 2)
     expect(c.unless_kept.custom_records.map((r) => r.id).sort()).toEqual(sorted(large.rows.map((r) => r.project)))
     expect(c.kept_counts).toEqual({ threads: 0, interactions: 0, action_requests: 0, action_executions: 0 })
     expect(c.team).toHaveLength(1)

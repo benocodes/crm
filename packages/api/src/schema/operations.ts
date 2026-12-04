@@ -1,5 +1,5 @@
 import { defineOperation, readAll, unit, type PreparedOperation } from '@vibase/storage'
-import { sql } from 'kysely'
+import { sql, type Kysely } from 'kysely'
 import { ApiError } from '../errors.js'
 import type { AnyResource, TenantOperation } from '../registry.js'
 import { buildSchemaDocument, resourcesByTable, type ColumnRow, type ForeignKeyRow } from './build.js'
@@ -11,6 +11,13 @@ import { schemaDocument, type SchemaDocument } from './document.js'
 // [[CORE243]] D5: `auth_*` is the built-in auth provider's machinery (the `AUTH_TABLE_PREFIX` of catalog.ts), never listed: excluded here so no pragma reads it, and again in the builder.
 const ELIGIBLE = sql`m.type = 'table' and substr(m.name, 1, 4) <> '_cf_' and substr(m.name, 1, 7) <> 'sqlite_' and substr(m.name, 1, 5) <> 'auth_' and m.name <> 'd1_migrations'
   and m.name not in (select tl.name from pragma_table_list as tl where tl.type in ('virtual', 'shadow'))`
+
+/** Every foreign key of every eligible table, one row per column, in one statement; `schema.get` and the erasure classifier ([[CORE882]]) read it. */
+export const foreignKeysQuery = (db: Kysely<any>) =>
+  sql`select m.name as table_name, f.id as id, f.seq as seq, f."table" as ref_table, f."from" as "from", f."to" as "to", f.on_delete as on_delete
+            from sqlite_schema as m join pragma_foreign_key_list(m.name) as f where ${ELIGIBLE} order by m.name, f.id desc, f.seq`.compile(
+    db,
+  )
 
 /** D15: two raw reads over sqlite_schema with the pragma table-valued functions; the document is built from the rows. */
 export function schemaGetOperation(resources: readonly AnyResource[]): PreparedOperation<SchemaDocument> {
@@ -26,12 +33,7 @@ export function schemaGetOperation(resources: readonly AnyResource[]): PreparedO
             qc.db,
           ),
         ),
-        foreign_keys: readAll(
-          sql`select m.name as table_name, f.id as id, f.seq as seq, f."table" as ref_table, f."from" as "from", f."to" as "to", f.on_delete as on_delete
-            from sqlite_schema as m join pragma_foreign_key_list(m.name) as f where ${ELIGIBLE} order by m.name, f.id desc, f.seq`.compile(
-            qc.db,
-          ),
-        ),
+        foreign_keys: readAll(foreignKeysQuery(qc.db)),
       }
     },
     build: (found) =>

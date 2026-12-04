@@ -5,7 +5,8 @@ import { AT, openErasureKit, sorted, type ErasureKit } from '../test/erasure-kit
 
 // [[CORE882]] groups 2 to 4 ([[CORE875]] D28, 882.3, 882.4): references into what an erasure removes.
 const contact = { kind: 'reference', target: 'contacts' } as const
-const to = (target: string, required = false) => ({ kind: 'reference', target, ...(required ? { required } : {}) }) as const
+const to = (target: string, required = false) =>
+  ({ kind: 'reference', target, ...(required ? { required } : {}) }) as const
 
 const NOW: Record<string, ObjectDeclaration> = {
   contracts__c: { fields: { signer: { ...contact, required: true }, memo: to('memos__c') } },
@@ -187,10 +188,34 @@ describe('the references to set to null (D28 (c))', () => {
 
   it('not a null value, a reference to a record that stays, or one from a record D4 erases', async () => {
     const target = await memo({ about: null })
-    await kit.custom('memos__c', { about: bob, parent: target, contract: await kit.custom('contracts__c', { signer: bob }) })
+    await kit.custom('memos__c', {
+      about: bob,
+      parent: target,
+      contract: await kit.custom('contracts__c', { signer: bob }),
+    })
     await kit.task({ contact__c: bob })
     const contract = await kit.custom('contracts__c', { signer: person })
     await kit.custom('amendments__c', { contract })
     expect(await toNull()).toEqual([])
+  })
+})
+
+describe('a deployment with no custom object and no extension field', () => {
+  let bare: ErasureKit
+  beforeAll(async () => {
+    bare = await openErasureKit({}, {})
+  })
+  afterAll(() => bare.close())
+
+  it('classifies with no reference to read', async () => {
+    await bare.reset()
+    const ann = await bare.contact('Ann')
+    const note = await bare.note()
+    await bare.link(['notes', note], ['contacts', ann])
+    const c = await bare.classify(ann)
+    expect(c.unless_kept.notes).toEqual([note])
+    expect(c.always.custom_records).toEqual([])
+    expect(c.references_to_null).toEqual([])
+    expect(c.blockers).toEqual({ archived_references: [], connections: [] })
   })
 })

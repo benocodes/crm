@@ -2,6 +2,10 @@
 // always removes, removes unless the owner keeps them, and keeps (counted). A wrong answer here later means a wrong, irreversible deletion, so when a rule leaves room the record
 // is NOT listed for erasure.
 //
+// [[CORE882]] (D27 to D29, 882.2 to 882.7, 876.20): the references into what is removed. Which columns of `__c` tables and `__c` columns of the extensible built-ins
+// are references comes from the live database's foreign keys, so an archived one (applied once, no longer declared) counts: it is a pointer for D5, keeps a record that it names, and
+// blocks the erasure when it names a record D4 erases. A connection on one of the person's identities blocks too. Blockers are returned, never thrown.
+//
 // It is a READ over the D1 binding and writes nothing: no row, no event. Nothing outside tests calls it yet (`classify-callers.test.ts`; #882's `erasures.preview` is the first).
 // It is not a snapshot: it reads in a few batches, and the engine (#878) judges again by rule inside the unit that removes.
 //
@@ -22,10 +26,12 @@ import {
   type Read,
 } from '@vibase/storage'
 import { ApiError } from '../errors.js'
-import { contactReferencesOf } from '../identity/merge.js'
+import { KEY_SUFFIX } from '../custom/declaration.js'
+import { EXTENSIBLE_OBJECTS } from '../custom/extend.js'
 import type { AnyResource } from '../registry.js'
 import type { BuiltInLookup } from '../resources/built-ins.js'
-import { notes } from '../resources/notes.js'
+import { foreignKeysQuery } from '../schema/operations.js'
+import type { ForeignKeyRow } from '../schema/build.js'
 import type { ReferenceTarget } from '../storage/definition.js'
 
 /** The composed definitions of the deployment, as its registry was built from them. Both are required: a stand-in would miss a reference. */
@@ -56,7 +62,7 @@ export interface ErasureClassification {
     contact_id: string | null
     contact_name: string | null
   }[]
-  /** D4. `action_requests` are the ones whose `contact_id` an erasure sets to null. */
+  /** D4 (with D28 (b)). `action_requests` are the ones whose `contact_id` an erasure sets to null. */
   always: {
     contacts: string[]
     identities: string[]
@@ -86,8 +92,7 @@ export interface ErasureClassification {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-/** D1 limits a function's arguments, so a row's references come back as this many JSON arrays of this many columns (a declaration has at most 90 fields). */
-const REF_ARRAYS = 3
+/** D1 limits a function's arguments, so a row's references come back as JSON arrays of this many columns each; archived columns can pass a declaration's 90 fields. */
 const REF_ARRAY_SIZE = 30
 /** D1's most terms in one compound SELECT. */
 const UNION_TERMS = 5
@@ -264,7 +269,7 @@ const REQUEST_TEXT = [
   'target_summary',
   'dedup_key',
 ]
-const EXECUTION_TEXT = ['arguments', 'resolution']
+const EXECUTION_TEXT = ['arguments', 'resolution', 'result', 'error_message']
 
 /** Some column of `table` contains one of the person's identity values, ASCII case-insensitive (SQLite's `lower` folds ASCII only). */
 const containsValue = (eb: any, table: string, columns: readonly string[]) =>
@@ -313,59 +318,133 @@ function namingCounts(
 
 // ---- records (D4, D5) ------------------------------------------------------------------------------
 
+/** A foreign key of a record table that names another record. A principal (an assignee, an owner) is not a record about anyone (876.11). */
+interface Reference {
+  column: string
+  target: string
+  /** True when no definition declares it: it was applied once and taken out of the schema file ([[CORE315]] D31). */
+  archived: boolean
+}
 interface RecordTable {
   table: string
-  /** Every declared reference to a record. A principal (an assignee, an owner) is not a record about anyone (876.11). */
-  references: { column: string; target: string }[]
+  references: Reference[]
 }
 
-const recordTable = (def: AnyResource): RecordTable => ({
-  table: String(def.table),
-  references: Object.entries((def.references ?? {}) as Record<string, ReferenceTarget | undefined>).flatMap(
-    ([column, ref]) => (ref && ref.table !== 'principals' ? [{ column, target: ref.table as string }] : []),
-  ),
-})
+const isCustom = (table: string) => table.endsWith(KEY_SUFFIX)
+
+/** Every table that can reference a record: each `__c` table, archived ones too, and the `__c` columns of the extensible built-ins; declared references first. */
+function recordTables(keys: readonly ForeignKeyRow[], { builtIns, definitions }: ErasureDefinitions): RecordTable[] {
+  const declared = new Set(
+    [...EXTENSIBLE_OBJECTS.map((name) => builtIns[name]), ...definitions].flatMap((def) =>
+      Object.keys(def.references ?? {}).map((column) => `${def.table}.${column}`),
+    ),
+  )
+  const tables = new Map<string, Reference[]>()
+  for (const k of keys) {
+    const table = k.table_name
+    const extension = (EXTENSIBLE_OBJECTS as readonly string[]).includes(table) && isCustom(k.from)
+    if (!(isCustom(table) || extension) || k.ref_table === 'principals') continue
+    const references = tables.get(table) ?? []
+    references.push({ column: k.from, target: k.ref_table, archived: !declared.has(`${table}.${k.from}`) })
+    tables.set(table, references)
+  }
+  const order = (r: Reference) => `${Number(r.archived)}:${r.column}`
+  return [...tables].map(([table, references]) => ({
+    table,
+    references: references.sort((a, b) => (order(a) < order(b) ? -1 : 1)),
+  }))
+}
 
 /**
- * D4: the custom records whose REQUIRED reference to contacts names one of them, live or soft-deleted. Built from the merge catalog of references to
- * contacts; a built-in's extension reference is nullable in its table, so it is never one.
+ * D4 and D28 (b): the custom records with a REQUIRED reference to an erased contact, or to such a record, at any depth, live or soft-deleted. A recursive
+ * read over one edge list, so the statements do not grow with the depth; `union` drops what was already found, so a ring ends. A built-in's extension
+ * reference is nullable in its table, so it is never one; an archived one blocks instead (D27).
  */
 function requiredRecords(
   qc: QueryContext,
-  { builtIns, definitions }: ErasureDefinitions,
+  { definitions }: ErasureDefinitions,
   contactIds: readonly string[],
 ): Record<string, Read> {
-  const required = new Map<string, string[]>()
-  for (const entry of contactReferencesOf([builtIns.companies, builtIns.deals, builtIns.tasks, ...definitions])) {
-    if (entry.def.declaration?.fields[entry.column]?.required !== true) continue
-    required.set(entry.table, [...(required.get(entry.table) ?? []), entry.column])
-  }
-  if (required.size === 0) return {}
   // The terms are built from a handle with no `with`: Kysely would repeat the clause inside each of them.
   const db = loose(qc)
-  const terms = [...required].map(([table, columns]) =>
-    db
-      .selectFrom(table)
-      .select([sql.lit(table).as('type'), `${table}.id`])
-      .where((eb: any) =>
-        anyOf(
-          eb,
-          columns.map((c) => eb(`${table}.${c}`, 'in', eb.selectFrom('people').select('people.id'))),
-        ),
-      ),
+  const terms = definitions.flatMap((def) =>
+    Object.entries(def.declaration?.fields ?? {}).flatMap(([column, field]) => {
+      const target = field.kind === 'reference' ? field.target! : ''
+      if (field.required !== true || !(target === 'contacts' || isCustom(target))) return []
+      const table = String(def.table)
+      return [
+        db
+          .selectFrom(table)
+          .select([
+            sql.lit(table).as('type'),
+            `${table}.id as id`,
+            sql.lit(target).as('target_type'),
+            `${table}.${column} as target_id`,
+          ]),
+      ]
+    }),
   )
-  const outer = db.with('people', () => setOf(qc, contactIds))
-  return { required: readAll(outer.selectFrom(unionOf(db, terms).as('r')).selectAll()) }
+  if (terms.length === 0) return {}
+  const erased = db
+    .with('people', () => setOf(qc, contactIds))
+    .with('edges', () => unionOf(db, terms))
+    .withRecursive('erased(type, id)', (w: any) =>
+      w
+        .selectFrom('people')
+        .select([sql.lit('contacts').as('type'), 'people.id'])
+        .union(
+          w
+            .selectFrom('edges')
+            .innerJoin('erased', (join: any) =>
+              join.onRef('erased.type', '=', 'edges.target_type').onRef('erased.id', '=', 'edges.target_id'),
+            )
+            .select(['edges.type', 'edges.id']),
+        ),
+    )
+  return {
+    required: readAll(erased.selectFrom('erased').select(['type', 'id']).where('type', '<>', sql.lit('contacts'))),
+  }
 }
 
-interface CandidateRow {
+interface RecordRow {
   type: string
   id: string
-  deleted_at: string | null
-  r0: string
-  r1: string
-  r2: string
+  deleted_at?: string | null
+  [references: `r${number}`]: string
 }
+
+/** One select per table for `unionOf`: the row, the extra columns, and every reference in `arrays` JSON arrays, for the rows `where` matches. */
+function recordTerms(
+  db: Loose,
+  tables: readonly RecordTable[],
+  extra: readonly string[],
+  where: (eb: any, table: RecordTable) => Expression<SqlBool>[],
+): any[] {
+  // Every term of a union has the same columns.
+  const arrays = Math.max(1, ...tables.map((t) => Math.ceil(t.references.length / REF_ARRAY_SIZE)))
+  return tables.map((t) => {
+    const groups = chunks(t.references, REF_ARRAY_SIZE)
+    return db
+      .selectFrom(t.table)
+      .select([
+        sql.lit(t.table).as('type'),
+        `${t.table}.id`,
+        ...extra.map((column) => `${t.table}.${column}`),
+        ...Array.from({ length: arrays }, (_, i) =>
+          sql<string>`json_array(${sql.join((groups[i] ?? []).map((r) => sql.ref(`${t.table}.${r.column}`)))})`.as(
+            `r${i}`,
+          ),
+        ),
+      ])
+      .where((eb: any) => anyOf(eb, where(eb, t)))
+  })
+}
+
+/** The values of a row's references, in the order of its table's. */
+const referenceValues = (row: RecordRow): (string | null)[] =>
+  Array.from({ length: Object.keys(row).filter((k) => /^r\d+$/.test(k)).length }, (_, i) =>
+    JSON.parse(row[`r${i}`]!),
+  ).flat()
 
 /**
  * Every note, task and custom record that points at a target, by a link (live or soft-deleted) or by a reference column: the only ones D5 can erase.
@@ -389,28 +468,64 @@ function candidateRecords(qc: QueryContext, tables: readonly RecordTable[], targ
             .where('associations.a_id', 'in', db.selectFrom('targets').select('targets.id')),
         ),
     )
-  const terms = tables.map(({ table, references }) => {
-    const arrays = chunks(references, REF_ARRAY_SIZE)
-    return db
-      .selectFrom(table)
-      .select([
-        sql.lit(table).as('type'),
-        `${table}.id`,
-        `${table}.deleted_at`,
-        ...Array.from({ length: REF_ARRAYS }, (_, i) =>
-          sql<string>`json_array(${sql.join((arrays[i] ?? []).map((r) => sql.ref(`${table}.${r.column}`)))})`.as(
-            `r${i}`,
-          ),
-        ),
-      ])
-      .where((eb: any) =>
-        anyOf(eb, [
-          eb(`${table}.id`, 'in', eb.selectFrom('linked').select('linked.id')),
-          ...references.map((r) => eb(`${table}.${r.column}`, 'in', eb.selectFrom('targets').select('targets.id'))),
-        ]),
-      )
-  })
+  const terms = recordTerms(db, tables, ['deleted_at'], (eb, { table, references }) => [
+    eb(`${table}.id`, 'in', eb.selectFrom('linked').select('linked.id')),
+    ...references.map((r) => eb(`${table}.${r.column}`, 'in', eb.selectFrom('targets').select('targets.id'))),
+  ])
   return readAll(outer.selectFrom(unionOf(db, terms).as('c')).selectAll())
+}
+
+/** D28: every row of any record table, soft-deleted or not, with a reference to one of these records. */
+function referringRecords(
+  qc: QueryContext,
+  tables: readonly RecordTable[],
+  ids: readonly string[],
+): Record<string, Read> {
+  if (tables.length === 0) return {}
+  const db = loose(qc)
+  const terms = recordTerms(db, tables, [], (eb, { table, references }) =>
+    references.map((r) => eb(`${table}.${r.column}`, 'in', eb.selectFrom('named').select('named.id'))),
+  )
+  const outer = db.with('named', () => setOf(qc, ids))
+  return { referring: readAll(outer.selectFrom(unionOf(db, terms).as('n')).selectAll()) }
+}
+
+/**
+ * What the references into D4's records and the D5 candidates mean. `named` are the records a row outside D4 references (D28 (a)); `toNull` the declared
+ * references from such a row to a D4 record (D28 (c)); `blocked` the archived ones to a D4 record, from any row (D27 (b)).
+ */
+function judgeReferences(
+  rows: readonly RecordRow[],
+  tables: ReadonlyMap<string, readonly Reference[]>,
+  always: ReadonlySet<string>,
+) {
+  const named = new Set<string>()
+  const toNull: ErasureClassification['references_to_null'] = []
+  const blocked = new Map<string, ErasureClassification['blockers']['archived_references'][number]>()
+  for (const row of rows) {
+    const outside = !always.has(key(row.type, row.id))
+    const values = referenceValues(row)
+    tables.get(row.type)!.forEach((ref, i) => {
+      const value = values[i]
+      if (value === null || value === undefined) return
+      const target = key(ref.target, value)
+      if (outside) named.add(target)
+      if (!always.has(target)) return
+      if (ref.archived) {
+        const at = `${row.type}.${ref.column}`
+        const found = blocked.get(at) ?? { object: row.type, field: ref.column, count: 0 }
+        blocked.set(at, { ...found, count: found.count + 1 })
+      } else if (outside) {
+        toNull.push({ type: row.type, id: row.id, field: ref.column, target: { type: ref.target, id: value } })
+      }
+    })
+  }
+  const order = (r: (typeof toNull)[number]) => `${r.type}:${r.id}:${r.field}`
+  return {
+    named,
+    toNull: toNull.sort((a, b) => (order(a) < order(b) ? -1 : 1)),
+    blocked: sortedIds(blocked.keys()).map((at) => blocked.get(at)!),
+  }
 }
 
 interface LinkRow {
@@ -435,12 +550,13 @@ const linksOfRecords = (qc: QueryContext, ids: readonly string[]): Read => {
 
 /**
  * D5, one pass (876.3, 876.4): a record is erased unless kept when it has at least one link or non-null reference and every one of them names a target.
- * A live record is judged by its live links, a soft-deleted one by all its links. `targets` never holds another candidate.
+ * A live record is judged by its live links, a soft-deleted one by all its links. `targets` never holds another candidate. An archived reference is a
+ * pointer like a declared one (D27 (a)).
  */
 function judgeRecords(
-  candidates: readonly CandidateRow[],
+  candidates: readonly RecordRow[],
   links: readonly LinkRow[],
-  tables: readonly RecordTable[],
+  tables: ReadonlyMap<string, readonly Reference[]>,
   targets: ReadonlySet<string>,
 ): RecordRef[] {
   const linksBy = new Map<string, { other: string; live: boolean }[]>()
@@ -455,18 +571,17 @@ function judgeRecords(
     add(a, b, l.deleted_at === null)
     add(b, a, l.deleted_at === null)
   }
-  const referencesOf = new Map(tables.map((t) => [t.table, t.references]))
   return candidates.flatMap((row) => {
     const record = key(row.type, row.id)
     // A record D4 always erases is not listed again.
     if (targets.has(record)) return []
     const live = row.deleted_at === null
-    const values = [row.r0, row.r1, row.r2].flatMap((json) => JSON.parse(json) as (string | null)[])
+    const values = referenceValues(row)
     const pointers = [
       ...(linksBy.get(record) ?? []).filter((l) => !live || l.live).map((l) => l.other),
-      ...referencesOf
-        .get(row.type)!
-        .flatMap((ref, i) => (values[i] === null ? [] : [key(ref.target, values[i] as string)])),
+      ...(tables.get(row.type) ?? []).flatMap((ref, i) =>
+        values[i] === null ? [] : [key(ref.target, values[i] as string)],
+      ),
     ]
     const erased = pointers.length > 0 && pointers.every((p) => targets.has(p))
     return erased ? [{ type: row.type, id: row.id }] : []
@@ -498,18 +613,19 @@ export async function classifyErasure(
   const contacts = rowsOf<{ id: string; name: string | null }>(subject, 'contacts')
   const contactIds = contacts.map((c) => c.id)
 
-  const identities = rowsOf<{ id: string; kind: string; value: string }>(
-    await readBatch(binding, 'erasure.identities', (qc) => ({
-      identities: readAll(
-        qc.db
-          .selectFrom('identities')
-          .select(['identities.id', 'identities.kind', 'identities.value'])
-          .where(memberOf(qc, 'identities', 'contact_id', contactIds))
-          .orderBy('identities.id'),
-      ),
-    })),
-    'identities',
-  )
+  const theirs = await readBatch(binding, 'erasure.identities', (qc) => ({
+    identities: readAll(
+      qc.db
+        .selectFrom('identities')
+        .select(['identities.id', 'identities.kind', 'identities.value'])
+        .where(memberOf(qc, 'identities', 'contact_id', contactIds))
+        .orderBy('identities.id'),
+    ),
+    foreign_keys: readAll(foreignKeysQuery(qc.db)),
+  }))
+  const identities = rowsOf<{ id: string; kind: string; value: string }>(theirs, 'identities')
+  const referencing = recordTables(rowsOf<ForeignKeyRow>(theirs, 'foreign_keys'), definitions)
+  const references = new Map(referencing.map((t) => [t.table, t.references]))
   const identityIds = identities.map((i) => i.id)
   const emails = identities.filter((i) => i.kind === 'email').map((i) => i.value)
 
@@ -549,6 +665,15 @@ export async function classifyErasure(
         .select('blocked_senders.id')
         .where('blocked_senders.kind', '=', 'address')
         .where(memberOf(qc, 'blocked_senders', 'value', emails)),
+    ),
+    // D29: any connection on one of the identities, whatever its status, disconnected ones too (882.7).
+    connections: readAll(
+      qc.db
+        .selectFrom('connections')
+        .select(['connections.identity_id', 'connections.id as connection_id'])
+        .where(memberOf(qc, 'connections', 'identity_id', identityIds))
+        .orderBy('connections.identity_id')
+        .orderBy('connections.id'),
     ),
     anchored: readAll(
       qc.db
@@ -603,21 +728,29 @@ export async function classifyErasure(
   ])
   const targetIds = [...targets].map((t) => t.slice(t.indexOf(':') + 1))
 
-  const tables = [notes as AnyResource, definitions.builtIns.tasks, ...definitions.definitions].map(recordTable)
-  const candidates = rowsOf<CandidateRow>(
+  // Notes have no reference column; tasks and the declared custom objects are the other records D5 judges. An archived table's rows are not judged.
+  const tables = ['notes', 'tasks', ...definitions.definitions.map((d) => String(d.table))].map((table) => ({
+    table,
+    references: references.get(table) ?? [],
+  }))
+  const candidates = rowsOf<RecordRow>(
     await readBatch(binding, 'erasure.records', (qc) => ({ records: candidateRecords(qc, tables, targetIds) })),
     'records',
   )
-  const links = rowsOf<LinkRow>(
-    await readBatch(binding, 'erasure.record_links', (qc) => ({
-      links: linksOfRecords(
-        qc,
-        candidates.map((c) => c.id),
-      ),
-    })),
-    'links',
+  // D4's records: the contacts and the custom records erased whatever the owner keeps.
+  const always = new Set([...contactIds.map((i) => key('contacts', i)), ...required.map((r) => key(r.type, r.id))])
+  const around = await readBatch(binding, 'erasure.record_references', (qc) => ({
+    links: linksOfRecords(
+      qc,
+      candidates.map((c) => c.id),
+    ),
+    ...referringRecords(qc, referencing, [...contactIds, ...required.map((r) => r.id), ...candidates.map((c) => c.id)]),
+  }))
+  const inbound = judgeReferences(rowsOf<RecordRow>(around, 'referring'), references, always)
+  // D28 (a), one pass (876.3): a record a row outside D4 names is kept, whether or not that row is itself erased.
+  const erasedRecords = judgeRecords(candidates, rowsOf<LinkRow>(around, 'links'), references, targets).filter(
+    (r) => !inbound.named.has(key(r.type, r.id)),
   )
-  const erasedRecords = judgeRecords(candidates, links, tables, targets)
   const ofType = (type: string) => sortedIds(erasedRecords.filter((r) => r.type === type).map((r) => r.id))
 
   const ids = (name: string) => sortedIds(rowsOf<{ id: string }>(found, name).map((r) => r.id))
@@ -648,7 +781,12 @@ export async function classifyErasure(
       action_requests: count('requests'),
       action_executions: count('executions'),
     },
-    references_to_null: [],
-    blockers: { archived_references: [], connections: [] },
+    references_to_null: inbound.toNull,
+    blockers: {
+      archived_references: inbound.blocked,
+      connections: rowsOf<{ identity_id: string; connection_id: string }>(found, 'connections').map(
+        ({ identity_id, connection_id }) => ({ identity_id, connection_id }),
+      ),
+    },
   }
 }
