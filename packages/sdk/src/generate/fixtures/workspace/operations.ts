@@ -1759,6 +1759,7 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "created_by": "query",
       "created_at": "query",
       "updated_at": "query",
+      "do_not_contact": "query",
       "tier__c": "query",
       "referral_source__c": "query"
     },
@@ -1857,6 +1858,14 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
         ],
         "max": 4
       },
+      "do_not_contact": {
+        "kind": "boolean",
+        "operators": [
+          "eq",
+          "neq"
+        ],
+        "max": 4
+      },
       "tier__c": {
         "kind": "text",
         "operators": [
@@ -1906,6 +1915,7 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "company_id": "body",
       "owner_id": "body",
       "additional_props": "body",
+      "do_not_contact": "body",
       "tier__c": "body",
       "referral_source__c": "body"
     },
@@ -1969,6 +1979,7 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "created_by": "query",
       "created_at": "query",
       "updated_at": "query",
+      "do_not_contact": "query",
       "tier__c": "query",
       "referral_source__c": "query",
       "sort": "query",
@@ -2069,6 +2080,14 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
         ],
         "max": 4
       },
+      "do_not_contact": {
+        "kind": "boolean",
+        "operators": [
+          "eq",
+          "neq"
+        ],
+        "max": 4
+      },
       "tier__c": {
         "kind": "text",
         "operators": [
@@ -2141,6 +2160,7 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "company_id": "body",
       "owner_id": "body",
       "additional_props": "body",
+      "do_not_contact": "body",
       "tier__c": "body",
       "referral_source__c": "body"
     },

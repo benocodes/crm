@@ -190,7 +190,7 @@ export interface paths {
         };
         /**
          * Count contacts, and sum, average or take the minimum or maximum of their fields
-         * @description Counts the live contacts that match the filters, which are exactly the filters of contacts.list (no after, limit, sort or order), and optionally sums, averages or takes the minimum or maximum of fields. The answer is { count, sum?, avg?, min?, max?, currency?, groups? }: count always, and each function you ask for as an object keyed by field. Nulls are ignored, a function with no values is null, sum is refused above 9007199254740991 (the largest exact integer), avg is not rounded, min and max return the value as the record shows it. At most 10 field terms in all. With group_by (up to 2 of name, company_id, owner_id, merged_into_id, created_by, tier__c, referral_source__c) the answer is { count, groups: [{ key, count, sum?, avg?, min?, max?, currency? }] }: count is every matching row, and each group is the answer the call would give with the key added as filters, ordered by the group fields with the null group last; more than 200 groups is refused, never truncated. Cost: reads every live contact that matches the filters, with no page limit; a filter schema.get marks `indexed` narrows that read through an index; any other filter, or none, reads every live contact of the workspace. With group_by the same rows are read and sorted by the group fields (no index).
+         * @description Counts the live contacts that match the filters, which are exactly the filters of contacts.list (no after, limit, sort or order), and optionally sums, averages or takes the minimum or maximum of fields. The answer is { count, sum?, avg?, min?, max?, currency?, groups? }: count always, and each function you ask for as an object keyed by field. Nulls are ignored, a function with no values is null, sum is refused above 9007199254740991 (the largest exact integer), avg is not rounded, min and max return the value as the record shows it. At most 10 field terms in all. With group_by (up to 2 of name, company_id, owner_id, merged_into_id, created_by, do_not_contact, tier__c, referral_source__c) the answer is { count, groups: [{ key, count, sum?, avg?, min?, max?, currency? }] }: count is every matching row, and each group is the answer the call would give with the key added as filters, ordered by the group fields with the null group last; more than 200 groups is refused, never truncated. Cost: reads every live contact that matches the filters, with no page limit; a filter schema.get marks `indexed` narrows that read through an index; any other filter, or none, reads every live contact of the workspace. With group_by the same rows are read and sorted by the group fields (no index).
          */
         get: operations["contacts.aggregate"];
         put?: never;
@@ -1879,6 +1879,8 @@ export interface operations {
                 created_at?: string | string[];
                 /** @description Filter by updated_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: updated_at=gte.2026-11-01. A range is two conditions: updated_at=gte.2026-11-01&updated_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send updated_at=eq.<value> for a literal. */
                 updated_at?: string | string[];
+                /** @description Filter by do_not_contact (boolean). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq. Example: do_not_contact=eq.true. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send do_not_contact=eq.<value> for a literal. */
+                do_not_contact?: string | string[];
                 /** @description Filter by tier__c (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: tier__c=ilike.*acme*. A range is two conditions: tier__c=gte.a&tier__c=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send tier__c=eq.<value> for a literal. */
                 tier__c?: string | string[];
                 /** @description Filter by referral_source__c (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: referral_source__c=ilike.*acme*. A range is two conditions: referral_source__c=gte.a&referral_source__c=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send referral_source__c=eq.<value> for a literal. */
@@ -1919,6 +1921,7 @@ export interface operations {
                             created_by: string;
                             created_at: string;
                             updated_at: string;
+                            do_not_contact: boolean;
                             /** @description When the latest outbound interaction with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
                             last_contacted_at?: string | null;
                             /** @description When the latest interaction, in either direction, with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
@@ -1952,6 +1955,7 @@ export interface operations {
                     additional_props?: {
                         [key: string]: unknown;
                     };
+                    do_not_contact?: boolean;
                     /** @enum {string|null} */
                     tier__c?: "bronze" | "gold" | null;
                     referral_source__c?: string | null;
@@ -1983,6 +1987,7 @@ export interface operations {
                         created_by: string;
                         created_at: string;
                         updated_at: string;
+                        do_not_contact: boolean;
                         /** @description When the latest outbound interaction with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
                         last_contacted_at?: string | null;
                         /** @description When the latest interaction, in either direction, with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
@@ -2001,7 +2006,7 @@ export interface operations {
                 min?: string;
                 /** @description Maximum of fields, comma-separated: name, created_at, updated_at, tier__c, referral_source__c. The answer has max as an object keyed by field. Nulls are ignored; no values gives null. */
                 max?: string;
-                /** @description Group the answer by up to 2 fields, comma-separated: name, company_id, owner_id, merged_into_id, created_by, tier__c, referral_source__c. The answer is { count, groups } with one entry per group (key, count and each function you ask for), ordered by the group fields with the null group last. More than 200 groups is refused. A function over a money field is judged in each group. */
+                /** @description Group the answer by up to 2 fields, comma-separated: name, company_id, owner_id, merged_into_id, created_by, do_not_contact, tier__c, referral_source__c. The answer is { count, groups } with one entry per group (key, count and each function you ask for), ordered by the group fields with the null group last. More than 200 groups is refused. A function over a money field is judged in each group. */
                 group_by?: string;
                 /** @description Filter by company_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: company_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send company_id=eq.<value> for a literal. */
                 company_id?: string | string[];
@@ -2037,6 +2042,8 @@ export interface operations {
                 created_at?: string | string[];
                 /** @description Filter by updated_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: updated_at=gte.2026-11-01. A range is two conditions: updated_at=gte.2026-11-01&updated_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send updated_at=eq.<value> for a literal. */
                 updated_at?: string | string[];
+                /** @description Filter by do_not_contact (boolean). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq. Example: do_not_contact=eq.true. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send do_not_contact=eq.<value> for a literal. */
+                do_not_contact?: string | string[];
                 /** @description Filter by tier__c (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: tier__c=ilike.*acme*. A range is two conditions: tier__c=gte.a&tier__c=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send tier__c=eq.<value> for a literal. */
                 tier__c?: string | string[];
                 /** @description Filter by referral_source__c (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: referral_source__c=ilike.*acme*. A range is two conditions: referral_source__c=gte.a&referral_source__c=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send referral_source__c=eq.<value> for a literal. */
@@ -2171,6 +2178,7 @@ export interface operations {
                         created_by: string;
                         created_at: string;
                         updated_at: string;
+                        do_not_contact: boolean;
                         /** @description When the latest outbound interaction with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
                         last_contacted_at?: string | null;
                         /** @description When the latest interaction, in either direction, with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
@@ -2236,6 +2244,7 @@ export interface operations {
                     additional_props?: {
                         [key: string]: unknown;
                     };
+                    do_not_contact?: boolean;
                     /** @enum {string|null} */
                     tier__c?: "bronze" | "gold" | null;
                     referral_source__c?: string | null;
@@ -2267,6 +2276,7 @@ export interface operations {
                         created_by: string;
                         created_at: string;
                         updated_at: string;
+                        do_not_contact: boolean;
                         /** @description When the latest outbound interaction with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
                         last_contacted_at?: string | null;
                         /** @description When the latest interaction, in either direction, with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
@@ -4354,6 +4364,7 @@ export interface operations {
                                 created_by: string;
                                 created_at: string;
                                 updated_at: string;
+                                do_not_contact: boolean;
                                 /** @description When the latest outbound interaction with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
                                 last_contacted_at?: string | null;
                                 /** @description When the latest interaction, in either direction, with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
@@ -4410,6 +4421,7 @@ export interface operations {
                         created_by: string;
                         created_at: string;
                         updated_at: string;
+                        do_not_contact: boolean;
                         /** @description When the latest outbound interaction with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
                         last_contacted_at?: string | null;
                         /** @description When the latest interaction, in either direction, with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
@@ -9939,9 +9951,9 @@ export type WorkspaceOperations = {
   'contacts.aggregate': {
     namespace: 'contacts'
     method: 'aggregate'
-    args: WithFilters<ArgsOf<ApiDocument.operations['contacts.aggregate']>, { 'company_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'merged_into_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'tier__c': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'referral_source__c': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike'] }>
+    args: WithFilters<ArgsOf<ApiDocument.operations['contacts.aggregate']>, { 'company_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'merged_into_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'do_not_contact': ['boolean', 'eq' | 'neq']; 'tier__c': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'referral_source__c': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike'] }>
     result: ResultOf<ApiDocument.operations['contacts.aggregate'], 200>
-    aggregate: { fields: { sum: never; avg: never; min: 'name' | 'created_at' | 'updated_at' | 'tier__c' | 'referral_source__c'; max: 'name' | 'created_at' | 'updated_at' | 'tier__c' | 'referral_source__c'; group_by: 'name' | 'company_id' | 'owner_id' | 'merged_into_id' | 'created_by' | 'tier__c' | 'referral_source__c' }; kinds: { 'name': 'text'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'tier__c': 'text'; 'referral_source__c': 'text'; 'company_id': 'uuid'; 'owner_id': 'uuid'; 'merged_into_id': 'uuid'; 'created_by': 'uuid' }; money: {  } }
+    aggregate: { fields: { sum: never; avg: never; min: 'name' | 'created_at' | 'updated_at' | 'tier__c' | 'referral_source__c'; max: 'name' | 'created_at' | 'updated_at' | 'tier__c' | 'referral_source__c'; group_by: 'name' | 'company_id' | 'owner_id' | 'merged_into_id' | 'created_by' | 'do_not_contact' | 'tier__c' | 'referral_source__c' }; kinds: { 'name': 'text'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'tier__c': 'text'; 'referral_source__c': 'text'; 'company_id': 'uuid'; 'owner_id': 'uuid'; 'merged_into_id': 'uuid'; 'created_by': 'uuid'; 'do_not_contact': 'boolean' }; money: {  } }
     proposable: false
     paginated: false
   }
@@ -9972,7 +9984,7 @@ export type WorkspaceOperations = {
   'contacts.list': {
     namespace: 'contacts'
     method: 'list'
-    args: WithFilters<ArgsOf<ApiDocument.operations['contacts.list']>, { 'company_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'merged_into_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'tier__c': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'referral_source__c': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike'] }>
+    args: WithFilters<ArgsOf<ApiDocument.operations['contacts.list']>, { 'company_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'merged_into_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'do_not_contact': ['boolean', 'eq' | 'neq']; 'tier__c': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'referral_source__c': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike'] }>
     result: ResultOf<ApiDocument.operations['contacts.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['contacts.list'], 200>>
     proposable: false
