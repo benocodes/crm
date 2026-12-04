@@ -125,7 +125,7 @@ const recordsOf = (def: PreparedResource, qc: QueryContext) =>
 const requestsOn = (qc: QueryContext, threadIds: readonly string[], interactionIds: readonly string[]): Read['query'] =>
   qc.db
     .selectFrom('action_requests')
-    .select(requestColumns(qc))
+    .select(fingerprinted(actionRequests, qc))
     .where((eb) =>
       eb.or([
         memberOf(qc, 'action_requests', 'thread_id', threadIds),
@@ -138,7 +138,7 @@ const requestsOn = (qc: QueryContext, threadIds: readonly string[], interactionI
 const linksOn = (qc: QueryContext, endpoints: Readonly<Record<'threads' | 'interactions' | 'files', string[]>>) =>
   qc.db
     .selectFrom('associations')
-    .select(recordsOf(associations, qc))
+    .select(fingerprinted(associations, qc))
     .where('associations.deleted_at', 'is', null)
     .where((eb) =>
       eb.or(
@@ -151,24 +151,27 @@ const linksOn = (qc: QueryContext, endpoints: Readonly<Record<'threads' | 'inter
     .orderBy('associations.id')
 
 /**
- * One text of every column the request's event `before` shows, for the guard that the request is unchanged. Two arrays joined, because D1 limits a
- * function to 32 arguments.
+ * One text of every column a record's event `before` shows, for the guard that it is unchanged. Two arrays joined, because D1 limits a function to
+ * 32 arguments.
  */
-const requestFingerprint = () => {
-  const columns = columnsOf(actionRequests).map((c) => sql.ref(`action_requests.${c}`))
+const fingerprintOf = (def: PreparedResource) => {
+  const columns = columnsOf(def).map((c) => sql.ref(`${def.table}.${c}`))
   const half = Math.ceil(columns.length / 2)
   return sql<string>`json_array(${sql.join(columns.slice(0, half))}) || json_array(${sql.join(columns.slice(half))})`
 }
-const requestColumns = (qc: QueryContext) => [...recordsOf(actionRequests, qc), requestFingerprint().as('fingerprint')]
+const fingerprinted = (def: PreparedResource, qc: QueryContext) => [
+  ...recordsOf(def, qc),
+  fingerprintOf(def).as('fingerprint'),
+]
 
-/** The requests read, as their event `before` shows them, each with the fingerprint it had. */
-interface ReadRequest {
+/** A record the chunk will write: as its event `before` shows it, with the fingerprint it had when read. */
+interface ReadRecord {
   record: Record<string, unknown>
   fingerprint: string
 }
-const readRequests = (found: Found): ReadRequest[] =>
-  rowsOf<Row>(found, 'requests').map(({ fingerprint, ...row }) => ({
-    record: toRecord(actionRequests, row as Row) as unknown as Record<string, unknown>,
+const readRecords = (def: PreparedResource, found: Found, key: string): ReadRecord[] =>
+  rowsOf<Row>(found, key).map(({ fingerprint, ...row }) => ({
+    record: toRecord(def, row as Row) as unknown as Record<string, unknown>,
     fingerprint: fingerprint as string,
   }))
 
@@ -196,8 +199,8 @@ interface Chunk {
   /** The threads of `threads` whose removal rests on their sources (the threads phase), for the P1 guard. */
   threadsBySource: string[]
   /** Records to detach from removed anchors and links to soft-delete, as read before the unit. */
-  requests: ReadRequest[]
-  links: Record<string, unknown>[]
+  requests: ReadRecord[]
+  links: ReadRecord[]
   /** R2: the removed messages' body prefixes and the removed files' blob keys, each with its file's SHA. */
   prefixes: string[]
   blobs: { key: string; sha256: string }[]
@@ -289,15 +292,16 @@ function guards(
       qc,
       'associations',
       'id',
-      c.links.map((l) => l.id as string),
+      c.links.map((l) => l.record.id as string),
     )})`,
   )
-  const unchanged = jsonRows(
-    qc,
-    'q',
-    { id: 'uuid', fingerprint: 'text' },
-    c.requests.map((r) => ({ id: r.record.id, fingerprint: r.fingerprint })),
-  )
+  const asRead = (alias: string, rows: readonly ReadRecord[]) =>
+    jsonRows(
+      qc,
+      alias,
+      { id: 'uuid', fingerprint: 'text' },
+      rows.map((r) => ({ id: r.record.id, fingerprint: r.fingerprint })),
+    )
   const scrubbable = qc.db
     .selectFrom('events')
     .select(sql<number>`count(*)`.as('n'))
@@ -311,13 +315,19 @@ function guards(
   return [
     assertStep(qc, sql<SqlBool>`not exists ${messagesOffEvidence}`),
     assertStep(qc, sql<SqlBool>`not exists ${threadsOffEvidence}`),
-    // (a) no live association names a removed record other than the ones this unit soft-deletes.
+    // (a) no live association names a removed record other than the ones this unit soft-deletes, and each of those is still live and as read
+    // (864.26), so none is stamped a second time and `association.deleted` carries a true `before`.
     assertStep(qc, sql<SqlBool>`not exists ${links}`),
+    assertStep(
+      qc,
+      sql<SqlBool>`not exists (select 1 from ${asRead('l', c.links)} where not exists (
+        select 1 from "associations" where "associations"."id" = "l"."id" and "associations"."deleted_at" is null and ${fingerprintOf(associations)} = "l"."fingerprint"))`,
+    ),
     // (b) every request it detaches is as read, so `action_request.updated` carries a true `before`.
     assertStep(
       qc,
-      sql<SqlBool>`not exists (select 1 from ${unchanged} where not exists (
-        select 1 from "action_requests" where "action_requests"."id" = "q"."id" and ${requestFingerprint()} = "q"."fingerprint"))`,
+      sql<SqlBool>`not exists (select 1 from ${asRead('q', c.requests)} where not exists (
+        select 1 from "action_requests" where "action_requests"."id" = "q"."id" and ${fingerprintOf(actionRequests)} = "q"."fingerprint"))`,
     ),
     // (c) no event of a removed record appeared: the scrub and its tally cover what was read.
     assertStep(qc, sql<SqlBool>`${scrubbable} = ${eventsToScrub}`),
@@ -372,7 +382,8 @@ function chunkUnit(qc: QueryContext, env: InternalEnv, purgeId: string, purge: R
     before: r,
   }))
   const requestIds = c.requests.map((r) => r.record.id as string)
-  const linkEvents = c.links.map((r) => ({ eventId: env.newId(), resourceId: r.id as string, before: r }))
+  const linkEvents = c.links.map(({ record: r }) => ({ eventId: env.newId(), resourceId: r.id as string, before: r }))
+  const linkIds = c.links.map((l) => l.record.id as string)
   const threadAnchor = memberOf(qc, 'action_requests', 'thread_id', c.threads)
   const interactionAnchor = memberOf(qc, 'action_requests', 'interaction_id', c.interactions)
   const recordKeys = (keys: readonly { key: string; sha256?: string }[], kind: 'message_prefix' | 'blob') => {
@@ -430,7 +441,7 @@ function chunkUnit(qc: QueryContext, env: InternalEnv, purgeId: string, purge: R
       qc.db
         .updateTable('associations')
         .set({ deleted_at: at, updated_at: at })
-        .where(memberOf(qc, 'associations', 'id', idsOf(c.links as { id: string }[]))),
+        .where(memberOf(qc, 'associations', 'id', linkIds)),
     ),
     step(
       eventSetStatement(qc, {
@@ -577,7 +588,7 @@ function messageChunk(env: InternalEnv, purgeId: string, candidates: readonly st
         requests: readAll(
           qc.db
             .selectFrom('action_requests')
-            .select(requestColumns(qc))
+            .select(fingerprinted(actionRequests, qc))
             .where((eb) =>
               eb.or([
                 eb('action_requests.thread_id', 'in', threadIds),
@@ -589,7 +600,7 @@ function messageChunk(env: InternalEnv, purgeId: string, candidates: readonly st
         links: readAll(
           qc.db
             .selectFrom('associations')
-            .select(recordsOf(associations, qc))
+            .select(fingerprinted(associations, qc))
             .where('associations.deleted_at', 'is', null)
             .where((eb) =>
               eb.or(
@@ -665,24 +676,22 @@ function messageChunk(env: InternalEnv, purgeId: string, candidates: readonly st
       // A thread the threads phase will remove: nothing that survives, and no source outside the mailbox.
       const doomed = (t: string) => !surviving.has(t) && threadSources.filter((s) => s.thread_id === t).every(mine)
 
-      const requests = readRequests(found).filter(
+      const requests = readRecords(actionRequests, found, 'requests').filter(
         ({ record: r }) => interactionIds.has(r.interaction_id as string) || orphaned.has(r.thread_id as string),
       )
-      const links = rowsOf<Row>(found, 'links')
-        .map((r) => toRecord(associations, r) as unknown as Record<string, unknown>)
-        .filter((l) =>
-          (
-            [
-              [l.a_type, l.a_id],
-              [l.b_type, l.b_id],
-            ] as [string, string][]
-          ).some(
-            ([type, id]) =>
-              (type === 'threads' && orphaned.has(id)) ||
-              (type === 'interactions' && interactionIds.has(id)) ||
-              (type === 'files' && files.some((f) => f.id === id)),
-          ),
-        )
+      const links = readRecords(associations, found, 'links').filter(({ record: l }) =>
+        (
+          [
+            [l.a_type, l.a_id],
+            [l.b_type, l.b_id],
+          ] as [string, string][]
+        ).some(
+          ([type, id]) =>
+            (type === 'threads' && orphaned.has(id)) ||
+            (type === 'interactions' && interactionIds.has(id)) ||
+            (type === 'files' && files.some((f) => f.id === id)),
+        ),
+      )
       // Counted once per request: a request whose thread goes later is counted by the chunk that takes the thread.
       const counted = requests.filter(
         ({ record: r }) =>
@@ -759,14 +768,14 @@ function threadChunk(env: InternalEnv, purgeId: string, candidates: readonly str
       const removed = new Set(
         candidates.filter((t) => !kept.has(t) && sourcesOf(t).length > 0 && sourcesOf(t).every(mine)),
       )
-      const requests = readRequests(found).filter(({ record: r }) => removed.has(r.thread_id as string))
-      const links = rowsOf<Row>(found, 'links')
-        .map((r) => toRecord(associations, r) as unknown as Record<string, unknown>)
-        .filter(
-          (l) =>
-            (l.a_type === 'threads' && removed.has(l.a_id as string)) ||
-            (l.b_type === 'threads' && removed.has(l.b_id as string)),
-        )
+      const requests = readRecords(actionRequests, found, 'requests').filter(({ record: r }) =>
+        removed.has(r.thread_id as string),
+      )
+      const links = readRecords(associations, found, 'links').filter(
+        ({ record: l }) =>
+          (l.a_type === 'threads' && removed.has(l.a_id as string)) ||
+          (l.b_type === 'threads' && removed.has(l.b_id as string)),
+      )
       return chunkUnit(qc, env, purgeId, found.maybe('purge')!, {
         ...emptyChunk(),
         threads: [...removed],
