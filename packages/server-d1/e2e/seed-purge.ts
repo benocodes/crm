@@ -3,7 +3,9 @@
 // in-process (`connectMailbox`, `recordMessagesOperation`); nothing is read from Google. The objects under each message's prefix and at each blob are put
 // as bytes. Mailbox A (the one purged) holds `aOnly` (two attachments), three more messages of its own and `shared`; mailbox B holds `shared` and `bOnly`,
 // whose attachment has the SHA-256 of aOnly's second one, so capture gives both the same blob. Prints one line of JSON, the ids and R2 keys it made.
-//   pnpm exec tsx e2e/seed-purge.ts <mailbox A> <mailbox B>
+// [[CHN861]]: mailbox C (removed from the accounts page) holds ten messages of its own, the first with an attachment only C has and one with that shared
+// SHA-256. Its eleven R2 keys go about two a tick (`maxKeys` 2), so one post-request kick cannot finish it and the page shows it being removed.
+//   pnpm exec tsx e2e/seed-purge.ts <mailbox A> <mailbox B> <mailbox C>
 import { getPlatformProxy } from 'wrangler'
 import { ScopeSet, recordMessagesOperation, sealToken, type CaptureMessage } from '@vibase/api'
 import { execute, uuidv7 } from '@vibase/storage'
@@ -12,8 +14,9 @@ import { connectMailbox } from '../../api/src/connections/connect-mailbox.js'
 import { captureMessage, storedAttachment } from '../../api/src/test/capture-kit.js'
 import { readDeployment } from '../src/init-deployment.js'
 
-const [mailboxA, mailboxB] = process.argv.slice(2)
-if (!mailboxA || !mailboxB) throw new Error('usage: seed-purge.ts <mailbox A> <mailbox B>')
+const C_MESSAGES = 10
+const [mailboxA, mailboxB, mailboxC] = process.argv.slice(2)
+if (!mailboxA || !mailboxB || !mailboxC) throw new Error('usage: seed-purge.ts <mailbox A> <mailbox B> <mailbox C>')
 type Bucket = { put(key: string, value: string): Promise<unknown> }
 const proxy = await getPlatformProxy<{ DB: D1Like; CONTROL_DB: D1Like; BODIES: Bucket }>({
   persist: true,
@@ -49,9 +52,10 @@ try {
     ).connection_id
   const a = await connect(mailboxA)
   const b = await connect(mailboxB)
+  const c = await connect(mailboxC)
 
   const sha = (c: string) => c.repeat(64)
-  const message = (label: string, shas: string[]): CaptureMessage =>
+  const message = (label: string, shas: string[], to: string = mailboxA): CaptureMessage =>
     captureMessage(org, {
       external_id: `${label}-${uuidv7()}@e2e.test`,
       provider_message_id: `pm-${label}`,
@@ -59,7 +63,7 @@ try {
       subject: `E2E ${label}`,
       participants: [
         { kind: 'email', value: 'jane@elsewhere.test', role: 'from' },
-        { kind: 'email', value: mailboxA, role: 'to' },
+        { kind: 'email', value: to, role: 'to' },
       ],
       attachments: shas.map((s, i) => storedAttachment(org, i, { sha256: s })),
     })
@@ -84,6 +88,10 @@ try {
   await capture(shared, a)
   await capture(shared, b)
   await capture(bOnly, b)
+  const cMail = Array.from({ length: C_MESSAGES }, (_, i) =>
+    message(`c-${i + 1}`, i === 0 ? [sha('c'), sha('b')] : [], mailboxC),
+  )
+  for (const m of cMail) await capture(m, c)
 
   const rows = async (sql: string, ...values: unknown[]) =>
     (
@@ -114,6 +122,10 @@ try {
   const parts = { aOnly: await partsOf(aOnly), shared: await partsOf(shared), bOnly: await partsOf(bOnly) }
   const more = []
   for (const m of fillers) more.push(await partsOf(m))
+  const cParts = []
+  for (const m of cMail) cParts.push(await partsOf(m))
+  const [onlyC, withB] = cParts[0]!.blobs
+  if (withB !== parts.bOnly.blobs[0]) throw new Error("capture did not give C's attachment the shared blob")
   const [solo, sharedBlob] = parts.aOnly.blobs
   if (sharedBlob !== parts.bOnly.blobs[0]) throw new Error('capture did not give the two attachments one blob')
   const removedParts = [parts.aOnly, ...more]
@@ -126,6 +138,9 @@ try {
     JSON.stringify({
       a: { id: a, mailbox: mailboxA },
       b: { id: b, mailbox: mailboxB },
+      c: { id: c, mailbox: mailboxC },
+      cRemoved: { messages: cParts.length, files: 2 },
+      goneC: [...cParts.flatMap((p) => p.objects), onlyC],
       ...parts,
       removedIds,
       removedMessages: removedParts.length,
