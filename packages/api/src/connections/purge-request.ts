@@ -49,9 +49,16 @@ interface Account {
 
 /** The reads of the account the id's row belongs to (D5: the mailbox is the unit), live and disconnected rows alike. */
 const accountReads = (qc: QueryContext, id: string) => {
-  /** The named row is of the same account as the row of `table`. */
-  const named = (table: 'connections' | 'connection_purges') =>
-    sql<SqlBool>`exists (select 1 from "connections" as "named" where "named"."id" = ${id} and "named"."provider" = ${sql.ref(`${table}.provider`)} and "named"."account_id" = ${sql.ref(`${table}.account_id`)})`
+  /** The row of `table` is of the same account as the named connection row. */
+  const named = (table: 'connections' | 'connection_purges') => {
+    const row = qc.db
+      .selectFrom('connections as named')
+      .select('named.id')
+      .where('named.id', '=', id)
+      .where(sql<SqlBool>`"named"."provider" = ${sql.ref(`${table}.provider`)}`)
+      .where(sql<SqlBool>`"named"."account_id" = ${sql.ref(`${table}.account_id`)}`)
+    return sql<SqlBool>`exists ${row}`
+  }
   return {
     'purge:rows': readAll(
       qc.db
@@ -108,12 +115,18 @@ function judge(env: PreparedEnv, account: Account, confirm: string) {
 
 /** P4: the account's live row set is as read: that row, unchanged (as its disconnect asks it), and no other live one. */
 function liveAsRead(qc: QueryContext, of: AccountRow, live: AccountRow | null, stamp: unknown) {
-  const liveRows = sql`select 1 from "connections" where "provider" = ${of.provider} and "account_id" = ${of.account_id} and "deleted_at" is null`
-  if (!live) return assertStep(qc, sql<SqlBool>`not exists (${liveRows})`)
-  return assertStep(
-    qc,
-    sql<SqlBool>`not exists (${liveRows} and "id" <> ${live.id}) and exists (${liveRows} and "id" = ${live.id} and "updated_at" = ${String(stamp)})`,
-  )
+  const liveRows = qc.db
+    .selectFrom('connections')
+    .select('connections.id')
+    .where('connections.provider', '=', of.provider as 'google')
+    .where('connections.account_id', '=', of.account_id)
+    .where('connections.deleted_at', 'is', null)
+  if (!live) return assertStep(qc, sql<SqlBool>`not exists ${liveRows}`)
+  const others = liveRows.where('connections.id', '<>', live.id)
+  const asRead = liveRows
+    .where('connections.id', '=', live.id)
+    .where(sql<SqlBool>`"connections"."updated_at" = ${String(stamp)}`)
+  return assertStep(qc, sql<SqlBool>`not exists ${others} and exists ${asRead}`)
 }
 
 interface Outcome {
@@ -171,12 +184,11 @@ export function purgeRequestOperation(disconnect: () => TenantOperation): Tenant
         confirm,
       )
       const target = planned.unfinished ? null : planned.live
-      const disconnecting = target
-        ? ((await disconnect().prepare(
-            env,
-            { params: { id: target.id }, query: {}, body: undefined },
-            ctx,
-          )) as PreparedOperation<unknown>)
+      const deletion = target
+        ? { op: disconnect(), input: { params: { id: target.id }, query: {}, body: undefined } }
+        : null
+      const disconnecting = deletion
+        ? ((await deletion.op.prepare(env, deletion.input, ctx)) as PreparedOperation<unknown>)
         : null
       const purgeId = env.newId()
       const eventId = env.newId()
@@ -191,7 +203,7 @@ export function purgeRequestOperation(disconnect: () => TenantOperation): Tenant
           if (unfinished) return unit({ steps: [], events: [], decode: () => ({ record: unfinished, queued: false }) })
           // The live row is not the one planned for (a reconnect, a disconnect): plan again.
           if ((live?.id ?? null) !== (target?.id ?? null)) throw new UnitDriftError('connections.purge')
-          const deletion = disconnecting?.build(found, qc)
+          const disconnected = disconnecting?.build(found, qc)
           const record: ConnectionPurgeRecord = {
             id: purgeId,
             provider: newest.provider as ConnectionPurgeRecord['provider'],
@@ -210,7 +222,7 @@ export function purgeRequestOperation(disconnect: () => TenantOperation): Tenant
           return unit({
             steps: [
               liveAsRead(qc, newest, live, stamp),
-              ...(deletion?.steps ?? []),
+              ...(disconnected?.steps ?? []),
               // The one unfinished purge of an account is the partial unique index's to keep: a conflict inserts nothing, and the assertion below is the drift.
               step(
                 qc.db
@@ -230,10 +242,13 @@ export function purgeRequestOperation(disconnect: () => TenantOperation): Tenant
                   after: afterOf(connectionPurges),
                 }),
               ),
-              assertStep(qc, sql<SqlBool>`exists (select 1 from "connection_purges" where "id" = ${purgeId})`),
+              assertStep(
+                qc,
+                sql<SqlBool>`exists ${qc.db.selectFrom('connection_purges').select('connection_purges.id').where('connection_purges.id', '=', purgeId)}`,
+              ),
             ],
-            events: [...(deletion?.events ?? []), receipt(connectionPurges, eventId, 'created', purgeId)],
-            decode: (rows, f) => ({ record, queued: true, cleanup: deletion?.decode(rows, f) }),
+            events: [...(disconnected?.events ?? []), receipt(connectionPurges, eventId, 'created', purgeId)],
+            decode: (rows, f) => ({ record, queued: true, cleanup: disconnected?.decode(rows, f) }),
           })
         },
       })

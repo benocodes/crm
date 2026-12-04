@@ -6429,6 +6429,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/meta/v1/connections/{id}/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove a mailbox from the workspace with the mail only it brought. Irreversible
+         * @description Irreversible. Removes the mailbox (every connection of this account, connected or not) and, in the background, deletes from Vibase the mail only it brought: messages, threads, attachments and their history. Contacts, identities, notes, deals, tasks and mail another mailbox or a form also holds stay. A connected mailbox is disconnected first. Human only, from a signed-in session: the mailbox's owner or a workspace owner. Agents (API keys and agent accounts) are refused with 403 user_required; MCP connectors and the vibase CLI, like every token issued to an OAuth client, with 403 session_required. Send confirm, the mailbox's address. Answers 202 with the connection_purges record (queued); read connection_purges.get to follow it. While a purge of the mailbox is unfinished, asking again answers with that record. 404 for an id naming no connection; 403 not_connection_owner for someone else's mailbox; 400 confirmation_mismatch.
+         */
+        post: operations["connections.purge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meta/v1/memberships": {
         parameters: {
             query?: never;
@@ -8330,6 +8350,88 @@ export interface operations {
             };
         };
     };
+    "connections.purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The mailbox's address (the account's own, not an alias), typed to confirm. ASCII case is ignored; nothing is trimmed. */
+                    confirm: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /**
+                         * @description The provider of the purged account.
+                         * @enum {string}
+                         */
+                        provider: "google";
+                        /** @description The provider's stable id for the account whose mail is removed. */
+                        account_id: string;
+                        /**
+                         * Format: uuid
+                         * @description The connection the purge was asked on.
+                         */
+                        connection_id: string;
+                        /** @description The mailbox's address. */
+                        mailbox: string;
+                        /**
+                         * @description queued until it starts, running while it removes mail, done once nothing of the mailbox is left.
+                         * @enum {string}
+                         */
+                        status: "queued" | "running" | "done";
+                        /** @description How much went, once done; null before. */
+                        counts: {
+                            /** @description Messages removed: only this mailbox held them. */
+                            messages_removed: number;
+                            /** @description Messages kept because another mailbox or a form also holds them. */
+                            messages_detached: number;
+                            /** @description Threads removed. */
+                            threads_removed: number;
+                            /** @description Captured interactions removed. */
+                            interactions_removed: number;
+                            /** @description Attachment files removed. */
+                            files_removed: number;
+                            /** @description Stored objects (message bodies and attachment bytes) deleted. */
+                            objects_deleted: number;
+                            /** @description Events of removed records emptied of their content. */
+                            events_scrubbed: number;
+                            /** @description Links to removed records removed. */
+                            links_removed: number;
+                            /** @description Action requests that no longer point at a removed record. */
+                            requests_detached: number;
+                        } | null;
+                        /**
+                         * Format: uuid
+                         * @description The person who asked for the purge.
+                         */
+                        created_by: string;
+                        created_at: string;
+                        /** @description When the status last changed. */
+                        updated_at: string;
+                        /** @description When the purge finished; null until done. */
+                        finished_at: string | null;
+                    };
+                };
+            };
+        };
+    };
     "memberships.list": {
         parameters: {
             query?: {
@@ -10185,6 +10287,14 @@ export type WorkspaceOperations = {
     item: ItemOf<ResultOf<MetaDocument.operations['connections.list'], 200>>
     proposable: false
     paginated: true
+  }
+  'connections.purge': {
+    namespace: 'connections'
+    method: 'purge'
+    args: ArgsOf<MetaDocument.operations['connections.purge']>
+    result: ResultOf<MetaDocument.operations['connections.purge'], 202>
+    proposable: false
+    paginated: false
   }
   'connections.sync': {
     namespace: 'connections'

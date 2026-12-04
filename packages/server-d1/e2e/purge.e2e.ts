@@ -1,0 +1,209 @@
+// [[CHN870]] E2E: a mailbox purge end to end against a local Worker on `better-auth` (this worktree's local D1s and R2 from the real wrangler.jsonc), the
+// owner signed in through the real pages, the API called as the signed-in page calls it. No request leaves localhost.
+// Prerequisite, in packages/server-d1: FRESH local state (`rm -rf .wrangler/state`; the script consumes the owner invitation) and `.dev.vars` holding
+// `e2e:auth-pages`' set (AUTH_PROVIDER=better-auth, AUTH_SECRET 32+ chars, PUBLIC_BASE_URL=http://localhost:8787, dummy AUTH_GOOGLE_CLIENT_ID /
+// AUTH_GOOGLE_CLIENT_SECRET, AUTH_TRUSTED_ORIGINS=http://localhost:8788) PLUS CREDENTIALS_KEY=<base64 of 32 random bytes> and OAUTH_STATE_SECRET=<random>;
+// NONE of GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GMAIL_TOPIC_NAME, GMAIL_PUSH_SUBSCRIPTION, GMAIL_PUSH_SERVICE_ACCOUNT. Then:
+//   pnpm exec wrangler d1 migrations apply DB --local && pnpm exec wrangler d1 migrations apply CONTROL_DB --local
+//   pnpm -C packages/server-d1 bootstrap -- --org E2E --auth-provider better-auth --public-base-url http://localhost:8787 --owner-email owner@e2e.test   (E2E_INVITE_URL = the URL it printed)
+//   pnpm -C packages/server-d1 build && pnpm exec wrangler dev --local --port 8787 --test-scheduled     (wait until ready, then:)
+//   E2E_INVITE_URL=<url> pnpm -C packages/server-d1 e2e:purge
+//   stop the dev server, then:  pnpm exec tsx e2e/purge-check-r2.ts      (the R2 half of the expected end state; it must print "R2: PASS")
+// `--test-scheduled` (wrangler 4.168.0, `wrangler dev --help`: "Test scheduled events by visiting /__scheduled in browser") serves
+// `GET /__scheduled?cron=<expression>`, which runs the Worker's `scheduled` handler; the rail cron is `* * * * *`, sent as `cron=*+*+*+*+*`. Step 4
+// fails if the route does not answer 200 or the tick never advances the purge. `pnpm dev` is NOT enough: it has no `--test-scheduled`.
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+
+const INVITE_URL = process.env.E2E_INVITE_URL
+const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:8787'
+const PKG = fileURLToPath(new URL('..', import.meta.url))
+const OUT = join(PKG, 'e2e-screenshots')
+mkdirSync(OUT, { recursive: true })
+const PASSWORD = 'a long enough password 123'
+const MAILBOX_A = 'mailbox-a@e2e.test'
+const MAILBOX_B = 'mailbox-b@e2e.test'
+
+interface Parts {
+  message: string
+  thread: string
+  interaction: string
+  files: string[]
+}
+interface Seed {
+  a: { id: string; mailbox: string }
+  b: { id: string; mailbox: string }
+  aOnly: Parts
+  shared: Parts
+  bOnly: Parts
+  removedIds: string[]
+  removedMessages: number
+  removedEvents: number
+  gone: string[]
+}
+
+let context: BrowserContext
+let page: Page
+let seed: Seed
+let purgeId: string
+/** operationId -> path template, from the documents the Worker serves. */
+const paths = new Map<string, { method: string; path: string }>()
+test.describe.configure({ mode: 'serial' })
+test.beforeAll(async ({ browser }) => {
+  context = await browser.newContext()
+  page = await context.newPage()
+})
+test.afterAll(async () => {
+  await context.close()
+})
+
+/** One call as the signed-in page makes it: a fresh token from the session, sent as a bearer. */
+async function api(operation: string, args: { id?: string; query?: string; body?: unknown } = {}) {
+  const op = paths.get(operation)
+  expect(op, `${operation} is in the served OpenAPI`).toBeTruthy()
+  const url = op!.path.replace('{id}', args.id ?? '') + (args.query ? `?${args.query}` : '')
+  return page.evaluate(
+    async ({ method, url, body }) => {
+      const t = (await (await fetch('/auth/token')).json()) as { token: string }
+      const res = await fetch(url, {
+        method,
+        headers: { authorization: `Bearer ${t.token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      })
+      const text = await res.text()
+      return { status: res.status, body: text ? JSON.parse(text) : null }
+    },
+    { method: op!.method.toUpperCase(), url, body: args.body },
+  )
+}
+const localRows = (sql: string): Array<Record<string, unknown>> => {
+  const out = execFileSync('pnpm', ['exec', 'wrangler', 'd1', 'execute', 'DB', '--local', '--json', '--command', sql], {
+    cwd: PKG,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
+  return JSON.parse(out.slice(out.indexOf('[')))[0].results
+}
+
+test('1. the owner claims the invitation, signs out and signs in through the sign-in page; the paths come from the served OpenAPI', async () => {
+  expect(INVITE_URL, 'E2E_INVITE_URL').toBeTruthy()
+  await page.goto(INVITE_URL!)
+  await page.getByLabel('Name').fill('Owner Person')
+  await page.getByLabel('Email').fill('owner@e2e.test')
+  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await page.waitForURL((u) => u.pathname === '/app/home')
+  await page.goto('about:blank')
+  await page.goto(`${BASE}/app/sign-in`)
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await page.getByLabel('Email').fill('owner@e2e.test')
+  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.waitForURL((u) => u.pathname === '/app/home')
+  for (const doc of ['/api/v1/openapi.json', '/meta/v1/openapi.json']) {
+    const served = await (await page.request.get(`${BASE}${doc}`)).json()
+    for (const [path, methods] of Object.entries(
+      served.paths as Record<string, Record<string, { operationId: string }>>,
+    ))
+      for (const [method, op] of Object.entries(methods)) paths.set(op.operationId, { method, path })
+  }
+  expect((await api('me.get')).status).toBe(200)
+})
+
+test('2. the seed: mailbox A and mailbox B with mail, readable before the purge', async () => {
+  const out = execFileSync('pnpm', ['exec', 'tsx', 'e2e/seed-purge.ts', MAILBOX_A, MAILBOX_B], {
+    cwd: PKG,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
+  const line = out.trim().split('\n').at(-1)!
+  writeFileSync(join(OUT, 'purge-seed.json'), line)
+  seed = JSON.parse(line) as Seed
+  console.log(line)
+  expect((await api('messages.get', { id: seed.aOnly.message })).status).toBe(200)
+  expect((await api('files.get', { id: seed.aOnly.files[0]! })).status).toBe(200)
+  const ids = ((await api('connections.list')).body.data as { id: string }[]).map((c) => c.id)
+  expect(ids).toEqual(expect.arrayContaining([seed.a.id, seed.b.id]))
+})
+
+test('3. a wrong confirm is refused; the address queues the purge; asking again answers with the same record', async () => {
+  const wrong = await api('connections.purge', { id: seed.a.id, body: { confirm: 'someone@e2e.test' } })
+  expect([wrong.status, wrong.body.error.code]).toEqual([400, 'confirmation_mismatch'])
+  expect((await api('connection_purges.list')).body.data).toEqual([])
+  const first = await api('connections.purge', { id: seed.a.id, body: { confirm: MAILBOX_A } })
+  expect(first.status, JSON.stringify(first.body)).toBe(202)
+  expect(['queued', 'running', 'done']).toContain(first.body.status)
+  purgeId = first.body.id
+  const again = await api('connections.purge', { id: seed.a.id, body: { confirm: MAILBOX_A } })
+  expect([again.status, again.body.id], JSON.stringify(again.body)).toEqual([202, purgeId])
+})
+
+test('4. the scheduled ticks take the purge to done within 30 of them', async () => {
+  let record = (await api('connection_purges.get', { id: purgeId })).body
+  let ticks = 0
+  while (record.status !== 'done' && ticks < 30) {
+    const res = await page.request.get(`${BASE}/__scheduled?cron=*+*+*+*+*`)
+    expect(res.status(), 'the --test-scheduled route').toBe(200)
+    ticks++
+    record = (await api('connection_purges.get', { id: purgeId })).body
+  }
+  console.log(`status ${record.status} after ${ticks} tick(s): ${JSON.stringify(record.counts)}`)
+  expect(record.status, `not done after ${ticks} ticks`).toBe('done')
+})
+
+test('5. A is listed only as disconnected, what only it brought is gone with its events, and what B holds stays', async () => {
+  const connected = ((await api('connections.list')).body.data as { id: string }[]).map((c) => c.id)
+  expect(connected).toEqual([seed.b.id])
+  const disconnected = (
+    (await api('connections.list', { query: 'state=disconnected' })).body.data as { id: string }[]
+  ).map((c) => c.id)
+  expect(disconnected).toEqual([seed.a.id])
+
+  for (const [operation, id] of [
+    ['messages.get', seed.aOnly.message],
+    ['threads.get', seed.aOnly.thread],
+    ['interactions.get', seed.aOnly.interaction],
+    ...seed.aOnly.files.map((f) => ['files.get', f] as const),
+  ] as const)
+    expect((await api(operation, { id })).status, `${operation} ${id}`).toBe(404)
+
+  const events: { resource_id: string }[] = []
+  let after: string | null = null
+  do {
+    const res: { status: number; body: { data: { resource_id: string }[]; next_cursor: string | null } } = await api(
+      'events.list',
+      { query: `limit=200${after ? `&after=${after}` : ''}` },
+    )
+    expect(res.status).toBe(200)
+    events.push(...res.body.data)
+    after = res.body.next_cursor
+  } while (after)
+  expect(events.length).toBeGreaterThan(0)
+  expect(events.filter((v) => seed.removedIds.includes(v.resource_id))).toEqual([])
+
+  expect((await api('messages.get', { id: seed.shared.message })).status).toBe(200)
+  expect((await api('interactions.get', { id: seed.shared.interaction })).status).toBe(200)
+  expect(localRows(`select connection_id from message_sources where message_id = '${seed.shared.message}'`)).toEqual([
+    { connection_id: seed.b.id },
+  ])
+  expect((await api('messages.get', { id: seed.bOnly.message })).status).toBe(200)
+  expect((await api('files.get', { id: seed.bOnly.files[0]! })).status).toBe(200)
+
+  const record = (await api('connection_purges.get', { id: purgeId })).body
+  expect(record.mailbox).toBe(MAILBOX_A)
+  expect(record.counts).toEqual({
+    messages_removed: seed.removedMessages,
+    messages_detached: 1,
+    threads_removed: seed.removedMessages,
+    interactions_removed: seed.removedMessages,
+    files_removed: 2,
+    // Each removed message's body and original, and the one blob no other file uses.
+    objects_deleted: seed.gone.length,
+    events_scrubbed: seed.removedEvents,
+    links_removed: 0,
+    requests_detached: 0,
+  })
+})

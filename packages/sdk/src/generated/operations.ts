@@ -1869,6 +1869,21 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       }
     }
   },
+  'connections.purge': {
+    "namespace": "connections",
+    "method": "purge",
+    "http": "POST",
+    "path": "/meta/v1/connections/{id}/purge",
+    "fields": {
+      "id": "path",
+      "confirm": "body"
+    },
+    "body": true,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
   'connections.sync': {
     "namespace": "connections",
     "method": "sync",
