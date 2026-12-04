@@ -179,8 +179,8 @@ function operationBody(document: OpenApiDocument, op: Op): string {
     }
   }
 
-  const extensions = Object.entries(operation).filter(([key]) => key.startsWith('x-') && key !== 'x-vibase-proposal')
-  for (const [key, value] of extensions) lines.push('', `## \`${key}\``, '', json(value))
+  const vendorFields = Object.entries(operation).filter(([key]) => key.startsWith('x-') && key !== 'x-vibase-proposal')
+  for (const [key, value] of vendorFields) lines.push('', `## \`${key}\``, '', json(value))
   return lines.join('\n')
 }
 

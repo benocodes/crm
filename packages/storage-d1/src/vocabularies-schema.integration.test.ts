@@ -3,8 +3,8 @@ import type { D1Like } from './binding.js'
 import { clearD1, openLocalD1, type LocalD1 } from './test/index.js'
 import { seedDeployment, seedPrincipal } from './test/seed.js'
 
-// [[CORE773]] D7, D9, D10, D11: the four open vocabularies are reference tables shaped like `identity_kinds`, and the constraints that stay a CHECK
-// still do. Every database here is built from the genesis file. Raw SQL is the permitted exception: the schema test proves what the database
+// [[CORE773]] D7, D9, D10, D11 and [[CORE135]] D16: the five open vocabularies here are reference tables shaped like `identity_kinds`, and the constraints that stay a CHECK
+// still do. Every database here is built from the whole migration chain. Raw SQL is the permitted exception: the schema test proves what the database
 // refuses, which no operation reaches.
 const ORG = '0190b2c4-0000-7000-8000-00000000a001'
 const USER = '0190b2c4-0000-7000-8000-00000000b001'
@@ -12,12 +12,12 @@ const AT = '2026-12-01T09:00:00.000Z'
 const id = (n: number) => `0190b2c4-0000-7000-8000-${String(n).padStart(12, '0')}`
 const base = { created_by: USER, created_at: AT }
 
-/** Per table: its key column, the rows genesis seeds, and every column that references it with the key's name. Written out, not read from the code. */
+/** Per table: its key column, the rows the migrations seed, and every column that references it with the key's name. Written out, not read from the code. */
 const VOCABULARIES = [
   {
     table: 'channels',
     column: 'channel',
-    rows: ['email', 'form'],
+    rows: ['discord', 'email', 'form', 'github', 'in_person', 'linkedin', 'phone', 'video', 'x'],
     used: 'email',
     references: [
       { table: 'threads', column: 'channel', key: 'threads_channel_fk', dropped: 'threads_channel' },
@@ -35,7 +35,17 @@ const VOCABULARIES = [
   {
     table: 'interaction_kinds',
     column: 'kind',
-    rows: ['message', 'reaction'],
+    rows: [
+      'call',
+      'comment',
+      'connection_accepted',
+      'connection_request',
+      'dm',
+      'follow',
+      'meeting',
+      'message',
+      'reaction',
+    ],
     used: 'message',
     references: [{ table: 'interactions', column: 'kind', key: 'interactions_kind_fk', dropped: 'interactions_kind' }],
   },
@@ -46,6 +56,15 @@ const VOCABULARIES = [
     used: 'google',
     references: [
       { table: 'connections', column: 'provider', key: 'connections_provider_fk', dropped: 'connections_provider' },
+    ],
+  },
+  {
+    table: 'association_relations',
+    column: 'relation',
+    rows: ['related_to'],
+    used: 'related_to',
+    references: [
+      { table: 'associations', column: 'relation', key: 'associations_relation_fk', dropped: 'associations_relation' },
     ],
   },
 ] as const
@@ -135,6 +154,16 @@ const rowFor: Record<string, () => Record<string, unknown>> = {
       connected_at: AT,
     }
   },
+  associations: () => ({
+    id: next(),
+    ...base,
+    updated_at: AT,
+    a_type: 'contacts',
+    a_id: id(900),
+    b_type: 'tasks',
+    b_id: next(),
+    relation: 'related_to',
+  }),
 }
 
 async function seed() {
@@ -190,8 +219,8 @@ describe.each(VOCABULARIES)('D7: $table is a vocabulary shaped like identity_kin
       const row = rowFor[r.table]!()
       expect(await insert(r.table, { ...row, [r.column]: 'whatsapp' })).toMatch(/FOREIGN KEY constraint failed/)
       for (const value of v.rows) {
-        // one interaction per message: remove the previous one first
-        if (r.table === 'interactions') await d1.prepare('DELETE FROM interactions').run()
+        // one interaction per message, and no interaction is ever deleted: each value starts from a fresh database
+        if (r.table === 'interactions') await seed()
         expect(await insert(r.table, { ...rowFor[r.table]!(), [r.column]: value }), value).toBeNull()
       }
     },
@@ -201,6 +230,7 @@ describe.each(VOCABULARIES)('D7: $table is a vocabulary shaped like identity_kin
     await seed()
     expect(await insert('interactions', rowFor.interactions!())).toBeNull()
     expect(await insert('connections', rowFor.connections!())).toBeNull()
+    expect(await insert('associations', rowFor.associations!())).toBeNull()
     expect(await attempt(`DELETE FROM ${v.table} WHERE ${v.column} = ?`, v.used)).toMatch(/FOREIGN KEY/)
     expect(await rowsOf(v.table, v.column)).toEqual([...v.rows])
   })
@@ -213,9 +243,10 @@ describe.each(VOCABULARIES)('D7: $table is a vocabulary shaped like identity_kin
   })
 })
 
-describe('D7: the six dropped CHECKs are six keys', () => {
-  it('covers six referencing columns', () => {
+describe('D7: the seven dropped CHECKs are seven keys', () => {
+  it('covers seven referencing columns', () => {
     expect(REFERENCES.map((r) => `${r.table}.${r.column}`).sort()).toEqual([
+      'associations.relation',
       'connections.provider',
       'interactions.channel',
       'interactions.kind',
@@ -254,10 +285,9 @@ describe('D9, D10: the constraints that stay', () => {
         }),
       ).toBeNull()
     } finally {
-      await d1.batch([
-        d1.prepare("DELETE FROM interactions WHERE kind = 'call_test_only'"),
-        d1.prepare("DELETE FROM interaction_kinds WHERE kind = 'call_test_only'"),
-      ])
+      // no interaction is ever deleted: a fresh database, which keeps the reference rows, then the test row goes
+      await clearD1(d1)
+      await d1.prepare("DELETE FROM interaction_kinds WHERE kind = 'call_test_only'").run()
     }
   })
 

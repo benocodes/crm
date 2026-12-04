@@ -37,6 +37,20 @@ export type NullableStringArrayColumn = ColumnType<
 export type IntegerColumn = ColumnType<number, number, number>
 export type NullableIntegerColumn = ColumnType<number | null, number | null, number | null>
 
+/** The channels of threads, messages and interactions, one per row of `channels`; `@vibase/api`'s `CHANNELS` is the list in code. */
+export type ChannelColumn = 'email' | 'form' | 'linkedin' | 'x' | 'github' | 'discord' | 'phone' | 'video' | 'in_person'
+/** One per row of `interaction_kinds`; `@vibase/api`'s `INTERACTION_KINDS` is the list in code. */
+export type InteractionKindColumn =
+  | 'message'
+  | 'reaction'
+  | 'meeting'
+  | 'call'
+  | 'dm'
+  | 'follow'
+  | 'connection_request'
+  | 'connection_accepted'
+  | 'comment'
+
 export interface OrganizationsTable {
   id: string
   name: string
@@ -129,6 +143,9 @@ export interface InteractionKindsTable {
 export interface ConnectionProvidersTable {
   provider: string
 }
+export interface AssociationRelationsTable {
+  relation: string
+}
 export interface UsersTable {
   id: string
   created_at: Timestamp
@@ -172,7 +189,7 @@ export interface ThreadsTable {
   id: string
   created_at: Timestamp
   created_by: string
-  channel: 'email' | 'form'
+  channel: ChannelColumn
   subject: string | null
 }
 export interface MessagesTable {
@@ -180,7 +197,7 @@ export interface MessagesTable {
   created_at: Timestamp
   created_by: string
   thread_id: string
-  channel: 'email' | 'form'
+  channel: ChannelColumn
   kind: 'message' | 'reaction'
   external_id: string
   in_reply_to: string | null
@@ -196,12 +213,18 @@ export interface InteractionsTable {
   id: string
   created_at: Timestamp
   created_by: string
-  kind: 'message' | 'reaction'
-  channel: 'email' | 'form'
+  kind: InteractionKindColumn
+  channel: ChannelColumn
   direction: 'inbound' | 'outbound'
   occurred_at: Timestamp
   thread_id: string | null
   message_id: string | null
+  /** [[CORE135]] D1a (D1 only): the columns migration `0002` added; the optional ones have a database default. */
+  summary: ColumnType<string | null, string | null | undefined, string | null>
+  external_ref: ColumnType<string | null, string | null | undefined, string | null>
+  origin: ColumnType<'captured' | 'logged', 'captured' | 'logged' | undefined, 'captured' | 'logged'>
+  updated_at: Timestamp
+  deleted_at: ColumnType<Date | string | null, string | null | undefined, string | null>
 }
 export interface FilesTable {
   id: string
@@ -524,6 +547,7 @@ export interface StorageDatabase {
   message_kinds: MessageKindsTable
   interaction_kinds: InteractionKindsTable
   connection_providers: ConnectionProvidersTable
+  association_relations: AssociationRelationsTable
 }
 
 export type Table = keyof StorageDatabase & string
@@ -617,6 +641,7 @@ export const COLUMN_KINDS = {
   message_kinds: { kind: 'text' },
   interaction_kinds: { kind: 'text' },
   connection_providers: { provider: 'text' },
+  association_relations: { relation: 'text' },
   identities: {
     id: 'uuid',
     created_at: 'timestamp',
@@ -694,6 +719,11 @@ export const COLUMN_KINDS = {
     occurred_at: 'timestamp',
     thread_id: 'uuid',
     message_id: 'uuid',
+    summary: 'text',
+    external_ref: 'text',
+    origin: 'text',
+    updated_at: 'timestamp',
+    deleted_at: 'timestamp',
   },
   files: {
     id: 'uuid',

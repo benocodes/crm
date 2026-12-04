@@ -278,6 +278,16 @@ function isVirtual(sql: string): boolean {
 /** The views the CRM database may hold ([[CORE805]] D14, 805.4): `record_links` only. */
 export const ADMITTED_VIEWS: readonly string[] = ['record_links']
 
+/**
+ * [[CORE135]] D20: the CHECKs over several columns that a migration added with `ALTER TABLE ADD COLUMN`, as `database.name`. SQLite's `ADD COLUMN` can only
+ * attach a column constraint, and rebuilding a table others reference is what D20 forbids, so C3's table-constraint rule cannot hold for them. Admitted by
+ * name, like a view: a new one is a spec decision plus an entry here.
+ */
+export const ADDED_COLUMN_CHECKS: readonly string[] = [
+  'crm.interactions_logged_points_nowhere',
+  'crm.interactions_captured_not_deleted',
+]
+
 export function checkConventions(
   catalogue: Catalogue,
   exemptions: readonly ConventionExemption[],
@@ -413,7 +423,7 @@ export function checkConventions(
       const prev = seenNames.get(ck.name)
       if (prev !== undefined) add('check_named', obj, `the CHECK name is also used in ${prev}`)
       else seenNames.set(ck.name, t.name)
-      if (ck.column !== null && ck.otherColumns.length > 0)
+      if (ck.column !== null && ck.otherColumns.length > 0 && !ADDED_COLUMN_CHECKS.includes(`${database}.${ck.name}`))
         add(
           'check_named',
           obj,

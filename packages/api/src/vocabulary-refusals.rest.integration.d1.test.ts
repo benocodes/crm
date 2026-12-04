@@ -19,8 +19,12 @@ const call = async (method: string, path: string, body?: unknown) => {
   return [res.status, await res.json()]
 }
 const refused = (message: string) => [400, { error: { code: 'validation_error', message } }]
-const CHANNEL = 'filter channel: Invalid option: expected one of "email"|"form"'
+// [[CORE841]] widened the channels and the interaction kinds, so these two messages list the new values; the message kinds are unchanged.
+const CHANNEL =
+  'filter channel: Invalid option: expected one of "email"|"form"|"linkedin"|"x"|"github"|"discord"|"phone"|"video"|"in_person"'
 const KIND = 'filter kind: Invalid option: expected one of "message"|"reaction"'
+const INTERACTION_KIND =
+  'filter kind: Invalid option: expected one of "message"|"reaction"|"meeting"|"call"|"dm"|"follow"|"connection_request"|"connection_accepted"|"comment"'
 
 describe('an unknown value in a list filter', () => {
   it.each([
@@ -30,7 +34,7 @@ describe('an unknown value in a list filter', () => {
     ['/api/v1/messages?channel=whatsapp', CHANNEL],
     ['/api/v1/messages?kind=call', KIND],
     ['/api/v1/interactions?channel=whatsapp', CHANNEL],
-    ['/api/v1/interactions?kind=call', KIND],
+    ['/api/v1/interactions?kind=sms', INTERACTION_KIND],
   ])('%s is a 400', async (path, message) => {
     expect(await call('GET', path)).toEqual(refused(message))
   })

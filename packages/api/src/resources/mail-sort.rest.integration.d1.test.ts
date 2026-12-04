@@ -118,7 +118,12 @@ describe('mail OpenAPI and advertised MCP contracts (CORE174)', () => {
       const get = doc.paths[`/api/v1/${resource}`].get
       const params = Object.fromEntries(get.parameters.map((p: any) => [p.name, p])) as any
       expect(params.sort, 'mail sort is advertised').toBeDefined()
-      expect(params.sort.schema.enum).toEqual(['id', 'created_at', 'occurred_at'])
+      // [[CORE841]]: interactions has updated_at, which the sort convention adds ([[CORE170]])
+      const sorts =
+        resource === 'interactions'
+          ? ['id', 'created_at', 'updated_at', 'occurred_at']
+          : ['id', 'created_at', 'occurred_at']
+      expect(params.sort.schema.enum).toEqual(sorts)
       expect(params.order.schema.enum).toEqual(['asc', 'desc'])
       expect(params.after.schema.type).toBe('string')
       expect(params.after.schema.format).toBeUndefined()
@@ -147,7 +152,7 @@ describe('mail OpenAPI and advertised MCP contracts (CORE174)', () => {
       const list = await rpc('tools/list', {})
       const tool = list.result.tools.find((t: any) => t.name === `${resource}_list`)
       expect(tool.inputSchema.properties.sort, 'MCP advertises mail sort').toBeDefined()
-      expect(tool.inputSchema.properties.sort.enum).toEqual(['id', 'created_at', 'occurred_at'])
+      expect(tool.inputSchema.properties.sort.enum).toEqual(sorts)
       expect(tool.inputSchema.properties.order.enum).toEqual(['asc', 'desc'])
       expect(tool.inputSchema.properties.after.type).toBe('string')
       expect(tool.inputSchema.properties.after.format).toBeUndefined()

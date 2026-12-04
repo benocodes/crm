@@ -615,8 +615,8 @@ export function recordMessages(
             from ${attachmentSet} order by ${R('ord')}`.compile(qc.db),
         ),
         step(
-          sql`insert into "interactions" ("id", "created_at", "created_by", "kind", "channel", "direction", "occurred_at", "thread_id", "message_id")
-            select ${R('id')}, ${stamp()}, ${actorP()}, ${R('kind')}, ${CH}, ${R('direction')}, ${R('occurred_at')}, ${R('thread_id')}, ${R('message_id')}
+          sql`insert into "interactions" ("id", "created_at", "updated_at", "created_by", "origin", "kind", "channel", "direction", "occurred_at", "thread_id", "message_id")
+            select ${R('id')}, ${stamp()}, ${stamp()}, ${actorP()}, 'captured', ${R('kind')}, ${CH}, ${R('direction')}, ${R('occurred_at')}, ${R('thread_id')}, ${R('message_id')}
             from ${interactionSet} order by ${R('ord')}`.compile(qc.db),
         ),
         ...exactly(

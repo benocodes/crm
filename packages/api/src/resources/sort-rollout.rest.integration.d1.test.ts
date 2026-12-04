@@ -37,7 +37,7 @@ const EXPECTED: Record<string, string[]> = {
   connections: ['id', 'created_at', 'updated_at', 'last_synced_at'],
   threads: ['id', 'created_at', 'subject'],
   messages: ['id', 'created_at', 'occurred_at'],
-  interactions: ['id', 'created_at', 'occurred_at'],
+  interactions: ['id', 'created_at', 'updated_at', 'occurred_at'],
   files: ['id', 'created_at', 'name'],
   memberships: ['id', 'created_at', 'updated_at'],
   agents: ['id', 'created_at', 'updated_at', 'name'],
