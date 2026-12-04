@@ -84,14 +84,21 @@ const barrier = (real: D1Like, parties: number) => {
 }
 
 describe('one purge at a time in the workspace (P1)', () => {
-  it('leaves a younger record of another account queued and untouched until the older one is done', async () => {
-    await e.reset()
-    w = await runnerWorld(e)
-    // The younger record is stored first and has the smaller id, so only `created_at` makes the other one the older.
+  /**
+   * Two records of different accounts where every order but the wanted one puts `first` ahead: it is stored first, has the smaller id and the
+   * smaller account id (SQLite walks the unfinished records through the (provider, account_id) index when no order is asked for).
+   */
+  const pair = async (first: Record<string, unknown>, second: Record<string, unknown>) => {
     await e.d1!.prepare('delete from connection_purges').run()
-    const younger = await queueOther({ created_at: '2026-10-23T00:00:00.000Z' })
-    const older = await w.kit.queue({ created_at: SEEDED_AT })
-    expect(younger < older).toBe(true)
+    const ids = [await w.kit.queue(first), await queueOther(second)] as const
+    const accounts = [(await w.record(ids[0])).account_id as string, (await w.record(ids[1])).account_id as string]
+    expect(ids[0] < ids[1]).toBe(true)
+    expect(accounts[0]! < accounts[1]!).toBe(true)
+    return ids
+  }
+
+  it('leaves a younger record of another account queued and untouched until the older one is done', async () => {
+    const [younger, older] = await pair({ created_at: '2026-10-23T00:00:00.000Z' }, { created_at: SEEDED_AT })
     const untouched = await w.record(younger)
     // A run does one piece of work; the `rows_done` answer a later run starts with costs nothing.
     engine.after = (kind, phase) => {
@@ -100,22 +107,27 @@ describe('one purge at a time in the workspace (P1)', () => {
     let out
     let runs = 0
     do {
-      out = await w.run({ chunkSize: 2, maxKeys: 2 })
+      out = await w.run({ chunkSize: 1, maxKeys: 1 })
       expect(out).toMatchObject({ purge_id: older })
       expect(await w.record(younger)).toEqual(untouched)
       expect(++runs).toBeLessThan(60)
     } while (out.outcome !== 'done')
-    expect(runs).toBeGreaterThan(3)
+    expect(runs).toBeGreaterThan(2)
     engine.after = null
     expect(await w.run()).toEqual({ outcome: 'done', purge_id: younger })
     expect((await w.record(younger)).status).toBe('done')
   })
 
   it('takes records with the same created_at in id order', async () => {
-    const second = await queueOther()
-    expect(w.purgeId < second).toBe(true)
-    expect(await w.run()).toEqual({ outcome: 'done', purge_id: w.purgeId })
-    expect((await w.record(second)).status).toBe('queued')
+    await e.d1!.prepare('delete from connection_purges').run()
+    // The lower id has the larger account id and is stored last, so only the id puts it first.
+    const higher = '00000000-0000-7000-8000-ffffffffff02'
+    const lower = '00000000-0000-7000-8000-ffffffffff01'
+    await w.kit.queue({ id: higher })
+    await queueOther({ id: lower })
+    expect((await w.record(higher)).account_id! < (await w.record(lower)).account_id!).toBe(true)
+    expect(await w.run()).toEqual({ outcome: 'done', purge_id: lower })
+    expect((await w.record(higher)).status).toBe('queued')
   })
 
   it('does nothing while another record holds a lease, even though the oldest is free', async () => {
