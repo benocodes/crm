@@ -4,6 +4,7 @@ import { z } from 'zod'
 import type { Context } from 'hono'
 import { sql } from 'kysely'
 import { defineOperation, execute, readMaybe, unit } from '@vibase/storage'
+import { requireSessionPerson } from '../auth/session.js'
 import type { Principal } from '../auth/types.js'
 import { ApiError, type ErrorStatus } from '../errors.js'
 import type { AppEnv } from '../rest/app.js'
@@ -67,15 +68,9 @@ class SettingsRefusal extends ApiError {
   }
 }
 
-/**
- * [[CHN737]] D7, [[CHN748]] P1: only an owner signed in with a session token. An agent (an API key, an agent account) is `user_required`. A token issued to an OAuth client is `session_required`, the
- * `vibase` CLI's and a connector's included: a connector's resolves to the person's delegated agent, which is why `delegated` is asked before the actor's kind. Cookies are never read.
- */
+/** [[CHN737]] D7, [[CHN748]] P1: only an owner signed in with a session token (`requireSessionPerson`), of the workspace the request names. */
 function requireOwnerSession(p: Principal): string {
-  if (p.actor.kind !== 'user' && !p.delegated)
-    throw new ApiError(403, 'user_required', 'this operation requires a signed-in user')
-  if (p.clientId !== undefined)
-    throw new ApiError(403, 'session_required', 'this needs a signed-in session, not a token issued to an OAuth client')
+  requireSessionPerson(p)
   if (p.organizationForbidden) throw new ApiError(403, 'organization_forbidden', 'not a member of that organisation')
   if (p.organizationId === null) throw new ApiError(403, 'organization_required', 'an organisation is required')
   if (p.role !== 'owner') throw new ApiError(403, 'owner_required', 'only an owner of the workspace may do this')

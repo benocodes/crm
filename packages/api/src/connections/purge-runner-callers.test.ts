@@ -3,8 +3,8 @@ import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-// [[CHN868]] (860.18): who may run a purge. Outside tests, `runNextPurge` is called from exactly one site, the purge stage of `railScheduled`, and the
-// runner stays the engine's only caller. #870 adds the second site (the `waitUntil` kick after a request).
+// [[CHN868]], [[CHN870]] (860.18, P6): who may run a purge. Outside tests, `runNextPurge` is called from exactly two sites, the purge stage of
+// `railScheduled` and the kick a purge request registers on `waitUntil` (`purgeKick`), and the runner stays the engine's only caller.
 const PACKAGES = fileURLToPath(new URL('../../../', import.meta.url))
 const ENGINE = 'api/src/connections/purge-engine.ts'
 const RUNNER = 'api/src/connections/purge-runner.ts'
@@ -62,17 +62,37 @@ describe('the callers of the purge runner', () => {
     expect(matching(NAME_RUNNER).sort()).toEqual([ENTRY, RUNNER, COMPOSE].sort())
   })
 
-  it('it is called once outside its own module: in the purge stage of railScheduled', () => {
+  it('it is called twice outside its own module: by the kick and by the purge stage of railScheduled', () => {
     const called = production().filter((f) => f !== RUNNER && callsIn(f) > 0)
     expect(called).toEqual([COMPOSE])
-    expect(callsIn(COMPOSE)).toBe(1)
+    expect(callsIn(COMPOSE)).toBe(2)
     const source = code(COMPOSE)
-    const rail = source.indexOf('async function railScheduled(')
-    const after = source.indexOf('async function scheduled(')
-    const call = source.search(/\brunNextPurge\s*\(/)
-    expect(rail).toBeGreaterThan(0)
-    expect(call).toBeGreaterThan(rail)
-    expect(call).toBeLessThan(after)
+    const calls = [...source.matchAll(CALL_RUNNER)].map((m) => m.index)
+    /** The body of a function of the composition: from its declaration to the next one at the same depth. */
+    const bodyOf = (name: string) => {
+      const start = source.indexOf(`async function ${name}(`)
+      expect(start, name).toBeGreaterThan(0)
+      const end = source.indexOf('\n  }\n', start)
+      expect(end, name).toBeGreaterThan(start)
+      return [start, end] as const
+    }
+    for (const [name, at] of [
+      ['purgeKick', calls[0]!],
+      ['railScheduled', calls[1]!],
+    ] as const) {
+      const [start, end] = bodyOf(name)
+      expect(at, name).toBeGreaterThan(start)
+      expect(at, name).toBeLessThan(end)
+    }
+  })
+
+  it('the kick is only ever handed to waitUntil, never awaited by a handler', () => {
+    // Its declaration and the one closure handed to the app as `purgeKick`.
+    expect(code(COMPOSE).match(/\bpurgeKick\(/g)).toHaveLength(2)
+    expect(code(COMPOSE)).toContain('purgeKick: () => purgeKick(binding)')
+    const app = code('api/src/rest/app.ts')
+    expect(app.match(/\binjected\.purgeKick\b/g)).toHaveLength(2)
+    expect(app).toContain('c.executionCtx.waitUntil(injected.purgeKick())')
   })
 
   it('and the runner is the only caller of the engine', () => {

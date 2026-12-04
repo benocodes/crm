@@ -1,4 +1,5 @@
 import { connectionOperations, withDeleteCleanup, type ConnectionsRuntime } from './connections/operations.js'
+import { purgeRequestOperation } from './connections/purge-request.js'
 import type { CredentialStore } from './connections/credential-store.js'
 import { contentOperations } from './messaging/content-operations.js'
 import { adminOperations } from './admin/operations.js'
@@ -83,6 +84,8 @@ export function createVibaseRegistry(
     withDeleteCleanup(op, options.connections ?? null, options.credentials ?? null),
   )
   for (const op of connectionOperations(options.connections ?? null)) registry.register(op)
+  // [[CHN857]] D20: the purge request disconnects by the registry's own `connections.delete`, its cleanup stage included.
+  registry.register(purgeRequestOperation(() => registry.get('connections.delete') as TenantOperation))
   for (const op of dealOperations(b)) registry.register(op)
   registry.registerResource(threads).registerResource(messages).registerResource(interactions).registerResource(files)
   // [[CORE847]]: D1 only (the columns are `0002`'s). A create that loses its `external_ref` pair to a concurrent writer drifts, and the second plan answers `409 interaction_exists` naming the winner.

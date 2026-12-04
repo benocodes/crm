@@ -240,3 +240,57 @@ describe('connections.delete removes the credentials after its unit commits (D10
     expect(lines).toEqual([])
   })
 })
+
+// [[CHN870]] D20: `connections.purge` disconnects with the delete's own writes and the delete's own cleanup, not a copy of them.
+describe('connections.purge runs the delete’s cleanup after its unit commits (CHN857 D20)', () => {
+  const purge = (app: App, id: string, confirm: string) =>
+    app.request(`https://vibase.test/meta/v1/connections/${id}/purge`, {
+      method: 'POST',
+      headers: { ...authorization(), 'content-type': 'application/json' },
+      body: JSON.stringify({ confirm }),
+    })
+
+  it.each([
+    ['push on', 1],
+    ['push off', 0],
+  ] as const)(
+    '%s: every credential of the connection goes and the watch stops, the other keeps its row',
+    async (mode, stops) => {
+      const { ann, bob } = await two()
+      const bobs = await credentialsOf(bob.id)
+      expect((await purge(buildApp(mode), ann.id, ANN.email)).status).toBe(202)
+      expect(await credentialsOf(ann.id)).toEqual([])
+      expect(await credentialsOf(bob.id)).toEqual(bobs)
+      expect(google.stopRequests).toHaveLength(stops)
+      if (stops) expect(google.refreshRequests.at(-1)!.refresh_token).toBe(ann.refreshToken)
+    },
+  )
+
+  it('a CRM unit that fails leaves every credential in place and stops no watch', async () => {
+    const { ann } = await two()
+    const before = await controlCredentials(e)
+    await abortOn('crm', 'insert on connection_purges')
+    logged()
+    expect((await purge(buildApp('push on'), ann.id, ANN.email)).status).toBe(500)
+    expect(await controlCredentials(e)).toEqual(before)
+    expect(await deletedAt(ann.id)).toBeNull()
+    expect(google.stopRequests).toEqual([])
+  })
+
+  it('a refused request reads no credential and stops no watch', async () => {
+    const { ann } = await two()
+    const before = await controlCredentials(e)
+    expect((await purge(buildApp('push on'), ann.id, 'someone@else.test')).status).toBe(400)
+    expect(await controlCredentials(e)).toEqual(before)
+    expect(google.stopRequests).toEqual([])
+  })
+
+  it('a deleteAll failure is logged, without an id, and the 202 stands', async () => {
+    const { ann } = await two()
+    await abortOn('control', 'delete on connection_credentials')
+    const lines = logged()
+    expect((await purge(buildApp('push on'), ann.id, ANN.email)).status).toBe(202)
+    expect(await deletedAt(ann.id)).not.toBeNull()
+    expect(lines.filter((l) => l.includes('credential'))).toEqual([NOT_DELETED])
+  })
+})

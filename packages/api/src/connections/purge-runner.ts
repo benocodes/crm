@@ -1,7 +1,7 @@
 // [[CHN860]] ([[CHN857]] §E): the purge runner. One call does at most one purge's work: it claims the oldest record not `done`, drives the engine's
 // two phases within a time budget and, when given one, a call budget, and writes the record's status, counts and events. DESTRUCTIVE through the
-// engine. Its one caller is the purge stage of the minute cron (`railScheduled`, [[CHN868]]); #870 adds the kick after a request (860.18, pinned by
-// `purge-runner-callers.test.ts`).
+// engine. Its two callers are the purge stage of the minute cron (`railScheduled`, [[CHN868]]) and the kick a purge request registers on `waitUntil`
+// ([[CHN870]]; 860.18, pinned by `purge-runner-callers.test.ts`).
 //
 // What it guarantees to the engine (864.17, 864.23 to 864.25):
 //   - one purge at a time in the workspace: only the oldest unfinished record is worked, and no claim while any record is leased (P1);
@@ -47,7 +47,7 @@ export const PURGE_LEASE_MS = 20 * 60_000
 
 /**
  * What the tick's stage passes to the engine (860.21). A chunk's cost does not depend on its size, so it keeps the engine's; an objects call costs
- * up to four per key, so it takes few: at `CRON_TICK_BUDGET` 50 the stage's slice after an idle rail sweep is 22, and a run must fit the claim, the
+ * up to four per key, so it takes few: at `CRON_TICK_BUDGET` 50 the stage's slice after an idle rail sweep is 21, and a run must fit the claim, the
  * rows-done read and one objects call in it (`purge-stage.test.ts` measures each).
  */
 export const PURGE_TICK_CHUNK_SIZE = PURGE_CHUNK_SIZE

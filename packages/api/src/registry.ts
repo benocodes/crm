@@ -77,6 +77,8 @@ export interface ExecutionDecl {
 /** What an after-commit stage can ask of the composition: start the runner on an execution, best effort ([[AGT8]] D13, D49). */
 export interface AfterContext {
   kick(executionId: string): void
+  /** [[CHN857]] §E: start one run of the mailbox purge after the response, best effort; nothing where the composition has none. */
+  kickPurge(): void
 }
 
 export type HttpMethod = 'get' | 'post' | 'patch' | 'delete'
@@ -132,6 +134,11 @@ export interface TenantOperation extends OperationBase {
    * authority per row. `scope` stays the declared one (`declaredScopes`, discovery); only `blocked_senders` writes use it, with `connections:write`.
    */
   alsoScope?: Scope
+  /**
+   * [[CHN857]] D17: only a person signed in with a session token may call it (`requireSessionPerson`: no agent, no token issued to an OAuth client). The
+   * executor checks it before the scope, so a connector's or the CLI's token is told so, not that it lacks a scope.
+   */
+  sessionOnly?: true
   authority?: 'read' | 'request_approval' | 'write'
   /** [[AGT8]] D32: required on every tenant operation that is not a read (checked at registration). */
   proposal?: ProposalDecl
