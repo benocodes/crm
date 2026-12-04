@@ -58,6 +58,7 @@ export async function d1GoldenBackend(): Promise<D1GoldenBackend> {
     putStream: (...a) => store.putStream(...a),
     get: (k) => store.get(k),
     delete: (k) => store.delete(k),
+    list: (p) => store.list(p),
   }
   const app = createApp({
     userAuthenticator: goldenAuthenticator(clerk),

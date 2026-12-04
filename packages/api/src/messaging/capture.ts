@@ -108,7 +108,26 @@ export interface CaptureInput {
    * Absent means `sent_and_received`, today's behaviour, so a caller that passes nothing is unchanged.
    */
   contact_creation?: ContactCreation
+  /**
+   * [[CHN864]] P5: `purgeMark` as it was read before this chunk's content was written, or its existing messages judged. The unit then refuses to insert
+   * a message when a purge has removed anything since: that content may have been deleted. Absent (a form submission, whose content key no purge can
+   * hold): only the pending keys are checked.
+   */
+  purge_mark?: number
 }
+
+/**
+ * The purge mark ([[CHN864]] P5): how many messages and files purges have removed so far. It only grows, and every chunk that records a key to delete
+ * raises it in the same unit. D1 only.
+ */
+export const purgeMark = (qc: QueryContext) =>
+  qc.db
+    .selectFrom('connection_purges')
+    .select(
+      sql<number>`coalesce(sum(coalesce(json_extract("connection_purges"."progress", '$.messages_removed'), 0) + coalesce(json_extract("connection_purges"."progress", '$.files_removed'), 0)), 0)`.as(
+        'mark',
+      ),
+    )
 export interface CaptureResult {
   /** In sorted order. */
   captured: Array<{
@@ -487,9 +506,23 @@ export function recordMessages(
         source.kind === 'connection' && qc.dialect === 'd1'
           ? sql<SqlBool>` and exists (select 1 from "connections" where "connections"."id" = ${source.id} and "connections"."deleted_at" is null)`
           : sql<SqlBool>``
+      // [[CHN857]] D16, CHN864 P4: no key this unit would reference is one a purge has yet to delete. P5: nor has a purge removed anything since the
+      // content was written. D1 only, like the purge tables.
+      const referenced = [
+        ...fresh.flatMap((r) => (r.m.content_key === null ? [] : [r.m.content_key])),
+        ...fileRows.map((f) => f.storage_key),
+      ]
+      const nonePending =
+        qc.dialect === 'd1'
+          ? sql<SqlBool>` and not exists (select 1 from "connection_purge_objects" where ${memberOf(qc, 'connection_purge_objects', 'key', referenced)})`
+          : sql<SqlBool>``
+      const noPurgeSince =
+        qc.dialect === 'd1' && input.purge_mark !== undefined && fresh.length > 0
+          ? sql<SqlBool>` and ${purgeMark(qc)} = ${input.purge_mark}`
+          : sql<SqlBool>``
       const assertion = assertStep(
         qc,
-        sql<SqlBool>`${noneStillPresent('messages', 'external_id', resolution.absent)} and ${aliasesAsPlanned} and ${noneStillPresent('files', 'sha256', newBlobShas)}${sourceLive}`,
+        sql<SqlBool>`${noneStillPresent('messages', 'external_id', resolution.absent)} and ${aliasesAsPlanned} and ${noneStillPresent('files', 'sha256', newBlobShas)}${sourceLive}${nonePending}${noPurgeSince}`,
       )
 
       const firstMutation = resolveSteps.length === 0 ? ('first-mutation' as const) : undefined

@@ -7,11 +7,13 @@ import {
   defineOperation,
   execute,
   memberOf,
+  readAll,
   readSet,
   step,
   unit,
   UnitDriftError,
   type QueryContext,
+  type Read,
   type StorageBinding,
   type StorageIdentity,
 } from '@vibase/storage'
@@ -22,6 +24,7 @@ import { stringifyMarkdown } from '../channels/markdown.js'
 import { ScopeSet } from '../scopes.js'
 import type { PreparedEnv } from '../storage/definition.js'
 import {
+  purgeMark,
   recordMessages,
   type CaptureAttachment,
   type CaptureInput,
@@ -307,7 +310,7 @@ export async function captureMessages(
   // (3) One pre-check for the whole batch: which ids already exist, with their stored fingerprints (the Message-ID and the fallback id of
   // every message). Each message is then decided in input order by the one fingerprint rule ([[CORE574]] D6): a reused Message-ID with
   // other content, in the database or earlier in this batch, is captured under its fallback id.
-  const known = await existingFingerprints(
+  const { known, mark: batchMark } = await existingFingerprints(
     ctx,
     identity,
     [...new Set(entries.flatMap((e) => [e.base.external_id, ...(e.fallback === null ? [] : [e.fallback])]))],
@@ -360,9 +363,12 @@ export async function captureMessages(
   // (5) Per chunk: store, record (drift retried in place, deciding the chunk's messages again), delete duplicates.
   const record = async (
     chunk: readonly Entry[],
-    build: (env: PreparedEnv, messages: CaptureMessage[]) => Program<CaptureResult>,
+    build: (env: PreparedEnv, messages: CaptureMessage[], purgeMark: number) => Program<CaptureResult>,
   ): Promise<{ out: CaptureResult; messages: CaptureMessage[] }> => {
+    // [[CHN864]] P5: the purge mark of the read that last judged this chunk's messages; content is only ever written after such a read.
+    let mark = batchMark
     for (let attempt = 0; ; attempt++) {
+      let pending: ReadonlySet<string> = new Set()
       if (attempt > 0 || chunk.some((e) => !e.existing)) {
         // [[CORE574]] D6: the database may have moved since the batch was decided (a drift says it did): a message may have landed with the
         // id a chunk message is about to take, and content stored under that id would overwrite it. So before any content is stored, and
@@ -373,13 +379,23 @@ export async function captureMessages(
           [...new Set(chunk.flatMap((e) => [e.base.external_id, ...(e.fallback === null ? [] : [e.fallback])]))],
           cap,
         )
+        // A purge removed something since this chunk's content was written: it may be among what its objects phase deletes, so it is stored again.
+        if (fresh.mark !== mark) for (const e of chunk) await discardStored(e)
+        mark = fresh.mark
+        pending = fresh.pending
         const again = new Map<string, string | null>()
         for (const e of chunk) {
-          const d = decide(e, fresh, again)
+          const d = decide(e, fresh.known, again)
           if (d.id === e.capture.external_id && d.existing === e.existing) continue
           await discardStored(e)
           await apply(e, d)
         }
+      }
+      // [[CHN864]] P4, P5: nothing is written under a prefix a purge has yet to delete (its objects phase would take it with the rest). The mail
+      // stays uncaptured until the key is gone.
+      if (await writesPending(ctx, chunk, pending)) {
+        if (attempt < MAX_DRIFT_RETRIES) continue
+        throw new UnitDriftError('capture.record')
       }
       const messages: CaptureMessage[] = []
       for (const e of chunk) {
@@ -414,7 +430,8 @@ export async function captureMessages(
       }
       try {
         return {
-          out: (await execute(binding, identity, operationOf('capture.record', build(makeEnv(), messages)))).value,
+          out: (await execute(binding, identity, operationOf('capture.record', build(makeEnv(), messages, mark))))
+            .value,
           messages,
         }
       } catch (err) {
@@ -425,11 +442,12 @@ export async function captureMessages(
   }
   for (const [index, chunk] of chunks.entries()) {
     const last = index === chunks.length - 1
-    const { out, messages } = await record(chunk, (env, messages) => {
+    const { out, messages } = await record(chunk, (env, messages, purgeMark) => {
       const input: CaptureInput = {
         source: { kind: 'connection', id: conn.id },
         channel: 'email',
         messages,
+        purge_mark: purgeMark,
         ...(opts.contactCreation ? { contact_creation: opts.contactCreation } : {}),
       }
       return last && opts.final
@@ -490,47 +508,84 @@ function pendingAttachments(cm: ChannelMessage): CaptureAttachment[] {
   })
 }
 
+/** Whether storing the chunk would write under a content prefix that is pending deletion. */
+async function writesPending(
+  ctx: PipelineContext,
+  chunk: readonly Entry[],
+  pending: ReadonlySet<string>,
+): Promise<boolean> {
+  if (pending.size === 0) return false
+  for (const e of chunk) {
+    // Stored content is not written again: a changed decision, or a purge since it was written, has discarded it above.
+    if (e.existing || e.stored !== null || e.capture.kind === 'reaction') continue
+    if (pending.has(await messageContentPrefix(ctx.organizationId, e.capture.channel, e.capture.external_id)))
+      return true
+  }
+  return false
+}
+
 /**
  * The batch's one pre-check ([[CORE69]] D8 step 3, [[CORE574]] D6): which `(channel, external_id)` already exist and the fingerprint each
- * stores (null when it has none). Split by the cap only so an oversize page cannot throw `SetLimitExceeded`.
+ * stores (null when it has none). Split by the cap only so an oversize page cannot throw `SetLimitExceeded`. In the same read batch ([[CHN864]]
+ * P4, P5; D1 only): the purge mark, and which of these ids' content prefixes are pending deletion.
  */
 async function existingFingerprints(
   ctx: PipelineContext,
   identity: StorageIdentity,
   externalIds: readonly string[],
   cap: number,
-): Promise<Map<string, string | null>> {
-  const found = new Map<string, string | null>()
+): Promise<{ known: Map<string, string | null>; mark: number; pending: Set<string> }> {
+  const known = new Map<string, string | null>()
+  const pending = new Set<string>()
+  let mark: number | null = null
   for (let at = 0; at < externalIds.length; at += cap) {
     const ids = externalIds.slice(at, at + cap)
-    const op = defineOperation<Array<readonly [string, string | null]>>({
+    const prefixes = await Promise.all(ids.map((id) => messageContentPrefix(ctx.organizationId, 'email', id)))
+    const op = defineOperation<{
+      existing: Array<readonly [string, string | null]>
+      mark: number
+      pending: string[]
+    }>({
       name: 'capture.precheck',
       mutates: false,
-      reads: (qc) => {
+      reads: (qc): Readonly<Record<string, Read>> => {
         boundIds(qc, ids)
+        const existing = readSet(
+          sql`select "messages"."external_id" as "external_id", "messages"."content_sha256" as "content_sha256" from "messages"
+            where "messages"."channel" = ${sql.lit('email')} and ${memberOf(qc, 'messages', 'external_id', ids)}`.compile(
+            qc.db,
+          ),
+        )
+        if (qc.dialect !== 'd1') return { existing }
         return {
-          existing: readSet(
-            sql`select "messages"."external_id" as "external_id", "messages"."content_sha256" as "content_sha256" from "messages"
-              where "messages"."channel" = ${sql.lit('email')} and ${memberOf(qc, 'messages', 'external_id', ids)}`.compile(
-              qc.db,
-            ),
+          existing,
+          mark: readAll(purgeMark(qc)),
+          pending: readAll(
+            qc.db
+              .selectFrom('connection_purge_objects')
+              .select('connection_purge_objects.key')
+              .where(memberOf(qc, 'connection_purge_objects', 'key', prefixes)),
           ),
         }
       },
-      build: (f) =>
+      build: (f, qc) =>
         unit({
           steps: [],
           events: [],
-          decode: () =>
-            f
+          decode: () => ({
+            existing: f
               .all('existing')
               .map((r) => [r.external_id as string, (r.content_sha256 as string | null) ?? null] as const),
+            mark: qc.dialect === 'd1' ? Number(f.all('mark')[0]!.mark) : 0,
+            pending: qc.dialect === 'd1' ? f.all('pending').map((r) => r.key as string) : [],
+          }),
         }),
     })
-    for (const [id, sha] of (await execute(ctx.binding, identity, op)).value as unknown as Array<
-      readonly [string, string | null]
-    >)
-      found.set(id, sha)
+    const { value } = await execute(ctx.binding, identity, op)
+    for (const [id, sha] of value.existing) known.set(id, sha)
+    for (const key of value.pending) pending.add(key)
+    // The earliest read of the batch: anything a purge removed after it counts.
+    mark ??= value.mark
   }
-  return found
+  return { known, mark: mark ?? 0, pending }
 }
