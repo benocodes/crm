@@ -76,6 +76,13 @@ export interface ErasureClassification {
   }
   /** D6. */
   kept_counts: { threads: number; interactions: number; action_requests: number; action_executions: number }
+  /** D28 (c): declared references from a row D4 does not erase to a record it does. */
+  references_to_null: { type: string; id: string; field: string; target: RecordRef }[]
+  /** D27 (b), D29: what stands in the way of the erasure. */
+  blockers: {
+    archived_references: { object: string; field: string; count: number }[]
+    connections: { identity_id: string; connection_id: string }[]
+  }
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -641,5 +648,7 @@ export async function classifyErasure(
       action_requests: count('requests'),
       action_executions: count('executions'),
     },
+    references_to_null: [],
+    blockers: { archived_references: [], connections: [] },
   }
 }
