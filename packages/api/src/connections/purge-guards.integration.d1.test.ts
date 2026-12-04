@@ -264,10 +264,11 @@ describe('P2 (d): a connection of the account going live', () => {
 })
 
 describe('progress is added to, never overwritten', () => {
-  it('a tally another writer added between the read and the commit survives the chunk', async () => {
-    insideChunk(async () => {
-      await e.update('connection_purges', purgeId, { progress: { files_removed: 100, objects_deleted: 7 } })
-    })
+  it('a tally another writer added between the read and the commit: nothing is written, and the next run adds to it', async () => {
+    const state = insideChunk(() =>
+      e.update('connection_purges', purgeId, { progress: { files_removed: 100, objects_deleted: 7 } }),
+    )
+    await refused(state)
     expect(await kit.run(purgeId, { maxChunks: 1 })).toEqual({ phase: 'threads' })
     expect(await progressOf(e, purgeId)).toMatchObject({ files_removed: 105, objects_deleted: 7 })
   })

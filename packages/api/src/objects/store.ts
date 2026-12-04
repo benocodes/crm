@@ -18,6 +18,8 @@ export interface ObjectStore {
   get(key: string): Promise<StoredObject | null>
   /** A missing key is not an error. */
   delete(keys: string | readonly string[]): Promise<void>
+  /** Every key that starts with `prefix`, however many listing pages that takes ([[CHN864]] P3). */
+  list(prefix: string): Promise<string[]>
 }
 
 /** The multipart subset of Cloudflare's `R2MultipartUpload` the store uses. */
@@ -36,6 +38,10 @@ export interface R2BucketLike {
   ): Promise<unknown>
   get(key: string): Promise<{ body?: ReadableStream; size: number; httpMetadata?: { contentType?: string } } | null>
   delete(keys: string | string[]): Promise<void>
+  list(options: {
+    prefix: string
+    cursor?: string
+  }): Promise<{ objects: { key: string }[]; truncated: boolean; cursor?: string }>
   createMultipartUpload(
     key: string,
     options?: { httpMetadata?: { contentType?: string } },
@@ -130,6 +136,19 @@ export function r2ObjectStore(bucket: R2BucketLike): ObjectStore {
     async delete(keys) {
       await bucket.delete(typeof keys === 'string' ? keys : [...keys])
     },
+    async list(prefix) {
+      const keys: string[] = []
+      let cursor: string | undefined
+      for (;;) {
+        // R2 may answer fewer than its page limit: only `truncated` says whether more follow.
+        const page = await bucket.list({ prefix, ...(cursor === undefined ? {} : { cursor }) })
+        for (const object of page.objects) keys.push(object.key)
+        if (!page.truncated) return keys
+        // A short listing taken for a whole one would leave objects behind for good.
+        if (page.cursor === undefined) throw new Error('a truncated object listing carries no cursor')
+        cursor = page.cursor
+      }
+    },
   }
 }
 
@@ -156,6 +175,9 @@ export function memoryObjectStore(): ObjectStore {
     },
     async delete(keys) {
       for (const key of typeof keys === 'string' ? [keys] : keys) objects.delete(key)
+    },
+    async list(prefix) {
+      return [...objects.keys()].filter((key) => key.startsWith(prefix)).sort()
     },
   }
 }

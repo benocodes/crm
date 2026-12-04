@@ -86,8 +86,8 @@ export function fakeR2Bucket(options: { listPageSize?: number } = {}): FakeR2Buc
         ...(contentType === undefined ? {} : { httpMetadata: { contentType } }),
       }
     },
-    async list({ prefix = '', cursor, limit = 1000 } = {}) {
-      const size = Math.min(limit, options.listPageSize ?? 1000)
+    async list({ prefix, cursor }) {
+      const size = options.listPageSize ?? 1000
       // Like R2: lexicographic order, and the cursor is a position after the last key answered, so deletes do not skip keys.
       const rest = [...objects.keys()].filter((k) => k.startsWith(prefix) && (!cursor || k > cursor)).sort()
       const page = rest.slice(0, size)
@@ -141,6 +141,7 @@ export function recordingObjectStore(inner: ObjectStore = memoryObjectStore()): 
       await inner.putStream(key, body, opts)
     },
     get: (key) => inner.get(key),
+    list: (prefix) => inner.list(prefix),
     async delete(keys) {
       const list = typeof keys === 'string' ? [keys] : [...keys]
       deletes.push(...list)

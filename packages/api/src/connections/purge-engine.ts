@@ -1,18 +1,22 @@
-// [[CHN859]] ([[CHN857]] D5 to D9, D14, D15, D16's recording half): the purge engine's rows. DESTRUCTIVE and irreversible: it deletes captured mail.
-// Dormant: nothing in production calls it (P6; #860 does). Given a queued `connection_purges` record it removes, in bounded chunks, the rows the
-// mailbox (every connection row of the record's `provider` and `account_id`) alone brought, detaches what another mailbox or a form also holds, and
-// keeps every contact, identity and everything a person wrote. R2 is not touched: the keys to delete go to `connection_purge_objects`.
+// [[CHN859]], [[CHN864]] ([[CHN857]] D5 to D9, D14 to D16): the purge engine. DESTRUCTIVE and irreversible: it deletes captured mail and its objects.
+// Dormant: nothing in production calls it (CHN864 P7; #860 does). Given a queued `connection_purges` record, `runPurge` removes, in bounded chunks, the
+// rows the mailbox (every connection row of the record's `provider` and `account_id`) alone brought, detaches what another mailbox or a form also
+// holds, and keeps every contact, identity and everything a person wrote. The R2 keys to delete go to `connection_purge_objects`; `runPurgeObjects`
+// then deletes them. Both assume ONE run of a purge at a time (#860's lease).
 //
 // One chunk is one unit: stage the ids, write the survivors (requests, links) with their events, delete in foreign-key order, scrub the removed
 // records' events, record their keys, tally `progress`, unstage, assert nothing is left staged. Every chunk reads what is left from the database, so a
 // repeat or a resume after a failure is harmless and there is no cursor to lose. The staged writes, the scrub and the purge tables emit no event (D14).
-// NOT here ([[CHN857]] cycle 3b, #864): the guards against writes that commit between a chunk's plan and its commit.
+//
+// A chunk's reads and its commit are two batches, so the unit begins with the guards (`guards`): what a foreign key would not catch of a write that
+// committed in between. A failed guard aborts the unit as `UnitDriftError` with nothing written; the next call reads again and redoes the chunk.
 import { sql, type SqlBool } from 'kysely'
 import {
   assertStep,
   bind,
   defineOperation,
   execute,
+  exactly,
   jsonRows,
   memberOf,
   readAll,
@@ -32,6 +36,8 @@ import {
 } from '@vibase/storage'
 import { actionRequests } from '../action-requests/definition.js'
 import { associations } from '../associations/definition.js'
+import { fileBlobKey } from '../messaging/r2-keys.js'
+import type { ObjectStore } from '../objects/store.js'
 import { eventSetStatement } from '../outbox.js'
 import { afterOf, columnsOf, toRecord } from '../storage/crud.js'
 import { columnKindsOf, type PreparedResource } from '../storage/definition.js'
@@ -42,6 +48,11 @@ import { internalEnv, type InternalEnv } from '../storage/internal.js'
  * keeps a chunk's largest parameter (the staged ids, participants included) well under D1's 2 MB value limit.
  */
 export const PURGE_CHUNK_SIZE = 25
+
+/** The most `connection_purge_objects` rows one `runPurgeObjects` call takes. */
+export const PURGE_OBJECT_KEYS = 25
+/** R2 deletes at most 1000 keys a call. */
+const DELETE_KEYS = 1000
 
 /** Where the engine stopped: the phase the next chunk would work in, or `rows_done` when no row is left to remove or detach. */
 export type PurgePhase = 'messages' | 'threads' | 'rows_done'
@@ -114,7 +125,7 @@ const recordsOf = (def: PreparedResource, qc: QueryContext) =>
 const requestsOn = (qc: QueryContext, threadIds: readonly string[], interactionIds: readonly string[]): Read['query'] =>
   qc.db
     .selectFrom('action_requests')
-    .select(recordsOf(actionRequests, qc))
+    .select(requestColumns(qc))
     .where((eb) =>
       eb.or([
         memberOf(qc, 'action_requests', 'thread_id', threadIds),
@@ -139,6 +150,28 @@ const linksOn = (qc: QueryContext, endpoints: Readonly<Record<'threads' | 'inter
     )
     .orderBy('associations.id')
 
+/**
+ * One text of every column the request's event `before` shows, for the guard that the request is unchanged. Two arrays joined, because D1 limits a
+ * function to 32 arguments.
+ */
+const requestFingerprint = () => {
+  const columns = columnsOf(actionRequests).map((c) => sql.ref(`action_requests.${c}`))
+  const half = Math.ceil(columns.length / 2)
+  return sql<string>`json_array(${sql.join(columns.slice(0, half))}) || json_array(${sql.join(columns.slice(half))})`
+}
+const requestColumns = (qc: QueryContext) => [...recordsOf(actionRequests, qc), requestFingerprint().as('fingerprint')]
+
+/** The requests read, as their event `before` shows them, each with the fingerprint it had. */
+interface ReadRequest {
+  record: Record<string, unknown>
+  fingerprint: string
+}
+const readRequests = (found: Found): ReadRequest[] =>
+  rowsOf<Row>(found, 'requests').map(({ fingerprint, ...row }) => ({
+    record: toRecord(actionRequests, row as Row) as unknown as Record<string, unknown>,
+    fingerprint: fingerprint as string,
+  }))
+
 /** How many events of each of these records still carry content. */
 const unscrubbed = (qc: QueryContext, resourceIds: readonly string[]) =>
   qc.db
@@ -160,12 +193,14 @@ interface Chunk {
   participants: string[]
   messageSources: string[]
   threadSources: string[]
+  /** The threads of `threads` whose removal rests on their sources (the threads phase), for the P1 guard. */
+  threadsBySource: string[]
   /** Records to detach from removed anchors and links to soft-delete, as read before the unit. */
-  requests: Record<string, unknown>[]
+  requests: ReadRequest[]
   links: Record<string, unknown>[]
-  /** R2: the removed messages' body prefixes and the removed files' blob keys. */
+  /** R2: the removed messages' body prefixes and the removed files' blob keys, each with its file's SHA. */
   prefixes: string[]
-  blobs: string[]
+  blobs: { key: string; sha256: string }[]
   eventCounts: readonly { resource_id: string; n: number }[]
   tally: Partial<Tally>
 }
@@ -179,6 +214,7 @@ const emptyChunk = (): Chunk => ({
   participants: [],
   messageSources: [],
   threadSources: [],
+  threadsBySource: [],
   requests: [],
   links: [],
   prefixes: [],
@@ -186,6 +222,123 @@ const emptyChunk = (): Chunk => ({
   eventCounts: [],
   tally: {},
 })
+
+/**
+ * [[CHN864]] P1, P2 (859.20, 859.22): what the chunk's reads must still be true of at commit, one assertion each, before the unit writes anything.
+ * Everything else a concurrent write could break hits a foreign key.
+ */
+function guards(
+  qc: QueryContext,
+  purgeId: string,
+  c: Chunk,
+  records: readonly string[],
+  eventsToScrub: number,
+): Step[] {
+  const set = (ids: readonly string[]) =>
+    jsonRows(
+      qc,
+      'w',
+      { id: 'uuid' },
+      ids.map((id) => ({ id })),
+    )
+  // P1: each record removed on its sources still has at least one of the mailbox and none outside it. No source at all is not "all mailbox".
+  const messageSources = () =>
+    qc.db
+      .selectFrom('message_sources')
+      .select('message_sources.id')
+      .where(sql<SqlBool>`"message_sources"."message_id" = "w"."id"`)
+  const messagesOffEvidence = qc.db
+    .selectFrom(set(c.messages))
+    .select(sql.ref<string>('w.id').as('id'))
+    .where((eb) =>
+      eb.or([
+        eb.not(eb.exists(messageSources().where('message_sources.connection_id', 'in', mailbox(qc, purgeId)))),
+        eb.exists(
+          messageSources().where((s) =>
+            s.or([
+              s('message_sources.connection_id', 'is', null),
+              s('message_sources.connection_id', 'not in', mailbox(qc, purgeId)),
+            ]),
+          ),
+        ),
+      ]),
+    )
+  const threadSources = () =>
+    qc.db
+      .selectFrom('thread_sources')
+      .select('thread_sources.id')
+      .where(sql<SqlBool>`"thread_sources"."thread_id" = "w"."id"`)
+  const threadsOffEvidence = qc.db
+    .selectFrom(set(c.threadsBySource))
+    .select(sql.ref<string>('w.id').as('id'))
+    .where((eb) =>
+      eb.or([
+        eb.not(eb.exists(threadSources().where('thread_sources.connection_id', 'in', mailbox(qc, purgeId)))),
+        eb.exists(
+          threadSources().where((s) =>
+            s.or([
+              s('thread_sources.connection_id', 'is', null),
+              s('thread_sources.connection_id', 'not in', mailbox(qc, purgeId)),
+            ]),
+          ),
+        ),
+      ]),
+    )
+  const links = linksOn(qc, { threads: [...c.threads], interactions: [...c.interactions], files: [...c.files] }).where(
+    sql<SqlBool>`not (${memberOf(
+      qc,
+      'associations',
+      'id',
+      c.links.map((l) => l.id as string),
+    )})`,
+  )
+  const unchanged = jsonRows(
+    qc,
+    'q',
+    { id: 'uuid', fingerprint: 'text' },
+    c.requests.map((r) => ({ id: r.record.id, fingerprint: r.fingerprint })),
+  )
+  const scrubbable = qc.db
+    .selectFrom('events')
+    .select(sql<number>`count(*)`.as('n'))
+    .where('events.scrubbed_at', 'is', null)
+    .where(memberOf(qc, 'events', 'resource_id', records))
+  const live = qc.db
+    .selectFrom('connections')
+    .select('connections.id')
+    .where('connections.deleted_at', 'is', null)
+    .where('connections.id', 'in', mailbox(qc, purgeId))
+  return [
+    assertStep(qc, sql<SqlBool>`not exists ${messagesOffEvidence}`),
+    assertStep(qc, sql<SqlBool>`not exists ${threadsOffEvidence}`),
+    // (a) no live association names a removed record other than the ones this unit soft-deletes.
+    assertStep(qc, sql<SqlBool>`not exists ${links}`),
+    // (b) every request it detaches is as read, so `action_request.updated` carries a true `before`.
+    assertStep(
+      qc,
+      sql<SqlBool>`not exists (select 1 from ${unchanged} where not exists (
+        select 1 from "action_requests" where "action_requests"."id" = "q"."id" and ${requestFingerprint()} = "q"."fingerprint"))`,
+    ),
+    // (c) no event of a removed record appeared: the scrub and its tally cover what was read.
+    assertStep(qc, sql<SqlBool>`${scrubbable} = ${eventsToScrub}`),
+    // (d) no connection of the account came back to life.
+    assertStep(qc, sql<SqlBool>`not exists ${live}`),
+  ]
+}
+
+/**
+ * `progress` is read, added to and written back, so the unit also asserts that it still holds what was read: it only grows, which capture relies on
+ * (CHN864 P5).
+ */
+const progressUnchanged = (qc: QueryContext, purgeId: string, read: string) =>
+  assertStep(
+    qc,
+    sql<SqlBool>`exists ${qc.db
+      .selectFrom('connection_purges')
+      .select('connection_purges.id')
+      .where('connection_purges.id', '=', purgeId)
+      .where('connection_purges.progress', '=', read)}`,
+  )
 
 /** The one unit of a chunk. The delete order is the foreign keys': what points at a row goes before it. */
 function chunkUnit(qc: QueryContext, env: InternalEnv, purgeId: string, purge: Row, c: Chunk) {
@@ -203,9 +356,9 @@ function chunkUnit(qc: QueryContext, env: InternalEnv, purgeId: string, purge: R
       .reduce((n, r) => n + Number(r.n), 0),
     links_removed: c.links.length,
   }
-  const before = JSON.parse((purge.progress as string | null) ?? '{}') as Partial<Tally>
-  const progress = Object.fromEntries(TALLIES.map((k) => [k, (before[k] ?? 0) + (tally[k] ?? 0)]))
-
+  const before = JSON.parse(purge.progress as string) as Record<string, number>
+  // `...before` keeps what the objects phase counted.
+  const progress = { ...before, ...Object.fromEntries(TALLIES.map((k) => [k, (before[k] ?? 0) + (tally[k] ?? 0)])) }
   const set = (ids: readonly string[]) =>
     jsonRows(
       qc,
@@ -213,29 +366,25 @@ function chunkUnit(qc: QueryContext, env: InternalEnv, purgeId: string, purge: R
       { id: 'uuid' },
       ids.map((id) => ({ id })),
     )
-  const requestEvents = c.requests.map((r) => ({ eventId: env.newId(), resourceId: r.id as string, before: r }))
+  const requestEvents = c.requests.map(({ record: r }) => ({
+    eventId: env.newId(),
+    resourceId: r.id as string,
+    before: r,
+  }))
+  const requestIds = c.requests.map((r) => r.record.id as string)
   const linkEvents = c.links.map((r) => ({ eventId: env.newId(), resourceId: r.id as string, before: r }))
   const threadAnchor = memberOf(qc, 'action_requests', 'thread_id', c.threads)
   const interactionAnchor = memberOf(qc, 'action_requests', 'interaction_id', c.interactions)
-  const recordKeys = (keys: readonly string[], kind: 'message_prefix' | 'blob') => {
+  const recordKeys = (keys: readonly { key: string; sha256?: string }[], kind: 'message_prefix' | 'blob') => {
     let q = qc.db
-      .selectFrom(
-        jsonRows(
-          qc,
-          'k',
-          { key: 'text' },
-          keys.map((key) => ({ key })),
-        ),
-      )
+      .selectFrom(jsonRows(qc, 'k', { key: 'text', sha256: 'text' }, [...keys]))
       .select([bind(qc, 'uuid', purgeId).as('purge_id'), sql.ref<string>('k.key').as('key'), sql.lit(kind).as('kind')])
       .where(sql<SqlBool>`true`)
-    // P3: a blob only when no remaining `files` row uses it. This runs after the chunk's deletes, so a row removed here is gone.
+    // P3: a blob only when no remaining `files` row uses it. This runs after the chunk's deletes, so a row removed here is gone. The removed
+    // file's SHA leads to the rows through `idx_files_sha256` (CHN864 P6: one `storage_key` is only ever used by rows of one `sha256`).
     if (kind === 'blob')
       q = q.where(
-        sql<SqlBool>`${sql.ref('k.key')} not in (${qc.db
-          .selectFrom('files')
-          .select('files.storage_key')
-          .where(memberOf(qc, 'files', 'storage_key', keys))})`,
+        sql<SqlBool>`not exists (select 1 from "files" where "files"."sha256" = "k"."sha256" and "files"."storage_key" = "k"."key")`,
       )
     return qc.db
       .insertInto('connection_purge_objects')
@@ -245,6 +394,8 @@ function chunkUnit(qc: QueryContext, env: InternalEnv, purgeId: string, purge: R
   }
 
   const steps: Step[] = [
+    ...guards(qc, purgeId, c, records, tally.events_scrubbed!),
+    progressUnchanged(qc, purgeId, purge.progress as string),
     step(
       qc.db
         .insertInto('purge_staged')
@@ -262,7 +413,7 @@ function chunkUnit(qc: QueryContext, env: InternalEnv, purgeId: string, purge: R
           >`case when ${interactionAnchor} then null else "action_requests"."interaction_id" end`,
           updated_at: at,
         })
-        .where(memberOf(qc, 'action_requests', 'id', idsOf(c.requests as { id: string }[]))),
+        .where(memberOf(qc, 'action_requests', 'id', requestIds)),
     ),
     step(
       eventSetStatement(qc, {
@@ -313,7 +464,12 @@ function chunkUnit(qc: QueryContext, env: InternalEnv, purgeId: string, purge: R
         .where(memberOf(qc, 'events', 'resource_id', records)),
     ),
     // D16's recording half.
-    step(recordKeys(c.prefixes, 'message_prefix')),
+    step(
+      recordKeys(
+        c.prefixes.map((key) => ({ key })),
+        'message_prefix',
+      ),
+    ),
     step(recordKeys(c.blobs, 'blob')),
     // P1: `progress` is the only column of the record the engine writes.
     step(
@@ -369,7 +525,7 @@ function messageChunk(env: InternalEnv, purgeId: string, candidates: readonly st
           qc.db
             .selectFrom('files')
             .innerJoin('message_attachments', 'message_attachments.file_id', 'files.id')
-            .select(['files.id', 'files.storage_key', 'message_attachments.message_id'])
+            .select(['files.id', 'files.storage_key', 'files.sha256', 'message_attachments.message_id'])
             .where(memberOf(qc, 'message_attachments', 'message_id', candidates)),
         ),
         interactions: readAll(interactions.select(['interactions.id', 'interactions.message_id'])),
@@ -421,7 +577,7 @@ function messageChunk(env: InternalEnv, purgeId: string, candidates: readonly st
         requests: readAll(
           qc.db
             .selectFrom('action_requests')
-            .select(recordsOf(actionRequests, qc))
+            .select(requestColumns(qc))
             .where((eb) =>
               eb.or([
                 eb('action_requests.thread_id', 'in', threadIds),
@@ -482,12 +638,16 @@ function messageChunk(env: InternalEnv, purgeId: string, candidates: readonly st
       const mine = ofMailbox(new Set(idsOf(rowsOf(found, 'mailbox'))))
       const sources = rowsOf<SourceRow & { message_id: string }>(found, 'sources')
       const messages = rowsOf<{ id: string; thread_id: string; content_key: string | null }>(found, 'messages')
-      // D7: removed only when EVERY source is the mailbox's. A form's or another account's source keeps the message.
-      const removed = new Set(idsOf(messages).filter((id) => sources.filter((s) => s.message_id === id).every(mine)))
+      // D7, CHN864 P1: removed only on positive evidence, at least one source of the mailbox and none outside it. A form's or another account's
+      // source keeps the message, and so does having no source at all.
+      const sourcesOf = (id: string) => sources.filter((s) => s.message_id === id)
+      const removed = new Set(idsOf(messages).filter((id) => sourcesOf(id).length > 0 && sourcesOf(id).every(mine)))
+      const detached = idsOf(messages).filter((id) => !removed.has(id) && sourcesOf(id).some(mine))
       const removedMessages = messages.filter((m) => removed.has(m.id))
-      const files = rowsOf<{ id: string; storage_key: string; message_id: string }>(found, 'files').filter((f) =>
-        removed.has(f.message_id),
-      )
+      const files = rowsOf<{ id: string; storage_key: string; sha256: string; message_id: string }>(
+        found,
+        'files',
+      ).filter((f) => removed.has(f.message_id))
       const interactions = rowsOf<{ id: string; message_id: string }>(found, 'interactions').filter((i) =>
         removed.has(i.message_id),
       )
@@ -505,9 +665,9 @@ function messageChunk(env: InternalEnv, purgeId: string, candidates: readonly st
       // A thread the threads phase will remove: nothing that survives, and no source outside the mailbox.
       const doomed = (t: string) => !surviving.has(t) && threadSources.filter((s) => s.thread_id === t).every(mine)
 
-      const requests = rowsOf<Row>(found, 'requests')
-        .map((r) => toRecord(actionRequests, r) as unknown as Record<string, unknown>)
-        .filter((r) => interactionIds.has(r.interaction_id as string) || orphaned.has(r.thread_id as string))
+      const requests = readRequests(found).filter(
+        ({ record: r }) => interactionIds.has(r.interaction_id as string) || orphaned.has(r.thread_id as string),
+      )
       const links = rowsOf<Row>(found, 'links')
         .map((r) => toRecord(associations, r) as unknown as Record<string, unknown>)
         .filter((l) =>
@@ -525,7 +685,8 @@ function messageChunk(env: InternalEnv, purgeId: string, candidates: readonly st
         )
       // Counted once per request: a request whose thread goes later is counted by the chunk that takes the thread.
       const counted = requests.filter(
-        (r) => r.thread_id === null || orphaned.has(r.thread_id as string) || !doomed(r.thread_id as string),
+        ({ record: r }) =>
+          r.thread_id === null || orphaned.has(r.thread_id as string) || !doomed(r.thread_id as string),
       )
 
       return chunkUnit(qc, env, purgeId, found.maybe('purge')!, {
@@ -548,13 +709,13 @@ function messageChunk(env: InternalEnv, purgeId: string, candidates: readonly st
         requests,
         links,
         prefixes: removedMessages.flatMap((m) => (m.content_key === null ? [] : [m.content_key])),
-        blobs: files.map((f) => f.storage_key),
+        blobs: files.map((f) => ({ key: f.storage_key, sha256: f.sha256 })),
         eventCounts: ['messageEvents', 'threadEvents', 'interactionEvents', 'fileEvents'].flatMap((k) =>
           rowsOf<{ resource_id: string; n: number }>(found, k),
         ),
         tally: {
           messages_removed: removed.size,
-          messages_detached: messages.length - removed.size,
+          messages_detached: detached.length,
           interactions_removed: interactions.length,
           files_removed: files.length,
           requests_detached: counted.length,
@@ -593,12 +754,12 @@ function threadChunk(env: InternalEnv, purgeId: string, candidates: readonly str
       const mine = ofMailbox(new Set(idsOf(rowsOf(found, 'mailbox'))))
       const sources = rowsOf<SourceRow & { thread_id: string }>(found, 'threadSources')
       const kept = new Set(rowsOf<{ thread_id: string }>(found, 'kept').map((r) => r.thread_id))
+      const sourcesOf = (t: string) => sources.filter((s) => s.thread_id === t)
+      // CHN864 P1: at least one source of the mailbox and none outside it, as for a message.
       const removed = new Set(
-        candidates.filter((t) => !kept.has(t) && sources.filter((s) => s.thread_id === t).every(mine)),
+        candidates.filter((t) => !kept.has(t) && sourcesOf(t).length > 0 && sourcesOf(t).every(mine)),
       )
-      const requests = rowsOf<Row>(found, 'requests')
-        .map((r) => toRecord(actionRequests, r) as unknown as Record<string, unknown>)
-        .filter((r) => removed.has(r.thread_id as string))
+      const requests = readRequests(found).filter(({ record: r }) => removed.has(r.thread_id as string))
       const links = rowsOf<Row>(found, 'links')
         .map((r) => toRecord(associations, r) as unknown as Record<string, unknown>)
         .filter(
@@ -609,6 +770,7 @@ function threadChunk(env: InternalEnv, purgeId: string, candidates: readonly str
       return chunkUnit(qc, env, purgeId, found.maybe('purge')!, {
         ...emptyChunk(),
         threads: [...removed],
+        threadsBySource: [...removed],
         threadSources: idsOf(sources.filter(mine)),
         requests,
         links,
@@ -685,12 +847,93 @@ export async function runPurge(
   }
 }
 
-// RED STUB
+// ---- the objects phase ([[CHN857]] D16, CHN864) -----------------------------------------------------------
+
+interface PendingKey {
+  key: string
+  kind: 'message_prefix' | 'blob'
+}
+
+/** The purge's keys still to delete, at most `limit`. A finished purge answers none: it is never run again. */
+function pendingKeys(purgeId: string, limit: number): PreparedOperation<PendingKey[]> {
+  return defineOperation<PendingKey[]>({
+    name: 'purge.pending_objects',
+    mutates: false,
+    reads: (qc) => ({
+      keys: readAll(
+        qc.db
+          .selectFrom('connection_purge_objects')
+          .innerJoin('connection_purges', 'connection_purges.id', 'connection_purge_objects.purge_id')
+          .select(['connection_purge_objects.key', 'connection_purge_objects.kind'])
+          .where('connection_purge_objects.purge_id', '=', purgeId)
+          .where('connection_purges.status', '<>', 'done')
+          .orderBy('connection_purge_objects.key')
+          .limit(limit),
+      ),
+    }),
+    build: (found) => unit({ steps: [], events: [], decode: () => rowsOf<PendingKey>(found, 'keys') }),
+  })
+}
+
+/** R2 has confirmed: the row goes and its objects are counted, in one unit, and only if the row is still there to count. */
+function forgetKey(purgeId: string, key: string, deleted: number): PreparedOperation<void> {
+  return defineOperation<void>({
+    name: 'purge.forget_object',
+    mutates: true,
+    reads: (qc) => ({ purge: readMaybe(purgeRow(qc, purgeId)) }),
+    build: (found, qc) => {
+      const read = found.maybe('purge')!.progress as string
+      const progress = JSON.parse(read) as Record<string, number>
+      progress.objects_deleted = (progress.objects_deleted ?? 0) + deleted
+      return unit({
+        steps: [
+          progressUnchanged(qc, purgeId, read),
+          ...exactly(
+            qc,
+            step(
+              qc.db
+                .deleteFrom('connection_purge_objects')
+                .where('connection_purge_objects.purge_id', '=', purgeId)
+                .where('connection_purge_objects.key', '=', key),
+            ),
+            1,
+          ),
+          step(
+            qc.db
+              .updateTable('connection_purges')
+              .set({ progress: JSON.stringify(progress) })
+              .where('connection_purges.id', '=', purgeId),
+          ),
+        ],
+        events: [],
+        decode: () => undefined,
+      })
+    },
+  })
+}
+
+/**
+ * Deletes the objects of purge `purgeId`, at most `maxKeys` recorded keys a call: a `message_prefix` is every object listed under `<key>/`, a `blob`
+ * the one object of that `files.storage_key`. A row goes only after R2's delete resolved; a failure is thrown with its row left, for the next call.
+ * While rows of the mailbox are left it deletes nothing and answers their phase; `done` means no key of the purge is left.
+ */
 export async function runPurgeObjects(
-  _binding: D1Binding,
-  _purgeId: string,
-  _objects: unknown,
-  _options: { maxKeys?: number } = {},
+  binding: D1Binding,
+  purgeId: string,
+  objects: ObjectStore,
+  options: { maxKeys?: number } = {},
 ): Promise<{ phase: 'messages' | 'threads' | 'objects' | 'done' }> {
-  return { phase: 'done' }
+  const identity = { kind: 'internal', organizationId: binding.organizationId } as const
+  // The same refusals as the rows: unknown purge, or a live connection of the account.
+  const { phase } = (await execute(binding, identity, next(purgeId, 1))).value
+  if (phase !== 'rows_done') return { phase }
+  const keys = (await execute(binding, identity, pendingKeys(purgeId, options.maxKeys ?? PURGE_OBJECT_KEYS))).value
+  for (const { key, kind } of keys) {
+    // The slash keeps a listing inside this message's prefix.
+    const found = kind === 'blob' ? [fileBlobKey(key)] : await objects.list(`${key}/`)
+    for (let at = 0; at < found.length; at += DELETE_KEYS) await objects.delete(found.slice(at, at + DELETE_KEYS))
+    await execute(binding, identity, forgetKey(purgeId, key, found.length))
+  }
+  const left = (await execute(binding, identity, pendingKeys(purgeId, 1))).value
+  return { phase: left.length > 0 ? 'objects' : 'done' }
 }

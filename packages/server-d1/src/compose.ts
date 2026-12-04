@@ -250,6 +250,7 @@ const NO_OBJECTS: ObjectStore = {
   putStream: () => Promise.reject(new Error('the BODIES bucket is missing')),
   get: () => Promise.reject(new Error('the BODIES bucket is missing')),
   delete: () => Promise.reject(new Error('the BODIES bucket is missing')),
+  list: () => Promise.reject(new Error('the BODIES bucket is missing')),
 }
 /** [[CHN432]] D1 (432.2): `/f/<one non-empty segment>` is the public form route; `/f` and every deeper path are no route. */
 const FORM_ROUTE = /^\/f\/([^/]+)$/

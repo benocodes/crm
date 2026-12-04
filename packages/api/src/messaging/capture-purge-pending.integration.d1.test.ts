@@ -80,7 +80,7 @@ const purgeRows = async () => {
   return id
 }
 const purgeObjects = async (id: string) =>
-  expect(await runPurgeObjects(e.binding as D1Binding, id, store, run())).toEqual({ phase: 'done' })
+  expect(await runPurgeObjects(e.binding as D1Binding, id, store)).toEqual({ phase: 'done' })
 
 const TABLES = [
   'messages',
@@ -240,6 +240,22 @@ describe('P4: a recordMessages unit refuses, at commit, to reference a pending k
     await purgeObjects(purgeId)
     expect((await pipe(OTHER, X)).captured).toBe(1)
     expect(await objectsOfEveryRow()).toEqual({ messages: 1, files: 1 })
+  })
+
+  it('a message re-decided under another id after its content was stored writes nothing under a pending prefix', async () => {
+    const fallback = `gmail:${OTHER}:x`
+    const key = await messageContentPrefix(e.organizationId, 'email', fallback)
+    await seedPending(key, 'message_prefix')
+    // While the first attempt stores its content, the same Message-ID lands with other content: the retry takes the fallback id, which is pending.
+    onWrite = {
+      match: /\/blob$/,
+      run: async () => {
+        await pipe(CONN1, { providerMessageId: 'x', markdown: 'another mail under the same id' })
+      },
+    }
+    await expect(pipe(OTHER, X)).rejects.toBeInstanceOf(UnitDriftError)
+    expect(store.writes.filter((w) => w.key.startsWith(`${key}/`))).toEqual([])
+    expect(await count('messages')).toBe(1)
   })
 
   it("another mailbox's attachment with the SHA of a removed blob never reuses the pending key", async () => {

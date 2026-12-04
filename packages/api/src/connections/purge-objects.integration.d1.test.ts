@@ -7,7 +7,6 @@ import { fakeR2Bucket, type FakeR2Bucket } from '../test/objects.js'
 import {
   CONN2,
   POPULATED_PROGRESS,
-  PURGE_AT,
   SEEDED_AT,
   all,
   anchor,
@@ -57,7 +56,7 @@ beforeEach(async () => {
 })
 
 const run = (objects: ObjectStore, options: { maxKeys?: number } = {}, id = purgeId) =>
-  runPurgeObjects(e.binding as D1Binding, id, objects, { clock: () => new Date(PURGE_AT), ...options })
+  runPurgeObjects(e.binding as D1Binding, id, objects, options)
 const rows = async () =>
   (await all(e, 'select "key", kind from connection_purge_objects order by "key"')) as { key: string; kind: string }[]
 const stored = () => [...bucket.objects.keys()].sort()
@@ -183,6 +182,20 @@ describe('the objects phase', () => {
     }
     await expect(run(racing, { maxKeys: 1 })).rejects.toBeInstanceOf(UnitDriftError)
     expect((await progressOf(e, purgeId)).objects_deleted).toBeUndefined()
+  })
+
+  it('a tally written between the read and the removal of a row is not overwritten: nothing is written', async () => {
+    await rowsDone()
+    const pending = await rows()
+    // The first unit reads what is left, the second the pending keys, the third removes the first row.
+    e.betweenPlanAndCommit(async () =>
+      e.betweenPlanAndCommit(async () =>
+        e.betweenPlanAndCommit(() => e.update('connection_purges', purgeId, { progress: { objects_deleted: 100 } })),
+      ),
+    )
+    await expect(run(r2ObjectStore(bucket), { maxKeys: 1 })).rejects.toBeInstanceOf(UnitDriftError)
+    expect(await rows()).toEqual(pending)
+    expect(await progressOf(e, purgeId)).toEqual({ objects_deleted: 100 })
   })
 
   it('deletes a long prefix in calls of at most 1000 keys', async () => {
