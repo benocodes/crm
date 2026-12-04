@@ -253,15 +253,18 @@ describe('connections.purge runs the delete’s cleanup after its unit commits (
   it.each([
     ['push on', 1],
     ['push off', 0],
-  ] as const)('%s: every credential of the connection goes and the watch stops, the other keeps its row', async (mode, stops) => {
-    const { ann, bob } = await two()
-    const bobs = await credentialsOf(bob.id)
-    expect((await purge(buildApp(mode), ann.id, ANN.email)).status).toBe(202)
-    expect(await credentialsOf(ann.id)).toEqual([])
-    expect(await credentialsOf(bob.id)).toEqual(bobs)
-    expect(google.stopRequests).toHaveLength(stops)
-    if (stops) expect(google.refreshRequests.at(-1)!.refresh_token).toBe(ann.refreshToken)
-  })
+  ] as const)(
+    '%s: every credential of the connection goes and the watch stops, the other keeps its row',
+    async (mode, stops) => {
+      const { ann, bob } = await two()
+      const bobs = await credentialsOf(bob.id)
+      expect((await purge(buildApp(mode), ann.id, ANN.email)).status).toBe(202)
+      expect(await credentialsOf(ann.id)).toEqual([])
+      expect(await credentialsOf(bob.id)).toEqual(bobs)
+      expect(google.stopRequests).toHaveLength(stops)
+      if (stops) expect(google.refreshRequests.at(-1)!.refresh_token).toBe(ann.refreshToken)
+    },
+  )
 
   it('a CRM unit that fails leaves every credential in place and stops no watch', async () => {
     const { ann } = await two()

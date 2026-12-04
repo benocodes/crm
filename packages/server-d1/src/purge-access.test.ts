@@ -52,11 +52,17 @@ async function refused(call: () => ReturnType<typeof purge>, status: number, cod
 const deviceToken = async (person: { cookie: string }, client: string, scope = 'openid connections:write') =>
   (await k.kit.deviceTokens(person.cookie, client, scope)).access_token
 
+/** A connector's first call records its delegated agent: made before the counts, so only the purge's own writes would show. */
+const signedIn = async (token: string) => {
+  expect((await request(worker, 'GET', '/meta/v1/me', { token })).status).toBe(200)
+  return token
+}
+
 /** The token callers P1 refuses, by name, with the code each gets. */
 const callers: Record<string, [() => Promise<string>, number, string]> = {
   'an API key agent holding connections:write': [
     async () => {
-      await k.w.d1.prepare("update agents set scopes = '[\"connections:write\",\"connections:read\"]'").run()
+      await k.w.d1.prepare('update agents set scopes = \'["connections:write","connections:read"]\'').run()
       return k.apiKey
     },
     403,
@@ -88,7 +94,8 @@ const callers: Record<string, [() => Promise<string>, number, string]> = {
     'session_required',
   ],
   'a connector’s delegated token': [
-    async () => deviceToken(owner, await k.kit.registerClient('Claude Desktop'), 'openid contacts:read'),
+    async () =>
+      signedIn(await deviceToken(owner, await k.kit.registerClient('Claude Desktop'), 'openid contacts:read')),
     403,
     'session_required',
   ],
@@ -179,7 +186,10 @@ describe('relations (session tokens)', () => {
 
   // U+212A KELVIN SIGN lowercases to "k" in Unicode.
   it('only ASCII case is ignored: a Kelvin sign is not a "k"', async () => {
-    const box = await seedMailbox({ d1: k.w.d1, control: k.w.control }, { ownerId: holder.id, address: 'kim@acme.test' })
+    const box = await seedMailbox(
+      { d1: k.w.d1, control: k.w.control },
+      { ownerId: holder.id, address: 'kim@acme.test' },
+    )
     const token = await holder.session()
     await refused(() => purge(token, box.ids[0]!, '\u212Aim@acme.test'), 400, 'confirmation_mismatch')
   })

@@ -1,3 +1,4 @@
+import type { Role } from '../auth/roles.js'
 import type { Expression, ExpressionBuilder, SelectType, SqlBool } from 'kysely'
 import type { z } from 'zod'
 import { COLUMN_KINDS, checkEmbed, type ColumnKind, type EmbedSpec } from '@vibase/storage'
@@ -39,6 +40,8 @@ export interface PreparedEnv {
   readonly actor: Actor
   readonly organizationId: string
   readonly scopes: ScopeSet
+  /** The workspace role of a user, as read from the token on this request; absent for agents and where the composition reads none ([[CHN857]] D17). */
+  readonly role?: Role
   /** [[CORE630]] D10: every scope the registry declares, set by the registry for the agent operations, whose grant check reads it instead of the caller's own scopes. Absent: nothing custom is declared. */
   readonly declaredScopes?: readonly string[]
   readonly now: Date

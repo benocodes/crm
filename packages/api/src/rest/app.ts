@@ -5,6 +5,7 @@ import { UnitDriftError, execute, uuidv7, type StorageBinding } from '@vibase/st
 import type { AuthAdapter } from '../auth/adapter.js'
 import { mcpChallenge, resourceMetadataChallenge } from '../discovery.js'
 import { authMiddleware } from '../auth/middleware.js'
+import { requireSessionPerson } from '../auth/session.js'
 import { createApiKeyAuthenticator, type ApiKeyControlRuntime } from '../auth/api-key-control.js'
 import type { Principal, UserAuthenticator } from '../auth/types.js'
 import { createUserAuthenticator } from '../auth/user-authenticator.js'
@@ -124,6 +125,11 @@ export interface AppOptions {
    * through `start` (default: the request's `waitUntil`). Absent: nothing starts after commit and the per-minute cron is the only entry.
    */
   executions?: { transports: TransportRegistry; start?: (run: () => Promise<unknown>) => void }
+  /**
+   * [[CHN857]] §E: one run of the mailbox purge, which a request that queued one starts on `waitUntil` ([[CHN870]]). It never rejects. Absent: the per-minute
+   * cron is the only entry.
+   */
+  purgeKick?: () => Promise<void>
   /** [[API7]] D12, D13: the webhook configuration from `parseWebhooksConfig` (the credentials key, the insecure-URL switch) and its problems (names only, logged once). Absent: unconfigured; `create` and `rotate_secret` answer `501 webhooks_not_configured`. Ignored when `registry` is given. */
   webhooks?: { runtime: WebhooksRuntime; problems?: readonly string[] }
   /** [[CORE245]] P2: the control-plane port of the invitation operations (built-in auth provider only). Absent: they answer `501 provider_not_configured`. Ignored when `registry` is given. */
@@ -179,7 +185,10 @@ async function readInput(c: Context<AppEnv>, op: Operation): Promise<OperationIn
   return { params, query, body, origin }
 }
 
-type Injected = Pick<AppOptions, 'clock' | 'newId' | 'randomBytes' | 'objects' | 'workspace' | 'executions'> & {
+type Injected = Pick<
+  AppOptions,
+  'clock' | 'newId' | 'randomBytes' | 'objects' | 'workspace' | 'executions' | 'purgeKick'
+> & {
   registry: Registry
 }
 
@@ -212,6 +221,19 @@ function kickRunner(c: Context<AppEnv>, injected: Injected, executionId: string)
     else c.executionCtx.waitUntil(run())
   } catch {
     // No execution context, or the runtime refused: the cron is the guarantee.
+  }
+}
+
+/**
+ * The after-commit kick of the mailbox purge ([[CHN857]] §E, 860.18): one run on `waitUntil`, never awaited here. A composition without a runner, a request
+ * with no execution context or a runtime that refuses change nothing the caller was told: the per-minute cron runs the purge.
+ */
+function kickPurge(c: Context<AppEnv>, injected: Injected): void {
+  if (!injected.purgeKick) return
+  try {
+    c.executionCtx.waitUntil(injected.purgeKick())
+  } catch {
+    // The cron is the guarantee.
   }
 }
 
@@ -264,6 +286,8 @@ async function executeOperation(
       'an organisation is required (sign in with an active organisation)',
     )
   }
+  // [[CHN857]] D17: who may call a session-only operation is judged before its scope, which a connector's or the CLI's token may lack.
+  if (op.kind === 'tenant' && op.sessionOnly) requireSessionPerson(principal)
   const { actor, organizationId, scopes } = principal
   const storage = c.var.storage
   const clock = injected.clock ?? (() => new Date())
@@ -273,6 +297,7 @@ async function executeOperation(
     ...(injected.objects ? { objects: injected.objects } : {}),
     organizationId,
     scopes,
+    ...(principal.role ? { role: principal.role } : {}),
     now,
     newId: injected.newId ?? (() => uuidv7(now)),
     randomBytes: injected.randomBytes ?? ((n: number) => crypto.getRandomValues(new Uint8Array(n))),
@@ -335,7 +360,11 @@ async function executeOperation(
     throw mapStorageError(err)
   }
   // The after-commit stage ([[CHN141]]): outside the storage error mapping too; it throws the ApiError it means.
-  if (op.after) value = await op.after(value, { kick: (executionId) => kickRunner(c, injected, executionId) })
+  if (op.after)
+    value = await op.after(value, {
+      kick: (executionId) => kickRunner(c, injected, executionId),
+      kickPurge: () => kickPurge(c, injected),
+    })
   // AGT166: the existing post-read object seam, restricted to authored send gets. Other operation arguments retain their existing behavior.
   if (
     (op.name === 'action_requests.get' || op.name === 'action_executions.get') &&
@@ -453,6 +482,7 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
     objects: options.objects,
     workspace: options.workspace,
     executions: options.executions,
+    purgeKick: options.purgeKick,
     registry,
   }
   const auth = authMiddleware({

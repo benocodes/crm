@@ -21,7 +21,11 @@ export async function seedMailbox(
   const { ownerId, address, rows = ['live'] } = options
   const alias = `alias.${address}`
   const identity = uuidv7()
-  const run = (sql: string, ...values: unknown[]) => dbs.d1.prepare(sql).bind(...values).run()
+  const run = (sql: string, ...values: unknown[]) =>
+    dbs.d1
+      .prepare(sql)
+      .bind(...values)
+      .run()
   for (const [id, value] of [
     [identity, address],
     [uuidv7(), alias],

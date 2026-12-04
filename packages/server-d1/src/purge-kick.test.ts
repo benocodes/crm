@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { uuidv7 } from '@vibase/storage'
 import { d1Binding, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
-import { TickBudget, PURGE_TICK_CHUNK_SIZE, PURGE_TICK_MAX_KEYS, type PurgeRunOptions } from '@vibase/api'
+import { TickBudget, PURGE_TICK_CHUNK_SIZE, PURGE_TICK_MAX_KEYS, type runNextPurge } from '@vibase/api'
 import { seedGmailConnection } from '@vibase/api/test/gmail-sync'
 import { fakeR2Bucket } from '@vibase/api/test/objects'
 import { PURGE_REQUEST_COST, composeD1Worker, credentialStoreFor, type D1WorkerEnv } from './compose.js'
@@ -13,6 +13,8 @@ import { seedMailbox, type SeededMailbox } from './test/mailbox.js'
 
 // [[CHN870]] group 4 ([[CHN857]] §E, P5, P6, 868.16): the kick. A request that queued a purge registers one `runNextPurge` on `waitUntil`, never awaited,
 // with the call budget the invocation has left after the request; any other answer registers none.
+
+type PurgeRunOptions = Parameters<typeof runNextPurge>[0]
 
 /** The runner as the Worker calls it: recorded, and real unless `answer` says otherwise. */
 const kick = vi.hoisted(() => ({
@@ -122,6 +124,8 @@ describe('the kick', () => {
     [
       'a second request',
       async () => {
+        // The first request's run is answered without running, so its purge is still unfinished.
+        kick.answer = async () => ({ outcome: 'idle' })
         await Promise.all((await ask(worker())).pending)
         kick.calls = []
         return ask(worker())
@@ -153,10 +157,7 @@ describe('the kick', () => {
       prepare: (q: string) => wrap(q, k.w.d1.prepare(q)),
       async batch(statements: D1PreparedLike[]) {
         if (statements.some((s) => /insert into "connection_purges"/.test(sqlOf.get(s)?.sql ?? '')))
-          await k.w.d1
-            .prepare('update connections set updated_at = ?')
-            .bind(`2026-11-05T10:00:0${++n}.000Z`)
-            .run()
+          await k.w.d1.prepare('update connections set updated_at = ?').bind(`2026-11-05T10:00:0${++n}.000Z`).run()
         return k.w.d1.batch(statements.map((s) => sqlOf.get(s)?.real ?? s))
       },
     }
@@ -282,7 +283,36 @@ describe('the budget number (P5)', () => {
     expect(run!.used).toBeLessThanOrEqual(run!.remaining)
     expect((await purgeRow()).status).toBe('done')
   })
+
+  it('while Google recording is on, the watch stop a purge makes is recorded, as a delete’s is (CHN5 D92)', async () => {
+    const id = await watched()
+    const token = await owner.session()
+    const bucket = fakeR2Bucket()
+    const recording = composeD1Worker(
+      {
+        DB: k.w.d1,
+        CONTROL_DB: k.w.control,
+        BODIES: bucket,
+        AUTH_PROVIDER: 'better-auth',
+        AUTH_SECRET,
+        ...INSTANCE,
+        ...PUSH_VARS,
+        GOOGLE_RECORDING_UNTIL: new Date(Date.now() + 3_600_000).toISOString(),
+      } as unknown as D1WorkerEnv,
+      {
+        fetch: (async (input: Parameters<typeof fetch>[0]) =>
+          String(input instanceof Request ? input.url : input).endsWith('/stop')
+            ? new Response(null, { status: 204 })
+            : Response.json({ access_token: 'access-1', expires_in: 3600, token_type: 'Bearer' })) as typeof fetch,
+      },
+    )
+    kick.answer = async () => ({ outcome: 'idle' })
+    const res = await ask(recording, 'watched@acme.test', id, token)
+    expect(res.status, JSON.stringify(res.body)).toBe(202)
+    expect(res.pending).toHaveLength(1)
+    expect([...bucket.objects.keys()].filter((key) => key.startsWith('_recordings/'))).not.toEqual([])
+  })
 })
 
 /** What the dearest purge request spends: D1 queries on both databases (a batch is one) plus outbound calls. */
-const MEASURED_REQUEST_COST = 0
+const MEASURED_REQUEST_COST = 14

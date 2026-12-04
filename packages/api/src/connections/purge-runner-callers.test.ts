@@ -87,7 +87,9 @@ describe('the callers of the purge runner', () => {
   })
 
   it('the kick is only ever handed to waitUntil, never awaited by a handler', () => {
-    expect(code(COMPOSE).match(/\bpurgeKick\b/g)).toHaveLength(2)
+    // Its declaration and the one closure handed to the app as `purgeKick`.
+    expect(code(COMPOSE).match(/\bpurgeKick\(/g)).toHaveLength(2)
+    expect(code(COMPOSE)).toContain('purgeKick: () => purgeKick(binding)')
     const app = code('api/src/rest/app.ts')
     expect(app.match(/\binjected\.purgeKick\b/g)).toHaveLength(2)
     expect(app).toContain('c.executionCtx.waitUntil(injected.purgeKick())')

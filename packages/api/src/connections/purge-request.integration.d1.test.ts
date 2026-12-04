@@ -342,9 +342,15 @@ describe('two requests racing (D18)', () => {
         d1Binding(b.gate, { organizationId: e.organizationId, authProvider: e.authProvider, authOrgId: e.authOrgId }),
       )
       vi.spyOn(console, 'error').mockImplementation(() => {})
-      const answers = await Promise.all([purge(m.ids[0]!, MAILBOX, { app: gated }), purge(m.ids[0]!, MAILBOX, { app: gated })])
+      const answers = await Promise.all([
+        purge(m.ids[0]!, MAILBOX, { app: gated }),
+        purge(m.ids[0]!, MAILBOX, { app: gated }),
+      ])
       expect(b.arrived()).toBe(2)
-      expect(answers.map((a) => a.status), JSON.stringify(answers)).toEqual([202, 202])
+      expect(
+        answers.map((a) => a.status),
+        JSON.stringify(answers),
+      ).toEqual([202, 202])
       expect(answers[0]!.body.id).toBe(answers[1]!.body.id)
       expect(await purges()).toHaveLength(1)
       const seen = await types()

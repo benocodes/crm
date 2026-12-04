@@ -14,6 +14,7 @@ import {
   PURGE_TICK_CHUNK_SIZE,
   PURGE_TICK_MAX_KEYS,
   runNextPurge,
+  type PurgeRunResult,
   googleRecording,
   SCOPE_POLICY,
   createApp,
@@ -211,8 +212,21 @@ export interface D1WorkerEnv {
   GMAIL_SYNC?: GmailSyncInstances
 }
 
-/** What a purge request spends of the invocation ([[CHN870]] P5). */
-export const PURGE_REQUEST_COST = 0
+/**
+ * [[CHN870]] P5 (868.16): what a purge request has spent of its invocation before the kick starts, in D1 queries on both databases (a batch is one) plus
+ * outbound calls, with room to spare; `purge-kick.test.ts` measures the dearest request against it. The kick's call budget is what `CRON_TICK_BUDGET` (the
+ * same per-invocation figure the tick spends) leaves after it.
+ */
+export const PURGE_REQUEST_COST = 24
+
+/** One line for one run of the purge: the outcome, and the purge's id and error code; never an address or content ([[CHN868]] 860.20). */
+function logPurgeRun(prefix: string, out: PurgeRunResult): void {
+  const id = 'purge_id' in out ? ` ${out.purge_id}` : ''
+  const code = out.outcome === 'failed' ? ` (${out.code})` : ''
+  const line = `${prefix}: purge ${out.outcome}${id}${code}`
+  if (out.outcome === 'failed' || out.outcome === 'lease_lost') console.error(line)
+  else console.log(line)
+}
 
 /** What the runtime hands `fetch` besides the request: only `waitUntil` is used ([[AGT8]] D49). */
 export interface ExecutionContextLike {
@@ -496,6 +510,29 @@ export function composeD1Worker(
   }
   // [[CHN5]] D78: parsed once (a bad value is logged by name, never by value). Off, `fetchFor` hands back `deps.fetch` itself, so nothing is wrapped.
   const recording = googleRecording({ raw: vars.GOOGLE_RECORDING_UNTIL, bucket: env.BODIES, clock, plain: deps.fetch })
+
+  /**
+   * [[CHN857]] §E, 860.18: the kick, one purge run a request that queued a purge registers on `waitUntil`. It shares the request's invocation, so its call
+   * budget is what is left after the request; its time budget is the runner's own, inside `waitUntil`'s 30 s (860.17). It never rejects.
+   */
+  async function purgeKick(binding: D1Binding): Promise<void> {
+    const prefix = '[kick] connections.purge'
+    try {
+      const budget = new TickBudget(parseTickBudget(vars.CRON_TICK_BUDGET).limit - PURGE_REQUEST_COST)
+      const out = await runNextPurge({
+        binding: d1Binding(countD1(env.DB, budget), binding),
+        objects: r2ObjectStore(countCalls(env.BODIES!, ['list', 'delete'], budget)),
+        clock,
+        newId,
+        budget,
+        chunkSize: PURGE_TICK_CHUNK_SIZE,
+        maxKeys: PURGE_TICK_MAX_KEYS,
+      })
+      logPurgeRun(prefix, out)
+    } catch (err) {
+      console.error(`${prefix}: purge stage failed: ${err instanceof Error ? err.name : 'error'}`)
+    }
+  }
 
   type App = ReturnType<typeof createApp>
   let app: App | undefined
@@ -846,6 +883,8 @@ export function composeD1Worker(
       newId: deps.newId,
       objects: env.BODIES ? r2ObjectStore(env.BODIES) : undefined,
       executions: { transports: transportsFor(binding) },
+      // Without `BODIES` a purge would only fail in its objects phase and hold the lease ([[CHN868]] 868.4): not kicked.
+      ...(env.BODIES ? { purgeKick: () => purgeKick(binding) } : {}),
       ...(deps.operations ? { extraOperations: deps.operations } : {}),
       ...(deps.definitions ? { definitions: deps.definitions } : {}),
       ...(deps.extend ? { extend: deps.extend } : {}),
@@ -1037,11 +1076,7 @@ export function composeD1Worker(
           chunkSize: PURGE_TICK_CHUNK_SIZE,
           maxKeys: PURGE_TICK_MAX_KEYS,
         })
-        const id = 'purge_id' in out ? ` ${out.purge_id}` : ''
-        const code = out.outcome === 'failed' ? ` (${out.code})` : ''
-        const line = `[cron] ${controller.cron}: purge ${out.outcome}${id}${code}`
-        if (out.outcome === 'failed' || out.outcome === 'lease_lost') console.error(line)
-        else console.log(line)
+        logPurgeRun(`[cron] ${controller.cron}`, out)
       } catch (err) {
         console.error(`[cron] ${controller.cron}: purge stage failed: ${err instanceof Error ? err.name : 'error'}`)
         failure ??= err
@@ -1346,8 +1381,11 @@ export function composeD1Worker(
         }
         // D78: the connect callback records under its own request id, so it gets an app whose Gmail `fetch` is a recorder of this one request (only while recording is on).
         // D92: so does a connection's delete (its `users.stop` is a Google call), under its own request id.
+        // A purge request that disconnects stops the watch as a delete does ([[CHN870]]).
         const ownRun =
-          url.pathname === CALLBACK_PATH || (req.method === 'DELETE' && /\/connections\/[^/]+$/.test(url.pathname))
+          url.pathname === CALLBACK_PATH ||
+          (req.method === 'DELETE' && /\/connections\/[^/]+$/.test(url.pathname)) ||
+          (req.method === 'POST' && /\/connections\/[^/]+\/purge$/.test(url.pathname))
         if (ready && recording.on && appBinding && ownRun)
           return await buildApp(appBinding, recording.fetchFor({ id: newId(), start: clock() })).fetch(
             req,
