@@ -357,6 +357,9 @@ describe('bounded on D1', () => {
     const first = counting()
     const one = await kit.classify(small.person, first.binding)
     expect(one.unless_kept.threads).toHaveLength(1)
+    expect(new Set(one.review.map((r) => r.type))).toEqual(
+      new Set(['messages', 'interactions', 'tags', 'thing_1__c', 'tasks']),
+    )
 
     const large = await seed(THREADS, IDENTITIES)
     const second = counting()
@@ -369,7 +372,8 @@ describe('bounded on D1', () => {
     expect(c.person.identities).toHaveLength(IDENTITIES)
     expect(c.always.contacts).toHaveLength(IDENTITIES)
     expect(c.always.identities).toHaveLength(IDENTITIES)
-    expect(c.always.participants).toHaveLength(THREADS * 2)
+    // The person's rows in each conversation of their own and in each one with others.
+    expect(c.always.participants).toHaveLength(THREADS * 4)
     expect(sorted(c.unless_kept.threads)).toEqual(sorted(large.rows.map((r) => r.thread)))
     expect(sorted(c.unless_kept.interactions)).toEqual(sorted(large.rows.map((r) => r.logged)))
     expect(sorted(c.unless_kept.notes)).toEqual(sorted(large.rows.map((r) => r.note)))
@@ -387,10 +391,17 @@ describe('bounded on D1', () => {
     expect(c.kept_counts).toEqual({ threads: THREADS, interactions: THREADS, action_requests: 0, action_executions: 0 })
     expect(c.team).toHaveLength(1)
     expect(c.outside).toHaveLength(1)
-    // Every review item, each with its title: the messages and logged interactions with others, the tags and the custom records linked to the person.
-    expect(c.review).toHaveLength(THREADS * 4)
+    // Every review item, each with its title: the messages and logged interactions with others, the tags and the custom records linked to the person, and the kept tasks
+    // (every second one), whose reference to the person is to be set to null.
+    expect(c.review).toHaveLength(THREADS * 4 + THREADS / 2)
     expect(new Set(c.review.map((r) => `${r.type}:${r.title?.replace(/ \d+$/, '')}:${r.erasable}`))).toEqual(
-      new Set(['messages:Shared:true', 'interactions:Coffee:true', 'tags:tag:false', 'thing_1__c:Kept:true']),
+      new Set([
+        'messages:Shared:true',
+        'interactions:Coffee:true',
+        'tags:tag:false',
+        'thing_1__c:Kept:true',
+        'tasks:t:true',
+      ]),
     )
     expect(Object.keys(c.titles).length).toBeGreaterThan(THREADS * 4)
     expect(c.titles[`threads:${large.rows[0]!.thread}`]).toBe('S')
