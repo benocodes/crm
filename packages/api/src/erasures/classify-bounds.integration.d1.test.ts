@@ -17,12 +17,23 @@ const MANY: Record<string, ObjectDeclaration> = Object.fromEntries(
     } satisfies ObjectDeclaration,
   ]),
 )
+/** The widest object a schema may declare: 90 references, so a row's references span all three arrays and the OR chain is at its longest. */
+const WIDE: Record<string, ObjectDeclaration> = {
+  wide__c: {
+    fields: Object.fromEntries(
+      Array.from({ length: 90 }, (_, i) => [
+        `ref_${i}`,
+        { kind: 'reference', target: i % 2 === 0 ? 'contacts' : 'companies' } as const,
+      ]),
+    ),
+  },
+}
 const THREADS = 600
 const IDENTITIES = 150
 
 let kit: ErasureKit
 beforeAll(async () => {
-  kit = await openErasureKit({ ...OBJECTS, ...MANY }, EXTEND)
+  kit = await openErasureKit({ ...OBJECTS, ...MANY, ...WIDE }, EXTEND)
 }, 60_000)
 afterAll(() => kit.close())
 
@@ -234,6 +245,19 @@ describe('bounded on D1', () => {
     expect(c.team).toHaveLength(1)
     expect(c.outside).toEqual([])
   }, 60_000)
+})
+
+describe('the widest custom object', () => {
+  it.each([0, 28, 30, 58, 60, 88])('reads and judges the reference in position %i', async (position) => {
+    await kit.reset()
+    const person = await kit.contact('Ann')
+    const other = await kit.company('Acme')
+    const only = await kit.custom('wide__c', { [`ref_${position}`]: person })
+    // The same reference, and a company in the last odd position: it points at something kept.
+    await kit.custom('wide__c', { [`ref_${position}`]: person, ref_89: other })
+    const c = await kit.classify(person)
+    expect(c.unless_kept.custom_records).toEqual([{ type: 'wide__c', id: only }])
+  })
 })
 
 describe('read-only', () => {
