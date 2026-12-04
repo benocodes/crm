@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { uuidv7 } from '@vibase/storage'
+import { d1Binding, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
 import { SCOPE_POLICY, type Role, type ScopePolicy } from '../auth/roles.js'
 import { GmailApiError } from '../channels/gmail/client.js'
 import type { GmailSyncDeps } from '../channels/gmail/sync.js'
@@ -14,6 +15,8 @@ import { makeWorkerdStepShim } from '../test/workerd-boundary.js'
 import { claimLease, extendLease, finishPass, LEASE_MS } from './lease.js'
 import { runGmailSyncWorkflow, type GmailSyncRuntime } from './workflow-run.js'
 import type { GmailSyncParams } from './request.js'
+import { createApp } from '../rest/app.js'
+import { fakeUserAuthenticator, mintTestUserToken } from '../test/user-auth.js'
 
 // [[CHN141]] / [[CHN5]] cycle 4: the sync run (`runGmailSyncWorkflow`) on local D1 over the real page service, FakeGmail, FakeGoogle's token endpoint and
 // the workerd step shim. Nothing reaches the network.
@@ -690,5 +693,100 @@ describe('secrecy', () => {
     ].join('\n')
     for (const secret of secrets) expect(haystack).not.toContain(secret)
     expect(secrets.length).toBeGreaterThan(3)
+  })
+})
+
+describe('a disconnect between a page’s lease extension and its capture unit ([[CHN857]] D3)', () => {
+  const CAPTURE = /insert\s+into\s+"?message_sources"?/i
+  /** The engine's D1 with `around` wrapping every batch that records message sources: the capture unit's commit batch. */
+  function gated(real: D1Like, around: (send: () => Promise<unknown>) => Promise<unknown>): D1Like {
+    const sqlOf = new WeakMap<object, string>()
+    return {
+      prepare(query: string) {
+        const p = real.prepare(query)
+        return {
+          bind: (...v: unknown[]) => {
+            const b = p.bind(...v)
+            sqlOf.set(b, query)
+            return b
+          },
+          run: () => p.run(),
+          all: () => p.all(),
+          first: () => p.first(),
+        } as D1PreparedLike
+      },
+      batch(batch: D1PreparedLike[]) {
+        return batch.some((s) => CAPTURE.test(sqlOf.get(s) ?? ''))
+          ? around(() => real.batch(batch))
+          : real.batch(batch)
+      },
+    } as D1Like
+  }
+  const bindingOver = (around: Parameters<typeof gated>[1]) =>
+    d1Binding(gated(e.d1!, around), {
+      organizationId: e.organizationId,
+      authProvider: e.authProvider,
+      authOrgId: e.authOrgId,
+    })
+  const disconnect = async (id: string) => {
+    const app = createApp({
+      storage: () => e.binding,
+      credentials: e.credentials!,
+      userAuthenticator: fakeUserAuthenticator(),
+      clock: () => now,
+    })
+    const token = mintTestUserToken({
+      userId: e.userId,
+      organizationId: e.organizationId,
+      scopes: ['connections:write'],
+      kind: 'user',
+    })
+    const res = await app.request(`https://vibase.test/meta/v1/connections/${id}`, {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${token}` },
+    })
+    expect(res.status).toBe(204)
+  }
+  const written = async () => ({
+    messages: (await e.rows('messages')).length,
+    sources: (await e.rows('message_sources')).length,
+    interactions: (await e.rows('interactions')).length,
+    contacts: (await e.rows('contacts')).length,
+  })
+
+  it('leaves the page unwritten and ends the run inactive after a bounded number of attempts', async () => {
+    const s = await setup({ messages: [mk('m1')] })
+    addHistory(s.gmail, '1001', ['m1'])
+    const before = await written()
+    const eventsBefore = (await e.rows('events')).length
+    let attempts = 0
+    s.pages.binding = bindingOver(async (send) => {
+      if (++attempts === 1) await disconnect(s.id)
+      return send()
+    })
+    const shim = makeWorkerdStepShim()
+    expect(await run(s, shim)).toEqual({ end: 'inactive', passes: 1 })
+    // One commit and the pipeline's two drift retries; the page step ran once.
+    expect(attempts).toBe(3)
+    expect(shim.names.filter((n) => n.startsWith('p1-history'))).toEqual(['p1-history-1'])
+    expect(await written()).toEqual(before)
+    const added = (await e.rows('events')).slice(eventsBefore).map((x) => x.type)
+    expect(added).toEqual(['connection.deleted'])
+  })
+
+  it('a capture unit that keeps drifting on a live connection still fails the run', async () => {
+    const s = await setup({ messages: [mk('m1')] })
+    addHistory(s.gmail, '1001', ['m1'])
+    // The connection is deleted for the batch only and live again afterwards: the failure is not a disconnect.
+    s.pages.binding = bindingOver(async (send) => {
+      await raw('update connections set deleted_at = ? where id = ?', now.toISOString(), s.id)
+      try {
+        return await send()
+      } finally {
+        await raw('update connections set deleted_at = null where id = ?', s.id)
+      }
+    })
+    await expect(run(s)).rejects.toThrow(/capture\.record/)
+    expect((await written()).messages).toBe(0)
   })
 })
