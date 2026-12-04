@@ -125,7 +125,10 @@ async function directEnqueue(
   >
   const sendText = operation === 'messages.send' ? (args.body as string) : undefined
   if (sendText !== undefined) args.body = await describeSendBody(sendText)
-  const hash = await inputHash(operation, args)
+  // [[CORE853]]: a send's default category is left out of the key's hash, so a key used before `category` existed still replays. The stored
+  // arguments carry it; an omitted category and `outreach` hash alike, and `service` differs.
+  const { category, ...uncategorised } = args
+  const hash = await inputHash(operation, sendText !== undefined && category === 'outreach' ? uncategorised : args)
   const byKey = (qc: Parameters<PreparedOperation<unknown>['reads']>[0]) =>
     selectRecord(actionExecutions, qc, env, undefined, { derived: false })
       .select(sql<string>`${sql.ref('action_executions.input_hash')}`.as('__hash'))

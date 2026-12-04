@@ -41,6 +41,8 @@ Read permission still applies when retrieving content. A reference to an attachm
 
 Provider synchronization captures messages into the conversation model. Sending uses a registered messaging operation. An agent with `messages:write` can send directly or choose review; an agent with `messages:request_approval` can propose a send.
 
+Every send has a `category`: `outreach`, the default, or `service` (a support reply, an account notice, mail the person expects). Outreach to an address that belongs to a contact with `do_not_contact` is refused with `409 recipient_do_not_contact`, when a direct send is submitted or a proposal is approved. A send already queued when the flag is set is still delivered.
+
 An asynchronous send creates an **action execution** that tracks queued work and its final outcome. Approval and execution are distinct: authorization permits the work, and execution records what happened when Vibase carried it out.
 
 See [permissions and approvals](/concepts/permissions/) for review, the [records API](/api-reference/records/) for content and send operations, and the [workspace API](/api-reference/workspace/) for connections.

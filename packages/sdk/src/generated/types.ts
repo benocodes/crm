@@ -731,7 +731,7 @@ export interface paths {
         put?: never;
         /**
          * Send plain-text email
-         * @description Enqueued: answers 202 with the execution receipt; poll action_executions.get for the outcome. idempotency_key is required: repeating the call with the same key and arguments answers the same execution.
+         * @description A send is category outreach unless you pass category: service, and outreach to a recipient whose contact has do_not_contact is 409 recipient_do_not_contact. Enqueued: answers 202 with the execution receipt; poll action_executions.get for the outcome. idempotency_key is required: repeating the call with the same key and arguments answers the same execution.
          */
         post: operations["messages.send"];
         delete?: never;
@@ -4279,6 +4279,12 @@ export interface operations {
                     mode: "new" | "reply";
                     /** Format: uuid */
                     thread_id?: string;
+                    /**
+                     * @description What the message is. outreach, the default, is refused to a recipient whose contact has do_not_contact; service (a support reply, an account notice, mail the person expects) is not.
+                     * @default outreach
+                     * @enum {string}
+                     */
+                    category?: "outreach" | "service";
                     subject?: string;
                     to?: string[];
                     cc?: string[];

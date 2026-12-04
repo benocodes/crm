@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { execute, uuidv7 } from '@vibase/storage'
 import { connectMailbox } from '../connections/connect-mailbox.js'
+import { inputHash } from '../executions/canonical.js'
 import { runExecution } from '../executions/runner.js'
 import type { DispatchOutcome, TransportCall } from '../executions/transport.js'
 import { memoryObjectStore, type ObjectStore } from '../objects/store.js'
@@ -176,6 +177,21 @@ describe('the category field (D13a)', () => {
     const other = await direct({ category: 'service' }, 'same')
     expect([other.status, other.body.error?.code]).toEqual([409, 'idempotency_key_reused'])
     expect(await categories()).toEqual(['outreach'])
+  })
+
+  it('a key used before the category existed still replays, for an omitted category and for outreach', async () => {
+    const first = await ok(direct({}, 'before'), 202)
+    const { category: _category, ...before } = (await k.rows('action_executions'))[0]!.arguments
+    // The row as the previous release wrote it: no category in the arguments, and the hash of that.
+    await k.d1
+      .prepare('update action_executions set arguments = ?, input_hash = ? where id = ?')
+      .bind(JSON.stringify(before), await inputHash('messages.send', before), first.id)
+      .run()
+    expect((await ok(direct({}, 'before'), 202)).id).toBe(first.id)
+    expect((await ok(direct({ category: 'outreach' }, 'before'), 202)).id).toBe(first.id)
+    const other = await direct({ category: 'service' }, 'before')
+    expect([other.status, other.body.error?.code]).toEqual([409, 'idempotency_key_reused'])
+    expect(await k.rows('action_executions')).toHaveLength(1)
   })
 
   it('the published schema offers outreach and service, outreach by default, and does not require it', async () => {
