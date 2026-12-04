@@ -44,9 +44,13 @@ async function advertised(list: string): Promise<string[]> {
   const doc = (await (await app.request('/api/v1/openapi.json')).json()) as any
   const meta = (await (await app.request('/meta/v1/openapi.json')).json()) as any
   const get = (doc.paths[pathOf(list)] ?? meta.paths[pathOf(list)]).get
-  return (get.parameters as any[])
-    .map((p) => p.name as string)
-    .filter((n) => !['after', 'limit', 'sort', 'order'].includes(n))
+  return (
+    (get.parameters as any[])
+      .map((p) => p.name as string)
+      .filter((n) => !['after', 'limit', 'sort', 'order'].includes(n))
+      // [[CHN857]] D4: `state` chooses which rows are listed; it is not a filter.
+      .filter((n) => !(list === 'connections' && n === 'state'))
+  )
 }
 
 describe('filters agree with the list, for every resource (CORE201 D11)', () => {

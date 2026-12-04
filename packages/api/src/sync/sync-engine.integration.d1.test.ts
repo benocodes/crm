@@ -716,9 +716,7 @@ describe('a disconnect between a page’s lease extension and its capture unit (
         } as D1PreparedLike
       },
       batch(batch: D1PreparedLike[]) {
-        return batch.some((s) => CAPTURE.test(sqlOf.get(s) ?? ''))
-          ? around(() => real.batch(batch))
-          : real.batch(batch)
+        return batch.some((s) => CAPTURE.test(sqlOf.get(s) ?? '')) ? around(() => real.batch(batch)) : real.batch(batch)
       },
     } as D1Like
   }

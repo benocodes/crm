@@ -3,7 +3,7 @@ import { companiesDeclaration } from '../declarations/companies.js'
 import { contactsDeclaration } from '../declarations/contacts.js'
 import { dealsDeclaration } from '../declarations/deals.js'
 import { tasksDeclaration } from '../declarations/tasks.js'
-import { SYNCING_DESCRIPTION } from '../resources/connections.js'
+import { DISCONNECTED_AT_DESCRIPTION, SYNCING_DESCRIPTION } from '../resources/connections.js'
 
 // API63 D6, D16: the code-owned meaning of the built-in tables. Physical facts (types, nullability, keys) come from the database;
 // this module adds what the database cannot declare. A migration that adds a table or column adds its text here, in the same
@@ -363,6 +363,7 @@ export const CATALOG: Catalog = {
         last_error_code:
           'A short code for the last sync failure; null when the last run was fine or none ran. Derived from the sync state, read-only.',
         syncing: SYNCING_DESCRIPTION,
+        disconnected_at: DISCONNECTED_AT_DESCRIPTION,
       },
     },
     connection_capture_labels: {

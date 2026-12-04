@@ -12,7 +12,12 @@ beforeEach(() => k.reset())
 
 it('connections.list takes state and answers disconnected_at', async () => {
   const at = '2026-11-01T10:00:00.000Z'
-  const identity = await k.e.insert('identities', { kind: 'email', value: 'gone@vibase.test', contact_id: null, own: true })
+  const identity = await k.e.insert('identities', {
+    kind: 'email',
+    value: 'gone@vibase.test',
+    contact_id: null,
+    own: true,
+  })
   const row = await k.e.insert('connections', {
     provider: 'google',
     account_id: 'sub-gone',

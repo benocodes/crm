@@ -40,6 +40,7 @@ import { projectRecord } from './projection.js'
 import { applyBagPatch, type Bag, type BagPatch } from './additional-props.js'
 import { canonicalId, prepareCreate, prepareListQuery, prepareUpdate } from './prepare.js'
 import { encodeCursor, type SortRequest } from '../resources/sort-cursor.js'
+import { DISCONNECTED_CURSOR } from '../resources/define.js'
 import {
   MAX_GROUPS,
   aggregateSelect,
@@ -130,23 +131,28 @@ const columnsOnly = (def: PreparedResource, values: Record<string, unknown>): Re
       .map(([k, v]) => [k, kindsOf(def)[k] === 'json' && v !== null && typeof v !== 'string' ? JSON.stringify(v) : v]),
   )
 
-const live = (def: PreparedResource, id?: string) => [
-  ...(softDeletes(def) ? [sql<SqlBool>`${ref(def, 'deleted_at')} is null`] : []),
+const live = (def: PreparedResource, id?: string, deleted = false) => [
+  ...(softDeletes(def)
+    ? [deleted ? sql<SqlBool>`${ref(def, 'deleted_at')} is not null` : sql<SqlBool>`${ref(def, 'deleted_at')} is null`]
+    : []),
   ...(id ? [sql<SqlBool>`${ref(def, 'id')} = ${id}`] : []),
 ]
 
-/** A live record select. `derived: false` leaves the derived fields out: what an event's `before` is rendered from (D2). */
+/**
+ * A live record select. `derived: false` leaves the derived fields out: what an event's `before` is rendered from (D2). `deleted: true` selects the
+ * soft-deleted rows instead ([[CHN857]] D4: the disconnected list).
+ */
 export const selectRecord = (
   def: PreparedResource,
   qc: QueryContext,
   env: PreparedEnv,
   id?: string,
-  opts: { derived?: boolean } = {},
+  opts: { derived?: boolean; deleted?: boolean } = {},
 ) => {
   let q = loose(qc)
     .selectFrom(def.table)
     .select(projection(def, qc, opts.derived === false ? undefined : env))
-  for (const w of live(def, id)) q = q.where(w)
+  for (const w of live(def, id, opts.deleted)) q = q.where(w)
   return q
 }
 
@@ -284,12 +290,13 @@ export function listOperation<R extends { id: string }>(
     limit?: unknown
     sort?: unknown
     order?: unknown
+    state?: unknown
     filters?: Record<string, string | readonly string[]>
   },
   restriction?: ListRestriction,
 ): PreparedOperation<ListResult<R>> {
   // 400s first (a malformed query is refused whatever the caller may see), then 403s ([[CORE133]] D5); both before any query is built.
-  const { after, limit, filters, sort } = prepareListQuery(def, raw)
+  const { after, limit, filters, sort, deleted } = prepareListQuery(def, raw)
   checkFilterScopes(def, env, filters)
   // [[CORE133]] D5: sorting by a derived field needs the scopes that show it; a caller without them never gets a cursor carrying its value.
   if (sort) {
@@ -308,7 +315,7 @@ export function listOperation<R extends { id: string }>(
     mutates: false,
     reads: (qc): Record<string, Read> => {
       if (restriction === 'nothing') return {}
-      let q = selectRecord(def, qc, env)
+      let q = selectRecord(def, qc, env, undefined, { deleted })
       if (restriction) q = q.where(restriction(qc))
       if (sort && def.sortKinds) q = q.select(sql`${sortExpression(def, qc, sort)}`.as('__vibase_sort_value'))
       if (sort?.position) q = q.where(afterPosition(def, qc, { ...sort, position: sort.position }))
@@ -332,11 +339,14 @@ export function listOperation<R extends { id: string }>(
           const cursor = (): string => {
             if (!sort) return last!.id as string
             const value = last![def.sortKinds ? '__vibase_sort_value' : sort.field]
-            return encodeCursor(
-              sort.field,
-              sort.order,
-              value === null || value === undefined ? null : sort.kind === 'integer' ? Number(value) : String(value),
-              last!.id as string,
+            return (
+              (deleted ? DISCONNECTED_CURSOR : '') +
+              encodeCursor(
+                sort.field,
+                sort.order,
+                value === null || value === undefined ? null : sort.kind === 'integer' ? Number(value) : String(value),
+                last!.id as string,
+              )
             )
           }
           return {

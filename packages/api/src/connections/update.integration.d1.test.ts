@@ -384,7 +384,7 @@ describe('the event (D10)', () => {
     await own(c.id as string, 'domain', 'z.example')
     await own(c.id as string, 'address', 'a@z.example')
     const record = (r: any) => {
-      const { last_synced_at: _s, last_error_code: _e, syncing: _y, ...rest } = r
+      const { last_synced_at: _s, last_error_code: _e, syncing: _y, disconnected_at: _d, ...rest } = r
       return rest
     }
     const before = record(await get(c.id as string))

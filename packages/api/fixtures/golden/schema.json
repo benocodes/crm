@@ -2695,6 +2695,17 @@
                     "requires": null,
                     "filters": [],
                     "sortable": false
+                  },
+                  {
+                    "name": "disconnected_at",
+                    "kind": "timestamp",
+                    "nullable": true,
+                    "writable": false,
+                    "label": "Disconnected at",
+                    "description": "When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only.",
+                    "requires": null,
+                    "filters": [],
+                    "sortable": false
                   }
                 ],
                 "foreign_keys": [

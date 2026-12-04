@@ -1538,6 +1538,7 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "created_by": "query",
       "created_at": "query",
       "updated_at": "query",
+      "state": "query",
       "sort": "query",
       "order": "query"
     },

@@ -120,6 +120,7 @@ describe('connections.list and connections.get (D42)', () => {
       'contact_creation',
       'created_at',
       'created_by',
+      'disconnected_at',
       'exclude_group_addresses',
       'exclude_personal_domains',
       'granted_scopes',

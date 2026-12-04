@@ -38,7 +38,10 @@ const TABLES = [
 const snapshot = async () =>
   Object.fromEntries(await Promise.all(TABLES.map(async (t) => [t, (await e.rows(t)).map((r) => r.id)])))
 const disconnect = (id: string) => () => e.update('connections', id, { deleted_at: AT })
-const mail = (source: string, messages = [captureMessage(e.organizationId, { attachments: [storedAttachment(e.organizationId, 0)] })]): CaptureInput => ({
+const mail = (
+  source: string,
+  messages = [captureMessage(e.organizationId, { attachments: [storedAttachment(e.organizationId, 0)] })],
+): CaptureInput => ({
   source: { kind: 'connection', id: source },
   channel: 'email',
   messages,

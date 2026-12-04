@@ -336,6 +336,11 @@ export interface PreparedResource<T extends CrudTable = CrudTable, R extends { i
    * input is `{ after, limit, filters }` for list, the id for get and delete, the body for create and `{ id, body }` for update.
    */
   readonly override?: Partial<Record<CrudAction, (env: PreparedEnv, input: unknown) => PreparedOperation<unknown>>>
+  /**
+   * [[CHN857]] D4: the list takes `state`, `connected` (the default: live rows) or `disconnected` (soft-deleted rows, newest `deleted_at` first,
+   * `id` descending on a tie, unless `sort` is given). A cursor belongs to its state. Only `connections` declares it; needs `deleted_at` and sorts.
+   */
+  readonly deletedState?: { readonly description: string }
   /** [[CORE573]] D11: a hold on update and delete (see `WriteHold`); absent on every other definition. `values` are the prepared patch (empty for a delete). */
   readonly hold?: (c: {
     qc: QueryContext
