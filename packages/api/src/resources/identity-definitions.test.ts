@@ -38,6 +38,7 @@ describe('identity definitions', () => {
       'forms:read',
       'forms:write',
       'interactions:read',
+      'interactions:write',
       'invitations:read',
       'invitations:write',
       'members:read',

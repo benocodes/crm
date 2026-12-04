@@ -18,6 +18,14 @@ export const INTERACTION_KINDS = [
   'connection_accepted',
   'comment',
 ] as const
+/**
+ * The interaction kinds that can be logged ([[CORE135]] D2): every kind that does not point at a message. The same rule as the `interactions_logged_points_nowhere` CHECK
+ * (`kind NOT IN` the message kinds), which a test holds equal on the database.
+ */
+export const LOGGABLE_INTERACTION_KINDS = INTERACTION_KINDS.filter(
+  (kind): kind is Exclude<(typeof INTERACTION_KINDS)[number], (typeof MESSAGE_KINDS)[number]> =>
+    !(MESSAGE_KINDS as readonly string[]).includes(kind),
+)
 /** The rows of `connection_providers`: connections. */
 export const CONNECTION_PROVIDERS = ['google'] as const
 /** The rows of `association_relations`: associations ([[CORE135]] D16). */

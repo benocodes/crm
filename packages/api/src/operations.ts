@@ -83,6 +83,8 @@ export function createVibaseRegistry(
   for (const op of connectionOperations(options.connections ?? null)) registry.register(op)
   for (const op of dealOperations(b)) registry.register(op)
   registry.registerResource(threads).registerResource(messages).registerResource(interactions).registerResource(files)
+  // [[CORE847]]: D1 only (the columns are `0002`'s). A create that loses its `external_ref` pair to a concurrent writer drifts, and the second plan answers `409 interaction_exists` naming the winner.
+  registry.decorate('interactions.create', (op) => ({ ...op, d1Only: true, replanOnDrift: true }))
   assertNeighbours(endpointTypesOf(registry.resources()))
   for (const op of associationOperations(() => registry.resources())) registry.register(op)
   for (const op of contentOperations()) registry.register(op)

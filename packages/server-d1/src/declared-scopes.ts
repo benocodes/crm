@@ -26,6 +26,7 @@ export const DECLARED_SCOPES: readonly string[] = [
   'forms:read',
   'forms:write',
   'interactions:read',
+  'interactions:write',
   'invitations:read',
   'invitations:write',
   'members:read',

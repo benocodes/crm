@@ -17,6 +17,12 @@ A thread groups a conversation. A message records its time, preview, and attachm
 
 The interaction model lets you find communication by contact or identity. Threads can also be associated with other CRM records, such as a deal.
 
+## Logging a touch
+
+Not everything happens in a connected channel. `interactions.create` records a call, a meeting, a direct message, a follow, a connection request or a comment as an interaction with `origin` `logged`; it needs `interactions:write`. It records something that happened, never something planned (a plan is a task), and an email or a message cannot be logged this way.
+
+Resolve or create each participant's identity first, mark whoever initiated as `from` and everyone else as `to`, and include at least one identity that is not your own. A logged touch counts towards a contact's `last_interacted_at` (and `last_contacted_at` when outbound) and emits `interaction.created` like a captured one. Give it an `external_ref` so that a retry or an import cannot log it twice on the same channel: the repeat is refused with `409 interaction_exists`. `summary` is the only text on the row; put meeting notes or a transcript in a note linked to the interaction.
+
 ## Content and files
 
 Raw message bodies are stored in object storage, with content operations providing authenticated access. Message responses include attachment metadata; file-content operations serve the stored bytes when available.

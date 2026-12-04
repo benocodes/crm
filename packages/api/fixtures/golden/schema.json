@@ -4864,15 +4864,15 @@
                 "origin": "built_in",
                 "archived": false,
                 "label": "Interactions",
-                "description": "Something that happened between the organisation and others, on a timeline. Captured rows come from a connected channel and never change; today they are all messages or reactions.",
+                "description": "Something that happened between the organisation and others, on a timeline. Captured rows come from a connected channel and never change (today messages and reactions); logged rows are touches an agent or a person recorded.",
                 "associable": true,
                 "resource": {
                   "name": "interactions",
                   "surface": "api",
                   "path": "/api/v1/interactions",
-                  "operations": ["interactions.list", "interactions.get"],
+                  "operations": ["interactions.list", "interactions.get", "interactions.create"],
                   "read_scope": "interactions:read",
-                  "write_scope": null,
+                  "write_scope": "interactions:write",
                   "sorts": [
                     {
                       "name": "id",
@@ -5067,7 +5067,7 @@
                     "primary_key": false,
                     "default": null,
                     "label": "Channel",
-                    "description": "Where it happened: a row of channels. Capture writes email or form.",
+                    "description": "Where it happened: a row of channels. Capture writes email or form; a logged row names any channel.",
                     "values": ["email", "form", "linkedin", "x", "github", "discord", "phone", "video", "in_person"],
                     "exposed": true,
                     "references": {
