@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { d1Binding, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
+import { withStaged } from '@vibase/storage-d1/test'
 import { openActionKit, type ActionKit, type Actor } from '../test/action-kit.js'
 import { openWebhookKit } from '../test/webhook-kit.js'
 import { fakeUserAuthenticator, mintTestUserToken } from '../test/user-auth.js'
@@ -351,7 +352,9 @@ describe('references and counterpart (D5, planner 847.2)', () => {
   })
 
   it('one counterpart and no own identity is accepted, also on an instance with no own identity at all', async () => {
-    await k.d1.prepare('DELETE FROM identities WHERE own = 1').run()
+    // A hard delete is refused unless the id is staged in the same unit ([[CORE875]] P5).
+    const own = (await k.rows('identities', 'own = 1')).map((r) => r.id as string)
+    await withStaged(k.d1, own, [k.d1.prepare('DELETE FROM identities WHERE own = 1')])
     expect((await k.rows('identities', 'own = 1')).length).toBe(0)
     expect((await ok(only(them))).participants).toHaveLength(1)
   })
