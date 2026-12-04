@@ -88,7 +88,7 @@ export const CATALOG: Catalog = {
     events: {
       label: 'Events',
       description:
-        'The outbox: one row per change to a record, written in the same unit as the change. Append-only: a stored event is never changed. Hooks and the agent cursor read it; no operation lists it yet.',
+        'The outbox: one row per change to a record, written in the same unit as the change. Append-only, with one exception: when a mailbox is purged, the content of the events of its removed records is emptied, leaving their id, type and time. Hooks and the agent cursor read it; no operation lists it yet.',
       columns: {
         seq: 'The commit order: SQLite assigns it as each event is stored, so it always increases in the order changes became visible. The feed pages by it; it is never shown to callers (the event id is the cursor).',
         id: 'Event id (UUIDv7), the public identifier of the event. It increases with the time the event was minted, which is not always the order it was committed in; use seq for order.',

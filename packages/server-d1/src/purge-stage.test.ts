@@ -32,12 +32,22 @@ import { composeD1Worker } from './test/kit.js'
 // over a populated, disconnected mailbox whose record the purge kit queued; and what each of its steps costs against the tick's budget.
 
 /** What each stage call was handed and what it spent of it. */
-const stage = vi.hoisted(() => ({ calls: [] as { slice: number; spent: number }[] }))
+const stage = vi.hoisted(() => ({
+  calls: [] as { slice: number; spent: number }[],
+  dispatchThrows: false,
+  forced: null as null | { outcome: 'deferred' },
+}))
 vi.mock('@vibase/api', async (importOriginal) => {
   const real = await importOriginal<typeof import('@vibase/api')>()
   return {
     ...real,
+    dispatchWebhooks: async (options: Parameters<typeof real.dispatchWebhooks>[0]) => {
+      if (stage.dispatchThrows) throw new Error('dispatch is broken')
+      return real.dispatchWebhooks(options)
+    },
     runNextPurge: async (options: Parameters<typeof real.runNextPurge>[0]) => {
+      // `deferred` needs a rail sweep that all but spends the tick, so it is answered here; the runner's own side of it is `purge-budget`'s.
+      if (stage.forced) return stage.forced
       const slice = options.budget?.remaining() ?? Number.POSITIVE_INFINITY
       const out = await real.runNextPurge(options)
       stage.calls.push({ slice, spent: slice - (options.budget?.remaining() ?? 0) })
@@ -47,7 +57,7 @@ vi.mock('@vibase/api', async (importOriginal) => {
 })
 
 /** The slice the stage gets at `CRON_TICK_BUDGET` 50 after a rail sweep with nothing to do: half of what that left. */
-const IDLE_SLICE = 22
+const IDLE_SLICE = 21
 const CRON = '* * * * *'
 const KEY = Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => i + 1)).toString('base64')
 
@@ -69,6 +79,8 @@ beforeAll(async () => {
 afterAll(() => e.close())
 beforeEach(async () => {
   stage.calls = []
+  stage.dispatchThrows = false
+  stage.forced = null
   fetches = []
   w = await runnerWorld(e)
   await writeControlMarker(openControlDb(e.control!), e.organizationId)
@@ -181,15 +193,9 @@ describe('the purge stage on the tick (P1, P3)', () => {
   })
 
   it('a dispatch throw leaves the stage run', async () => {
-    const CONTROL_DB: D1Like = {
-      prepare: (query: string) => {
-        if (/webhook_/.test(query)) throw new Error('control is unavailable')
-        return e.control!.prepare(query)
-      },
-      batch: (b) => e.control!.batch(b),
-    }
-    await expect(tick({ CONTROL_DB })).rejects.toThrow('control is unavailable')
-    expect(lines.some((l) => l.includes('webhook dispatch failed'))).toBe(true)
+    stage.dispatchThrows = true
+    await expect(tick()).rejects.toThrow('dispatch is broken')
+    expect(lines.join('\n')).toContain('webhook dispatch failed')
     expect(purgeLines()).toEqual([line(`running ${w.purgeId}`)])
     expect((await record()).status).toBe('running')
   })
@@ -232,6 +238,12 @@ describe('the purge stage on the tick (P1, P3)', () => {
     await e.d1!.prepare('delete from connection_purges').run()
     await tick()
     expect(purgeLines()).toEqual([line('idle')])
+  })
+
+  it('a run with no room to claim says it is deferred', async () => {
+    stage.forced = { outcome: 'deferred' }
+    await tick()
+    expect(purgeLines()).toEqual([line('deferred')])
   })
 
   it('a held purge says so', async () => {
@@ -296,8 +308,7 @@ describe('what the stage costs at CRON_TICK_BUDGET 50 (P2)', () => {
   it('one worst-case rows chunk and one worst-case objects call each fit the slice with their renewal', async () => {
     // Multi-version bodies: several objects under every message's prefix.
     for (const p of Object.values(w.fx.parts))
-      if (p.contentKey)
-        for (const v of [2, 3, 4]) await bucket.put(`${p.contentKey}/v${v}/body.md`, 'x')
+      if (p.contentKey) for (const v of [2, 3, 4]) await bucket.put(`${p.contentKey}/v${v}/body.md`, 'x')
     const m = meter()
     const rows: number[] = []
     for (;;) {
@@ -310,9 +321,7 @@ describe('what the stage costs at CRON_TICK_BUDGET 50 (P2)', () => {
     const rowsRead = await m.cost(() => runPurge(m.binding, w.purgeId, { clock, maxChunks: 1 }))
     const objects: number[] = []
     for (;;) {
-      const out = await m.cost(() =>
-        runPurgeObjects(m.binding, w.purgeId, m.objects, { maxKeys: PURGE_TICK_MAX_KEYS }),
-      )
+      const out = await m.cost(() => runPurgeObjects(m.binding, w.purgeId, m.objects, { maxKeys: PURGE_TICK_MAX_KEYS }))
       objects.push(out.cost)
       if (out.value.phase === 'done') break
     }

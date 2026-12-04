@@ -92,7 +92,12 @@ export * from './connections/google.js'
 export * from './connections/google-keys.js'
 export * from './connections/operations.js'
 export * from './connections/callback.js'
-export { PURGE_TICK_CHUNK_SIZE, PURGE_TICK_MAX_KEYS, runNextPurge } from './connections/purge-runner.js'
+export {
+  PURGE_TICK_CHUNK_SIZE,
+  PURGE_TICK_MAX_KEYS,
+  runNextPurge,
+  type PurgeRunResult,
+} from './connections/purge-runner.js'
 export * from './resources/connections.js'
 export * from './channels/gmail/labels.js'
 export * from './channels/gmail/recorder.js'

@@ -9,6 +9,7 @@ export const CONNECT_ERROR_TEXT: Record<string, string> = {
     'Sign in to this workspace in this browser as the person who started the connection, then start again.',
   exchange_failed: 'Google did not complete the connection. Start again.',
   temporarily_unavailable: 'The connection could not be completed right now. Try again in a minute.',
+  purge_in_progress: 'This mailbox is being removed from the workspace. Connect it again once that has finished.',
 }
 const UNKNOWN_ERROR = 'The mailbox was not connected.'
 
