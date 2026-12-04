@@ -38,8 +38,7 @@ describe('survivor x source flag', () => {
     const survivor = await contact({ name: 'Same', do_not_contact: mine })
     const source = await contact({ name: 'Same', do_not_contact: theirs })
     const out = await merge(survivor.id, source.id)
-    expect(out.do_not_contact).toBe(kept)
-    expect(out.merge_conflicts).toEqual([])
+    expect([out.do_not_contact, out.merge_conflicts]).toEqual([kept, []])
     expect((await k.call(owner, 'GET', `${CONTACTS}/${survivor.id}`)).body.do_not_contact).toBe(kept)
     // Only a flag the survivor lacked is a write on it: with nothing else to fill, otherwise there is no contact.updated.
     expect((await fills(survivor.id)).length).toBe(!mine && theirs ? 1 : 0)
@@ -54,8 +53,11 @@ describe('survivor x source flag', () => {
     const survivor = await contact({ name: 'Mine' })
     const source = await contact({ name: 'Theirs', do_not_contact: true, note__c: 'from source' })
     const out = await merge(survivor.id, source.id)
-    expect(out).toMatchObject({ do_not_contact: true, note__c: 'from source' })
-    expect(out.merge_conflicts).toEqual([{ field: 'name', source_value: 'Theirs' }])
+    expect([out.do_not_contact, out.note__c, out.merge_conflicts]).toEqual([
+      true,
+      'from source',
+      [{ field: 'name', source_value: 'Theirs' }],
+    ])
     const updated = await fills(survivor.id)
     expect(updated).toHaveLength(1)
     expect(updated[0]!.before).toMatchObject({ do_not_contact: false, note__c: null })
