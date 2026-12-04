@@ -1,7 +1,7 @@
 import { enqueuedOperation } from '../executions/enqueue.js'
 import { sendInput } from './send-input.js'
 import { sql, type SqlBool } from 'kysely'
-import { defineOperation, readMaybe, unit, type QueryContext, type Row } from '@vibase/storage'
+import { defineOperation, readAll, readMaybe, unit, type QueryContext, type Row } from '@vibase/storage'
 import type { Authorisation, PrepareContext } from '../registry.js'
 import type { PreparedEnv } from '../storage/definition.js'
 import { ApiError } from '../errors.js'
@@ -30,24 +30,44 @@ export function sendAnchorQuery(connection: string, thread: string) {
     order by m.occurred_at desc,m.id desc limit 1`
 }
 
+/**
+ * [[CORE135]] D13: the addresses whose live `email` identity belongs to a live contact with `do_not_contact`. The list is one bound value (D1 allows 100
+ * parameters a statement, and a send names up to 50 addresses beside the rest); the addresses are compared as stored, both sides lower-case already.
+ */
+export function flaggedRecipientsQuery(addresses: string[]) {
+  return sql<Row>`select i.value as address from identities i join contacts c on c.id = i.contact_id
+    where i.kind='email' and i.value in (select value from json_each(${JSON.stringify(addresses)}))
+      and i.deleted_at is null and c.deleted_at is null and c.do_not_contact=1`
+}
+const recipientsOf = (args: Record<string, unknown>): string[] =>
+  [args.to, args.cc, args.bcc].flatMap((list) => (list ?? []) as string[])
+
 async function authorise(env: PreparedEnv, args: Record<string, unknown>, ctx: PrepareContext): Promise<Authorisation> {
   requireReplyRead(env, args)
   const id = String(args.connection_id)
   const connection = sendConnectionQuery(id)
   const anchor = args.mode === 'reply' ? sendAnchorQuery(id, String(args.thread_id)) : null
+  // [[CORE135]] D13: every category but `service` is checked, so a category this code does not know is refused to a flagged contact, never let through.
+  const recipients = recipientsOf(args)
+  const flagged = args.category === 'service' ? null : flaggedRecipientsQuery(recipients)
   const planned = await ctx.read(
-    defineOperation<{ connection: Row | null; anchor: Row | null }>({
+    defineOperation<{ connection: Row | null; anchor: Row | null; flagged: readonly Row[] }>({
       name: 'messages.send.authorise',
       mutates: false,
       reads: (qc) => ({
         connection: readMaybe(connection.compile(qc.db)),
         ...(anchor ? { anchor: readMaybe(anchor.compile(qc.db)) } : {}),
+        ...(flagged ? { flagged: readAll(flagged.compile(qc.db)) } : {}),
       }),
       build: (found) =>
         unit({
           steps: [],
           events: [],
-          decode: () => ({ connection: found.maybe('connection'), anchor: anchor ? found.maybe('anchor') : null }),
+          decode: () => ({
+            connection: found.maybe('connection'),
+            anchor: anchor ? found.maybe('anchor') : null,
+            flagged: found.all('flagged'),
+          }),
         }),
     }),
   )
@@ -55,8 +75,18 @@ async function authorise(env: PreparedEnv, args: Record<string, unknown>, ctx: P
   if (!c) throw new ApiError(409, 'connection_cannot_send', 'connection cannot send')
   if (anchor && !planned.anchor)
     throw new ApiError(409, 'no_sendable_connection', 'thread has no sendable anchor on this connection')
+  // After the connection and the anchor (853.2). The message names addresses only: the sender may not hold contacts:read.
+  if (planned.flagged.length > 0) {
+    const refused = new Set(planned.flagged.map((row) => String(row.address)))
+    throw new ApiError(
+      409,
+      'recipient_do_not_contact',
+      `do not contact: ${recipients.filter((address) => refused.has(address)).join(', ')}. A message that is not outreach takes category: service`,
+    )
+  }
   const a = planned.anchor
   // Pin every selected fact, including the independently mutable source and identity rows. The same selector in the guard also pins latest eligibility.
+  // The recipients are not a pinned fact: the guard asks again at commit, so a flag set or an identity moved in between aborts the unit.
   const guards = (_qc: QueryContext) => [
     sql<SqlBool>`exists(select 1 from (${connection}) c where c.identity_id=${c.identity_id} and c.owner_id=${c.owner_id} and c.account_id=${c.account_id} and c.updated_at=${c.updated_at} and c.granted_scopes=${c.granted_scopes} and c.mailbox=${c.mailbox})`,
     ...(a && anchor
@@ -64,6 +94,7 @@ async function authorise(env: PreparedEnv, args: Record<string, unknown>, ctx: P
           sql<SqlBool>`exists(select 1 from (${anchor}) a where a.message_id=${a.message_id} and a.external_id=${a.external_id} and a.source_id=${a.source_id} and a.provider_message_id=${a.provider_message_id} and a.provider_thread_id=${a.provider_thread_id} and a.occurred_at=${a.occurred_at})`,
         ]
       : []),
+    ...(flagged ? [sql<SqlBool>`not exists (${flagged})`] : []),
   ]
   return {
     clientRefDomain: String(c.mailbox).split('@')[1],
@@ -76,6 +107,8 @@ export function messageSendOperation() {
   const op = enqueuedOperation({
     name: 'messages.send',
     summary: 'Send plain-text email',
+    description:
+      'A send is category outreach unless you pass category: service, and outreach to a recipient whose contact has do_not_contact is 409 recipient_do_not_contact.',
     path: '/messages/send',
     scope: { resource: 'messages', action: 'write' },
     readScope: { resource: 'messages', action: 'read' },
