@@ -8,7 +8,14 @@ import { interactions } from './resources/interactions.js'
 import { messages } from './resources/messages.js'
 import { threads } from './resources/threads.js'
 import { openD1Engine, type Engine } from './test/engines.js'
-import { ASSOCIATION_RELATIONS, CHANNELS, CONNECTION_PROVIDERS, INTERACTION_KINDS, MESSAGE_KINDS } from './index.js'
+import {
+  ASSOCIATION_RELATIONS,
+  CHANNELS,
+  CONNECTION_PROVIDERS,
+  INTERACTION_KINDS,
+  MESSAGE_CATEGORIES,
+  MESSAGE_KINDS,
+} from './index.js'
 
 // [[CORE773]] D8: one constant per open vocabulary, equal to its reference table's rows on a migrated database, and read by every runtime schema
 // over those values.
@@ -104,6 +111,15 @@ const VOCABULARIES = [
       'associations.create body': associationRelationBody,
     },
   },
+  // [[CORE135]] D13a: no schema reads it until the send rail takes a category (CORE853).
+  {
+    name: 'MESSAGE_CATEGORIES',
+    constant: MESSAGE_CATEGORIES,
+    table: 'message_categories',
+    column: 'category',
+    written: ['outreach', 'service'],
+    schemas: {} as Record<string, () => string[]>,
+  },
 ] as const
 
 describe.each(VOCABULARIES)('$name', (v) => {
@@ -115,13 +131,16 @@ describe.each(VOCABULARIES)('$name', (v) => {
     expect(rows.length).toBeGreaterThan(0)
   })
 
-  it.each(Object.entries(v.schemas))('the %s accepts exactly it', (_name, read) => {
-    expect(read()).toEqual([...v.constant])
+  it('is the written list', () => {
     expect([...v.constant]).toEqual(v.written)
+  })
+
+  it.each(Object.entries(v.schemas as Record<string, () => string[]>))('the %s accepts exactly it', (_name, read) => {
+    expect(read()).toEqual([...v.constant])
   })
 })
 
-describe('D11: schema.get describes the five vocabulary tables', () => {
+describe('D11: schema.get describes the six vocabulary tables', () => {
   const schema = async (): Promise<any> => {
     const op = createVibaseRegistry().get('schema.get') as TenantOperation
     return (await e.run(await op.prepare(e.env(), { params: {}, query: {}, body: undefined }))).value
