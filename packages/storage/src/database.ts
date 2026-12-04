@@ -545,7 +545,46 @@ export interface ConnectionPurgeObjectsTable {
   kind: 'message_prefix' | 'blob'
 }
 
+/**
+ * [[CORE875]] D17, D19 (D1 only): one erasure of one person. `contact_id` has no foreign key; `contact_ids` starts with it. `progress`, the lease and the
+ * last error are machinery. Nothing writes the three erasure tables yet (#877 to #879).
+ */
+export interface ErasuresTable {
+  id: string
+  contact_id: string
+  contact_ids: JsonValue
+  identity_ids: JsonValue
+  status: 'queued' | 'running' | 'done'
+  kept: ColumnType<unknown, string | undefined, string>
+  erased_from_review: ColumnType<unknown, string | undefined, string>
+  counts: JsonValue
+  progress: ColumnType<unknown, string | undefined, string>
+  lease_until: NullableTimestamp
+  lease_token: string | null
+  last_error_code: string | null
+  last_error_at: NullableTimestamp
+  finished_at: NullableTimestamp
+  created_by: string
+  created_at: Timestamp
+  updated_at: Timestamp
+}
+/** [[CORE875]] D17 (D1 only): an R2 key (a blob) or prefix (a message's) an erasure still has to delete. */
+export interface ErasureObjectsTable {
+  erasure_id: string
+  key: string
+  kind: 'message_prefix' | 'blob'
+}
+/** [[CORE875]] D20 (D1 only): the hash of one suppressed address; never the address. */
+export interface ErasedAddressesTable {
+  hash: string
+  erasure_id: string
+  created_at: Timestamp
+}
+
 export interface StorageDatabase {
+  erasures: ErasuresTable
+  erasure_objects: ErasureObjectsTable
+  erased_addresses: ErasedAddressesTable
   purge_staged: PurgeStagedTable
   connection_purges: ConnectionPurgesTable
   connection_purge_objects: ConnectionPurgeObjectsTable
@@ -662,6 +701,27 @@ export const COLUMN_KINDS = {
     updated_at: 'timestamp',
   },
   connection_purge_objects: { purge_id: 'uuid', key: 'text', kind: 'text' },
+  erasures: {
+    id: 'uuid',
+    contact_id: 'uuid',
+    contact_ids: 'json',
+    identity_ids: 'json',
+    status: 'text',
+    kept: 'json',
+    erased_from_review: 'json',
+    counts: 'json',
+    progress: 'json',
+    lease_until: 'timestamp',
+    lease_token: 'text',
+    last_error_code: 'text',
+    last_error_at: 'timestamp',
+    finished_at: 'timestamp',
+    created_by: 'uuid',
+    created_at: 'timestamp',
+    updated_at: 'timestamp',
+  },
+  erasure_objects: { erasure_id: 'uuid', key: 'text', kind: 'text' },
+  erased_addresses: { hash: 'text', erasure_id: 'uuid', created_at: 'timestamp' },
   tasks: {
     id: 'uuid',
     created_at: 'timestamp',

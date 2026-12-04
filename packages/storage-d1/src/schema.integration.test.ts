@@ -681,6 +681,8 @@ describe('the messaging slice (CORE25 C1)', () => {
         ),
         'events_no_update',
         'events_no_delete',
+        'contacts_no_delete', // CORE875 D17, migration 0005
+        'identities_no_delete',
         ...search,
       ].sort(),
     )
