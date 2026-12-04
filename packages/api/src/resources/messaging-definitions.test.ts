@@ -70,7 +70,7 @@ describe('messaging definitions (CORE25 C1)', () => {
     ])
   })
 
-  it('generates exactly the planned routes among the new names, and no update for any of the six', () => {
+  it('generates exactly the planned routes among the new names; only a logged interaction has an update', () => {
     const ops = createVibaseRegistry().operations()
     const names = ops.map((o) => o.name)
     const fresh = names.filter((n) => /^(threads|messages|interactions|files)\./.test(n)).sort()
@@ -85,12 +85,16 @@ describe('messaging definitions (CORE25 C1)', () => {
         'interactions.list',
         'interactions.get',
         'interactions.create',
+        'interactions.update',
+        'interactions.delete',
         'files.list',
         'files.get',
         'files.content',
       ].sort(),
     )
-    expect(ops.filter((o) => fresh.includes(o.name) && o.method === 'patch')).toEqual([])
+    expect(ops.filter((o) => fresh.includes(o.name) && o.method === 'patch').map((o) => o.name)).toEqual([
+      'interactions.update',
+    ])
   })
 
   it('the content operations (CORE58)', () => {

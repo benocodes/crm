@@ -82,12 +82,16 @@ function cascadeDelete(c: Cascade, env: PreparedEnv, rawId: string): PreparedOpe
   const parentKey = `cascade:${c.parent.name}`
   const childrenKey = (k: CascadeChild) => `cascade:${k.child.name}`
   const edgesKey = 'cascade:associations'
+  // [[CORE573]] D11: the parent definition's own hold (an interaction must be a logged one, [[CORE848]]), refused from the plan and asserted at commit.
+  const heldKey = 'cascade:held'
+  const parentHold = (qc: QueryContext) => c.parent.hold!({ qc, env, op: 'delete', id, values: {} })
   return defineOperation<void>({
     name: `${c.parent.name}.delete`,
     mutates: true,
     reads: (qc) => ({
       [parentKey]: beforeRead(c.parent, qc, env, id),
       ...(c.hold ? holdReads(c.hold, qc, env, id) : {}),
+      ...(c.parent.hold ? { [heldKey]: parentHold(qc).read } : {}),
       ...(c.parent.associable
         ? {
             [edgesKey]: readSet(
@@ -117,6 +121,8 @@ function cascadeDelete(c: Cascade, env: PreparedEnv, rawId: string): PreparedOpe
       const { __stamp, ...rest } = row as Record<string, unknown>
       const parentBefore = toRecord(c.parent, rest as Row)
       if (c.hold) refuseHold(c.hold, found, parentBefore)
+      const held = c.parent.hold ? parentHold(qc) : undefined
+      held?.refuse(found.maybe(heldKey))
       // Event ids sort in allocation order, which is the feed order: children first means theirs are drawn before the parent's.
       const childIds = new Map<CascadeChild, string[]>()
       if (c.childrenFirst) {
@@ -128,12 +134,14 @@ function cascadeDelete(c: Cascade, env: PreparedEnv, rawId: string): PreparedOpe
         parentEventId = env.newId()
       }
 
-      const tombstoneParent = qc.db
+      let tombstoneParent = qc.db
         .updateTable(c.parent.table)
         .set({ deleted_at: at, updated_at: at } as never)
         .where(sql<SqlBool>`${sql.ref(`${c.parent.table}.id`)} = ${id}`)
         .where(sql<SqlBool>`${sql.ref(`${c.parent.table}.deleted_at`)} is null`)
         .where(sql<SqlBool>`${ts.exact(qc, `${c.parent.table}.updated_at`)} = ${String(__stamp)}`)
+      const heldGuard = held?.guard(parentBefore as Record<string, unknown>)
+      if (heldGuard) tombstoneParent = tombstoneParent.where(heldGuard)
       const proof = qc.db.selectNoFrom(sql<number>`1`.as('applied')).where(eventExists(parentEventId))
 
       const steps: Step[] = [
@@ -343,6 +351,18 @@ export function deleteDealOperation(
   b: BuiltInLookup = defaultBuiltIns(),
 ): PreparedOperation<void> {
   return cascadeDelete({ parent: b.deals, children: [] }, env, id)
+}
+
+/**
+ * `interactions.delete` ([[CORE848]], [[CORE135]] D9, D11): soft-deletes a logged interaction and its live edges; the participant rows stay,
+ * and `before` embeds them. The definition's hold refuses a captured one. It takes the definition, which imports this function.
+ */
+export function deleteInteractionOperation(
+  parent: PreparedResource<any, any>,
+  env: PreparedEnv,
+  id: string,
+): PreparedOperation<void> {
+  return cascadeDelete({ parent, children: [] }, env, id)
 }
 
 /** `notes.delete`: soft-deletes the note and its live edges (`association.deleted` each, in id order). */

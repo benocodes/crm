@@ -4870,7 +4870,13 @@
                   "name": "interactions",
                   "surface": "api",
                   "path": "/api/v1/interactions",
-                  "operations": ["interactions.list", "interactions.get", "interactions.create"],
+                  "operations": [
+                    "interactions.list",
+                    "interactions.get",
+                    "interactions.create",
+                    "interactions.update",
+                    "interactions.delete"
+                  ],
                   "read_scope": "interactions:read",
                   "write_scope": "interactions:write",
                   "sorts": [

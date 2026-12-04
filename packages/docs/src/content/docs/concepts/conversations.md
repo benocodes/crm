@@ -23,6 +23,14 @@ Not everything happens in a connected channel. `interactions.create` records a c
 
 Resolve or create each participant's identity first, mark whoever initiated as `from` and everyone else as `to`, and include at least one identity that is not your own. A logged touch counts towards a contact's `last_interacted_at` (and `last_contacted_at` when outbound) and emits `interaction.created` like a captured one. Give it an `external_ref` so that a retry or an import cannot log it twice on the same channel: the repeat is refused with `409 interaction_exists`. `summary` is the only text on the row; put meeting notes or a transcript in a note linked to the interaction.
 
+## Correcting and deleting a logged touch
+
+`interactions.update` changes any field you can give on create except `external_ref`, and `interactions.delete` removes the touch. Both need `interactions:write` and apply only to `logged` interactions: a captured one is the record of what a provider said, and both answer `409 interaction_captured`. Neither can be proposed for approval.
+
+In an update, name only what changes. `participants`, when given, replaces the whole list, and `"summary": null` clears the summary. A change of `channel` that would collide with another touch holding the same `external_ref` is refused with `409 interaction_exists`.
+
+A deleted touch leaves every read, including a contact's `last_contacted_at` and `last_interacted_at`, and its associations are deleted with it. Its `external_ref` can be used again. There is no undelete: log it again if you deleted it by mistake.
+
 ## Content and files
 
 Raw message bodies are stored in object storage, with content operations providing authenticated access. Message responses include attachment metadata; file-content operations serve the stored bytes when available.

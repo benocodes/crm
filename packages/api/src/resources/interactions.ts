@@ -1,10 +1,13 @@
-import { sql } from 'kysely'
+import { sql, type SqlBool } from 'kysely'
 import { z } from 'zod'
+import { readMaybe } from '@vibase/storage'
+import { ApiError } from '../errors.js'
+import { deleteInteractionOperation } from '../identity/cascades.js'
 import { CHANNELS, INTERACTION_KINDS, LOGGABLE_INTERACTION_KINDS } from '../vocabularies.js'
 import { definePreparedResource, type PreparedResource } from '../storage/definition.js'
 import { withColumnSorts } from '../storage/sorts.js'
 import { withColumnFilters } from '../storage/column-filters.js'
-import { logInteraction } from './interaction-log.js'
+import { logInteraction, updateLoggedInteraction } from './interaction-log.js'
 
 const lower = (v: unknown) => (v as string).toLowerCase()
 /** [[CORE135]] D1: where an interaction came from, held by the `interactions_origin` CHECK (a closed fact, not a vocabulary). */
@@ -45,11 +48,24 @@ const create = z.strictObject({
     ),
 })
 
-// The definition, for the create override below to build its operation from: assigned right after `definePreparedResource` returns.
+/** `interactions.update` ([[CORE135]] D9): any create field but `external_ref` (create-only, D7), at least one. `null` clears the summary. */
+const update = create
+  .omit({ external_ref: true, summary: true })
+  .extend({
+    summary: z
+      .string()
+      .min(1)
+      .max(SUMMARY_MAX)
+      .nullable()
+      .describe('A short text of what happened. null clears it; left out, it stays.'),
+  })
+  .partial()
+
+// The definition, for the overrides below to build their operations from: assigned right after `definePreparedResource` returns.
 let self: PreparedResource<any, any> | undefined
 
 /**
- * Captured by a connected channel, or logged through `interactions.create` ([[CORE847]]; [[CORE25]] D26 amended, [[CORE135]] D4): who did what with whom and when. `deleted_at` stays off the record ([[CORE135]] D1a). Participants are identities embedded
+ * Captured by a connected channel, or logged through `interactions.create` ([[CORE847]]; [[CORE25]] D26 amended, [[CORE135]] D4), and only then corrected or deleted ([[CORE848]] D9): who did what with whom and when. `deleted_at` stays off the record ([[CORE135]] D1a). Participants are identities embedded
  * ordered by role then identity id. `identity_id` and `contact_id` are custom filters (D51): `contact_id` follows the
  * identities that are live NOW, so after a merge the survivor owns the interactions and a deleted identity drops out.
  */
@@ -60,14 +76,36 @@ const definition = definePreparedResource({
   table: 'interactions',
   associable: true,
   scopeResource: 'interactions',
-  operations: ['list', 'get', 'create'],
+  operations: ['list', 'get', 'create', 'update', 'delete'],
   notProposable: 'logging a touch has no effect outside Vibase and is not proposable',
   descriptions: {
     create:
       'Log something that happened outside the connected channels: a call, a meeting, a DM, a follow, a connection request or a comment (never something planned: that is a task). Participants are identities: resolve or create them first (identities.resolve, identities.create). Meeting notes and transcripts go in a note linked to the interaction. Example: vibase interactions create --kind call --channel phone --direction outbound --occurred-at 2026-01-02T10:00:00Z --participants \'[{"identity_id":"<id>","role":"to"}]\'',
+    update:
+      'Correct a logged interaction: any field of create but external_ref, at least one. participants replaces the whole list. A captured interaction cannot be changed (409 interaction_captured). Example: vibase interactions update <id> --summary "Agreed to a demo"',
+    delete:
+      'Delete a logged interaction, for a touch that did not happen or was logged by mistake: it leaves every read and its associations go with it. A captured interaction cannot be deleted (409 interaction_captured). Example: vibase interactions delete <id>',
   },
   create,
-  override: { create: (env, input) => logInteraction(self!, env, input) },
+  update,
+  createOnly: { external_ref: '' },
+  override: {
+    create: (env, input) => logInteraction(self!, env, input),
+    update: (env, input) => {
+      const { id, body } = input as { id: string; body: unknown }
+      return updateLoggedInteraction(self!, env, id, body)
+    },
+    delete: (env, id) => deleteInteractionOperation(self!, env, id as string),
+  },
+  // [[CORE135]] D9, [[CORE573]] D11: a captured row is what a provider said. Refused from the plan read, and asserted again at commit.
+  hold: ({ qc, id }) => ({
+    read: readMaybe(qc.db.selectFrom('interactions').select('interactions.origin').where('interactions.id', '=', id!)),
+    refuse: (row) => {
+      if (row?.origin === 'captured')
+        throw new ApiError(409, 'interaction_captured', 'a captured interaction cannot be changed or deleted')
+    },
+    guard: () => sql<SqlBool>`"interactions"."origin" = 'logged'`,
+  }),
   record: z.object({
     id: z.uuid(),
     kind: z.enum(INTERACTION_KINDS),

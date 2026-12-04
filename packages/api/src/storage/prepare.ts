@@ -44,7 +44,7 @@ export function prepareCreate(def: PreparedResource, actor: Actor, input: unknow
 }
 
 /** [[CORE130]] D3, D9: a create-only field in an update body is refused by name, before the (strict) update schema sees it. */
-function checkCreateOnly(def: PreparedResource, input: unknown): void {
+export function checkCreateOnly(def: PreparedResource, input: unknown): void {
   if (!def.createOnly || input === null || typeof input !== 'object' || Array.isArray(input)) return
   for (const [field, hint] of Object.entries(def.createOnly)) {
     if (field in input)

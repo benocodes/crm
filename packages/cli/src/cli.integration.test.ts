@@ -251,6 +251,16 @@ describe('against the D1 app', () => {
     expect(made).toMatchObject({ origin: 'logged', external_ref: 'cli-1' })
     const listed = JSON.parse((await ok(r, ['interactions', 'list', '--origin', 'logged'])).stdout)
     expect(listed.data.map((x: any) => x.id)).toEqual([made.id])
+
+    // [[CORE848]]: correcting and deleting the touch are derived commands too.
+    const updated = JSON.parse(
+      (await ok(r, ['interactions', 'update', made.id, '--kind', 'meeting', '--summary', 'Corrected'])).stdout,
+    )
+    expect(updated).toMatchObject({ id: made.id, kind: 'meeting', summary: 'Corrected', external_ref: 'cli-1' })
+    const deleted = await r.run(['interactions', 'delete', made.id])
+    expect([deleted.code, deleted.stderr]).toEqual([0, ''])
+    const after = JSON.parse((await ok(r, ['interactions', 'list', '--origin', 'logged'])).stdout)
+    expect(after.data).toEqual([])
   })
 
   /** Three contacts that were all contacted, at known times, through the capture unit of the API (D14): seeded by capture, not by `interactions create`. */

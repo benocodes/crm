@@ -3294,6 +3294,20 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
     "proposable": false,
     "filters": {}
   },
+  'interactions.delete': {
+    "namespace": "interactions",
+    "method": "delete",
+    "http": "DELETE",
+    "path": "/api/v1/interactions/{id}",
+    "fields": {
+      "id": "path"
+    },
+    "body": false,
+    "output": "empty",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
   'interactions.get': {
     "namespace": "interactions",
     "method": "get",
@@ -3510,6 +3524,26 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
         "max": 4
       }
     }
+  },
+  'interactions.update': {
+    "namespace": "interactions",
+    "method": "update",
+    "http": "PATCH",
+    "path": "/api/v1/interactions/{id}",
+    "fields": {
+      "id": "path",
+      "kind": "body",
+      "channel": "body",
+      "direction": "body",
+      "occurred_at": "body",
+      "participants": "body",
+      "summary": "body"
+    },
+    "body": true,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
   },
   'invitations.create': {
     "namespace": "invitations",
