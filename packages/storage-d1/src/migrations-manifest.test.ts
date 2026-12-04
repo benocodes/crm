@@ -49,6 +49,7 @@ describe('migrations manifest (D5)', () => {
       '0002_logged_interactions.sql',
       '0003_do_not_contact.sql',
       '0004_purge_schema.sql',
+      '0005_erasure_schema.sql',
     ])
   })
   it('catches one edited byte', () => {

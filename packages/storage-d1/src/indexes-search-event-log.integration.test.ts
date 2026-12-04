@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { D1Like } from './binding.js'
-import { applyMigrations, clearD1, openLocalD1, type LocalD1 } from './test/index.js'
+import { applyMigrations, clearD1, openLocalD1, withStaged, type LocalD1 } from './test/index.js'
 import { seedDeployment, seedPrincipal } from './test/seed.js'
 
 // CORE813 (CORE796 D18-D21; 813.2-813.6): the tasks indexes, the contacts and deals search tables and the closed event log, proven at SQL level.
@@ -38,6 +38,10 @@ const run = (text: string, ...binds: unknown[]) =>
     .prepare(text)
     .bind(...binds)
     .run()
+
+/** A hard delete is refused unless the id is staged in the same unit ([[CORE875]] P5). */
+const hardDelete = (table: 'contacts' | 'identities', rowId: string) =>
+  withStaged(d1, [rowId], [d1.prepare(`DELETE FROM ${table} WHERE id = ?`).bind(rowId)])
 
 describe('D18: the tasks indexes', () => {
   const cols = async (name: string) =>
@@ -122,7 +126,7 @@ describe('D19 matrix: contacts_search follows every change', () => {
     await run('UPDATE identities SET deleted_at = ? WHERE id = ?', DEL, id(103))
     expect(await hits('contacts_search', 'changed.test')).toEqual([])
     await identity(104, 1, 'fourth@gone.test')
-    await run('DELETE FROM identities WHERE id = ?', id(104))
+    await hardDelete('identities', id(104))
     expect(await hits('contacts_search', 'gone.test')).toEqual([])
     expect(await hits('contacts_search', 'hopper')).toEqual([id(1)])
   })
@@ -149,7 +153,7 @@ describe('D19 matrix: contacts_search follows every change', () => {
     expect(await rows('contacts_search')).not.toContain(id(2))
     await contact(4, 'Hard Delete')
     expect(await hits('contacts_search', 'hard delete')).toEqual([id(4)])
-    await run('DELETE FROM contacts WHERE id = ?', id(4))
+    await hardDelete('contacts', id(4))
     expect(await rows('contacts_search')).not.toContain(id(4))
   })
   it('an identity of a soft-deleted contact does not bring it back', async () => {
