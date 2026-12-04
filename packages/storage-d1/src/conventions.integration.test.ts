@@ -87,9 +87,9 @@ describe('a step after genesis answers to every rule but C11 and C12', () => {
   it('the order rules report the appended columns', async () => {
     const problems = checkOrder(await readCatalogue(stepped.bindings.CRM!), 'crm')
     expect(problems.map((p) => `${p.rule} ${p.object}`)).toContain('column_order interactions')
-    expect([...new Set(problems.map((p) => p.rule))].filter((r) => r !== 'column_order' && r !== 'table_order')).toEqual(
-      [],
-    )
+    expect(
+      [...new Set(problems.map((p) => p.rule))].filter((r) => r !== 'column_order' && r !== 'table_order'),
+    ).toEqual([])
   })
   it('the other rules find nothing', async () => {
     const problems = checkConventions(await readCatalogue(stepped.bindings.CRM!), CONVENTION_EXEMPTIONS, 'crm')

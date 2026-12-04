@@ -41,21 +41,37 @@ export async function namedInSchema(d1: D1Like, name: string): Promise<string[]>
   return ((results ?? []) as { name: string }[]).map((r) => r.name)
 }
 
-/** Applies every `NNNN_*.sql` file, in order, the way `wrangler d1 migrations apply` would. */
-export async function applyMigrations(d1: D1Like, dir = MIGRATIONS_DIR): Promise<string[]> {
-  const files = readdirSync(dir)
+/** The `NNNN_*.sql` files of a chain, in order. */
+function migrationFiles(dir: string): string[] {
+  return readdirSync(dir)
     .filter((f) => /^\d{4}_.+\.sql$/.test(f))
     .sort()
+}
+
+async function applyFiles(d1: D1Like, dir: string, files: readonly string[]): Promise<void> {
   for (const file of files) {
     const statements = splitStatements(readFileSync(join(dir, file), 'utf-8'))
     if (statements.length > 0) await d1.batch(statements.map((s) => d1.prepare(s)))
   }
+}
+
+/** Applies every `NNNN_*.sql` file, in order, the way `wrangler d1 migrations apply` would. */
+export async function applyMigrations(d1: D1Like, dir = MIGRATIONS_DIR): Promise<string[]> {
+  const files = migrationFiles(dir)
+  await applyFiles(d1, dir, files)
   return files
 }
 
-/** Builds a database at a prefix of a chain. Stub: applies the whole chain and records nothing. */
-export async function buildMigrationPrefix(d1: D1Like, dir: string, _through: string): Promise<string[]> {
-  return applyMigrations(d1, dir)
+/** Builds a database at a prefix of a chain: applies the files up to and including `through` and records them in the tracker, as wrangler would. */
+export async function buildMigrationPrefix(d1: D1Like, dir: string, through: string): Promise<string[]> {
+  const all = migrationFiles(dir)
+  const last = all.indexOf(through)
+  if (last < 0) throw new Error(`${through} is not a migration of ${dir}`)
+  const files = all.slice(0, last + 1)
+  await applyFiles(d1, dir, files)
+  await createMigrationTracker(d1)
+  await recordMigrations(d1, files)
+  return files
 }
 
 /** Applies the control-plane directory the way `wrangler d1 migrations apply` would, tracker included (the Worker gates a control database on its tracker). */

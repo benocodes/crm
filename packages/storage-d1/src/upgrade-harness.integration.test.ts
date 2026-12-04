@@ -113,11 +113,7 @@ describe('each fault turns the proof red and names what was lost', () => {
   it('(d) the backfill differs from the stated one', async () => {
     const sql = swap(STEP, 'SET updated_at = created_at;', 'SET updated_at = occurred_at;')
     // occurred_at equals created_at in the seed for both rows, so make one of them differ first
-    const seed = swap(
-      SEED,
-      `'inbound', '2026-10-22T09:00:00.000Z'`,
-      `'inbound', '2026-10-20T09:00:00.000Z'`,
-    )
+    const seed = swap(SEED, `'inbound', '2026-10-22T09:00:00.000Z'`, `'inbound', '2026-10-20T09:00:00.000Z'`)
     expect(await problemsOf({ seed, step: stepOf(sql) })).toEqual([
       `interactions.updated_at: the backfill differs from the stated one on 1 of 2 earlier rows (first: ${key(0x101)}, is "2026-10-20T09:00:00.000Z", stated "2026-10-22T09:00:00.000Z")`,
     ])
