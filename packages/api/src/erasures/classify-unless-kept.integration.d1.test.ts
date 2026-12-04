@@ -113,6 +113,19 @@ describe('notes', () => {
 })
 
 describe('one pass: erased-candidate records are not judged against each other', () => {
+  // Here the second record names the person too, so it is read and judged: only the one-pass rule keeps it.
+  it('a record naming the person and an erased-candidate record is not erased', async () => {
+    const parent = await kit.custom('projects__c', { contact: person })
+    await kit.custom('projects__c', { contact: person, parent })
+    const note = await noteLinkedTo(toPerson())
+    const task = await kit.task({ contact__c: person })
+    await kit.link(['tasks', task], ['notes', note])
+    const got = await erased()
+    expect(got.custom_records).toEqual([{ type: 'projects__c', id: parent }])
+    expect(got.tasks).toEqual([])
+    expect(got.notes).toEqual([])
+  })
+
   it('a task linked only to another erased-candidate note is not erased', async () => {
     const note = await noteLinkedTo(toPerson())
     const task = await kit.task()
