@@ -1,11 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import {
+  CONTROL_MIGRATIONS_DIR,
   CONVENTION_EXEMPTIONS,
   CRM_REFERENCE_TABLES,
+  MIGRATIONS_DIR,
+  buildMigrationPrefix,
   checkConventions,
   checkOrder,
   openLocalD1,
   readCatalogue,
+  splitStatements,
   type LocalD1,
 } from './test/index.js'
 
@@ -32,13 +38,61 @@ describe('the CRM database follows the schema conventions', () => {
 
 // [[CORE796]] D27, [[CORE820]] (C11 column_order, C12 table_order): both genesis files list the key first and the bookkeeping last, constraints as checks, foreign keys, uniques,
 // and create each table after what it references, with its indexes, triggers and search table directly after it. The rules are proven in `test/conventions.test.ts`.
-describe('both databases hold one column order and one table order (C11, C12)', () => {
-  it('the CRM database has no column_order or table_order problem', async () => {
-    const problems = checkOrder(await readCatalogue(local.bindings.CRM!), 'crm')
-    expect(problems.map((p) => `${p.rule} ${p.object}: ${p.message}`)).toEqual([])
+// [[CORE135]] D21: they bind the genesis catalogue only (a migration appends columns and objects at the end), so they run on databases built from
+// `0001_genesis.sql` alone; every other check here runs on the fully migrated databases.
+describe('both genesis catalogues hold one column order and one table order (C11, C12)', () => {
+  let genesis: LocalD1
+  beforeAll(async () => {
+    genesis = await openLocalD1(['CRM', 'CONTROL'], { migrate: false })
+    await buildMigrationPrefix(genesis.bindings.CRM!, MIGRATIONS_DIR, '0001_genesis.sql')
+    await buildMigrationPrefix(genesis.bindings.CONTROL!, CONTROL_MIGRATIONS_DIR, '0001_genesis.sql')
   })
-  it('the control database has no column_order or table_order problem (the auth_* block is outside)', async () => {
-    const problems = checkOrder(await readCatalogue(local.bindings.CONTROL!), 'control')
+  afterAll(() => genesis.dispose())
+
+  const applied = async (name: 'CRM' | 'CONTROL') =>
+    (
+      (await genesis.bindings[name]!.prepare('SELECT name FROM d1_migrations ORDER BY name').all()).results as {
+        name: string
+      }[]
+    ).map((r) => r.name)
+  const order = async (name: 'CRM' | 'CONTROL') =>
+    checkOrder(await readCatalogue(genesis.bindings[name]!), name === 'CRM' ? 'crm' : 'control').map(
+      (p) => `${p.rule} ${p.object}: ${p.message}`,
+    )
+
+  it('the databases the order rules read hold genesis alone', async () => {
+    expect(await applied('CRM')).toEqual(['0001_genesis.sql'])
+    expect(await applied('CONTROL')).toEqual(['0001_genesis.sql'])
+  })
+  it('the CRM genesis has no column_order or table_order problem', async () => {
+    expect(await order('CRM')).toEqual([])
+  })
+  it('the control genesis has no column_order or table_order problem (the auth_* block is outside)', async () => {
+    expect(await order('CONTROL')).toEqual([])
+  })
+})
+
+// [[CORE135]] D21: what a later step breaks and what it must keep, shown with the test-only fixture step of the upgrade harness.
+describe('a step after genesis answers to every rule but C11 and C12', () => {
+  let stepped: LocalD1
+  beforeAll(async () => {
+    stepped = await openLocalD1(['CRM'], { migrate: false })
+    const d1 = stepped.bindings.CRM!
+    await buildMigrationPrefix(d1, MIGRATIONS_DIR, '0001_genesis.sql')
+    const step = readFileSync(fileURLToPath(new URL('./test/fixtures/upgrade-step.sql', import.meta.url)), 'utf8')
+    await d1.batch(splitStatements(step).map((s) => d1.prepare(s)))
+  })
+  afterAll(() => stepped.dispose())
+
+  it('the order rules report the appended columns', async () => {
+    const problems = checkOrder(await readCatalogue(stepped.bindings.CRM!), 'crm')
+    expect(problems.map((p) => `${p.rule} ${p.object}`)).toContain('column_order interactions')
+    expect([...new Set(problems.map((p) => p.rule))].filter((r) => r !== 'column_order' && r !== 'table_order')).toEqual(
+      [],
+    )
+  })
+  it('the other rules find nothing', async () => {
+    const problems = checkConventions(await readCatalogue(stepped.bindings.CRM!), CONVENTION_EXEMPTIONS, 'crm')
     expect(problems.map((p) => `${p.rule} ${p.object}: ${p.message}`)).toEqual([])
   })
 })

@@ -53,6 +53,11 @@ export async function applyMigrations(d1: D1Like, dir = MIGRATIONS_DIR): Promise
   return files
 }
 
+/** Builds a database at a prefix of a chain. Stub: applies the whole chain and records nothing. */
+export async function buildMigrationPrefix(d1: D1Like, dir: string, _through: string): Promise<string[]> {
+  return applyMigrations(d1, dir)
+}
+
 /** Applies the control-plane directory the way `wrangler d1 migrations apply` would, tracker included (the Worker gates a control database on its tracker). */
 export async function applyControlMigrations(d1: D1Like): Promise<string[]> {
   const files = await applyMigrations(d1, CONTROL_MIGRATIONS_DIR)
@@ -237,3 +242,4 @@ export async function forgetMigrations(d1: D1Like, names: readonly string[]): Pr
 
 export * from './conventions.js'
 export * from './reference-tables.js'
+export * from './upgrade.js'
