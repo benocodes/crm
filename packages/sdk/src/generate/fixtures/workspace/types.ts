@@ -557,10 +557,18 @@ export interface paths {
         get: operations["interactions.get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete a interaction
+         * @description Delete a logged interaction, for a touch that did not happen or was logged by mistake: it leaves every read and its associations go with it. A captured interaction cannot be deleted (409 interaction_captured). Example: vibase interactions delete <id>
+         */
+        delete: operations["interactions.delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update a interaction
+         * @description Correct a logged interaction: any field of create but external_ref, at least one. participants replaces the whole list. A captured interaction cannot be changed (409 interaction_captured). Example: vibase interactions update <id> --summary "Agreed to a demo"
+         */
+        patch: operations["interactions.update"];
         trace?: never;
     };
     "/api/v1/files": {
@@ -3878,6 +3886,111 @@ export interface operations {
                             created_at: string;
                         }[];
                         associations_truncated?: boolean;
+                    };
+                };
+            };
+        };
+    };
+    "interactions.delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    "interactions.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description What happened. A message or reaction cannot be logged.
+                     * @enum {string}
+                     */
+                    kind?: "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment";
+                    /**
+                     * @description Where it happened.
+                     * @enum {string}
+                     */
+                    channel?: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
+                    /**
+                     * @description outbound: we initiated it; inbound: they did.
+                     * @enum {string}
+                     */
+                    direction?: "inbound" | "outbound";
+                    /**
+                     * Format: date-time
+                     * @description When it happened, ISO-8601 with Z or an offset; stored as UTC. 400 occurred_in_future when more than five minutes ahead.
+                     */
+                    occurred_at?: string;
+                    /** @description Who took part, by identity: whoever initiated is from, everyone else to. At least one must not be an own identity; no (identity_id, role) pair twice. */
+                    participants?: {
+                        /** Format: uuid */
+                        identity_id: string;
+                        /** @enum {string} */
+                        role: "from" | "to" | "cc" | "bcc";
+                    }[];
+                    /** @description A short text of what happened. null clears it; left out, it stays. */
+                    summary?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "message" | "reaction" | "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment";
+                        /** @enum {string} */
+                        channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
+                        /** @enum {string} */
+                        direction: "inbound" | "outbound";
+                        occurred_at: string;
+                        /** @enum {string} */
+                        origin: "captured" | "logged";
+                        summary: string | null;
+                        external_ref: string | null;
+                        /** Format: uuid */
+                        thread_id: string | null;
+                        /** Format: uuid */
+                        message_id: string | null;
+                        participants: {
+                            /** Format: uuid */
+                            identity_id: string;
+                            /** @enum {string} */
+                            role: "from" | "to" | "cc" | "bcc";
+                            name: string | null;
+                        }[];
+                        /** Format: uuid */
+                        created_by: string;
+                        created_at: string;
+                        updated_at: string;
                     };
                 };
             };
@@ -10095,6 +10208,14 @@ export type WorkspaceOperations = {
     proposable: false
     paginated: false
   }
+  'interactions.delete': {
+    namespace: 'interactions'
+    method: 'delete'
+    args: ArgsOf<ApiDocument.operations['interactions.delete']>
+    result: undefined
+    proposable: false
+    paginated: false
+  }
   'interactions.get': {
     namespace: 'interactions'
     method: 'get'
@@ -10111,6 +10232,14 @@ export type WorkspaceOperations = {
     item: ItemOf<ResultOf<ApiDocument.operations['interactions.list'], 200>>
     proposable: false
     paginated: true
+  }
+  'interactions.update': {
+    namespace: 'interactions'
+    method: 'update'
+    args: ArgsOf<ApiDocument.operations['interactions.update']>
+    result: ResultOf<ApiDocument.operations['interactions.update'], 200>
+    proposable: false
+    paginated: false
   }
   'invitations.create': {
     namespace: 'invitations'

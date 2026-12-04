@@ -29,8 +29,8 @@ place('api', 'identities', [...CRUD, 'resolve'])
 place('api', 'contacts', ['merge'])
 for (const r of ['threads', 'messages', 'interactions', 'files']) place('api', r, CRUD)
 place('api', 'messages', ['content', 'send'])
-// [[CORE847]]: logging a touch; update and delete are not generated yet (below).
-place('api', 'interactions', ['create'])
+// [[CORE847]], [[CORE848]]: logging a touch, and correcting or deleting a logged one.
+place('api', 'interactions', ['create', 'update', 'delete'])
 place('api', 'files', ['content'])
 place('api', 'associations', ['list', 'get', 'create', 'delete'])
 place('api', 'action_requests', ['list', 'get', 'create', 'withdraw', 'approve', 'reject'])
@@ -53,8 +53,6 @@ place('meta', 'webhooks', ['list', 'get', 'deliveries', 'create', 'update', 'del
 /** CRUD actions the registry does not generate (read-only resources, hard-lived tables, no public writer). Listed, never filtered. */
 const NOT_GENERATED = [
   ...['threads', 'messages', 'files'].flatMap((r) => [`${r}.create`, `${r}.update`, `${r}.delete`]),
-  'interactions.update',
-  'interactions.delete',
   'memberships.create',
   'blocked_senders.update',
   'agents.delete',
@@ -129,7 +127,7 @@ describe('placement (D6)', () => {
         'webhooks.update',
       ].sort(),
     )
-    expect(ops.length).toBe(130)
+    expect(ops.length).toBe(132)
   })
   it('names stay unique across both surfaces', () => {
     expect(new Set(ops.map((o) => o.name)).size).toBe(ops.length)

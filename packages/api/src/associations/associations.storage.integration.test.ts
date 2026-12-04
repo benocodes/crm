@@ -154,7 +154,7 @@ describe('associations.create', () => {
     expect(await a.events()).toHaveLength(0)
   })
 
-  it('threads and interactions have no deleted_at: they count as live when they exist', async () => {
+  it('threads and captured interactions are never deleted: they count as live when they exist', async () => {
     const t = await a.ent.task()
     const th = await a.ent.thread()
     const ix = await a.ent.interaction()
