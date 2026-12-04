@@ -3201,6 +3201,26 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
     "proposable": true,
     "filters": {}
   },
+  'interactions.create': {
+    "namespace": "interactions",
+    "method": "create",
+    "http": "POST",
+    "path": "/api/v1/interactions",
+    "fields": {
+      "kind": "body",
+      "channel": "body",
+      "direction": "body",
+      "occurred_at": "body",
+      "participants": "body",
+      "summary": "body",
+      "external_ref": "body"
+    },
+    "body": true,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
   'interactions.get': {
     "namespace": "interactions",
     "method": "get",

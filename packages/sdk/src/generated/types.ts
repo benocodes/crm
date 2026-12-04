@@ -534,7 +534,11 @@ export interface paths {
         /** List interactions */
         get: operations["interactions.list"];
         put?: never;
-        post?: never;
+        /**
+         * Create a interaction
+         * @description Log something that happened outside the connected channels: a call, a meeting, a DM, a follow, a connection request or a comment (never something planned: that is a task). Participants are identities: resolve or create them first (identities.resolve, identities.create). Meeting notes and transcripts go in a note linked to the interaction. Example: vibase interactions create --kind call --channel phone --direction outbound --occurred-at 2026-01-02T10:00:00Z --participants '[{"identity_id":"<id>","role":"to"}]'
+         */
+        post: operations["interactions.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3546,6 +3550,91 @@ export interface operations {
                         }[];
                         /** @description Opaque cursor for the next page, or null at the end. Pass it back as after, with the same sort and order. */
                         next_cursor: string | null;
+                    };
+                };
+            };
+        };
+    };
+    "interactions.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description What happened. A message or reaction cannot be logged.
+                     * @enum {string}
+                     */
+                    kind: "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment";
+                    /**
+                     * @description Where it happened.
+                     * @enum {string}
+                     */
+                    channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
+                    /**
+                     * @description outbound: we initiated it; inbound: they did.
+                     * @enum {string}
+                     */
+                    direction: "inbound" | "outbound";
+                    /**
+                     * Format: date-time
+                     * @description When it happened, ISO-8601 with Z or an offset; stored as UTC. 400 occurred_in_future when more than five minutes ahead.
+                     */
+                    occurred_at: string;
+                    /** @description Who took part, by identity: whoever initiated is from, everyone else to. At least one must not be an own identity; no (identity_id, role) pair twice. */
+                    participants: {
+                        /** Format: uuid */
+                        identity_id: string;
+                        /** @enum {string} */
+                        role: "from" | "to" | "cc" | "bcc";
+                    }[];
+                    /** @description A short text of what happened. */
+                    summary?: string;
+                    /** @description Your own reference for this touch, unique per channel, so a retry is not logged twice: a repeat answers 409 interaction_exists naming the first. */
+                    external_ref?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "message" | "reaction" | "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment";
+                        /** @enum {string} */
+                        channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
+                        /** @enum {string} */
+                        direction: "inbound" | "outbound";
+                        occurred_at: string;
+                        /** @enum {string} */
+                        origin: "captured" | "logged";
+                        summary: string | null;
+                        external_ref: string | null;
+                        /** Format: uuid */
+                        thread_id: string | null;
+                        /** Format: uuid */
+                        message_id: string | null;
+                        participants: {
+                            /** Format: uuid */
+                            identity_id: string;
+                            /** @enum {string} */
+                            role: "from" | "to" | "cc" | "bcc";
+                            name: string | null;
+                        }[];
+                        /** Format: uuid */
+                        created_by: string;
+                        created_at: string;
+                        updated_at: string;
                     };
                 };
             };
@@ -9132,6 +9221,14 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['identities.update']>
     result: ResultOf<ApiDocument.operations['identities.update'], 200>
     proposable: true
+    paginated: false
+  }
+  'interactions.create': {
+    namespace: 'interactions'
+    method: 'create'
+    args: ArgsOf<ApiDocument.operations['interactions.create']>
+    result: ResultOf<ApiDocument.operations['interactions.create'], 201>
+    proposable: false
     paginated: false
   }
   'interactions.get': {

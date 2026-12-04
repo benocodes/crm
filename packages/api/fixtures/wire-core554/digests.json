@@ -1,7 +1,7 @@
 {
-  "openapi-api": "44a639a727ad2b51b662c8d3b66acb47addea98cbab8cbc0adafcad9c8c3f5ff",
+  "openapi-api": "558c426ff22c6a54705a7a688386279820fbc4282d26c2350873244cd81f8fab",
   "openapi-meta": "ae67f5ee7905b9614dc9fc89d53c8f53ccf38f9e8954aeec6b0b3b199df0dc1a",
-  "mcp-tools": "c863fcbd1f96030df1ff83cb6fc5d975512196420725adc996efff5bf5bc37fe",
-  "golden": "edc494313aa7832d790e00a62af7ce5fa0480078b12a88d1c3db722f0b22ba20",
-  "schema-get": "7f530930cbf9c51920eca3332fc09a644f7063f72fdb6996a2a9983026e700ed"
+  "mcp-tools": "e7fc0af2b306f05dd9d37dbcfa12545c444c7f924b8ed99837de1a4970ef17b0",
+  "golden": "61ab9ee52e7c3a6402ca5847bffdfb58e80da9496c94ca3f49dd58e1c73946dd",
+  "schema-get": "63142f6c64455cf218fd881e9d3259cadb83ac660d239c6934ec36eff660429e"
 }

@@ -207,8 +207,7 @@ export const CATALOG: Catalog = {
       label: 'Threads',
       description: 'A conversation: the messages that belong together, on one channel.',
       columns: {
-        channel:
-          'Where the conversation happens: a row of channels. Capture writes email or form; a logged row names any channel.',
+        channel: 'Where the conversation happens: a row of channels. Capture writes email or form.',
         subject: 'The conversation subject, if the channel has one.',
       },
     },
@@ -236,7 +235,7 @@ export const CATALOG: Catalog = {
         'Something that happened between the organisation and others, on a timeline. Captured rows come from a connected channel and never change (today messages and reactions); logged rows are touches an agent or a person recorded.',
       columns: {
         kind: 'A row of interaction_kinds: message and reaction are captured; meeting, call, dm, follow, connection_request, connection_accepted and comment are for logged rows.',
-        channel: 'Where it happened: a row of channels. Capture writes email or form.',
+        channel: 'Where it happened: a row of channels. Capture writes email or form; a logged row names any channel.',
         direction: "inbound or outbound, from the organisation's point of view.",
         occurred_at: 'When it happened.',
         thread_id: 'The thread of the underlying message; null for a logged row.',
