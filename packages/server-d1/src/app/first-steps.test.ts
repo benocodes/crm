@@ -6,6 +6,9 @@ import type { ConnectionRecord } from './session/types.js'
 const ME_ID = 'u-me'
 const conn = (over: Partial<ConnectionRecord> = {}): ConnectionRecord => ({
   id: 'c1',
+  provider: 'google',
+  account_id: 'sub-1',
+  created_at: '2026-11-01T10:00:00.000Z',
   owner_id: ME_ID,
   identity_id: 'i1',
   status: 'active',

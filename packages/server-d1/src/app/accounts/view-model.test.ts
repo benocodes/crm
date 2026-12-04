@@ -7,6 +7,10 @@ const ME = 'user-me'
 const OTHER = 'user-other'
 const conn = (id: string, over: Partial<ConnectionLike> = {}): ConnectionLike => ({
   id,
+  provider: 'google',
+  account_id: `sub-${id}`,
+  created_at: '2026-11-01T10:00:00.000Z',
+  disconnected_at: null,
   owner_id: ME,
   identity_id: `i-${id}`,
   status: 'active',
@@ -21,7 +25,9 @@ const view = (
   buildAccountsView({
     scopes: over.scopes ?? ['connections:read', 'connections:write'],
     userId: ME,
+    workspaceRole: 'member',
     connections,
+    purges: [],
     addresses: over.addresses ?? {},
     now: NOW,
   })

@@ -1,5 +1,13 @@
 // [[UI30]] D8: the three calls the page makes. A fresh token from Clerk per request, sent only as `Authorization: Bearer`.
-import type { AgentRecord, ConnectionRecord, FormRecord, GmailSaveBody, GmailSettingsView, Me } from './types.js'
+import type {
+  AgentRecord,
+  ConnectionPurgeRecord,
+  ConnectionRecord,
+  FormRecord,
+  GmailSaveBody,
+  GmailSettingsView,
+  Me,
+} from './types.js'
 
 /** [[CHN737]] D7: the owner's Gmail settings, a root route outside `/v1`. The app's copy of `@vibase/api`'s `GMAIL_SETTINGS_PATH` (the browser bundle never imports `@vibase/api`); `api.test.ts` holds the two equal. */
 export const APP_GMAIL_SETTINGS_PATH = '/connector-settings/gmail'
@@ -29,6 +37,14 @@ export interface Api {
   forms(): Promise<ApiResult<FormRecord[]>>
   /** [[UI467]] D2: every connection, pages followed until `next_cursor` is null. */
   connections(): Promise<ApiResult<ConnectionRecord[]>>
+  /** [[CHN861]]: every disconnected connection (`state=disconnected`), pages followed the same way. */
+  disconnectedConnections(): Promise<ApiResult<ConnectionRecord[]>>
+  /** [[CHN861]]: every `connection_purges` record, pages followed the same way. */
+  connectionPurges(): Promise<ApiResult<ConnectionPurgeRecord[]>>
+  /** [[CHN861]]: `connection_purges.get`. */
+  connectionPurge(id: string): Promise<ApiResult<ConnectionPurgeRecord>>
+  /** [[CHN861]]: `connections.purge`; `202` carries the queued record. `confirm` is sent as typed. */
+  purgeConnection(id: string, confirm: string): Promise<ApiResult<ConnectionPurgeRecord>>
   /** [[UI467]] D2, P5: a mailbox's address, the `value` of its own identity. */
   identityAddress(identityId: string): Promise<ApiResult<string>>
   /** [[UI467]] D3: `connections.authorize` for Google; the body is the consent URL to navigate to. */
@@ -88,6 +104,23 @@ export function createApi(deps: { origin: string; getToken(): Promise<string | n
     }
   }
 
+  /** Every page of a list. A page is a request with its own token; a server that never ends the cursor is bounded, as `agents()` is. */
+  async function every<T>(path: string, query = ''): Promise<ApiResult<T[]>> {
+    const all: T[] = []
+    let after: string | null = null
+    for (let i = 0; i < 100; i++) {
+      const r: ApiResult<{ data: T[]; next_cursor: string | null }> = await call(
+        'GET',
+        `${path}?limit=200${query}${after ? `&after=${encodeURIComponent(after)}` : ''}`,
+      )
+      if (r.status < 200 || r.status >= 300 || !r.body) return { ...r, body: null }
+      all.push(...r.body.data)
+      if (r.body.next_cursor === null) return { status: r.status, body: all }
+      after = r.body.next_cursor
+    }
+    return { status: 200, body: all }
+  }
+
   return {
     me: () => call<Me>('GET', '/meta/v1/me'),
     async agents() {
@@ -107,22 +140,7 @@ export function createApi(deps: { origin: string; getToken(): Promise<string | n
       }
       return { status: 200, body: all }
     },
-    async forms() {
-      const all: FormRecord[] = []
-      let after: string | null = null
-      // A page is a request with its own token; a server that never ends the cursor is bounded, as `agents()` is.
-      for (let i = 0; i < 100; i++) {
-        const r: ApiResult<{ data: FormRecord[]; next_cursor: string | null }> = await call(
-          'GET',
-          `/meta/v1/forms?limit=200${after ? `&after=${encodeURIComponent(after)}` : ''}`,
-        )
-        if (r.status < 200 || r.status >= 300 || !r.body) return { ...r, body: null }
-        all.push(...r.body.data)
-        if (r.body.next_cursor === null) return { status: r.status, body: all }
-        after = r.body.next_cursor
-      }
-      return { status: 200, body: all }
-    },
+    forms: () => every<FormRecord>('/meta/v1/forms'),
     async hasEnabledAgent() {
       let after: string | null = null
       // Stops at the first enabled agent. A server that never ends the cursor is bounded, as `agents()` is.
@@ -141,22 +159,12 @@ export function createApi(deps: { origin: string; getToken(): Promise<string | n
     },
     setDisabled: (id, disabled) =>
       call<AgentRecord>('PATCH', `/meta/v1/agents/${encodeURIComponent(id)}`, { disabled }),
-    async connections() {
-      const all: ConnectionRecord[] = []
-      let after: string | null = null
-      // A page is a request with its own token; a server that never ends the cursor is bounded, as `agents()` is.
-      for (let i = 0; i < 100; i++) {
-        const r: ApiResult<{ data: ConnectionRecord[]; next_cursor: string | null }> = await call(
-          'GET',
-          `/meta/v1/connections?limit=200${after ? `&after=${encodeURIComponent(after)}` : ''}`,
-        )
-        if (r.status < 200 || r.status >= 300 || !r.body) return { ...r, body: null }
-        all.push(...r.body.data)
-        if (r.body.next_cursor === null) return { status: r.status, body: all }
-        after = r.body.next_cursor
-      }
-      return { status: 200, body: all }
-    },
+    connections: () => every<ConnectionRecord>('/meta/v1/connections'),
+    disconnectedConnections: () => every<ConnectionRecord>('/meta/v1/connections', '&state=disconnected'),
+    connectionPurges: () => every<ConnectionPurgeRecord>('/meta/v1/connection-purges'),
+    connectionPurge: (id) => call<ConnectionPurgeRecord>('GET', `/meta/v1/connection-purges/${encodeURIComponent(id)}`),
+    purgeConnection: (id, confirm) =>
+      call<ConnectionPurgeRecord>('POST', `/meta/v1/connections/${encodeURIComponent(id)}/purge`, { confirm }),
     async identityAddress(identityId) {
       const r = await call<{ value: string }>('GET', `/api/v1/identities/${encodeURIComponent(identityId)}`)
       return { ...r, body: r.body && typeof r.body.value === 'string' ? r.body.value : null }

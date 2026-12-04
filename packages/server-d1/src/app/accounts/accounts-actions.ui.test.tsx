@@ -19,6 +19,10 @@ type Res<T> = { status: number; body: T | null; code?: string; message?: string 
 const ok = <T,>(body: T): Res<T> => ({ status: 200, body })
 const conn = (id: string, over: Record<string, unknown> = {}) => ({
   id,
+  provider: 'google',
+  account_id: `sub-${id}`,
+  created_at: '2026-11-01T10:00:00.000Z',
+  disconnected_at: null,
   owner_id: ME,
   identity_id: `i-${id}`,
   status: 'active',
@@ -40,6 +44,8 @@ const fakeApi = (
   } = {},
 ) => ({
   connections: vi.fn(over.connections ?? (async () => ok([conn('amy'), conn('bob', { owner_id: 'other' })]))),
+  disconnectedConnections: vi.fn(async () => ok([])),
+  connectionPurges: vi.fn(async () => ok([])),
   identityAddress: vi.fn(async (id: string) => ok(`${id.slice(2)}@x.test`)),
   authorizeGmail: vi.fn(),
   syncConnection: vi.fn(over.syncConnection ?? (async () => ({ status: 202, body: { requested_at: 't' } }))),

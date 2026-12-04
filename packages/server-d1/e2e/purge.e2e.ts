@@ -1,4 +1,4 @@
-// [[CHN870]] E2E: a mailbox purge end to end against a local Worker on `better-auth` (this worktree's local D1s and R2 from the real wrangler.jsonc), the
+// [[CHN870]] E2E (steps 1 to 5) and [[CHN861]] (steps 6 to 9, the accounts page): a mailbox purge end to end against a local Worker on `better-auth` (this worktree's local D1s and R2 from the real wrangler.jsonc), the
 // owner signed in through the real pages, the API called as the signed-in page calls it. No request leaves localhost.
 // Prerequisite, in packages/server-d1: FRESH local state (`rm -rf .wrangler/state`; the script consumes the owner invitation) and `.dev.vars` holding
 // `e2e:auth-pages`' set (AUTH_PROVIDER=better-auth, AUTH_SECRET 32+ chars, PUBLIC_BASE_URL=http://localhost:8787, dummy AUTH_GOOGLE_CLIENT_ID /
@@ -8,7 +8,7 @@
 //   pnpm -C packages/server-d1 bootstrap -- --org E2E --auth-provider better-auth --public-base-url http://localhost:8787 --owner-email owner@e2e.test   (E2E_INVITE_URL = the URL it printed)
 //   pnpm -C packages/server-d1 build && pnpm exec wrangler dev --local --port 8787 --test-scheduled     (wait until ready, then:)
 //   E2E_INVITE_URL=<url> pnpm -C packages/server-d1 e2e:purge
-//   stop the dev server, then:  pnpm exec tsx e2e/purge-check-r2.ts      (the R2 half of the expected end state; it must print "R2: PASS")
+//   stop the dev server, then:  pnpm exec tsx e2e/purge-check-r2.ts      (the R2 half of the expected end state, A's and C's; it must print "R2: PASS")
 // `--test-scheduled` (wrangler 4.168.0, `wrangler dev --help`: "Test scheduled events by visiting /__scheduled in browser") serves
 // `GET /__scheduled?cron=<expression>`, which runs the Worker's `scheduled` handler; the rail cron is `* * * * *`, sent as `cron=*+*+*+*+*`. Step 4
 // fails if the route does not answer 200 or the tick never advances the purge. `pnpm dev` is NOT enough: it has no `--test-scheduled`.
@@ -16,7 +16,8 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test'
 
 const INVITE_URL = process.env.E2E_INVITE_URL
 const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:8787'
@@ -26,6 +27,11 @@ mkdirSync(OUT, { recursive: true })
 const PASSWORD = 'a long enough password 123'
 const MAILBOX_A = 'mailbox-a@e2e.test'
 const MAILBOX_B = 'mailbox-b@e2e.test'
+const MAILBOX_C = 'mailbox-c@e2e.test'
+const PAGE_PATH = '/app/accounts'
+const TAKES_LONG = 'This can take a while for a large mailbox. You can leave this page.'
+const A_REMOVED =
+  'Deleted 4 messages, 4 threads and 2 attachments. 1 message stayed because another mailbox or a form also has it.'
 
 interface Parts {
   message: string
@@ -36,6 +42,8 @@ interface Parts {
 interface Seed {
   a: { id: string; mailbox: string }
   b: { id: string; mailbox: string }
+  c: { id: string; mailbox: string }
+  cRemoved: { messages: number; files: number }
   aOnly: Parts
   shared: Parts
   bOnly: Parts
@@ -113,8 +121,8 @@ test('1. the owner claims the invitation, signs out and signs in through the sig
   expect((await api('me.get')).status).toBe(200)
 })
 
-test('2. the seed: mailbox A and mailbox B with mail, readable before the purge', async () => {
-  const out = execFileSync('pnpm', ['exec', 'tsx', 'e2e/seed-purge.ts', MAILBOX_A, MAILBOX_B], {
+test('2. the seed: mailboxes A, B and C with mail, readable before the purge', async () => {
+  const out = execFileSync('pnpm', ['exec', 'tsx', 'e2e/seed-purge.ts', MAILBOX_A, MAILBOX_B, MAILBOX_C], {
     cwd: PKG,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'inherit'],
@@ -126,7 +134,7 @@ test('2. the seed: mailbox A and mailbox B with mail, readable before the purge'
   expect((await api('messages.get', { id: seed.aOnly.message })).status).toBe(200)
   expect((await api('files.get', { id: seed.aOnly.files[0]! })).status).toBe(200)
   const ids = ((await api('connections.list')).body.data as { id: string }[]).map((c) => c.id)
-  expect(ids).toEqual(expect.arrayContaining([seed.a.id, seed.b.id]))
+  expect(ids).toEqual(expect.arrayContaining([seed.a.id, seed.b.id, seed.c.id]))
 })
 
 test('3. a wrong confirm is refused; the address queues the purge; asking again answers with the same record', async () => {
@@ -156,7 +164,7 @@ test('4. the scheduled ticks take the purge to done within 30 of them', async ()
 
 test('5. A is listed only as disconnected, what only it brought is gone with its events, and what B holds stays', async () => {
   const connected = ((await api('connections.list')).body.data as { id: string }[]).map((c) => c.id)
-  expect(connected).toEqual([seed.b.id])
+  expect(connected.sort()).toEqual([seed.b.id, seed.c.id].sort())
   const disconnected = (
     (await api('connections.list', { query: 'state=disconnected' })).body.data as { id: string }[]
   ).map((c) => c.id)
@@ -206,4 +214,142 @@ test('5. A is listed only as disconnected, what only it brought is gone with its
     links_removed: 0,
     requests_detached: 0,
   })
+})
+
+// [[CHN861]] ([[CHN857]] D22): the accounts page, in the owner's signed-in browser.
+const region = (name: string) => page.getByRole('region', { name })
+const rowOf = (section: string, address: string) => region(section).getByRole('listitem').filter({ hasText: address })
+const removeButton = (row: Locator) => row.getByRole('button', { name: /^Remove mailbox and mail: / })
+const axeBoth = async (name: string) => {
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme })
+    // A theme change runs the buttons' colour transitions: axe sampling one mid-way reports a contrast neither theme has.
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)))
+    await page.screenshot({ path: join(OUT, `${name}--${scheme}.png`), fullPage: true })
+    // A modal hides the page behind it with aria-hidden while its controls stay in the DOM: axe flags that by design (writing-tests §7).
+    const results = await new AxeBuilder({ page }).exclude('[data-aria-hidden]').analyze()
+    expect(
+      results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),
+      `axe ${name} ${scheme}`,
+    ).toEqual([])
+  }
+  await page.emulateMedia({ colorScheme: 'light' })
+}
+/** At 375 px: no horizontal scroll, every row's actions inside their row, and an open dialog inside the viewport. */
+async function narrow(name: string, rowsWithActions: number) {
+  await page.setViewportSize({ width: 375, height: 800 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), name).toBe(true)
+  // `includeHidden`: with the dialog open the page behind it is aria-hidden, and its rows must still fit.
+  const rows = page.getByRole('main', { includeHidden: true }).locator('li:has(a, button)')
+  let checked = 0
+  for (const row of await rows.all()) {
+    const actions = row.locator('a, button')
+    if (!(await row.getByText(/@e2e\.test/).count())) continue
+    const outer = (await row.boundingBox())!
+    for (const action of await actions.all()) {
+      const box = (await action.boundingBox())!
+      expect(box.x, `${name} left`).toBeGreaterThanOrEqual(outer.x - 0.5)
+      expect(box.x + box.width, `${name} right`).toBeLessThanOrEqual(outer.x + outer.width + 0.5)
+      expect(box.y, `${name} top`).toBeGreaterThanOrEqual(outer.y - 0.5)
+      expect(box.y + box.height, `${name} bottom`).toBeLessThanOrEqual(outer.y + outer.height + 0.5)
+    }
+    checked++
+  }
+  expect(checked, `${name}: mailbox rows with actions`).toBe(rowsWithActions)
+  const dialog = page.getByRole('alertdialog')
+  if (await dialog.count()) {
+    const box = (await dialog.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(375)
+    for (const part of await dialog.locator('input, button').all()) {
+      const inner = (await part.boundingBox())!
+      expect(inner.x).toBeGreaterThanOrEqual(box.x - 0.5)
+      expect(inner.x + inner.width).toBeLessThanOrEqual(box.x + box.width + 0.5)
+    }
+  }
+  await page.screenshot({ path: join(OUT, `${name}-375.png`), fullPage: true })
+}
+
+test('6. the accounts page: A is under Disconnected mailboxes as Removed; B and C each offer Remove mailbox and mail', async () => {
+  await page.goto('about:blank')
+  await page.goto(`${BASE}${PAGE_PATH}`)
+  const a = rowOf('Disconnected mailboxes', MAILBOX_A)
+  await expect(a.getByText('Removed', { exact: true })).toBeVisible()
+  await expect(a.getByText(A_REMOVED)).toBeVisible()
+  await expect(a.getByRole('button')).toHaveCount(0)
+  for (const address of [MAILBOX_B, MAILBOX_C])
+    await expect(removeButton(rowOf('Your accounts', address))).toBeVisible()
+})
+
+test('7. Remove on C asks for the address; the row then reads Removing…, also after a reload (with step 9 at 375 px while the dialog is open)', async () => {
+  await removeButton(rowOf('Your accounts', MAILBOX_C)).click()
+  const dialog = page.getByRole('alertdialog', { name: `Remove ${MAILBOX_C} and its mail?` })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  const confirm = dialog.getByRole('button', { name: 'Remove', exact: true })
+  const field = dialog.getByLabel(`Type ${MAILBOX_C} to confirm`)
+  await expect(confirm).toBeDisabled()
+  await field.fill(`${MAILBOX_C.toUpperCase()} `)
+  await expect(confirm).toBeDisabled()
+  await field.fill(MAILBOX_C.toUpperCase())
+  await expect(confirm).toBeEnabled()
+  await axeBoth('accounts-remove-dialog')
+  await narrow('accounts-remove-dialog', 2)
+  await confirm.click()
+  await expect(dialog).toHaveCount(0)
+  await page.setViewportSize({ width: 1280, height: 720 })
+  const c = rowOf('Disconnected mailboxes', MAILBOX_C)
+  const removing = async () => {
+    await expect(c.getByText('Removing…', { exact: true })).toBeVisible()
+    await expect(c.getByText(TAKES_LONG)).toBeVisible()
+    await expect(c.getByRole('button')).toHaveCount(0)
+  }
+  await removing()
+  await expect(rowOf('Your accounts', MAILBOX_C)).toHaveCount(0)
+  await page.reload()
+  await removing()
+})
+
+test('8. the ticks finish C within 30; the page shows Removed without a reload', async () => {
+  test.setTimeout(240_000)
+  await page.evaluate(() => {
+    ;(window as unknown as { sameDocument: boolean }).sameDocument = true
+  })
+  const done = async () =>
+    ((await api('connection_purges.list', { query: 'limit=200' })).body.data as { mailbox: string; status: string }[])
+      .filter((r) => r.mailbox === MAILBOX_C)
+      .every((r) => r.status === 'done')
+  let ticks = 0
+  while (!(await done()) && ticks < 30) {
+    const res = await page.request.get(`${BASE}/__scheduled?cron=*+*+*+*+*`)
+    expect(res.status(), 'the --test-scheduled route').toBe(200)
+    ticks++
+  }
+  console.log(`C done: ${await done()} after ${ticks} tick(s)`)
+  expect(await done(), `not done after ${ticks} ticks`).toBe(true)
+  const c = rowOf('Disconnected mailboxes', MAILBOX_C)
+  // The page's poll waits up to a minute.
+  await expect(c.getByText('Removed', { exact: true })).toBeVisible({ timeout: 90_000 })
+  await expect(
+    c.getByText(
+      `Deleted ${seed.cRemoved.messages} messages, ${seed.cRemoved.messages} threads and ${seed.cRemoved.files} attachments.`,
+    ),
+  ).toBeVisible()
+  await expect(c.getByText('Removing…', { exact: true })).toHaveCount(0)
+  await expect(c.getByRole('button')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as unknown as { sameDocument?: boolean }).sameDocument)).toBe(true)
+})
+
+test('9. axe clean in both themes; at 375 px no horizontal scroll and each row’s actions inside its row; two purges are done', async () => {
+  await axeBoth('accounts-after-removal')
+  await narrow('accounts-after-removal', 1)
+  await page.setViewportSize({ width: 1280, height: 720 })
+  const records = (await api('connection_purges.list', { query: 'limit=200' })).body.data as {
+    mailbox: string
+    status: string
+  }[]
+  expect(records.map((r) => [r.mailbox, r.status]).sort()).toEqual([
+    [MAILBOX_A, 'done'],
+    [MAILBOX_C, 'done'],
+  ])
 })

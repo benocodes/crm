@@ -117,6 +117,7 @@ describe('the mount on /accounts', () => {
       'GET /auth/token': () => json({ token: 't' }),
       'GET /meta/v1/me': () => json(ME_READER),
       'GET /meta/v1/connections': () => json({ data: [], next_cursor: null }),
+      'GET /meta/v1/connection-purges': () => json({ data: [], next_cursor: null }),
     })
     await mount('/app/accounts')
     await vi.waitFor(() => expect(document.querySelector('h1')?.textContent).toBe('Connected accounts'))

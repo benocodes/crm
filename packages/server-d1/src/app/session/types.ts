@@ -81,6 +81,12 @@ export interface FormRecord {
 /** [[UI467]] D2: the fields of a connection record (`connections.list`) the Connected accounts page reads. */
 export interface ConnectionRecord {
   id: string
+  /** [[CHN861]]: the mailbox is every row with the same `provider` and `account_id` ([[CHN857]] D5). */
+  provider: string
+  account_id: string
+  created_at: string
+  /** [[CHN857]] D4: set once disconnected, never told by `status` (870.24). */
+  disconnected_at?: string | null
   owner_id: string
   identity_id: string
   status: string
@@ -94,6 +100,26 @@ export interface ConnectionRecord {
   exclude_group_addresses?: boolean
   exclude_personal_domains?: boolean
   contact_creation?: 'sent' | 'sent_and_received' | 'none'
+}
+
+/** [[CHN861]]: the counts of a finished purge ([[CHN857]] D18) the page shows. */
+export interface PurgeCounts {
+  messages_removed: number
+  messages_detached: number
+  threads_removed: number
+  files_removed: number
+}
+
+/** [[CHN861]]: the fields of a `connection_purges` record the Connected accounts page reads. */
+export interface ConnectionPurgeRecord {
+  id: string
+  provider: string
+  account_id: string
+  status: 'queued' | 'running' | 'done'
+  /** `null` until done. */
+  counts: PurgeCounts | null
+  created_at: string
+  finished_at: string | null
 }
 
 /** The seam over Clerk's browser SDK ([[UI30]] D4): the page logic never touches `window.Clerk`. */
