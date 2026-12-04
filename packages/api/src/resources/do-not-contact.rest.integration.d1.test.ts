@@ -24,9 +24,11 @@ const make = async (body: Record<string, unknown>) => {
 const patch = (id: string, body: unknown, actor: Actor = owner) => k.call(actor, 'PATCH', `${CONTACTS}/${id}`, body)
 const read = async (id: string) => (await k.call(owner, 'GET', `${CONTACTS}/${id}`)).body as Record<string, any>
 const stored = async (id: string) =>
-  ((await k.d1.prepare('select do_not_contact from contacts where id = ?').bind(id).first()) as {
-    do_not_contact: number
-  }).do_not_contact
+  (
+    (await k.d1.prepare('select do_not_contact from contacts where id = ?').bind(id).first()) as {
+      do_not_contact: number
+    }
+  ).do_not_contact
 const tool = async (name: string, args: Record<string, unknown>, actor: Actor = owner) =>
   (
     await k.call(actor, 'POST', '/mcp', {
@@ -89,7 +91,7 @@ describe('the field on REST and MCP (D12)', () => {
     ['1', 1],
     ['"true"', 'true'],
     ['null', null],
-  ])('%s is 400 validation_error on create and update, over REST and MCP, and writes nothing', async (_label, value) => {
+  ])('%s is 400 validation_error on create and update over REST, and writes nothing', async (_label, value) => {
     const made = await make({ name: 'Ada' })
     const before = await k.rows('contacts')
     const events = (await k.events()).length
@@ -98,15 +100,33 @@ describe('the field on REST and MCP (D12)', () => {
       await patch(made.id, { do_not_contact: value }),
     ])
       expect([r.status, r.body?.error?.code], JSON.stringify(r.body)).toEqual([400, 'validation_error'])
+    expect(await k.rows('contacts')).toEqual(before)
+    expect((await k.events()).length).toBe(events)
+  })
+
+  it.each([
+    ['1', 1],
+    ['"true"', 'true'],
+  ])('%s is a validation_error on create and update over MCP, and writes nothing', async (_label, value) => {
+    const made = await make({ name: 'Ada' })
+    const before = await k.rows('contacts')
     for (const r of [
       await tool('contacts_create', { name: 'X', do_not_contact: value }),
       await tool('contacts_update', { id: made.id, do_not_contact: value }),
     ]) {
       expect(r.isError, JSON.stringify(r)).toBe(true)
-      expect(JSON.stringify(r)).toContain('validation_error')
+      expect(r.structuredContent.error.code).toBe('validation_error')
     }
     expect(await k.rows('contacts')).toEqual(before)
-    expect((await k.events()).length).toBe(events)
+  })
+
+  // MCP's own rule, for every tool: a null argument is an argument not sent ([[AGT8]] D33), so it neither sets nor clears the flag.
+  it('a null argument over MCP is one not sent: the flag keeps its value, and a create answers false', async () => {
+    const made = await make({ name: 'Ada', do_not_contact: true })
+    const updated = await tool('contacts_update', { id: made.id, name: 'Ada L', do_not_contact: null })
+    expect(updated.structuredContent).toMatchObject({ name: 'Ada L', do_not_contact: true })
+    const created = await tool('contacts_create', { name: 'X', do_not_contact: null })
+    expect(created.structuredContent.do_not_contact).toBe(false)
   })
 
   it('companies has no such field', async () => {

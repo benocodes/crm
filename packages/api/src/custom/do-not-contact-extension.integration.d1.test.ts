@@ -1,11 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import {
-  MIGRATIONS_DIR,
-  buildMigrationPrefix,
-  splitStatements,
-  withLocalD1,
-} from '@vibase/storage-d1/test'
+import { MIGRATIONS_DIR, buildMigrationPrefix, splitStatements, withLocalD1 } from '@vibase/storage-d1/test'
 import type { D1Like } from '@vibase/storage-d1'
 import { describe, expect, it } from 'vitest'
 import { applySchemaFile, planApply, readLiveSchema } from './apply.js'
@@ -15,7 +10,9 @@ import type { ExtendDeclarations } from './extend.js'
 // on an instance that had `__c` columns before `0003` and on one that adds them after.
 const THROUGH = '0002_logged_interactions.sql'
 const STEP = () => readFileSync(join(MIGRATIONS_DIR, '0003_do_not_contact.sql'), 'utf-8')
-const BEFORE: ExtendDeclarations = { contacts: { code__c: { kind: 'text', unique: true }, vip__c: { kind: 'boolean' } } }
+const BEFORE: ExtendDeclarations = {
+  contacts: { code__c: { kind: 'text', unique: true }, vip__c: { kind: 'boolean' } },
+}
 const AFTER: ExtendDeclarations = {
   contacts: { ...BEFORE.contacts, seats__c: { kind: 'integer' }, renew__c: { kind: 'timestamp' } },
 }
@@ -80,6 +77,11 @@ describe('the extension machinery and do_not_contact', () => {
       expect((await applySchemaFile(d1, {}, AFTER)).refused).toEqual([])
       expect((await columns(d1)).slice(-5)).toEqual(['do_not_contact', 'code__c', 'vip__c', 'seats__c', 'renew__c'])
       nothingPlanned(await planned(d1, AFTER))
-      expect((await planned(d1, {})).archived.map((a) => a.field)).toEqual(['code__c', 'vip__c', 'seats__c', 'renew__c'])
+      expect((await planned(d1, {})).archived.map((a) => a.field)).toEqual([
+        'code__c',
+        'vip__c',
+        'seats__c',
+        'renew__c',
+      ])
     }))
 })

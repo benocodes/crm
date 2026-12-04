@@ -161,6 +161,14 @@ export const CATALOG: Catalog = {
         relation: 'The relation name, for example related_to.',
       },
     },
+    message_categories: {
+      label: 'Message categories',
+      description:
+        'What a message being sent is: one row per category the deployment accepts, outreach or service. Reference data added only by migrations; no operation reads or writes it.',
+      columns: {
+        category: 'The category name, for example outreach.',
+      },
+    },
     users: {
       label: 'Users',
       description:

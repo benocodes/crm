@@ -2852,6 +2852,14 @@
                       "description": "Filter by updated_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: updated_at=gte.2026-11-01. A range is two conditions: updated_at=gte.2026-11-01&updated_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send updated_at=eq.<value> for a literal."
                     },
                     {
+                      "name": "do_not_contact",
+                      "custom": false,
+                      "kind": "boolean",
+                      "operators": ["eq", "neq"],
+                      "indexed": false,
+                      "description": "Filter by do_not_contact (boolean). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq. Example: do_not_contact=eq.true. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send do_not_contact=eq.<value> for a literal."
+                    },
+                    {
                       "name": "tag_id",
                       "custom": true,
                       "kind": null,
@@ -2930,7 +2938,7 @@
                     "min": ["name", "created_at", "updated_at"],
                     "max": ["name", "created_at", "updated_at"],
                     "money": {},
-                    "group_by": ["name", "company_id", "owner_id", "merged_into_id", "created_by"]
+                    "group_by": ["name", "company_id", "owner_id", "merged_into_id", "created_by", "do_not_contact"]
                   }
                 },
                 "columns": [
@@ -3074,6 +3082,19 @@
                     "description": "When the row was deleted (soft delete); null while the row is live.",
                     "values": null,
                     "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "do_not_contact",
+                    "type": "INTEGER",
+                    "kind": "boolean",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": "0",
+                    "label": "Do not contact",
+                    "description": "The person asked not to be written to. Set and cleared with contacts:write; a merge keeps it if either contact had it.",
+                    "values": null,
+                    "exposed": true,
                     "references": null
                   }
                 ],
@@ -5721,6 +5742,32 @@
                     "on_delete": "NO ACTION"
                   }
                 ]
+              },
+              {
+                "name": "message_categories",
+                "origin": "built_in",
+                "archived": false,
+                "label": "Message categories",
+                "description": "What a message being sent is: one row per category the deployment accepts, outreach or service. Reference data added only by migrations; no operation reads or writes it.",
+                "associable": false,
+                "resource": null,
+                "columns": [
+                  {
+                    "name": "category",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": false,
+                    "primary_key": true,
+                    "default": null,
+                    "label": "Category",
+                    "description": "The category name, for example outreach.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  }
+                ],
+                "derived": [],
+                "foreign_keys": []
               },
               {
                 "name": "message_kinds",

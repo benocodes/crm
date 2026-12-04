@@ -22,6 +22,7 @@ export type ContactRecord = {
   created_by: string
   created_at: string
   updated_at: string
+  do_not_contact: boolean
   /** Derived ([[CORE131]]): present only for a caller holding `interactions:read`. */
   last_contacted_at?: string | null
   last_interacted_at?: string | null

@@ -40,6 +40,12 @@ export const contactsDeclaration = {
         'Set when this contact was merged into another; the row is then deleted and this points at the survivor.',
     },
     ...BOOKKEEPING_FIELDS,
+    // Added by migration 0003, so it follows the bookkeeping columns in the table and here ([[CORE135]] D12, D20).
+    do_not_contact: {
+      kind: 'boolean',
+      description:
+        'The person asked not to be written to. Set and cleared with contacts:write; a merge keeps it if either contact had it.',
+    },
     // Derived ([[CORE131]]): present only for a caller holding `interactions:read`; the hooks that compute them stay in `resources/contact-activity.ts`.
     last_contacted_at: {
       kind: 'timestamp',

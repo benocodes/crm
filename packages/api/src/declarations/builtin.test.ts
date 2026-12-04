@@ -43,6 +43,7 @@ describe('what a declaration derives', () => {
       'created_by',
       'created_at',
       'updated_at',
+      'do_not_contact',
       'last_contacted_at',
       'last_interacted_at',
     ])
@@ -66,7 +67,13 @@ describe('what a declaration derives', () => {
     expect(keys(recordSchema(tasksDeclaration))).not.toContain('deleted_at')
   })
   it('create takes the normal fields and the bag, and a deal also its stage; update takes the normal fields only, all optional', () => {
-    expect(keys(createSchema(contactsDeclaration))).toEqual(['name', 'company_id', 'owner_id', 'additional_props'])
+    expect(keys(createSchema(contactsDeclaration))).toEqual([
+      'name',
+      'company_id',
+      'owner_id',
+      'additional_props',
+      'do_not_contact',
+    ])
     expect(keys(createSchema(companiesDeclaration))).toEqual(['name', 'domain', 'owner_id', 'additional_props'])
     expect(keys(createSchema(tasksDeclaration))).toEqual([
       'title',

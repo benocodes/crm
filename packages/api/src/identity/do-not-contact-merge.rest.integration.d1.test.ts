@@ -26,8 +26,7 @@ const merge = async (survivor: string, source: string) => {
   expect(r.status, JSON.stringify(r.body)).toBe(200)
   return r.body as Record<string, any>
 }
-const fills = async (survivor: string) =>
-  (await k.events('contact.updated')).filter((e) => e.resource_id === survivor)
+const fills = async (survivor: string) => (await k.events('contact.updated')).filter((e) => e.resource_id === survivor)
 
 describe('survivor x source flag', () => {
   it.each([

@@ -110,6 +110,7 @@ function recordField(f: BuiltInField): z.ZodType {
   if (f.kind === 'enum') s = z.enum(f.values as [string, ...string[]])
   else if (f.format === 'uuid' || f.kind === 'reference') s = z.uuid()
   else if (f.kind === 'integer') s = z.number().int()
+  else if (f.kind === 'boolean') s = z.boolean()
   else s = z.string()
   s = nullable(f, s)
   if (f.derived) {
@@ -142,6 +143,7 @@ function inputField(f: BuiltInField): z.ZodType {
   if (f.kind === 'enum') s = z.enum(f.values as [string, ...string[]])
   else if (f.format === 'uuid' || f.kind === 'reference') s = z.uuid()
   else if (f.format === 'date') s = z.iso.date()
+  else if (f.kind === 'boolean') s = z.boolean()
   else if (f.kind === 'timestamp') s = z.iso.datetime({ offset: true })
   else if (f.kind === 'integer') {
     let n = z.number().int()

@@ -112,6 +112,8 @@ export interface ContactsTable {
   merged_into_id: string | null
   owner_id: string | null
   additional_props: AdditionalPropsColumn
+  /** D1 only (migration 0003, [[CORE135]] D12). Optional on insert: the database default `0` is a contact not flagged. */
+  do_not_contact: ColumnType<boolean | number, boolean | undefined, boolean>
 }
 /** The kinds `identities.kind` holds, one per row of `identity_kinds`; `@vibase/api`'s `IDENTITY_KINDS` is the list in code, pinned equal by its `address-kind.typecheck.ts`. */
 export type IdentityKindColumn = 'email' | 'phone' | 'linkedin' | 'x' | 'github' | 'instagram' | 'facebook' | 'tiktok'
@@ -129,6 +131,10 @@ export interface IdentitiesTable {
 /** Instance-wide reference data ([[CORE721]] D13): the identity kinds `identities.kind` references. Only the CRM genesis writes it ([[CORE758]] D3); no operation reads it. */
 export interface IdentityKindsTable {
   kind: string
+}
+/** One per row of `message_categories` ([[CORE135]] D13a); `@vibase/api`'s `MESSAGE_CATEGORIES` is the list in code. D1 only. */
+export interface MessageCategoriesTable {
+  category: string
 }
 /** The CRM reference tables of [[CORE773]] D7, as `identity_kinds`: only the CRM genesis writes them and no operation reads them; `@vibase/api`'s vocabulary constants are pinned equal to their rows. D1 only. */
 export interface ChannelsTable {
@@ -548,6 +554,7 @@ export interface StorageDatabase {
   interaction_kinds: InteractionKindsTable
   connection_providers: ConnectionProvidersTable
   association_relations: AssociationRelationsTable
+  message_categories: MessageCategoriesTable
 }
 
 export type Table = keyof StorageDatabase & string
@@ -635,6 +642,7 @@ export const COLUMN_KINDS = {
     merged_into_id: 'uuid',
     owner_id: 'uuid',
     additional_props: 'json',
+    do_not_contact: 'boolean',
   },
   identity_kinds: { kind: 'text' },
   channels: { channel: 'text' },
@@ -642,6 +650,7 @@ export const COLUMN_KINDS = {
   interaction_kinds: { kind: 'text' },
   connection_providers: { provider: 'text' },
   association_relations: { relation: 'text' },
+  message_categories: { category: 'text' },
   identities: {
     id: 'uuid',
     created_at: 'timestamp',

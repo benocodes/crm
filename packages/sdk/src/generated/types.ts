@@ -189,7 +189,7 @@ export interface paths {
         };
         /**
          * Count contacts, and sum, average or take the minimum or maximum of their fields
-         * @description Counts the live contacts that match the filters, which are exactly the filters of contacts.list (no after, limit, sort or order), and optionally sums, averages or takes the minimum or maximum of fields. The answer is { count, sum?, avg?, min?, max?, currency?, groups? }: count always, and each function you ask for as an object keyed by field. Nulls are ignored, a function with no values is null, sum is refused above 9007199254740991 (the largest exact integer), avg is not rounded, min and max return the value as the record shows it. At most 10 field terms in all. With group_by (up to 2 of name, company_id, owner_id, merged_into_id, created_by) the answer is { count, groups: [{ key, count, sum?, avg?, min?, max?, currency? }] }: count is every matching row, and each group is the answer the call would give with the key added as filters, ordered by the group fields with the null group last; more than 200 groups is refused, never truncated. Cost: reads every live contact that matches the filters, with no page limit; a filter schema.get marks `indexed` narrows that read through an index; any other filter, or none, reads every live contact of the workspace. With group_by the same rows are read and sorted by the group fields (no index).
+         * @description Counts the live contacts that match the filters, which are exactly the filters of contacts.list (no after, limit, sort or order), and optionally sums, averages or takes the minimum or maximum of fields. The answer is { count, sum?, avg?, min?, max?, currency?, groups? }: count always, and each function you ask for as an object keyed by field. Nulls are ignored, a function with no values is null, sum is refused above 9007199254740991 (the largest exact integer), avg is not rounded, min and max return the value as the record shows it. At most 10 field terms in all. With group_by (up to 2 of name, company_id, owner_id, merged_into_id, created_by, do_not_contact) the answer is { count, groups: [{ key, count, sum?, avg?, min?, max?, currency? }] }: count is every matching row, and each group is the answer the call would give with the key added as filters, ordered by the group fields with the null group last; more than 200 groups is refused, never truncated. Cost: reads every live contact that matches the filters, with no page limit; a filter schema.get marks `indexed` narrows that read through an index; any other filter, or none, reads every live contact of the workspace. With group_by the same rows are read and sorted by the group fields (no index).
          */
         get: operations["contacts.aggregate"];
         put?: never;
@@ -1724,6 +1724,8 @@ export interface operations {
                 created_at?: string | string[];
                 /** @description Filter by updated_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: updated_at=gte.2026-11-01. A range is two conditions: updated_at=gte.2026-11-01&updated_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send updated_at=eq.<value> for a literal. */
                 updated_at?: string | string[];
+                /** @description Filter by do_not_contact (boolean). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq. Example: do_not_contact=eq.true. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send do_not_contact=eq.<value> for a literal. */
+                do_not_contact?: string | string[];
                 /** @description Sort by id or created_at or updated_at or name or last_contacted_at or last_interacted_at. Stored columns need only this list's read scope; derived fields need the scopes that show them. null sorts as the lowest value: first in asc, last in desc. Ties break on id in the same direction. Newest first: sort=created_at&order=desc; for mail use sort=occurred_at&order=desc. Without sort the list is in ascending id order with UUID cursors. Paging is by keyset, not a snapshot: values can rise between pages (or fall), so a record may repeat in asc or be missed in desc. In descending mail date order, newly arrived mail ahead of the cursor is not seen; backfilled older mail behind it is. A complete walk uses the default order. An incremental walk also uses the default ascending id order. Mail created_at uses a temporary sort over the workspace's rows; id is indexed and follows capture order. */
                 sort?: "id" | "created_at" | "updated_at" | "name" | "last_contacted_at" | "last_interacted_at";
                 /** @description Sort direction: asc (default) or desc. Needs sort. */
@@ -1760,6 +1762,7 @@ export interface operations {
                             created_by: string;
                             created_at: string;
                             updated_at: string;
+                            do_not_contact: boolean;
                             /** @description When the latest outbound interaction with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
                             last_contacted_at?: string | null;
                             /** @description When the latest interaction, in either direction, with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
@@ -1791,6 +1794,7 @@ export interface operations {
                     additional_props?: {
                         [key: string]: unknown;
                     };
+                    do_not_contact?: boolean;
                 };
             };
         };
@@ -1819,6 +1823,7 @@ export interface operations {
                         created_by: string;
                         created_at: string;
                         updated_at: string;
+                        do_not_contact: boolean;
                         /** @description When the latest outbound interaction with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
                         last_contacted_at?: string | null;
                         /** @description When the latest interaction, in either direction, with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
@@ -1835,7 +1840,7 @@ export interface operations {
                 min?: string;
                 /** @description Maximum of fields, comma-separated: name, created_at, updated_at. The answer has max as an object keyed by field. Nulls are ignored; no values gives null. */
                 max?: string;
-                /** @description Group the answer by up to 2 fields, comma-separated: name, company_id, owner_id, merged_into_id, created_by. The answer is { count, groups } with one entry per group (key, count and each function you ask for), ordered by the group fields with the null group last. More than 200 groups is refused. A function over a money field is judged in each group. */
+                /** @description Group the answer by up to 2 fields, comma-separated: name, company_id, owner_id, merged_into_id, created_by, do_not_contact. The answer is { count, groups } with one entry per group (key, count and each function you ask for), ordered by the group fields with the null group last. More than 200 groups is refused. A function over a money field is judged in each group. */
                 group_by?: string;
                 /** @description Filter by company_id (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: company_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send company_id=eq.<value> for a literal. */
                 company_id?: string | string[];
@@ -1871,6 +1876,8 @@ export interface operations {
                 created_at?: string | string[];
                 /** @description Filter by updated_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: updated_at=gte.2026-11-01. A range is two conditions: updated_at=gte.2026-11-01&updated_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send updated_at=eq.<value> for a literal. */
                 updated_at?: string | string[];
+                /** @description Filter by do_not_contact (boolean). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq. Example: do_not_contact=eq.true. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send do_not_contact=eq.<value> for a literal. */
+                do_not_contact?: string | string[];
             };
             header?: never;
             path?: never;
@@ -2001,6 +2008,7 @@ export interface operations {
                         created_by: string;
                         created_at: string;
                         updated_at: string;
+                        do_not_contact: boolean;
                         /** @description When the latest outbound interaction with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
                         last_contacted_at?: string | null;
                         /** @description When the latest interaction, in either direction, with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
@@ -2064,6 +2072,7 @@ export interface operations {
                     additional_props?: {
                         [key: string]: unknown;
                     };
+                    do_not_contact?: boolean;
                 };
             };
         };
@@ -2092,6 +2101,7 @@ export interface operations {
                         created_by: string;
                         created_at: string;
                         updated_at: string;
+                        do_not_contact: boolean;
                         /** @description When the latest outbound interaction with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
                         last_contacted_at?: string | null;
                         /** @description When the latest interaction, in either direction, with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
@@ -4177,6 +4187,7 @@ export interface operations {
                                 created_by: string;
                                 created_at: string;
                                 updated_at: string;
+                                do_not_contact: boolean;
                                 /** @description When the latest outbound interaction with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
                                 last_contacted_at?: string | null;
                                 /** @description When the latest interaction, in either direction, with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
@@ -4231,6 +4242,7 @@ export interface operations {
                         created_by: string;
                         created_at: string;
                         updated_at: string;
+                        do_not_contact: boolean;
                         /** @description When the latest outbound interaction with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
                         last_contacted_at?: string | null;
                         /** @description When the latest interaction, in either direction, with any of the contact's identities happened; null if none. Derived, read-only; present only with interactions:read. */
@@ -9075,9 +9087,9 @@ export type BuiltInOperations = {
   'contacts.aggregate': {
     namespace: 'contacts'
     method: 'aggregate'
-    args: WithFilters<ArgsOf<ApiDocument.operations['contacts.aggregate']>, { 'company_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'merged_into_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    args: WithFilters<ArgsOf<ApiDocument.operations['contacts.aggregate']>, { 'company_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'merged_into_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'do_not_contact': ['boolean', 'eq' | 'neq'] }>
     result: ResultOf<ApiDocument.operations['contacts.aggregate'], 200>
-    aggregate: { fields: { sum: never; avg: never; min: 'name' | 'created_at' | 'updated_at'; max: 'name' | 'created_at' | 'updated_at'; group_by: 'name' | 'company_id' | 'owner_id' | 'merged_into_id' | 'created_by' }; kinds: { 'name': 'text'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'company_id': 'uuid'; 'owner_id': 'uuid'; 'merged_into_id': 'uuid'; 'created_by': 'uuid' }; money: {  } }
+    aggregate: { fields: { sum: never; avg: never; min: 'name' | 'created_at' | 'updated_at'; max: 'name' | 'created_at' | 'updated_at'; group_by: 'name' | 'company_id' | 'owner_id' | 'merged_into_id' | 'created_by' | 'do_not_contact' }; kinds: { 'name': 'text'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'company_id': 'uuid'; 'owner_id': 'uuid'; 'merged_into_id': 'uuid'; 'created_by': 'uuid'; 'do_not_contact': 'boolean' }; money: {  } }
     proposable: false
     paginated: false
   }
@@ -9108,7 +9120,7 @@ export type BuiltInOperations = {
   'contacts.list': {
     namespace: 'contacts'
     method: 'list'
-    args: WithFilters<ArgsOf<ApiDocument.operations['contacts.list']>, { 'company_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'merged_into_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    args: WithFilters<ArgsOf<ApiDocument.operations['contacts.list']>, { 'company_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'merged_into_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'do_not_contact': ['boolean', 'eq' | 'neq'] }>
     result: ResultOf<ApiDocument.operations['contacts.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['contacts.list'], 200>>
     proposable: false

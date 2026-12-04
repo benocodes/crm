@@ -48,9 +48,7 @@ describe('contacts.do_not_contact (D12)', () => {
   })
 
   it.each([2, -1])('refuses %s on insert and update, naming contacts_do_not_contact', async (value) => {
-    expect(await insert(CONTACT, { do_not_contact: value })).toMatch(
-      /CHECK constraint failed: contacts_do_not_contact/,
-    )
+    expect(await insert(CONTACT, { do_not_contact: value })).toMatch(/CHECK constraint failed: contacts_do_not_contact/)
     expect(await insert(CONTACT)).toBeNull()
     expect(await attempt('UPDATE contacts SET do_not_contact = ?', value)).toMatch(
       /CHECK constraint failed: contacts_do_not_contact/,
@@ -59,7 +57,9 @@ describe('contacts.do_not_contact (D12)', () => {
 
   // SQLite checks NOT NULL before any CHECK, so a NULL is refused by the column's NOT NULL, which names the column.
   it('refuses NULL on insert and update', async () => {
-    expect(await insert(CONTACT, { do_not_contact: null })).toMatch(/NOT NULL constraint failed: contacts\.do_not_contact/)
+    expect(await insert(CONTACT, { do_not_contact: null })).toMatch(
+      /NOT NULL constraint failed: contacts\.do_not_contact/,
+    )
     expect(await insert(CONTACT)).toBeNull()
     expect(await attempt('UPDATE contacts SET do_not_contact = NULL')).toMatch(
       /NOT NULL constraint failed: contacts\.do_not_contact/,

@@ -217,7 +217,9 @@ describe('the manifest (D23)', () => {
       ['DB'],
       async ({ bindings }) => {
         const d1 = bindings.DB!
-        const expected = MIGRATIONS.map((m) => m.name)
+        // The manifest as far as this step: later migrations are their own proofs.
+        const names = MIGRATIONS.map((m) => m.name)
+        const expected = names.slice(0, names.indexOf(STEP_NAME) + 1)
         await buildMigrationPrefix(d1, MIGRATIONS_DIR, THROUGH)
         expect(expected).toContain(STEP_NAME)
         expect((await readMigrationState(d1, expected)).status).toBe('behind')

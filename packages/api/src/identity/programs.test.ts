@@ -98,6 +98,7 @@ describe.each(['postgres', 'd1'] as const)(
       merged_into_id: null,
       owner_id: null,
       additional_props: '{}',
+      do_not_contact: false,
       created_by: USER,
       created_at: AT,
       updated_at: AT,
