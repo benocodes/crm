@@ -123,11 +123,15 @@ export function engineSuite(engineName: EngineName): void {
             'channel',
             'direction',
             'occurred_at',
+            'origin',
+            'summary',
+            'external_ref',
             'thread_id',
             'message_id',
             'participants',
             'created_by',
             'created_at',
+            'updated_at',
           ].sort(),
         )
         expect(i.participants).toEqual([

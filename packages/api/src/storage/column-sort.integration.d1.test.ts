@@ -193,6 +193,10 @@ describe('derived compatibility through the column capability (CORE170 D8)', () 
 })
 
 describe('mail plan facts on real D1 tables (CORE170 D7)', () => {
+  const probe = z.object({ id: z.uuid(), created_at: z.string(), occurred_at: z.string() })
+  // [[CORE841]]: interactions has updated_at, so the sort convention adds it and that probe's record must carry it
+  const recordOf = (table: string) =>
+    table === 'interactions' ? (probe.extend({ updated_at: z.string() }) as unknown as typeof probe) : probe
   const mail = (table: 'messages' | 'interactions') =>
     withColumnSorts(
       definePreparedResource({
@@ -201,7 +205,7 @@ describe('mail plan facts on real D1 tables (CORE170 D7)', () => {
         eventName: 'mail',
         table,
         operations: ['list'],
-        record: z.object({ id: z.uuid(), created_at: z.string(), occurred_at: z.string() }),
+        record: recordOf(table),
         filters: { thread_id: { schema: z.uuid() } },
       }),
       ['occurred_at'],
