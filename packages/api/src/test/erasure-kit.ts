@@ -1,6 +1,7 @@
 // Test-only ([[CORE876]]): one D1 with two custom objects and extension references, the rows an erasure classification reads, and the classifier over it. Mail goes through the
 // capture program (so threads, interactions, participants and files are what capture writes); everything else is inserted directly.
 import { uuidv7, type D1Binding } from '@vibase/storage'
+import { d1Binding, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
 import { applySchemaFile } from '../custom/apply.js'
 import type { ObjectDeclaration } from '../custom/declaration.js'
 import type { ExtendDeclarations } from '../custom/extend.js'
@@ -8,7 +9,7 @@ import { defineCustomObject } from '../custom/resource.js'
 import { classifyErasure, type ErasureDefinitions } from '../erasures/classify.js'
 import { createBuiltIns } from '../resources/built-ins.js'
 import { captureMessage, runCapture, storedAttachment } from './capture-kit.js'
-import { openD1Engine, type Engine, type RawRow } from './engines.js'
+import { LINK, openD1Engine, type Engine, type RawRow } from './engines.js'
 
 export const MAILBOX_1 = '00000000-0000-7000-8000-0000000000c1'
 export const MAILBOX_2 = '00000000-0000-7000-8000-0000000000c2'
@@ -84,6 +85,15 @@ export interface ErasureKit {
   execution(over?: Record<string, unknown>): Promise<string>
   classify(contactId: string, binding?: D1Binding): ReturnType<typeof classifyErasure>
   all(sql: string, ...params: unknown[]): Promise<RawRow[]>
+  /** Inserts `rows` with one statement per 500, however many columns, so D1's parameter limit is never met. */
+  bulk(table: string, rows: Record<string, unknown>[]): Promise<void>
+  /** A binding that records each statement it sends in a batch, with the values it binds. */
+  recording(): { binding: D1Binding; sent: SentStatement[] }
+}
+
+export interface SentStatement {
+  sql: string
+  values: readonly unknown[]
 }
 
 export interface Mail {
@@ -141,6 +151,48 @@ export async function openErasureKit(
     definitions,
     all,
     close: () => e.close(),
+    bulk: async (table, rows) => {
+      for (let i = 0; i < rows.length; i += 500) {
+        const slice = rows.slice(i, i + 500)
+        const cols = Object.keys(slice[0]!)
+        await all(
+          `insert into "${table}" (${cols.map((c) => `"${c}"`).join(', ')}) select ${cols
+            .map((c) => `json_extract(value, '$.${c}')`)
+            .join(', ')} from json_each(?)`,
+          JSON.stringify(slice),
+        )
+      }
+    },
+    recording: () => {
+      const sent: SentStatement[] = []
+      const real = e.d1!
+      const seen = new WeakMap<object, SentStatement>()
+      const d1: D1Like = {
+        prepare(query: string) {
+          const p = real.prepare(query)
+          return {
+            bind: (...values: unknown[]) => {
+              const bound = p.bind(...values)
+              seen.set(bound, { sql: query, values })
+              return bound
+            },
+            run: () => p.run(),
+            all: () => p.all(),
+            first: () => p.first(),
+          } as D1PreparedLike
+        },
+        batch: (statements: D1PreparedLike[]) => {
+          for (const s of statements) sent.push(seen.get(s) ?? { sql: '', values: [] })
+          return real.batch(statements)
+        },
+      }
+      const binding = d1Binding(d1, {
+        organizationId: e.organizationId,
+        authProvider: LINK.authProvider,
+        authOrgId: LINK.authOrgId,
+      }) as D1Binding
+      return { binding, sent }
+    },
     reset: async () => {
       for (const at of new Set(columns)) {
         const [table, column] = at.split('.')

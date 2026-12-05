@@ -15,6 +15,8 @@ export function mintTestUserToken(args: {
   organizationId: string | null
   scopes: string[]
   kind?: 'user' | 'agent'
+  /** The workspace role of a signed-in session, when the operation judges one. */
+  role?: 'owner' | 'member'
 }): string {
   return `${b64('{"alg":"none"}')}.${b64(JSON.stringify(args))}.x`
 }
@@ -28,11 +30,13 @@ export function fakeUserAuthenticator(): UserAuthenticator {
         organizationId: string | null
         scopes: string[]
         kind?: 'user' | 'agent'
+        role?: 'owner' | 'member'
       }
       return {
         actor: { id: p.userId, kind: p.kind ?? 'user' },
         organizationId: p.organizationId,
         scopes: ScopeSet.closed(p.scopes, declared()),
+        ...(p.role ? { role: p.role } : {}),
       }
     },
   }

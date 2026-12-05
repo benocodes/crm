@@ -1,8 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { uuidv7, type D1Binding } from '@vibase/storage'
-import { d1Binding, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
+import { uuidv7 } from '@vibase/storage'
 import type { ObjectDeclaration } from '../custom/declaration.js'
-import { LINK } from '../test/engines.js'
 import { AT, EXTEND, OBJECTS, openErasureKit, sorted, type EarlierFile, type ErasureKit } from '../test/erasure-kit.js'
 
 // [[CORE876]] group 6 (876.2, 876.6): bounded on D1 and read-only. The schema has enough custom objects that one nested compound SELECT is needed (D1 allows 5 terms each).
@@ -62,50 +60,6 @@ beforeAll(async () => {
 }, 60_000)
 afterAll(() => kit.close())
 
-/** The binding, counting each statement it sends and the most parameters any of them binds. */
-function counting() {
-  const seen = { statements: 0, parameters: 0 }
-  const real = kit.e.d1!
-  const d1: D1Like = {
-    prepare(query: string) {
-      const p = real.prepare(query)
-      return {
-        bind: (...values: unknown[]) => {
-          seen.parameters = Math.max(seen.parameters, values.length)
-          return p.bind(...values)
-        },
-        run: () => p.run(),
-        all: () => p.all(),
-        first: () => p.first(),
-      } as D1PreparedLike
-    },
-    batch: (statements: D1PreparedLike[]) => {
-      seen.statements += statements.length
-      return real.batch(statements)
-    },
-  }
-  const binding = d1Binding(d1, {
-    organizationId: kit.e.organizationId,
-    authProvider: LINK.authProvider,
-    authOrgId: LINK.authOrgId,
-  }) as D1Binding
-  return { binding, seen }
-}
-
-/** Inserts `rows` with one statement per 500, however many columns. */
-async function bulk(table: string, rows: Record<string, unknown>[]) {
-  for (let i = 0; i < rows.length; i += 500) {
-    const slice = rows.slice(i, i + 500)
-    const cols = Object.keys(slice[0]!)
-    await kit.all(
-      `insert into "${table}" (${cols.map((c) => `"${c}"`).join(', ')}) select ${cols
-        .map((c) => `json_extract(value, '$.${c}')`)
-        .join(', ')} from json_each(?)`,
-      JSON.stringify(slice),
-    )
-  }
-}
-
 /** A person with `threads` threads only with the owner, `identities` identities spread over merged contacts, and one of everything per thread. */
 async function seed(threads: number, identities: number) {
   const { own } = await kit.reset()
@@ -114,12 +68,12 @@ async function seed(threads: number, identities: number) {
   const person = await kit.contact('Ann')
   const tombstones = Array.from({ length: identities - 1 }, () => uuidv7())
   if (tombstones.length > 0)
-    await bulk(
+    await kit.bulk(
       'contacts',
       tombstones.map((id) => ({ id, name: 'Old', deleted_at: AT, merged_into_id: person, ...stamped })),
     )
   const ids = Array.from({ length: identities }, () => uuidv7())
-  await bulk(
+  await kit.bulk(
     'identities',
     ids.map((id, i) => ({
       id,
@@ -140,11 +94,11 @@ async function seed(threads: number, identities: number) {
     project: uuidv7(),
     contract: uuidv7(),
   }))
-  await bulk(
+  await kit.bulk(
     'threads',
     rows.map((r) => ({ id: r.thread, channel: 'email', subject: 'S', ...by })),
   )
-  await bulk(
+  await kit.bulk(
     'messages',
     rows.map((r, i) => ({
       id: r.message,
@@ -159,7 +113,7 @@ async function seed(threads: number, identities: number) {
       ...by,
     })),
   )
-  await bulk(
+  await kit.bulk(
     'interactions',
     rows.flatMap((r) => [
       {
@@ -188,7 +142,7 @@ async function seed(threads: number, identities: number) {
       },
     ]),
   )
-  await bulk(
+  await kit.bulk(
     'interaction_participants',
     rows.flatMap((r, i) => {
       const identity = ids[i % identities]!
@@ -198,27 +152,27 @@ async function seed(threads: number, identities: number) {
       ])
     }),
   )
-  await bulk(
+  await kit.bulk(
     'notes',
     rows.map((r) => ({ id: r.note, content: 'n', ...stamped })),
   )
-  await bulk(
+  await kit.bulk(
     'tasks',
     rows.map((r) => ({ id: r.task, title: 't', contact__c: person, old_contact__c: person, ...stamped })),
   )
   // The archived table names the person on every row and every second task, which is then kept.
-  await bulk(
+  await kit.bulk(
     'old__c',
     rows.map((r, i) => ({ id: uuidv7(), who: person, task: i % 2 === 0 ? r.task : null, ...stamped })),
   )
-  await bulk(
+  await kit.bulk(
     'thing_0__c',
     rows.map((r) => ({ id: r.contract, signer: person, ...stamped })),
   )
   // One chain, `threads` long: the first signs the person, each later one requires the one before it.
   const bystander = await kit.contact('Bob')
   const chain = rows.map(() => uuidv7())
-  await bulk(
+  await kit.bulk(
     'chain__c',
     chain.map((id, i) => ({
       id,
@@ -227,11 +181,11 @@ async function seed(threads: number, identities: number) {
       ...stamped,
     })),
   )
-  await bulk(
+  await kit.bulk(
     'thing_29__c',
     rows.map((r) => ({ id: r.project, signer: person, ...stamped })),
   )
-  await bulk(
+  await kit.bulk(
     'associations',
     rows.map((r) => ({
       id: uuidv7(),
@@ -253,11 +207,11 @@ async function seed(threads: number, identities: number) {
     tag: uuidv7(),
     project: uuidv7(),
   }))
-  await bulk(
+  await kit.bulk(
     'threads',
     withOthers.map((r) => ({ id: r.thread, channel: 'email', subject: 'Shared', ...by })),
   )
-  await bulk(
+  await kit.bulk(
     'messages',
     withOthers.map((r, i) => ({
       id: r.message,
@@ -281,11 +235,11 @@ async function seed(threads: number, identities: number) {
     occurred_at: AT,
     ...stamped,
   }
-  await bulk(
+  await kit.bulk(
     'interactions',
     withOthers.map((r) => ({ id: r.interaction, thread_id: r.thread, message_id: r.message, ...captured })),
   )
-  await bulk(
+  await kit.bulk(
     'interactions',
     withOthers.map((r) => ({
       id: r.logged,
@@ -297,7 +251,7 @@ async function seed(threads: number, identities: number) {
       summary: 'Coffee',
     })),
   )
-  await bulk(
+  await kit.bulk(
     'interaction_participants',
     withOthers.flatMap((r) =>
       [r.interaction, r.logged].flatMap((interaction_id) => [
@@ -306,15 +260,15 @@ async function seed(threads: number, identities: number) {
       ]),
     ),
   )
-  await bulk(
+  await kit.bulk(
     'tags',
     withOthers.map((r, i) => ({ id: r.tag, name: `tag ${i}`, ...stamped })),
   )
-  await bulk(
+  await kit.bulk(
     'thing_1__c',
     withOthers.map((r) => ({ id: r.project, signer: bystander, label: 'Kept', ...stamped })),
   )
-  await bulk(
+  await kit.bulk(
     'associations',
     withOthers.flatMap((r) => [
       {
@@ -354,7 +308,7 @@ async function snapshot() {
 describe('bounded on D1', () => {
   it(`sends as many statements for ${THREADS} threads and ${IDENTITIES} identities as for one thread, none binding over 100 parameters`, async () => {
     const small = await seed(1, 1)
-    const first = counting()
+    const first = kit.recording()
     const one = await kit.classify(small.person, first.binding)
     expect(one.unless_kept.threads).toHaveLength(1)
     expect(new Set(one.review.map((r) => r.type))).toEqual(
@@ -362,12 +316,12 @@ describe('bounded on D1', () => {
     )
 
     const large = await seed(THREADS, IDENTITIES)
-    const second = counting()
+    const second = kit.recording()
     const c = await kit.classify(large.person, second.binding)
 
-    expect(first.seen.statements).toBeGreaterThan(0)
-    expect(second.seen.statements).toBe(first.seen.statements)
-    expect(second.seen.parameters).toBeLessThanOrEqual(100)
+    expect(first.sent.length).toBeGreaterThan(0)
+    expect(second.sent.length).toBe(first.sent.length)
+    expect(Math.max(...second.sent.map((s) => s.values.length))).toBeLessThanOrEqual(100)
     expect(c.person.contacts).toHaveLength(IDENTITIES)
     expect(c.person.identities).toHaveLength(IDENTITIES)
     expect(c.always.contacts).toHaveLength(IDENTITIES)
