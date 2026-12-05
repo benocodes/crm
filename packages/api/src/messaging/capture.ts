@@ -110,24 +110,27 @@ export interface CaptureInput {
   contact_creation?: ContactCreation
   /**
    * [[CHN864]] P5: `purgeMark` as it was read before this chunk's content was written, or its existing messages judged. The unit then refuses to insert
-   * a message when a purge has removed anything since: that content may have been deleted. Absent (a form submission, whose content key no purge can
-   * hold): only the pending keys are checked.
+   * a message when a purge or an erasure has removed anything since: that content may have been deleted. Absent (a form submission, whose content key
+   * no job can hold): only the pending keys are checked.
    */
   purge_mark?: number
 }
 
 /**
- * The purge mark ([[CHN864]] P5): how many messages and files purges have removed so far. It only grows, and every chunk that records a key to delete
- * raises it in the same unit. D1 only.
+ * The purge mark ([[CHN864]] P5, [[CORE875]] D24): how many messages and files purges and erasures have removed so far. It only grows, and every chunk
+ * that records a key to delete raises it in the same unit. D1 only.
  */
-export const purgeMark = (qc: QueryContext) =>
-  qc.db
-    .selectFrom('connection_purges')
-    .select(
-      sql<number>`coalesce(sum(coalesce(json_extract("connection_purges"."progress", '$.messages_removed'), 0) + coalesce(json_extract("connection_purges"."progress", '$.files_removed'), 0)), 0)`.as(
-        'mark',
-      ),
-    )
+export const purgeMark = (qc: QueryContext) => {
+  const removed = (table: 'connection_purges' | 'erasures') =>
+    qc.db
+      .selectFrom(table)
+      .select(
+        sql<number>`coalesce(sum(coalesce(json_extract(${sql.ref(`${table}.progress`)}, '$.messages_removed'), 0) + coalesce(json_extract(${sql.ref(`${table}.progress`)}, '$.files_removed'), 0)), 0)`.as(
+          'mark',
+        ),
+      )
+  return qc.db.selectNoFrom(sql<number>`${removed('connection_purges')} + ${removed('erasures')}`.as('mark'))
+}
 export interface CaptureResult {
   /** In sorted order. */
   captured: Array<{
@@ -506,15 +509,16 @@ export function recordMessages(
         source.kind === 'connection' && qc.dialect === 'd1'
           ? sql<SqlBool>` and exists (select 1 from "connections" where "connections"."id" = ${source.id} and "connections"."deleted_at" is null)`
           : sql<SqlBool>``
-      // [[CHN857]] D16, CHN864 P4: no key this unit would reference is one a purge has yet to delete. P5: nor has a purge removed anything since the
-      // content was written. D1 only, like the purge tables.
+      // [[CHN857]] D16, CHN864 P4, [[CORE875]] D24: no key this unit would reference is one a purge or an erasure has yet to delete. P5: nor has either
+      // removed anything since the content was written. A race guard, not a refusal of the person (875.64). D1 only, like the job tables.
       const referenced = [
         ...fresh.flatMap((r) => (r.m.content_key === null ? [] : [r.m.content_key])),
         ...fileRows.map((f) => f.storage_key),
       ]
       const nonePending =
         qc.dialect === 'd1'
-          ? sql<SqlBool>` and not exists (select 1 from "connection_purge_objects" where ${memberOf(qc, 'connection_purge_objects', 'key', referenced)})`
+          ? sql<SqlBool>` and not exists (select 1 from "connection_purge_objects" where ${memberOf(qc, 'connection_purge_objects', 'key', referenced)})
+              and not exists (select 1 from "erasure_objects" where ${memberOf(qc, 'erasure_objects', 'key', referenced)})`
           : sql<SqlBool>``
       const noPurgeSince =
         qc.dialect === 'd1' && input.purge_mark !== undefined && fresh.length > 0

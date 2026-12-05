@@ -219,4 +219,14 @@ describe('a removed record is judged from its missing row as before', () => {
     expect(await exists('notes', deletedOnProject)).toBe(true)
     expect(await exists('notes', deletedOnTask)).toBe(true)
   })
+
+  it('a record removed with no conversation of the person linked anywhere is remembered by its link alone', async () => {
+    const contract = await kit.custom('contracts__c', { signer: contact })
+    await kit.link(['companies', company], ['contracts__c', contract])
+    const onContract = await kit.note()
+    await kit.link(['contracts__c', contract], ['notes', onContract])
+    await stepwise(await queue(), 1)
+    expect(await exists('notes', onContract)).toBe(false)
+    expect(await liveLinks([contract, onContract])).toBe(0)
+  })
 })

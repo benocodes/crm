@@ -1,8 +1,8 @@
 -- [[CORE875]] D17: the record of an erasure and its pending R2 keys; the delete guards on `contacts` and `identities`;
 -- FTS5 `secure-delete` on the five search indexes. Nothing writes the new tables or hard-deletes a contact yet (#878, #879).
 
--- One erasure of one person. `contact_id` has no foreign key: the engine hard-deletes the contact and the record stays. The shapes of `kept`,
--- `erased_from_review` and `counts` entries are the operations' to check. The lease, `progress` and the last error are the engine's machinery.
+-- One erasure of one person. `contact_id` has no foreign key: the engine hard-deletes the contact and the record stays. The shapes of `kept` and
+-- `erased_from_review` entries are the operations' to check. The lease, `progress` and the last error are the engine's machinery.
 
 CREATE TABLE erasures (
   id TEXT PRIMARY KEY NOT NULL
@@ -11,10 +11,9 @@ CREATE TABLE erasures (
     CONSTRAINT erasures_contact_id_uuid CHECK (length(contact_id) = 36 AND contact_id NOT GLOB '*[^0-9a-f-]*' AND substr(contact_id, 9, 1) = '-' AND substr(contact_id, 14, 1) = '-' AND substr(contact_id, 19, 1) = '-' AND substr(contact_id, 24, 1) = '-'),
   contact_ids TEXT NOT NULL CONSTRAINT erasures_contact_ids CHECK (json_valid(contact_ids) AND json_type(contact_ids) = 'array' AND json_array_length(contact_ids) > 0),
   identity_ids TEXT NOT NULL CONSTRAINT erasures_identity_ids CHECK (json_valid(identity_ids) AND json_type(identity_ids) = 'array'),
-  status TEXT NOT NULL CONSTRAINT erasures_status CHECK (status IN ('queued', 'running', 'done')),
+  status TEXT NOT NULL CONSTRAINT erasures_status CHECK (status IN ('queued', 'done')),
   kept TEXT NOT NULL DEFAULT '[]' CONSTRAINT erasures_kept CHECK (json_valid(kept) AND json_type(kept) = 'array'),
   erased_from_review TEXT NOT NULL DEFAULT '[]' CONSTRAINT erasures_erased_from_review CHECK (json_valid(erased_from_review) AND json_type(erased_from_review) = 'array'),
-  counts TEXT CONSTRAINT erasures_counts CHECK (counts IS NULL OR (json_valid(counts) AND json_type(counts) = 'object')),
   progress TEXT NOT NULL DEFAULT '{}' CONSTRAINT erasures_progress CHECK (json_valid(progress) AND json_type(progress) = 'object'),
   lease_until TEXT CONSTRAINT erasures_lease_until_timestamp CHECK (lease_until IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', lease_until) = lease_until, 0))),
   lease_token TEXT,
@@ -25,7 +24,6 @@ CREATE TABLE erasures (
   created_at TEXT NOT NULL CONSTRAINT erasures_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   updated_at TEXT NOT NULL CONSTRAINT erasures_updated_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = updated_at, 0)),
   CONSTRAINT erasures_contact_ids_first CHECK (coalesce(json_extract(contact_ids, '$[0]') = contact_id, 0)),
-  CONSTRAINT erasures_counts_when_done CHECK ((status = 'done') = (counts IS NOT NULL)),
   CONSTRAINT erasures_finished_when_done CHECK ((status = 'done') = (finished_at IS NOT NULL))
 ) STRICT;
 

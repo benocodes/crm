@@ -46,7 +46,7 @@ export const HIDDEN_TABLES: readonly string[] = [
   // [[CHN858]]: the purge's staging and its pending R2 keys are machinery; the purge record itself is a resource ([[CHN860]]).
   'purge_staged',
   'connection_purge_objects',
-  // [[CORE875]] P6: the erasure record and its pending R2 keys are machinery until #879 makes `erasures` a resource.
+  // [[CORE875]] P6: the erasure record and its pending R2 keys are machinery until #897 makes `erasures` a resource.
   'erasures',
   'erasure_objects',
 ]

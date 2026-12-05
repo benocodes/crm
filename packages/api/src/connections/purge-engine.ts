@@ -32,10 +32,10 @@ import {
 } from '@vibase/storage'
 import { actionRequests } from '../action-requests/definition.js'
 import { associations } from '../associations/definition.js'
-import { fileBlobKey } from '../messaging/r2-keys.js'
 import type { ObjectStore } from '../objects/store.js'
 import { eventSetStatement } from '../outbox.js'
 import {
+  deleteRecordedObjects,
   detachRequests,
   fingerprinted,
   fingerprintOf,
@@ -56,8 +56,6 @@ export const PURGE_CHUNK_SIZE = 25
 
 /** The most `connection_purge_objects` rows one `runPurgeObjects` call takes. */
 export const PURGE_OBJECT_KEYS = 25
-/** R2 deletes at most 1000 keys a call. */
-const DELETE_KEYS = 1000
 
 /** Where the engine stopped: the phase the next chunk would work in, or `rows_done` when no row is left to remove or detach. */
 export type PurgePhase = 'messages' | 'threads' | 'rows_done'
@@ -846,10 +844,8 @@ export async function runPurgeObjects(
   if (phase !== 'rows_done') return { phase }
   const keys = (await execute(binding, identity, pendingKeys(purgeId, options.maxKeys ?? PURGE_OBJECT_KEYS))).value
   for (const { key, kind } of keys) {
-    // The slash keeps a listing inside this message's prefix.
-    const found = kind === 'blob' ? [fileBlobKey(key)] : await objects.list(`${key}/`)
-    for (let at = 0; at < found.length; at += DELETE_KEYS) await objects.delete(found.slice(at, at + DELETE_KEYS))
-    await execute(binding, identity, forgetKey(purgeId, key, found.length))
+    const deleted = await deleteRecordedObjects(objects, { key, kind })
+    await execute(binding, identity, forgetKey(purgeId, key, deleted))
   }
   const left = (await execute(binding, identity, pendingKeys(purgeId, 1))).value
   return { phase: left.length > 0 ? 'objects' : 'done' }

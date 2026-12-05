@@ -484,6 +484,20 @@ export function recordTables(
   }))
 }
 
+/** The declared required references of a custom object that can make a record of it one D4 erases: to a contact or to a custom record. */
+function requiredEdges(def: ErasureDefinitions['definitions'][number]): { column: string; target: string }[] {
+  return Object.entries(def.declaration?.fields ?? {}).flatMap(([column, field]) => {
+    const target = field.kind === 'reference' ? field.target! : ''
+    return field.required === true && (target === 'contacts' || isCustom(target)) ? [{ column, target }] : []
+  })
+}
+
+/**
+ * The tables whose records D4 can erase. D5 never erases one of them: the required reference of a record D4 leaves names a record that stays.
+ */
+export const requiredTables = ({ definitions }: ErasureDefinitions): string[] =>
+  definitions.filter((def) => requiredEdges(def).length > 0).map((def) => String(def.table))
+
 /**
  * D4 and D28 (b): the custom records with a REQUIRED reference to an erased contact, or to such a record, at any depth, live or soft-deleted. A recursive
  * read over one edge list, so the statements do not grow with the depth; `union` drops what was already found, so a ring ends. A built-in's extension
@@ -497,9 +511,7 @@ export function requiredRecords(
   // The terms are built from a handle with no `with`: Kysely would repeat the clause inside each of them.
   const db = loose(qc)
   const terms = definitions.flatMap((def) =>
-    Object.entries(def.declaration?.fields ?? {}).flatMap(([column, field]) => {
-      const target = field.kind === 'reference' ? field.target! : ''
-      if (field.required !== true || !(target === 'contacts' || isCustom(target))) return []
+    requiredEdges(def).flatMap(({ column, target }) => {
       const table = String(def.table)
       return [
         db

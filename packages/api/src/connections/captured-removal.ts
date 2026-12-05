@@ -17,6 +17,8 @@ import {
   type Step,
 } from '@vibase/storage'
 import { actionRequests } from '../action-requests/definition.js'
+import { fileBlobKey } from '../messaging/r2-keys.js'
+import type { ObjectStore } from '../objects/store.js'
 import { eventSetStatement } from '../outbox.js'
 import { afterOf, columnsOf, toRecord } from '../storage/crud.js'
 import { columnKindsOf, type PreparedResource } from '../storage/definition.js'
@@ -179,4 +181,21 @@ export function objectKeys(
       sql<boolean>`not exists (select 1 from "files" where "files"."sha256" = "k"."sha256" and "files"."storage_key" = "k"."key")`,
     )
   return q
+}
+
+/** R2 deletes at most 1000 keys a call. */
+const DELETE_KEYS = 1000
+
+/**
+ * [[CHN857]] D16: deletes what one recorded key of either job names, and answers how many objects that was. A `message_prefix` is every object listed
+ * under `<key>/`, a `blob` the one object of that `files.storage_key`. It resolves only once R2 has confirmed, so the caller may then forget the key.
+ */
+export async function deleteRecordedObjects(
+  objects: ObjectStore,
+  { key, kind }: { key: string; kind: 'message_prefix' | 'blob' },
+): Promise<number> {
+  // The slash keeps a listing inside this message's prefix.
+  const found = kind === 'blob' ? [fileBlobKey(key)] : await objects.list(`${key}/`)
+  for (let at = 0; at < found.length; at += DELETE_KEYS) await objects.delete(found.slice(at, at + DELETE_KEYS))
+  return found.length
 }
