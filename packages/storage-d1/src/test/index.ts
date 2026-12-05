@@ -181,7 +181,6 @@ export async function clearD1(d1: D1Like): Promise<void> {
     'thread_sources',
     'forms',
     // the erasure tables: the children of `erasures` first ([[CORE875]])
-    'erased_addresses',
     'erasure_objects',
     'erasures',
     // the purge tables name connections: objects first ([[CHN858]])

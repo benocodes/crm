@@ -1,6 +1,5 @@
--- [[CORE875]] D17: the record of an erasure, its pending R2 keys and the suppression table; the delete guards on `contacts` and `identities`;
--- FTS5 `secure-delete` on the five search indexes. Nothing writes the new tables or hard-deletes a contact yet (#877 to #879).
--- Genesis and 0002 to 0004 are frozen.
+-- [[CORE875]] D17: the record of an erasure and its pending R2 keys; the delete guards on `contacts` and `identities`;
+-- FTS5 `secure-delete` on the five search indexes. Nothing writes the new tables or hard-deletes a contact yet (#878, #879).
 
 -- One erasure of one person. `contact_id` has no foreign key: the engine hard-deletes the contact and the record stays. The shapes of `kept`,
 -- `erased_from_review` and `counts` entries are the operations' to check. The lease, `progress` and the last error are the engine's machinery.
@@ -40,14 +39,6 @@ CREATE TABLE erasure_objects (
   kind TEXT NOT NULL CONSTRAINT erasure_objects_kind CHECK (kind IN ('message_prefix', 'blob')),
   PRIMARY KEY (erasure_id, "key"),
   CONSTRAINT erasure_objects_erasure_fk FOREIGN KEY (erasure_id) REFERENCES erasures (id)
-) STRICT;
-
--- Suppression ([[CORE875]] D20): a hash of an erased address, never the address.
-CREATE TABLE erased_addresses (
-  hash TEXT PRIMARY KEY NOT NULL CONSTRAINT erased_addresses_hash CHECK (length(hash) = 64 AND hash NOT GLOB '*[^0-9a-f]*'),
-  erasure_id TEXT NOT NULL,
-  created_at TEXT NOT NULL CONSTRAINT erased_addresses_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
-  CONSTRAINT erased_addresses_erasure_fk FOREIGN KEY (erasure_id) REFERENCES erasures (id)
 ) STRICT;
 
 -- A contact or an identity is hard-deleted only for an id staged in the same unit, as captured rows are (0004). Soft deletes, updates and merges are untouched.
