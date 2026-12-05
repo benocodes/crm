@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { uuidv7 } from '@vibase/storage'
 import type { ObjectDeclaration } from '../custom/declaration.js'
+import { listByType } from './classify.js'
 import { AT, EXTEND, OBJECTS, openErasureKit, sorted, type EarlierFile, type ErasureKit } from '../test/erasure-kit.js'
 
 // [[CORE876]] group 6 (876.2, 876.6): bounded on D1 and read-only. The schema has enough custom objects that one nested compound SELECT is needed (D1 allows 5 terms each).
@@ -348,7 +349,9 @@ describe('bounded on D1', () => {
     // Every review item, each with its title: the messages and logged interactions with others, the tags and the custom records linked to the person, and the kept tasks
     // (every second one), whose reference to the person is to be set to null.
     expect(c.review).toHaveLength(THREADS * 4 + THREADS / 2)
-    expect(new Set(c.review.map((r) => `${r.type}:${r.title?.replace(/ \d+$/, '')}:${r.erasable}`))).toEqual(
+    const shape = (r: (typeof c.review)[number]) => `${r.type}:${r.title?.replace(/ \d+$/, '') ?? null}:${r.erasable}`
+    const listed = listByType(c.review).flatMap((l) => l.items)
+    expect(new Set(listed.map(shape))).toEqual(
       new Set([
         'messages:Shared:true',
         'interactions:Coffee:true',
@@ -358,7 +361,11 @@ describe('bounded on D1', () => {
         'tasks:t:false',
       ]),
     )
-    expect(Object.keys(c.titles).length).toBeGreaterThan(THREADS * 4)
+    // 875.75: every item is judged, and titles are read for the 500 listed of each type only.
+    expect(listed).toHaveLength(500 * 4 + THREADS / 2)
+    expect(c.review.filter((r) => r.title === null)).toHaveLength(c.review.length - listed.length)
+    // Contacts, identities and the 300 tasks fit; the two required chains, threads, logged touches, notes and projects are cut.
+    expect(Object.keys(c.titles)).toHaveLength(IDENTITIES * 2 + THREADS / 2 + 500 * 6)
     expect(c.titles[`threads:${large.rows[0]!.thread}`]).toBe('S')
   }, 60_000)
 })

@@ -1,6 +1,6 @@
 // Test-only ([[CORE876]]): one D1 with two custom objects and extension references, the rows an erasure classification reads, and the classifier over it. Mail goes through the
 // capture program (so threads, interactions, participants and files are what capture writes); everything else is inserted directly.
-import { uuidv7, type D1Binding } from '@vibase/storage'
+import { execute, uuidv7, type D1Binding } from '@vibase/storage'
 import { d1Binding, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
 import { applySchemaFile } from '../custom/apply.js'
 import type { ObjectDeclaration } from '../custom/declaration.js'
@@ -313,7 +313,11 @@ export async function openErasureKit(
         next_attempt_at: AT,
         ...over,
       }),
-    classify: (contactId, binding) => classifyErasure(binding ?? (e.binding as D1Binding), contactId, definitions),
+    classify: (contactId, binding) => {
+      const on = binding ?? (e.binding as D1Binding)
+      const identity = { kind: 'internal', organizationId: on.organizationId } as const
+      return classifyErasure(async (program) => (await execute(on, identity, program)).value, contactId, definitions)
+    },
   }
   return kit
 }
