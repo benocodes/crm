@@ -5888,6 +5888,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/meta/v1/erasures/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Show what erasing a person’s data would do
+         * @description Shows what erasing one person would do, and writes nothing. Send contact_id. A contact merged into another is not the person: preview the survivor. Who may call it: a workspace owner, a person in a signed-in session, with contacts:write. Refusals: 401 without a credential; agents (API keys and agent accounts) 403 user_required; MCP connectors and the vibase CLI, like every token issued to an OAuth client, 403 session_required; a member who is not a workspace owner 403 owner_required; 404 not_found for an unknown contact; 409 contact_merged, naming the survivor. It cannot be proposed. On an instance with no signed-in people (--auth none) it is unavailable. Out of reach of an erasure: D1 Time Travel can restore the database to a point before it until its retention lapses (up to 30 days on Workers Paid, 7 on Free), and a restore to before an erasure brings the person back and loses the record of it, so it has to be repeated. The mailbox at Google, agents’ own stores and webhook payloads already delivered are untouched. R2 keeps no versions (the buckets Vibase uses turn none on). A removed row’s bytes may stay in free database pages until reused. Left to you: Vibase does not search free text for the person, so find and remove mentions of them yourself (in notes, tasks, deals, companies, custom fields and the text of kept messages). Delete the person’s data in Gmail and in every other system that feeds Vibase or holds a copy. Mail left in Gmail can be captured again by a later sync or reconnect, and new mail with them is captured as anyone’s. An opt-out on the contact (do not contact) and a blocked-sender entry for their address are erased with them, so they no longer stop mail or sends. A custom record that requires the person’s contact (a required reference, at any depth) is erased with them, and each one is listed.
+         */
+        post: operations["erasures.preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meta/v1/me": {
         parameters: {
             query?: never;
@@ -8583,6 +8603,133 @@ export interface operations {
             };
         };
     };
+    "erasures.preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The contact to erase, live or deleted. */
+                    contact_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The person: this contact, every contact merged into it, and their identities. */
+                        person: {
+                            /** Format: uuid */
+                            contact_id: string;
+                            name: string | null;
+                            contacts: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            }[];
+                            identities: {
+                                /** Format: uuid */
+                                id: string;
+                                kind: string;
+                                value: string;
+                            }[];
+                        };
+                        /** @description Your own identities found in their conversations. */
+                        team: {
+                            /** Format: uuid */
+                            identity_id: string;
+                            kind: string;
+                            value: string;
+                        }[];
+                        /** @description The other people’s identities found there. Mark a teammate’s address as your own and preview again. */
+                        outside: {
+                            /** Format: uuid */
+                            identity_id: string;
+                            kind: string;
+                            value: string;
+                            /** Format: uuid */
+                            contact_id: string | null;
+                            contact_name: string | null;
+                        }[];
+                        /** @description What will be erased, by record type. */
+                        erase: {
+                            /** @description The record type: contacts, threads, notes, a custom object and so on. */
+                            type: string;
+                            /** @description At most 500, ordered by id. Only a listed item can be kept or marked for erasure. */
+                            items: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @description A subject, a note’s title or first line, a record’s name; null when it has none. */
+                                title: string | null;
+                                /** @description False: always erased. True: erased unless the owner keeps it. */
+                                keepable: boolean;
+                            }[];
+                            /** @description True when this type has more items than are listed; counts has them all. */
+                            truncated: boolean;
+                        }[];
+                        /** @description Kept: conversations and touches with others, and the requests and executions naming the person. */
+                        keep_counts: {
+                            threads: number;
+                            interactions: number;
+                            action_requests: number;
+                            action_executions: number;
+                        };
+                        /** @description Kept unless the owner marks an item: what the person took part in or was linked to. */
+                        review: {
+                            /** @description The record type: contacts, threads, notes, a custom object and so on. */
+                            type: string;
+                            /** @description At most 500, ordered by id. Only a listed item can be kept or marked for erasure. */
+                            items: {
+                                /** Format: uuid */
+                                id: string;
+                                reasons: ("participant" | "linked")[];
+                                /** @description Whether the owner may mark it for erasure. */
+                                erasable: boolean;
+                                /** @description A subject, a note’s title or first line, a record’s name; null when it has none. */
+                                title: string | null;
+                            }[];
+                            /** @description True when this type has more items than are listed; counts has them all. */
+                            truncated: boolean;
+                        }[];
+                        /** @description True when any review type is truncated. */
+                        review_truncated: boolean;
+                        /** @description Complete numbers, whatever is listed: erase_<type>, review_<type>, review_reason_participant, review_reason_linked, participants, links, blocked_senders (a block on their address is erased too), anchored_requests, references_to_null, keep_threads, keep_interactions, keep_action_requests, keep_action_executions. */
+                        counts: {
+                            [key: string]: number;
+                        };
+                        /** @description What stands in the way: references held by an archived field or object (declare it again), and a connection using one of their addresses (detach the address from the contact and mark it your own). */
+                        blockers: {
+                            archived_references: {
+                                object: string;
+                                field: string;
+                                count: number;
+                            }[];
+                            connections: {
+                                /** Format: uuid */
+                                identity_id: string;
+                                /** Format: uuid */
+                                connection_id: string;
+                            }[];
+                        };
+                        /** @description Unfinished mailbox purges and erasures, which would run first. */
+                        queued_ahead: {
+                            purges: number;
+                            erasures: number;
+                        };
+                    };
+                };
+            };
+        };
+    };
     "me.get": {
         parameters: {
             query?: never;
@@ -9578,6 +9725,14 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['deals.update']>
     result: ResultOf<ApiDocument.operations['deals.update'], 200>
     proposable: true
+    paginated: false
+  }
+  'erasures.preview': {
+    namespace: 'erasures'
+    method: 'preview'
+    args: ArgsOf<MetaDocument.operations['erasures.preview']>
+    result: ResultOf<MetaDocument.operations['erasures.preview'], 200>
+    proposable: false
     paginated: false
   }
   'events.get': {
