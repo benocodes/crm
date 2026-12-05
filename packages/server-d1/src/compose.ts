@@ -12,9 +12,9 @@ import {
   railTick,
   dispatchWebhooks,
   PURGE_TICK_CHUNK_SIZE,
-  PURGE_TICK_MAX_KEYS,
-  runNextPurge,
-  type PurgeRunResult,
+  JOB_TICK_MAX_KEYS,
+  runNextJob,
+  type JobRunResult,
   googleRecording,
   SCOPE_POLICY,
   createApp,
@@ -220,8 +220,8 @@ export interface D1WorkerEnv {
 export const PURGE_REQUEST_COST = 24
 
 /** One line for one run of the purge: the outcome, and the purge's id and error code; never an address or content ([[CHN868]] 860.20). */
-function logPurgeRun(prefix: string, out: PurgeRunResult): void {
-  const id = 'purge_id' in out ? ` ${out.purge_id}` : ''
+function logPurgeRun(prefix: string, out: JobRunResult): void {
+  const id = 'job_id' in out ? ` ${out.job_id}` : ''
   const code = out.outcome === 'failed' ? ` (${out.code})` : ''
   const line = `${prefix}: purge ${out.outcome}${id}${code}`
   if (out.outcome === 'failed' || out.outcome === 'lease_lost') console.error(line)
@@ -519,14 +519,14 @@ export function composeD1Worker(
     const prefix = '[kick] connections.purge'
     try {
       const budget = new TickBudget(parseTickBudget(vars.CRON_TICK_BUDGET).limit - PURGE_REQUEST_COST)
-      const out = await runNextPurge({
+      const out = await runNextJob({
         binding: d1Binding(countD1(env.DB, budget), binding),
         objects: r2ObjectStore(countCalls(env.BODIES!, ['list', 'delete'], budget)),
         clock,
         newId,
         budget,
         chunkSize: PURGE_TICK_CHUNK_SIZE,
-        maxKeys: PURGE_TICK_MAX_KEYS,
+        maxKeys: JOB_TICK_MAX_KEYS,
       })
       logPurgeRun(prefix, out)
     } catch (err) {
@@ -1067,14 +1067,14 @@ export function composeD1Worker(
     if (!env.BODIES) console.log(`[cron] ${controller.cron}: purge skipped, the BODIES bucket is missing`)
     else {
       try {
-        const out = await runNextPurge({
+        const out = await runNextJob({
           binding: found.binding,
           objects: r2ObjectStore(countCalls(env.BODIES, ['list', 'delete'], budget)),
           clock,
           newId,
           budget: budget.slice(Math.floor(budget.remaining() / 2)),
           chunkSize: PURGE_TICK_CHUNK_SIZE,
-          maxKeys: PURGE_TICK_MAX_KEYS,
+          maxKeys: JOB_TICK_MAX_KEYS,
         })
         logPurgeRun(`[cron] ${controller.cron}`, out)
       } catch (err) {

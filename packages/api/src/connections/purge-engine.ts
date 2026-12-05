@@ -1,5 +1,5 @@
 // [[CHN859]], [[CHN864]] ([[CHN857]] D5 to D9, D14 to D16): the purge engine. DESTRUCTIVE and irreversible: it deletes captured mail and its objects.
-// Its one caller is the purge runner (`purge-runner.ts`). Given a queued `connection_purges` record, `runPurge` removes, in bounded chunks, the
+// Its one caller is the shared job runner (`jobs/job-runner.ts`). Given a queued `connection_purges` record, `runPurge` removes, in bounded chunks, the
 // rows the mailbox (every connection row of the record's `provider` and `account_id`) alone brought, detaches what another mailbox or a form also
 // holds, and keeps every contact, identity and everything a person wrote. The R2 keys to delete go to `connection_purge_objects`; `runPurgeObjects`
 // then deletes them. Both assume ONE run of a purge at a time (the runner's lease).

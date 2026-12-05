@@ -50,7 +50,7 @@ export type ConnectionPurgeRecord = z.infer<typeof record>
 
 /**
  * The record of a mailbox purge ([[CHN857]] D18, [[CHN860]]): read-only here, under `connections:read`. Its writer is the purge runner
- * (`connections/purge-runner.ts`); the table's `progress`, lease and error columns are machinery, not fields of the record, so no read, filter, sort
+ * (`jobs/job-runner.ts`); the table's `progress`, lease and error columns are machinery, not fields of the record, so no read, filter, sort
  * or event carries them. D1 only.
  */
 export const connectionPurges = withColumnFilters(

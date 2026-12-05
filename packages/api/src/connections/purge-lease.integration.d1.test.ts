@@ -4,7 +4,7 @@ import { d1Binding, type D1Like } from '@vibase/storage-d1'
 import { LINK, openD1Engine, type Engine } from '../test/engines.js'
 import { OTHER, SEEDED_AT, all, dump } from '../test/purge-kit.js'
 import { runnerWorld, type RunnerWorld } from '../test/purge-runner-kit.js'
-import { PURGE_DELETE_MARGIN_MS, PURGE_LEASE_MS, PURGE_RUN_MS } from './purge-runner.js'
+import { JOB_DELETE_MARGIN_MS, JOB_LEASE_MS, JOB_RUN_MS } from '../jobs/job-runner.js'
 
 // [[CHN860]] group 4 (P1, P2; 860.4, 864.17, 864.23, 864.24): one purge at a time in the workspace, one run of it at a time, under a lease that
 // outlives any R2 delete of an earlier run.
@@ -102,19 +102,19 @@ describe('one purge at a time in the workspace (P1)', () => {
     const untouched = await w.record(younger)
     // A run does one piece of work; the `rows_done` answer a later run starts with costs nothing.
     engine.after = (kind, phase) => {
-      if (!(kind === 'rows' && phase === 'rows_done')) w.advance(PURGE_RUN_MS)
+      if (!(kind === 'rows' && phase === 'rows_done')) w.advance(JOB_RUN_MS)
     }
     let out
     let runs = 0
     do {
       out = await w.run({ chunkSize: 1, maxKeys: 1 })
-      expect(out).toMatchObject({ purge_id: older })
+      expect(out).toMatchObject({ kind: 'purge', job_id: older })
       expect(await w.record(younger)).toEqual(untouched)
       expect(++runs).toBeLessThan(60)
     } while (out.outcome !== 'done')
     expect(runs).toBeGreaterThan(2)
     engine.after = null
-    expect(await w.run()).toEqual({ outcome: 'done', purge_id: younger })
+    expect(await w.run()).toEqual({ outcome: 'done', kind: 'purge', job_id: younger })
     expect((await w.record(younger)).status).toBe('done')
   })
 
@@ -126,7 +126,7 @@ describe('one purge at a time in the workspace (P1)', () => {
     await w.kit.queue({ id: higher })
     await queueOther({ id: lower })
     expect((await w.record(higher)).account_id! < (await w.record(lower)).account_id!).toBe(true)
-    expect(await w.run()).toEqual({ outcome: 'done', purge_id: lower })
+    expect(await w.run()).toEqual({ outcome: 'done', kind: 'purge', job_id: lower })
     expect((await w.record(higher)).status).toBe('queued')
   })
 
@@ -161,7 +161,7 @@ describe('one run at a time (P2)', () => {
       authProvider: LINK.authProvider,
       authOrgId: LINK.authOrgId,
     }) as D1Binding
-    engine.after = () => w.advance(PURGE_RUN_MS)
+    engine.after = () => w.advance(JOB_RUN_MS)
     const out = await Promise.all([w.run({ binding }), w.run({ binding })])
     expect(gate.seen.arrived, 'both reached the claim commit').toBe(2)
     expect(out.map((o) => o.outcome).sort()).toEqual(['held', 'running'])
@@ -184,7 +184,7 @@ describe('one run at a time (P2)', () => {
     }
     expect((await w.run()).outcome).toBe('done')
     expect(claimed!.lease_token).not.toBe('theirs')
-    expect(claimed!.lease_until).toBe(iso(w.now + PURGE_LEASE_MS))
+    expect(claimed!.lease_until).toBe(iso(w.now + JOB_LEASE_MS))
   })
 
   it('takes a new token for each claim and renews the lease before each engine call', async () => {
@@ -193,11 +193,11 @@ describe('one run at a time (P2)', () => {
       const r = await w.record()
       seen.push({ token: r.lease_token, until: r.lease_until, at: w.now })
     }
-    engine.after = () => w.advance(PURGE_RUN_MS / 4)
+    engine.after = () => w.advance(JOB_RUN_MS / 4)
     expect((await w.run({ chunkSize: 1 })).outcome).toBe('running')
     expect((await w.run({ chunkSize: 1 })).outcome).toBe('running')
     expect(seen).toHaveLength(8)
-    for (const s of seen) expect(s.until).toBe(iso(s.at + PURGE_LEASE_MS))
+    for (const s of seen) expect(s.until).toBe(iso(s.at + JOB_LEASE_MS))
     expect(new Set(seen.slice(0, 4).map((s) => s.token)).size).toBe(1)
     expect(seen[0]!.token).not.toBe(seen[4]!.token)
   })
@@ -230,7 +230,7 @@ describe('one run at a time (P2)', () => {
     ])
     const started = w.now
     const pending = await all(e, 'select * from connection_purge_objects')
-    for (const later of [PURGE_RUN_MS, PURGE_RUN_MS + PURGE_DELETE_MARGIN_MS, PURGE_LEASE_MS - 1]) {
+    for (const later of [JOB_RUN_MS, JOB_RUN_MS + JOB_DELETE_MARGIN_MS, JOB_LEASE_MS - 1]) {
       w.now = started + later
       expect(await w.run(), `after ${later} ms`).toEqual({ outcome: 'held' })
     }
@@ -247,15 +247,15 @@ describe('one run at a time (P2)', () => {
     w.store.failDeletes(() => false)
     const failedAt = w.now
     const made = w.store.deletes.length
-    w.now = failedAt + PURGE_LEASE_MS - 1
+    w.now = failedAt + JOB_LEASE_MS - 1
     expect(await w.run()).toEqual({ outcome: 'held' })
     expect(w.store.deletes).toHaveLength(made)
-    w.now = failedAt + PURGE_LEASE_MS
+    w.now = failedAt + JOB_LEASE_MS
     expect((await w.run()).outcome).toBe('done')
   })
 
   it('releases the lease when a run ends with its budget spent, so the next run starts at once', async () => {
-    engine.after = () => w.advance(PURGE_RUN_MS)
+    engine.after = () => w.advance(JOB_RUN_MS)
     expect((await w.run({ chunkSize: 2 })).outcome).toBe('running')
     expect(await w.record()).toMatchObject({ lease_token: null, lease_until: null })
     expect((await w.run({ chunkSize: 2 })).outcome).toBe('running')
@@ -281,7 +281,7 @@ describe('a run whose token was replaced writes nothing (P2)', () => {
       engine.after = null
       await t.take()
     }
-    expect(await w.run({ chunkSize: 2 })).toEqual({ outcome: 'lease_lost', purge_id: w.purgeId })
+    expect(await w.run({ chunkSize: 2 })).toEqual({ outcome: 'lease_lost', kind: 'purge', job_id: w.purgeId })
     expect(engine.calls).toEqual(['rows'])
     expect(await dump(e)).toEqual(t.seen.state)
   })
@@ -291,7 +291,7 @@ describe('a run whose token was replaced writes nothing (P2)', () => {
     engine.after = async (kind, phase) => {
       if (kind === 'objects' && phase === 'done') await t.take()
     }
-    expect(await w.run()).toEqual({ outcome: 'lease_lost', purge_id: w.purgeId })
+    expect(await w.run()).toEqual({ outcome: 'lease_lost', kind: 'purge', job_id: w.purgeId })
     expect(await dump(e)).toEqual(t.seen.state)
     expect(await w.record()).toMatchObject({ status: 'running', counts: null, finished_at: null })
     expect(await w.purgeEvents()).toHaveLength(1)
@@ -303,7 +303,7 @@ describe('a run whose token was replaced writes nothing (P2)', () => {
       await t.take()
       throw new Error('boom')
     }
-    expect(await w.run()).toEqual({ outcome: 'lease_lost', purge_id: w.purgeId })
+    expect(await w.run()).toEqual({ outcome: 'lease_lost', kind: 'purge', job_id: w.purgeId })
     expect(await dump(e)).toEqual(t.seen.state)
     expect(await w.record()).toMatchObject({ last_error_code: null, last_error_at: null })
   })
@@ -311,10 +311,10 @@ describe('a run whose token was replaced writes nothing (P2)', () => {
   it('no release', async () => {
     const t = takeOver()
     engine.after = async () => {
-      w.advance(PURGE_RUN_MS)
+      w.advance(JOB_RUN_MS)
       await t.take()
     }
-    expect(await w.run({ chunkSize: 2 })).toEqual({ outcome: 'lease_lost', purge_id: w.purgeId })
+    expect(await w.run({ chunkSize: 2 })).toEqual({ outcome: 'lease_lost', kind: 'purge', job_id: w.purgeId })
     expect(await dump(e)).toEqual(t.seen.state)
     expect(await w.record()).toMatchObject({ lease_token: 'taken-over' })
   })
@@ -330,7 +330,7 @@ describe('a run whose token was replaced writes nothing (P2)', () => {
         await e.update('connection_purges', w.purgeId, { progress })
       })
     }
-    expect(await w.run()).toEqual({ outcome: 'failed', purge_id: w.purgeId, code: 'drift' })
+    expect(await w.run()).toEqual({ outcome: 'failed', kind: 'purge', job_id: w.purgeId, code: 'drift' })
     expect((await w.record()).status).toBe('running')
     w.expire()
     expect((await w.run()).outcome).toBe('done')
@@ -342,23 +342,24 @@ describe('a run whose token was replaced writes nothing (P2)', () => {
 
 describe('the numbers (P2)', () => {
   it('the lease is longer than the time budget plus the margin for a delete still in flight', () => {
-    expect(PURGE_LEASE_MS).toBeGreaterThan(PURGE_RUN_MS + PURGE_DELETE_MARGIN_MS)
+    expect(JOB_LEASE_MS).toBeGreaterThan(JOB_RUN_MS + JOB_DELETE_MARGIN_MS)
     // A cron invocation lives at most 15 minutes of wall time, so no caller of a delete outlives the margin.
-    expect(PURGE_DELETE_MARGIN_MS).toBeGreaterThanOrEqual(15 * 60_000)
+    expect(JOB_DELETE_MARGIN_MS).toBeGreaterThanOrEqual(15 * 60_000)
   })
 
   it.each([
-    ['the whole budget in one call', PURGE_RUN_MS, undefined, 1],
-    ['half of it', PURGE_RUN_MS / 2, undefined, 2],
-    ['one millisecond short', PURGE_RUN_MS - 1, undefined, 2],
-    ['a longer budget asked for is capped', PURGE_RUN_MS, PURGE_RUN_MS * 10, 1],
+    ['the whole budget in one call', JOB_RUN_MS, undefined, 1],
+    ['half of it', JOB_RUN_MS / 2, undefined, 2],
+    ['one millisecond short', JOB_RUN_MS - 1, undefined, 2],
+    ['a longer budget asked for is capped', JOB_RUN_MS, JOB_RUN_MS * 10, 1],
     ['a shorter one is honoured', 100, 200, 2],
     ['none at all', 100, 0, 0],
   ])('starts no engine call after the budget is spent: %s', async (_name, perCall, timeBudgetMs, calls) => {
     engine.after = () => w.advance(perCall)
     expect(await w.run({ chunkSize: 1, ...(timeBudgetMs === undefined ? {} : { timeBudgetMs }) })).toEqual({
       outcome: 'running',
-      purge_id: w.purgeId,
+      kind: 'purge',
+      job_id: w.purgeId,
     })
     expect(engine.calls).toHaveLength(calls)
   })

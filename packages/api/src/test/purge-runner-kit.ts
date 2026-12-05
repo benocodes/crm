@@ -1,7 +1,7 @@
 // Test-only ([[CHN860]]): a populated, disconnected mailbox with a queued record, a settable clock and an object store holding its objects.
 // The suites record and interrupt the runner's engine calls by mocking `purge-engine.js` themselves.
 import type { D1Binding } from '@vibase/storage'
-import { PURGE_LEASE_MS, runNextPurge, type PurgeRunOptions, type PurgeRunResult } from '../connections/purge-runner.js'
+import { JOB_LEASE_MS, runNextJob, type JobRunOptions, type JobRunResult } from '../jobs/job-runner.js'
 import { fileBlobKey } from '../messaging/r2-keys.js'
 import type { Engine, RawRow } from './engines.js'
 import { recordingObjectStore, type RecordingStore } from './objects.js'
@@ -30,9 +30,9 @@ export interface RunnerWorld {
   advance(ms: number): void
   /** Past any lease a run could have written until now. */
   expire(): void
-  run(over?: Partial<PurgeRunOptions>): Promise<PurgeRunResult>
+  run(over?: Partial<JobRunOptions>): Promise<JobRunResult>
   /** Runs until the answer is `done`; returns every answer. */
-  untilDone(over?: Partial<PurgeRunOptions>): Promise<PurgeRunResult[]>
+  untilDone(over?: Partial<JobRunOptions>): Promise<JobRunResult[]>
   record(id?: string): Promise<RawRow>
   purgeEvents(): Promise<RawRow[]>
 }
@@ -59,11 +59,11 @@ export async function runnerWorld(e: Engine): Promise<RunnerWorld> {
     advance: (ms) => {
       w.now += ms
     },
-    expire: () => w.advance(PURGE_LEASE_MS),
+    expire: () => w.advance(JOB_LEASE_MS),
     run: (over = {}) =>
-      runNextPurge({ binding: e.binding as D1Binding, objects: store, clock: () => new Date(w.now), ...over }),
+      runNextJob({ binding: e.binding as D1Binding, objects: store, clock: () => new Date(w.now), ...over }),
     untilDone: async (over = {}) => {
-      const out: PurgeRunResult[] = []
+      const out: JobRunResult[] = []
       for (let i = 0; i < 60; i++) {
         out.push(await w.run(over))
         if (out.at(-1)!.outcome === 'done') return out

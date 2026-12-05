@@ -1,7 +1,7 @@
 // [[CHN860]] ([[CHN857]] §E): the purge runner. One call does at most one purge's work: it claims the oldest record not `done`, drives the engine's
 // two phases within a time budget and, when given one, a call budget, and writes the record's status, counts and events. DESTRUCTIVE through the
 // engine. Its two callers are the purge stage of the minute cron (`railScheduled`, [[CHN868]]) and the kick a purge request registers on `waitUntil`
-// ([[CHN870]]; 860.18, pinned by `purge-runner-callers.test.ts`).
+// ([[CHN870]]; 860.18, pinned by `job-runner-callers.test.ts`).
 //
 // What it guarantees to the engine (864.17, 864.23 to 864.25):
 //   - one purge at a time in the workspace: only the oldest unfinished record is worked, and no claim while any record is leased (P1);
@@ -10,7 +10,7 @@
 //   - `runPurgeObjects` only after `runPurge` answered `rows_done`; `progress` is never written here and no purge row is deleted (P3).
 //
 // The lease is kept, not released, after a failed objects call: its R2 delete may still take effect, and a later run that deleted the same key,
-// forgot it and let capture write it again would lose the new object to that late delete. It lapses after `PURGE_LEASE_MS`.
+// forgot it and let capture write it again would lose the new object to that late delete. It lapses after `JOB_LEASE_MS`.
 import { sql, type SqlBool } from 'kysely'
 import {
   UnitDriftError,
@@ -33,17 +33,23 @@ import type { BudgetView } from '../webhooks/budget.js'
 import { PURGE_COUNT_NAMES, connectionPurges, type PurgeCounts } from '../resources/connection-purges.js'
 import { afterOf, columnsOf, toRecord } from '../storage/crud.js'
 import { internalEnv, type InternalEnv } from '../storage/internal.js'
-import { PURGE_CHUNK_SIZE, PURGE_OBJECT_KEYS, PurgeRefused, runPurge, runPurgeObjects } from './purge-engine.js'
+import {
+  PURGE_CHUNK_SIZE,
+  PURGE_OBJECT_KEYS,
+  PurgeRefused,
+  runPurge,
+  runPurgeObjects,
+} from '../connections/purge-engine.js'
 
 /** The time budget of one run: no engine call starts after it is spent. A caller may ask for less, never for more. */
-export const PURGE_RUN_MS = 20_000
+export const JOB_RUN_MS = 20_000
 /**
  * The margin for an R2 delete still in flight from an invocation that was killed or lost: the longest a Workers cron invocation can live (15
  * minutes of wall time), so no caller of such a delete outlives it.
  */
-export const PURGE_DELETE_MARGIN_MS = 15 * 60_000
+export const JOB_DELETE_MARGIN_MS = 15 * 60_000
 /** How long a claim or a renewal holds: longer than the run's budget plus that margin. */
-export const PURGE_LEASE_MS = 20 * 60_000
+export const JOB_LEASE_MS = 20 * 60_000
 
 /**
  * What the tick's stage passes to the engine (860.21). A chunk's cost does not depend on its size, so it keeps the engine's; an objects call costs
@@ -51,7 +57,7 @@ export const PURGE_LEASE_MS = 20 * 60_000
  * rows-done read and one objects call in it (`purge-stage.test.ts` measures each).
  */
 export const PURGE_TICK_CHUNK_SIZE = PURGE_CHUNK_SIZE
-export const PURGE_TICK_MAX_KEYS = 2
+export const JOB_TICK_MAX_KEYS = 2
 
 /**
  * The worst case of each step, in D1 queries (a `batch()` is one) plus R2 calls: what the call budget is asked for before the step starts. A rows
@@ -61,19 +67,19 @@ export const PURGE_TICK_MAX_KEYS = 2
 const COST = { claim: 2, renew: 1, rows: 4, objects: 3, key: 4, finish: 2, release: 1 }
 
 /** What `last_error_code` holds: a class, never a message or a key. */
-export type PurgeErrorCode = 'connection_live' | 'not_found' | 'drift' | 'object_store' | 'internal'
+export type JobErrorCode = 'connection_live' | 'not_found' | 'drift' | 'object_store' | 'internal'
 
-export type PurgeRunResult =
+export type JobRunResult =
   /**
    * `idle`: no unfinished purge. `held`: another run holds a lease, or won the claim. `deferred`: the call budget has no room to claim, so nothing
    * was even read. Nothing was written.
    */
   | { outcome: 'idle' | 'held' | 'deferred' }
   /** `running`: the time budget or the call budget was spent with work left. `lease_lost`: the token was replaced; the run wrote nothing since. */
-  | { outcome: 'running' | 'done' | 'lease_lost'; purge_id: string }
-  | { outcome: 'failed'; purge_id: string; code: PurgeErrorCode }
+  | { outcome: 'running' | 'done' | 'lease_lost'; kind: 'purge'; job_id: string }
+  | { outcome: 'failed'; kind: 'purge'; job_id: string; code: JobErrorCode }
 
-export interface PurgeRunOptions {
+export interface JobRunOptions {
   /** The binding whose D1 handle the caller counts. */
   binding: D1Binding
   objects: ObjectStore
@@ -103,7 +109,7 @@ class ObjectStoreFailed extends Error {
   }
 }
 
-const until = (now: Date) => new Date(now.getTime() + PURGE_LEASE_MS).toISOString()
+const until = (now: Date) => new Date(now.getTime() + JOB_LEASE_MS).toISOString()
 
 const records = (qc: QueryContext) => qc.db.selectFrom('connection_purges')
 const publicColumns = () => columnsOf(connectionPurges).map((c) => sql.ref(`connection_purges.${c}`).as(c))
@@ -201,7 +207,7 @@ function claim(env: InternalEnv): PreparedOperation<Claim> {
 type Machinery = Partial<{
   lease_until: string | null
   lease_token: string | null
-  last_error_code: PurgeErrorCode
+  last_error_code: JobErrorCode
   last_error_at: string
 }>
 
@@ -271,7 +277,7 @@ function finish(env: InternalEnv, lease: Lease): PreparedOperation<void> {
   })
 }
 
-const codeOf = (err: unknown): PurgeErrorCode => {
+const codeOf = (err: unknown): JobErrorCode => {
   if (err instanceof PurgeRefused) return err.code
   if (err instanceof ObjectStoreFailed) return 'object_store'
   return err instanceof UnitDriftError ? 'drift' : 'internal'
@@ -296,13 +302,13 @@ function marked(objects: ObjectStore): ObjectStore {
  * Does at most one purge's work. A failure of the engine or of the done write is not thrown: its code is recorded on the record under the lease
  * and answered. A database failure while claiming or while recording is thrown; the lease then lapses by itself.
  */
-export async function runNextPurge(options: PurgeRunOptions): Promise<PurgeRunResult> {
+export async function runNextJob(options: JobRunOptions): Promise<JobRunResult> {
   const { binding, chunkSize, maxKeys, newId } = options
   const clock = options.clock ?? (() => new Date())
   const identity = { kind: 'internal', organizationId: binding.organizationId } as const
   const env = () => internalEnv({ clock, ...(newId ? { newId } : {}) })
   const write = async <T>(op: PreparedOperation<T>) => (await execute(binding, identity, op)).value
-  const budget = Math.min(options.timeBudgetMs ?? PURGE_RUN_MS, PURGE_RUN_MS)
+  const budget = Math.min(options.timeBudgetMs ?? JOB_RUN_MS, JOB_RUN_MS)
   const startedAt = clock().getTime()
   const spent = () => clock().getTime() - startedAt >= budget
   const fits = (cost: number) => options.budget === undefined || options.budget.remaining() >= cost
@@ -320,6 +326,7 @@ export async function runNextPurge(options: PurgeRunOptions): Promise<PurgeRunRe
   }
   if (claimed.outcome !== 'claimed') return { outcome: claimed.outcome }
   const lease = claimed.lease
+  const job = { kind: 'purge' as const, job_id: lease.purgeId }
   const purge_id = lease.purgeId
 
   /** A write under the lease; false when it is no longer this run's, and then nothing was written. */
@@ -344,7 +351,7 @@ export async function runNextPurge(options: PurgeRunOptions): Promise<PurgeRunRe
       // The renewal, the call, and the write that ends the run after it (an objects call may end in the done write).
       const step = phase === 'rows' ? COST.rows + COST.release : objectsCost + COST.finish
       if (!fits(COST.renew + step)) break
-      if (!(await under({ lease_until: until(clock()) }))) return { outcome: 'lease_lost', purge_id }
+      if (!(await under({ lease_until: until(clock()) }))) return { outcome: 'lease_lost', ...job }
       inObjects = phase === 'objects'
       if (phase === 'rows') {
         const rows = await runPurge(binding, purge_id, {
@@ -360,7 +367,7 @@ export async function runNextPurge(options: PurgeRunOptions): Promise<PurgeRunRe
       if (answer.phase === 'done') {
         if (!fits(COST.finish)) break
         await write(finish(env(), lease))
-        return { outcome: 'done', purge_id }
+        return { outcome: 'done', ...job }
       }
       if (answer.phase !== 'objects') phase = 'rows'
     }
@@ -373,7 +380,7 @@ export async function runNextPurge(options: PurgeRunOptions): Promise<PurgeRunRe
       last_error_at: clock().toISOString(),
       ...(keep ? {} : release),
     })
-    return recorded ? { outcome: 'failed', purge_id, code } : { outcome: 'lease_lost', purge_id }
+    return recorded ? { outcome: 'failed', ...job, code } : { outcome: 'lease_lost', ...job }
   }
-  return (await under(release)) ? { outcome: 'running', purge_id } : { outcome: 'lease_lost', purge_id }
+  return (await under(release)) ? { outcome: 'running', ...job } : { outcome: 'lease_lost', ...job }
 }

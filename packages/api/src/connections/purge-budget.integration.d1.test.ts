@@ -5,7 +5,7 @@ import { LINK, openD1Engine, type Engine } from '../test/engines.js'
 import { dump } from '../test/purge-kit.js'
 import { runnerWorld, type RunnerWorld } from '../test/purge-runner-kit.js'
 import { runPurge } from './purge-engine.js'
-import type { PurgeRunOptions } from './purge-runner.js'
+import type { JobRunOptions } from '../jobs/job-runner.js'
 
 // [[CHN868]] group 2 (P2, 860.21): the runner asks its budget view before each engine call and lease renewal, against that step's worst case. A step
 // that does not fit starts nothing, ends the run as `running` with the lease released (`deferred` before the claim), and a later run resumes.
@@ -84,7 +84,7 @@ const view = (start: number) => {
   const v = { allowance: start, remaining: () => v.allowance }
   return v
 }
-const run = (budget: { remaining(): number }, over: Partial<PurgeRunOptions> = {}) =>
+const run = (budget: { remaining(): number }, over: Partial<JobRunOptions> = {}) =>
   w.run({ binding: counted(), budget, chunkSize: 2, maxKeys: KEYS, ...over })
 
 const released = async () => expect(await w.record()).toMatchObject({ lease_token: null, lease_until: null })
@@ -92,7 +92,7 @@ const released = async () => expect(await w.record()).toMatchObject({ lease_toke
 const resumes = async () => {
   engine.after = null
   const out = await w.untilDone()
-  expect(out.at(-1)).toEqual({ outcome: 'done', purge_id: w.purgeId })
+  expect(out.at(-1)).toEqual({ outcome: 'done', kind: 'purge', job_id: w.purgeId })
   expect(await w.record()).toMatchObject({ status: 'done' })
 }
 const rowsDone = async () => {
@@ -111,7 +111,7 @@ describe('claim', () => {
   })
 
   it('fits: the record is claimed; with no room for a call after it, the run ends running with the lease released', async () => {
-    expect(await run(view(CLAIM))).toEqual({ outcome: 'running', purge_id: w.purgeId })
+    expect(await run(view(CLAIM))).toEqual({ outcome: 'running', kind: 'purge', job_id: w.purgeId })
     expect(await w.record()).toMatchObject({ status: 'running' })
     expect(engine.calls).toEqual([])
     // The claim and the release.
@@ -124,7 +124,7 @@ describe('rows chunk', () => {
   it('fits: the call starts under a renewed lease', async () => {
     const budget = view(ROWS)
     engine.after = () => (budget.allowance = 1)
-    expect(await run(budget)).toEqual({ outcome: 'running', purge_id: w.purgeId })
+    expect(await run(budget)).toEqual({ outcome: 'running', kind: 'purge', job_id: w.purgeId })
     expect(engine.calls).toEqual(['rows'])
     // The claim, the renewal and the release.
     expect(purgeWrites).toBe(3)
@@ -133,7 +133,7 @@ describe('rows chunk', () => {
   })
 
   it('does not fit: no engine call and no renewal', async () => {
-    expect(await run(view(ROWS - 1))).toEqual({ outcome: 'running', purge_id: w.purgeId })
+    expect(await run(view(ROWS - 1))).toEqual({ outcome: 'running', kind: 'purge', job_id: w.purgeId })
     expect(engine.calls).toEqual([])
     expect(purgeWrites).toBe(2)
     expect((await w.record()).progress).toBe('{}')
@@ -147,14 +147,14 @@ describe('rows-done read', () => {
     await rowsDone()
     const budget = view(ROWS)
     engine.after = () => (budget.allowance = 1)
-    expect(await run(budget)).toEqual({ outcome: 'running', purge_id: w.purgeId })
+    expect(await run(budget)).toEqual({ outcome: 'running', kind: 'purge', job_id: w.purgeId })
     expect(engine.calls).toEqual(['rows'])
     await released()
   })
 
   it('does not fit: no engine call and no renewal', async () => {
     await rowsDone()
-    expect(await run(view(ROWS - 1))).toEqual({ outcome: 'running', purge_id: w.purgeId })
+    expect(await run(view(ROWS - 1))).toEqual({ outcome: 'running', kind: 'purge', job_id: w.purgeId })
     expect(engine.calls).toEqual([])
     expect(purgeWrites).toBe(2)
     await released()
@@ -173,7 +173,7 @@ describe('objects call', () => {
     await rowsDone()
     const budget = view(1000)
     afterRowsDone(budget, OBJECTS)
-    expect(await run(budget)).toEqual({ outcome: 'running', purge_id: w.purgeId })
+    expect(await run(budget)).toEqual({ outcome: 'running', kind: 'purge', job_id: w.purgeId })
     expect(engine.calls).toEqual(['rows', 'objects'])
     expect(w.store.deletes.length).toBeGreaterThan(0)
     expect(purgeWrites).toBe(4)
@@ -184,7 +184,7 @@ describe('objects call', () => {
     await rowsDone()
     const budget = view(1000)
     afterRowsDone(budget, OBJECTS - 1)
-    expect(await run(budget)).toEqual({ outcome: 'running', purge_id: w.purgeId })
+    expect(await run(budget)).toEqual({ outcome: 'running', kind: 'purge', job_id: w.purgeId })
     expect(engine.calls).toEqual(['rows'])
     expect(w.store.deletes).toEqual([])
     // The claim, the one renewal of the rows call, and the release.
@@ -205,7 +205,7 @@ describe('done write', () => {
     await rowsDone()
     const budget = view(1000)
     afterObjects(budget, FINISH)
-    expect(await run(budget, { maxKeys: 100 })).toEqual({ outcome: 'done', purge_id: w.purgeId })
+    expect(await run(budget, { maxKeys: 100 })).toEqual({ outcome: 'done', kind: 'purge', job_id: w.purgeId })
     expect(await w.record()).toMatchObject({ status: 'done' })
   })
 
@@ -213,7 +213,7 @@ describe('done write', () => {
     await rowsDone()
     const budget = view(1000)
     afterObjects(budget, FINISH - 1)
-    expect(await run(budget, { maxKeys: 100 })).toEqual({ outcome: 'running', purge_id: w.purgeId })
+    expect(await run(budget, { maxKeys: 100 })).toEqual({ outcome: 'running', kind: 'purge', job_id: w.purgeId })
     expect(await w.record()).toMatchObject({ status: 'running', counts: null })
     await released()
     await resumes()

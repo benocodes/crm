@@ -3,18 +3,18 @@ import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-// [[CHN868]], [[CHN870]] (860.18, P6): who may run a purge. Outside tests, `runNextPurge` is called from exactly two sites, the purge stage of
+// [[CHN868]], [[CHN870]] (860.18, P6): who may run a purge. Outside tests, `runNextJob` is called from exactly two sites, the purge stage of
 // `railScheduled` and the kick a purge request registers on `waitUntil` (`purgeKick`), and the runner stays the engine's only caller.
 const PACKAGES = fileURLToPath(new URL('../../../', import.meta.url))
 const ENGINE = 'api/src/connections/purge-engine.ts'
-const RUNNER = 'api/src/connections/purge-runner.ts'
+const RUNNER = 'api/src/jobs/job-runner.ts'
 /** The package's public entry, which re-exports the runner for the Worker. */
 const ENTRY = 'api/src/index.ts'
 const COMPOSE = 'server-d1/src/compose.ts'
 
-const IMPORT_RUNNER = /(?:from|import)\s*\(?\s*['"][^'"]*purge-runner(?:\.js)?['"]/
-const NAME_RUNNER = /\brunNextPurge\b/
-const CALL_RUNNER = /\brunNextPurge\s*\(/g
+const IMPORT_RUNNER = /(?:from|import)\s*\(?\s*['"][^'"]*job-runner(?:\.js)?['"]/
+const NAME_RUNNER = /\brunNextJob\b/
+const CALL_RUNNER = /\brunNextJob\s*\(/g
 const USE_ENGINE = /(?:from|import)\s*\(?\s*['"][^'"]*purge-engine(?:\.js)?['"]|\brunPurge(?:Objects)?\s*\(/
 
 /** Source without comment lines, so a comment may name the runner. */
@@ -58,7 +58,7 @@ describe('the callers of the purge runner', () => {
     expect(callsIn(ENTRY)).toBe(0)
   })
 
-  it('only the runner, the entry and the Worker composition name runNextPurge', () => {
+  it('only the runner, the entry and the Worker composition name runNextJob', () => {
     expect(matching(NAME_RUNNER).sort()).toEqual([ENTRY, RUNNER, COMPOSE].sort())
   })
 
@@ -100,9 +100,9 @@ describe('the callers of the purge runner', () => {
   })
 
   it.each([
-    ["import { runNextPurge } from './connections/purge-runner.js'"],
-    ["export * from './connections/purge-runner.js'"],
-    ["const m = await import('./purge-runner.js')"],
+    ["import { runNextJob } from './jobs/job-runner.js'"],
+    ["export * from './jobs/job-runner.js'"],
+    ["const m = await import('../jobs/job-runner.js')"],
   ])('the import pattern catches %s', (line) => {
     expect(IMPORT_RUNNER.test(line)).toBe(true)
   })

@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { uuidv7 } from '@vibase/storage'
 import { d1Binding, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
-import { TickBudget, PURGE_TICK_CHUNK_SIZE, PURGE_TICK_MAX_KEYS, type runNextPurge } from '@vibase/api'
+import { TickBudget, PURGE_TICK_CHUNK_SIZE, JOB_TICK_MAX_KEYS, type runNextJob } from '@vibase/api'
 import { seedGmailConnection } from '@vibase/api/test/gmail-sync'
 import { fakeR2Bucket } from '@vibase/api/test/objects'
 import { PURGE_REQUEST_COST, composeD1Worker, credentialStoreFor, type D1WorkerEnv } from './compose.js'
@@ -11,10 +11,10 @@ import { AUTH_BASE, AUTH_SECRET } from './test/auth-kit.js'
 import { INSTANCE, KEY, openSettingsKit, type Person, type SettingsKit } from './test/connector-settings-kit.js'
 import { seedMailbox, type SeededMailbox } from './test/mailbox.js'
 
-// [[CHN870]] group 4 ([[CHN857]] §E, P5, P6, 868.16): the kick. A request that queued a purge registers one `runNextPurge` on `waitUntil`, never awaited,
+// [[CHN870]] group 4 ([[CHN857]] §E, P5, P6, 868.16): the kick. A request that queued a purge registers one `runNextJob` on `waitUntil`, never awaited,
 // with the call budget the invocation has left after the request; any other answer registers none.
 
-type PurgeRunOptions = Parameters<typeof runNextPurge>[0]
+type JobRunOptions = Parameters<typeof runNextJob>[0]
 
 /** The runner as the Worker calls it: recorded, and real unless `answer` says otherwise. */
 const kick = vi.hoisted(() => ({
@@ -25,9 +25,9 @@ vi.mock('@vibase/api', async (importOriginal) => {
   const real = await importOriginal<typeof import('@vibase/api')>()
   return {
     ...real,
-    runNextPurge: async (options: PurgeRunOptions) => {
+    runNextJob: async (options: JobRunOptions) => {
       kick.calls.push({ options, before: options.budget?.remaining() ?? Number.NaN })
-      return kick.answer ? kick.answer(options, real.runNextPurge as never) : real.runNextPurge(options)
+      return kick.answer ? kick.answer(options, real.runNextJob as never) : real.runNextJob(options)
     },
   }
 })
@@ -104,11 +104,11 @@ describe('the kick', () => {
 
   it('passes the budget the request leaves, the tick’s chunk and key sizes and the runner’s own time budget', async () => {
     await Promise.all((await ask(worker())).pending)
-    const options = kick.calls[0]!.options as PurgeRunOptions
+    const options = kick.calls[0]!.options as JobRunOptions
     expect(kick.calls[0]!.before).toBe(50 - PURGE_REQUEST_COST)
     expect([options.chunkSize, options.maxKeys, options.timeBudgetMs]).toEqual([
       PURGE_TICK_CHUNK_SIZE,
-      PURGE_TICK_MAX_KEYS,
+      JOB_TICK_MAX_KEYS,
       undefined,
     ])
   })
@@ -182,7 +182,7 @@ describe('the kick', () => {
   })
 
   it('a failed run is logged with the purge id and code', async () => {
-    kick.answer = async () => ({ outcome: 'failed', purge_id: (await purgeRow()).id, code: 'drift' })
+    kick.answer = async () => ({ outcome: 'failed', kind: 'purge', job_id: (await purgeRow()).id, code: 'drift' })
     const res = await ask(worker())
     await Promise.all(res.pending)
     expect(kickLines()).toEqual([`[kick] connections.purge: purge failed ${res.body.id} (drift)`])

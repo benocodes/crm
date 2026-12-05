@@ -18,10 +18,10 @@ import {
 } from '@vibase/api/test/purge'
 import {
   PURGE_TICK_CHUNK_SIZE,
-  PURGE_TICK_MAX_KEYS,
+  JOB_TICK_MAX_KEYS,
   TickBudget,
   r2ObjectStore,
-  runNextPurge,
+  runNextJob,
   type R2BucketLike,
 } from '@vibase/api'
 import { type D1WorkerEnv } from './compose.js'
@@ -45,11 +45,11 @@ vi.mock('@vibase/api', async (importOriginal) => {
       if (stage.dispatchThrows) throw new Error('dispatch is broken')
       return real.dispatchWebhooks(options)
     },
-    runNextPurge: async (options: Parameters<typeof real.runNextPurge>[0]) => {
+    runNextJob: async (options: Parameters<typeof real.runNextJob>[0]) => {
       // `deferred` needs a rail sweep that all but spends the tick, so it is answered here; the runner's own side of it is `purge-budget`'s.
       if (stage.forced) return stage.forced
       const slice = options.budget?.remaining() ?? Number.POSITIVE_INFINITY
-      const out = await real.runNextPurge(options)
+      const out = await real.runNextJob(options)
       stage.calls.push({ slice, spent: slice - (options.budget?.remaining() ?? 0) })
       return out
     },
@@ -321,14 +321,14 @@ describe('what the stage costs at CRON_TICK_BUDGET 50 (P2)', () => {
     const rowsRead = await m.cost(() => runPurge(m.binding, w.purgeId, { clock, maxChunks: 1 }))
     const objects: number[] = []
     for (;;) {
-      const out = await m.cost(() => runPurgeObjects(m.binding, w.purgeId, m.objects, { maxKeys: PURGE_TICK_MAX_KEYS }))
+      const out = await m.cost(() => runPurgeObjects(m.binding, w.purgeId, m.objects, { maxKeys: JOB_TICK_MAX_KEYS }))
       objects.push(out.cost)
       if (out.value.phase === 'done') break
     }
     // The worst: a chunk reads, writes and asks what is next; a call takes its whole number of message prefixes, each a list, a delete and a unit.
     expect(Math.max(...rows)).toBe(4)
     expect(rowsRead.cost).toBe(1)
-    expect(Math.max(...objects)).toBe(3 + 4 * PURGE_TICK_MAX_KEYS)
+    expect(Math.max(...objects)).toBe(3 + 4 * JOB_TICK_MAX_KEYS)
     expect(Math.max(...rows) + RENEW).toBeLessThanOrEqual(IDLE_SLICE)
     expect(Math.max(...objects) + RENEW).toBeLessThanOrEqual(IDLE_SLICE)
     // And a run that starts on the objects phase still reaches its call: claim, renewal, the rows-done read, renewal, the call, and the done write.
@@ -350,13 +350,13 @@ describe('what the stage costs at CRON_TICK_BUDGET 50 (P2)', () => {
       })
       const objects = r2ObjectStore(countCalls(bucket as R2BucketLike, ['list', 'delete'], budget))
       now += 60_000
-      const out = await runNextPurge({
+      const out = await runNextJob({
         binding,
         objects,
         clock: () => new Date(now),
         budget,
         chunkSize: PURGE_TICK_CHUNK_SIZE,
-        maxKeys: PURGE_TICK_MAX_KEYS,
+        maxKeys: JOB_TICK_MAX_KEYS,
       })
       expect(budget.used, `run ${i}: ${out.outcome}`).toBeLessThanOrEqual(limit)
       outcomes.push(out.outcome)
