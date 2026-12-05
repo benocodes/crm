@@ -1,12 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { execute, uuidv7 } from '@vibase/storage'
-import { MIGRATIONS, d1Binding } from '@vibase/storage-d1'
+import { MIGRATIONS, d1Binding, openControlDb, writeControlMarker } from '@vibase/storage-d1'
 import { createMigrationTracker, openLocalD1, recordMigrations } from '@vibase/storage-d1/test'
 import { seedDeployment, seedPrincipal } from '@vibase/storage-d1/test/seed'
 import { seedConversation } from '@vibase/api/test/messaging'
 import { fakeR2Bucket } from '@vibase/api/test/objects'
 import { bytesOf, FakeChannel } from '@vibase/api/test/channels'
 import { nodeStreams } from '@vibase/api/test/streams'
+import { mintClerkToken } from '@vibase/api/test/clerk'
+import { EXTEND, openErasureKit, seedHeavyPerson } from '@vibase/api/test/erasure'
 import { captureMessage, ensureConnection, tenantEnv } from '@vibase/api/test/capture'
 import { captureMessages, fileBlobKey, messageBodyKey, r2ObjectStore, recordMessagesOperation } from '@vibase/api'
 import { type D1WorkerEnv } from './compose.js'
@@ -685,4 +687,61 @@ describe('contacts search index cost (CORE813 813.3)', () => {
       await local.dispose()
     }
   }, 300_000)
+})
+
+// [[CORE898]] group 3: one erasure request over the heaviest person the engine kit has (custom objects, extension references, tombstones, threads past a chunk), through
+// the composed Worker as a signed-in owner. The classifier reads in several batches and the unit adds its own, so the whole request is held to Free's 50.
+describe('an erasure request over the heaviest person (CORE898)', () => {
+  /** Auth reads, the unfinished check, the person as it stood, the classifier's batches, then the unit's commit. */
+  const ERASURE_REQUEST_QUERIES = 0
+
+  it('fits the Workers Free limits at exactly the pinned number of queries', async () => {
+    const erasure = await openErasureKit()
+    try {
+      await createMigrationTracker(erasure.e.d1!)
+      await recordMigrations(
+        erasure.e.d1!,
+        MIGRATIONS.map((m) => m.name),
+      )
+      const { contact, marked } = await seedHeavyPerson(erasure)
+      const clerk = await clerkKit()
+      await erasure.e.d1!.prepare('update deployment set auth_org_id = ?').bind(clerk.issuer.issuer).run()
+      await writeControlMarker(openControlDb(erasure.e.control!), erasure.e.organizationId)
+      const metered = meterD1(erasure.e.d1!)
+      const app = composeD1Worker(
+        { DB: metered.d1, CONTROL_DB: erasure.e.control!, BODIES: fakeR2Bucket(), ...clerk.env },
+        { fetch: clerk.fetch, definitions: erasure.definitions.definitions, extend: EXTEND },
+      )
+      const token = await mintClerkToken(clerk.issuer, { sub: erasure.e.userSubject, extra: { vibase_role: 'owner' } })
+      const post = (path: string, body: unknown) =>
+        app.fetch(
+          new Request(BASE + path, {
+            method: 'POST',
+            headers: { authorization: `Bearer ${token}` },
+            body: JSON.stringify(body),
+          }),
+        )
+      const seen = await post('/meta/v1/erasures/preview', { contact_id: contact })
+      const preview = (await seen.json()) as any
+      expect(seen.status, JSON.stringify(preview)).toBe(200)
+      metered.start()
+      const res = await post('/meta/v1/erasures', {
+        contact_id: contact,
+        confirm: preview.person.identities[0].value,
+        keep: [],
+        erase: marked,
+        expected_counts: preview.counts,
+      })
+      const m = metered.take()
+      expect(res.status, await res.clone().text()).toBe(202)
+      console.log('MEASURE ' + JSON.stringify({ key: 'erasure-request', ...m }))
+      expect(m.queries).toBeLessThanOrEqual(FREE.queries)
+      expect(m.maxStatementBytes).toBeLessThanOrEqual(FREE.statementBytes)
+      expect(m.maxParameters).toBeLessThanOrEqual(FREE.parameters)
+      expect(m.maxBoundTextBytes).toBeLessThanOrEqual(FREE.boundTextBytes)
+      expect(m.queries).toBe(ERASURE_REQUEST_QUERIES)
+    } finally {
+      await erasure.close()
+    }
+  }, 120_000)
 })

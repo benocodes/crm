@@ -3,4 +3,4 @@
 export { runErasure, runErasureObjects } from '../erasures/engine.js'
 export { fileBlobKey } from '../messaging/r2-keys.js'
 export { EXTEND, openErasureKit, type ErasureKit } from './erasure-kit.js'
-export { TABLES, dumpAll, heavyPerson, queueErasure, PAT } from './erasure-engine-kit.js'
+export { TABLES, dumpAll, heavyPerson, queueErasure, seedHeavyPerson, PAT } from './erasure-engine-kit.js'
