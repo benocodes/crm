@@ -289,7 +289,7 @@ describe('a conversations chunk is bounded by messages (878.18)', () => {
   })
 
   it('bounds the marked messages by the size of the threads they are read with', async () => {
-    const marked = []
+    const marked: Awaited<ReturnType<typeof thread>>[] = []
     for (let t = 0; t < 3; t++) marked.push(await thread(100, ['olive@out.test', PAT]))
     const id = await queueErasure(kit, contact, {
       erased_from_review: marked.map((m) => ({ type: 'messages', id: m.messageId })),
