@@ -49,11 +49,13 @@ import { afterOf } from '../storage/crud.js'
 import { internalEnv, type InternalEnv } from '../storage/internal.js'
 
 /**
- * The most conversations, marked messages or kept interactions one chunk takes. A conversation goes whole, however many messages it has, and every set
- * travels as ONE JSON parameter, so the size keeps a chunk of long threads well under D1's 2 MB value limit.
+ * The most conversations, marked messages or kept interactions one chunk takes. Every set travels as ONE JSON parameter, which D1 limits to 2 MB.
  */
 export const ERASURE_CHUNK_SIZE = 10
-/** Red: not yet applied. */
+/**
+ * 878.18: the messages of the threads one chunk of D16 (1) reads, as many as a purge chunk takes. Whole threads only, and at least one, so a longer
+ * thread is a chunk of its own; one too large for a D1 unit fails whole.
+ */
 export const ERASURE_CHUNK_MESSAGES = 25
 
 /** Where the engine stopped: the phase the next chunk would work in, or `rows_done` when nothing it handles is left. */
@@ -96,12 +98,16 @@ const marked = (erasureId: string, column: 'kept' | 'erased_from_review', type: 
   sql<string>`(select json_extract("value", '$.id') from "erasures", json_each(${sql.ref(`erasures.${column}`)})
     where "erasures"."id" = ${erasureId} and json_extract("value", '$.type') = ${type})`
 
-/** Someone who is neither the person nor `own` takes part in an interaction `where` matches (over `i`, the interaction). */
+/**
+ * Someone from outside takes part in an interaction `where` matches (over `i`, the interaction): not the person, and not the team as it stood when the
+ * erasure was asked for (878.16). An identity written at or after that instant counts as outside, so a later `own` only keeps more.
+ */
 const outsider = (erasureId: string, where: ReturnType<typeof sql>) =>
   sql<SqlBool>`exists (select 1 from "interactions" as "i"
     join "interaction_participants" as "p" on "p"."interaction_id" = "i"."id"
     join "identities" as "d" on "d"."id" = "p"."identity_id"
-    where ${where} and "d"."own" = 0 and "d"."id" not in ${person(erasureId)})`
+    where ${where} and "d"."id" not in ${person(erasureId)}
+      and ("d"."own" = 0 or "d"."updated_at" >= (select "created_at" from "erasures" where "erasures"."id" = ${erasureId})))`
 
 /** The interactions naming one of the person's identities. */
 const theirs = (qc: QueryContext, erasureId: string) =>
@@ -128,15 +134,16 @@ const markedMessages = (qc: QueryContext, erasureId: string) =>
     .where(sql<SqlBool>`"messages"."thread_id" not in ${marked(erasureId, 'kept', 'threads')}`)
 
 /**
- * D7: the interactions the erasure keeps that still name the person. A captured one is kept once the conversations are gone. A logged one is kept when
- * the owner kept it, or it is with others and not marked for erasure; the rest are #893's to erase.
+ * D7: the interactions the erasure keeps that still name the person. A captured one, one of a message (878.19, as the classifier tells them apart), is
+ * kept once the conversations are gone. A logged one is kept when the owner kept it, or it is with others and not marked for erasure; the rest are
+ * #893's to erase.
  */
 const keptInteractions = (qc: QueryContext, erasureId: string) =>
   theirs(qc, erasureId)
     .select('interactions.id')
     .distinct()
     .where(
-      sql<SqlBool>`("interactions"."origin" = 'captured'
+      sql<SqlBool>`("interactions"."message_id" is not null
         or "interactions"."id" in ${marked(erasureId, 'kept', 'interactions')}
         or ("interactions"."id" not in ${marked(erasureId, 'erased_from_review', 'interactions')}
           and ${outsider(erasureId, sql`"i"."id" = "interactions"."id"`)}))`,
@@ -257,7 +264,11 @@ function conversationChunk(
     qc.db
       .selectFrom('identities')
       .where('identities.id', 'in', participantsOf(qc).select('interaction_participants.identity_id'))
-      .select(sql<string>`json_array("identities"."id", "identities"."own", "identities"."contact_id")`.as('fp'))
+      .select(
+        sql<string>`json_array("identities"."id", "identities"."own", "identities"."contact_id", "identities"."updated_at")`.as(
+          'fp',
+        ),
+      )
 
   return defineOperation<void>({
     name: 'erasure.conversations',
@@ -531,6 +542,23 @@ function interactionChunk(env: InternalEnv, erasureId: string, ids: readonly str
 
 // ---- the engine ---------------------------------------------------------------------------------------
 
+/** The messages of the thread `thread` names: what a chunk that takes or reads it holds (878.18). */
+const messagesIn = (thread: string) =>
+  sql<number>`(select count(*) from "messages" as "m" where "m"."thread_id" = ${sql.ref(thread)})`.as('size')
+
+/** Whole threads, in the order selected, while their messages fit the cap; the first however long it is. */
+function capped(rows: readonly { thread: string; size: number }[]): string[] {
+  const sizes = new Map(rows.map((r) => [r.thread, Number(r.size)]))
+  const taken: string[] = []
+  let messages = 0
+  for (const [thread, size] of sizes) {
+    messages += size
+    if (taken.length > 0 && messages > ERASURE_CHUNK_MESSAGES) break
+    taken.push(thread)
+  }
+  return taken
+}
+
 interface Next {
   phase: ErasurePhase
   ids: string[]
@@ -545,8 +573,8 @@ function next(erasureId: string, size: number): PreparedOperation<Next> {
     mutates: false,
     reads: (qc) => ({
       erasure: readMaybe(erasureRow(qc, erasureId)),
-      conversations: readAll(conversations(qc, erasureId).limit(size)),
-      messages: readAll(markedMessages(qc, erasureId).limit(size)),
+      conversations: readAll(conversations(qc, erasureId).select(messagesIn('interactions.thread_id')).limit(size)),
+      messages: readAll(markedMessages(qc, erasureId).select(messagesIn('messages.thread_id')).limit(size)),
       interactions: readAll(keptInteractions(qc, erasureId).limit(size)),
     }),
     build: (found) => {
@@ -557,10 +585,13 @@ function next(erasureId: string, size: number): PreparedOperation<Next> {
       // A finished erasure is never run again.
       if (erasure.status === 'done') return answer('rows_done')
       const progress = JSON.parse(erasure.progress as string) as { conversations_done?: boolean }
-      const threads = progress.conversations_done ? [] : idsOf(rowsOf(found, 'conversations'))
-      if (threads.length > 0) return answer('conversations', threads)
-      const messages = rowsOf<{ id: string; thread_id: string }>(found, 'messages')
-      if (messages.length > 0) return answer('messages', unique(messages.map((m) => m.thread_id)), idsOf(messages))
+      const whole = progress.conversations_done ? [] : rowsOf<{ id: string; size: number }>(found, 'conversations')
+      if (whole.length > 0) return answer('conversations', capped(whole.map((t) => ({ thread: t.id, size: t.size }))))
+      const messages = rowsOf<{ id: string; thread_id: string; size: number }>(found, 'messages')
+      if (messages.length > 0) {
+        const threads = capped(messages.map((m) => ({ thread: m.thread_id, size: m.size })))
+        return answer('messages', threads, idsOf(messages.filter((m) => threads.includes(m.thread_id))))
+      }
       const kept = idsOf(rowsOf(found, 'interactions'))
       return kept.length > 0 ? answer('interactions', kept) : answer('rows_done')
     },
