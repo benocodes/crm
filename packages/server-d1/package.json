@@ -46,7 +46,8 @@
     "e2e:browser-app": "playwright test --config playwright.browser-app.config.ts browser-app.e2e.ts",
     "e2e:claim": "playwright test --config playwright.claim.config.ts claim.e2e.ts",
     "e2e:connector-settings": "playwright test --config playwright.connector-settings.config.ts connector-settings.e2e.ts",
-    "e2e:purge": "playwright test --config playwright.purge.config.ts purge.e2e.ts"
+    "e2e:purge": "playwright test --config playwright.purge.config.ts purge.e2e.ts",
+    "e2e:erasure": "playwright test --config playwright.erasure.config.ts erasure.e2e.ts"
   },
   "dependencies": {
     "@vibase/api": "workspace:*",
