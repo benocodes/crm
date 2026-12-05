@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 // package's `src/` or `scripts/` that inserts into or deletes from `purge_staged`, or updates `events`. The allow-list holds the purge engine's module
 // alone ([[CHN859]]).
 // [[CORE875]] P5 adds a second set with an EMPTY allow-list: no such file hard-deletes `contacts` or `identities` (the database guards them as it guards captured
-// rows), or writes `erasures` or `erasure_objects`. #878 and #879 add their modules.
+// rows), or writes `erasures` or `erasure_objects`. The erasure engine ([[CORE878]]) is on both lists; #879 adds its modules.
 // It also refuses REPLACE conflict resolution on ANY table, with no allow-list (decision 858.15): SQLite fires no delete or update trigger for the row a
 // REPLACE removes (recursive triggers are off), so such a write would pass every guard.
 const PACKAGES = fileURLToPath(new URL('../../', import.meta.url))
@@ -18,6 +18,8 @@ const PACKAGES = fileURLToPath(new URL('../../', import.meta.url))
 const ALLOWED: Record<string, string> = {
   'api/src/connections/purge-engine.ts':
     "the purge chunk (CHN857 D10, D12, D15): it stages and unstages its ids in purge_staged and scrubs the removed records' events, nothing else",
+  'api/src/erasures/engine.ts':
+    'the erasure chunk (CORE875 D14, D18): it stages and unstages its ids in purge_staged and scrubs the events of removed records and of kept interactions, nothing else',
 }
 
 const TABLE = (name: string) => `["'\`]?(?:main\\.)?["'\`]?${name}["'\`]?(?![\\w])`
@@ -30,8 +32,11 @@ const PATTERNS: readonly RegExp[] = [
   /\b(?:insertInto|deleteFrom)\(\s*['"`]purge_staged\b/,
   /\bupdateTable\(\s*['"`]events\b/,
 ]
-/** [[CORE875]] P5: files allowed to hard-delete `contacts` or `identities`, or to write the erasure tables. None yet. */
-const ERASURE_ALLOWED: Record<string, string> = {}
+/** [[CORE875]] P5: files allowed to hard-delete `contacts` or `identities`, or to write the erasure tables. */
+const ERASURE_ALLOWED: Record<string, string> = {
+  'api/src/erasures/engine.ts':
+    "the erasure chunk (CORE875 D16, D18): it records the removed rows' R2 keys in erasure_objects and writes progress, the one column of erasures it may",
+}
 
 const ERASURE_TABLES = ['erasures', 'erasure_objects'] as const
 const ERASURE_PATTERNS: readonly RegExp[] = [
@@ -107,7 +112,7 @@ afterEach(() => {
   for (const root of sandboxes.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-describe('only the purge chunk writes purge_staged or updates events (P5)', () => {
+describe('only the purge and erasure chunks write purge_staged or update events (P5)', () => {
   it('no source or script file of any package does', () => {
     expect(sources(PACKAGES).length).toBeGreaterThan(200)
     expect(writers(PACKAGES)).toEqual(Object.keys(ALLOWED).sort())

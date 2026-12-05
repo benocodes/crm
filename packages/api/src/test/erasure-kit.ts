@@ -67,7 +67,16 @@ export interface ErasureKit {
   /** Captures one message with these addresses (first the sender); `reply` joins the thread of an earlier one. */
   mail(
     addresses: readonly string[],
-    over?: { source?: string; reply?: Mail; attachments?: number; subject?: string | null; kind?: 'reaction' },
+    over?: {
+      source?: string
+      /** A form's id instead of a connection: the form and its principal must exist. */
+      form?: string
+      reply?: Mail
+      attachments?: number
+      subject?: string | null
+      kind?: 'reaction'
+      names?: boolean
+    },
   ): Promise<Mail>
   /** A deal in a pipeline of its own. */
   deal(name: string, over?: Record<string, unknown>): Promise<string>
@@ -221,13 +230,18 @@ export async function openErasureKit(
         provider_message_id: `pm-${label}`,
         provider_thread_id: `pt-${label}`,
         in_reply_to: over.reply?.externalId ?? null,
-        participants: addresses.map((value, i) => ({ kind: 'email', value, role: i === 0 ? 'from' : 'to' })),
+        participants: addresses.map((value, i) => ({
+          kind: 'email',
+          value,
+          role: i === 0 ? 'from' : 'to',
+          ...(over.names ? { name: `Name of ${value}` } : {}),
+        })),
         attachments: Array.from({ length: over.attachments ?? 0 }, (_, i) => storedAttachment(e.organizationId, i)),
         ...(over.subject !== undefined ? { subject: over.subject } : {}),
         ...(over.kind ? { kind: over.kind, content_key: null } : {}),
       })
       await runCapture(e, {
-        source: { kind: 'connection', id: over.source ?? MAILBOX_1 },
+        source: over.form ? { kind: 'form', id: over.form } : { kind: 'connection', id: over.source ?? MAILBOX_1 },
         channel: 'email',
         messages: [message],
         contact_creation: 'none',
