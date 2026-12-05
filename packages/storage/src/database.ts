@@ -547,7 +547,7 @@ export interface ConnectionPurgeObjectsTable {
 
 /**
  * [[CORE875]] D17, D19 (D1 only): one erasure of one person. `contact_id` has no foreign key; `contact_ids` starts with it. `progress`, the lease and the
- * last error are machinery. Nothing asks for an erasure yet (#897, #898).
+ * last error are machinery. Nothing asks for an erasure yet (#898).
  */
 export interface ErasuresTable {
   id: string
