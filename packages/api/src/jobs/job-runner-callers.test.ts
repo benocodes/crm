@@ -16,6 +16,10 @@ const IMPORT_RUNNER = /(?:from|import)\s*\(?\s*['"][^'"]*job-runner(?:\.js)?['"]
 const NAME_RUNNER = /\brunNextJob\b/
 const CALL_RUNNER = /\brunNextJob\s*\(/g
 const USE_ENGINE = /(?:from|import)\s*\(?\s*['"][^'"]*purge-engine(?:\.js)?['"]|\brunPurge(?:Objects)?\s*\(/
+/** [[CORE900]]: the erasure engine's two calls, which delete rows and R2 objects that cannot be recalled. */
+const ERASURE_ENGINE = 'api/src/erasures/engine.ts'
+const NAME_ERASURE = /\brunErasure(?:Objects)?\b/
+const IMPORT_ERASURE = /(?:from|import)\s*\(?\s*['"][^'"]*erasures\/engine(?:\.js)?['"]/
 
 /** Source without comment lines, so a comment may name the runner. */
 const code = (file: string) =>
@@ -97,6 +101,17 @@ describe('the callers of the purge runner', () => {
 
   it('and the runner is the only caller of the engine', () => {
     expect(matching(USE_ENGINE).sort()).toEqual([ENGINE, RUNNER])
+  })
+
+  it('and of the erasure engine: nothing else imports it or names its calls', () => {
+    // `./engine.js` is a sibling import only from the erasures folder.
+    const importers = production().filter(
+      (f) =>
+        IMPORT_ERASURE.test(code(f)) ||
+        (f.startsWith('api/src/erasures/') && /['"]\.\/engine(?:\.js)?['"]/.test(code(f))),
+    )
+    expect(importers).toEqual([RUNNER])
+    expect(matching(NAME_ERASURE).sort()).toEqual([ERASURE_ENGINE, RUNNER])
   })
 
   it.each([

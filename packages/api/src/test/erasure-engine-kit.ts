@@ -3,7 +3,7 @@
 // write between a chunk's reads and its commit.
 import { uuidv7, type D1Binding } from '@vibase/storage'
 import { d1Binding, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
-import { runErasure, type ErasureOptions } from '../erasures/engine.js'
+import { ERASURE_CHUNK_SIZE, runErasure, type ErasureOptions } from '../erasures/engine.js'
 import { LINK, type RawRow } from './engines.js'
 import { AT, MAILBOX_1, MAILBOX_2, openErasureKit, type ErasureKit, type Mail } from './erasure-kit.js'
 
@@ -253,3 +253,34 @@ export async function world(kit: ErasureKit) {
   }
 }
 export type World = Awaited<ReturnType<typeof world>>
+
+/** A person with more team-only threads, marked messages and logged interactions than one chunk takes. */
+export async function heavyPerson(kit: ErasureKit) {
+  await kit.reset()
+  const contact = await kit.contact('Pat Person')
+  const pat = await kit.identity(PAT, { contact_id: contact })
+  const olive = await kit.identity('olive@out.test')
+  const company = await kit.company('Acme')
+  const marked: { type: string; id: string }[] = []
+  for (let t = 0; t < ERASURE_CHUNK_SIZE + 1; t++) {
+    const first = await kit.mail([PAT, OWNER], { attachments: 2 })
+    for (let m = 0; m < 4; m++) await kit.mail([OWNER, PAT], { reply: first })
+    marked.push({ type: 'messages', id: (await kit.mail(['olive@out.test', PAT])).messageId })
+    await kit.logged([pat, olive])
+    // Chunks (2), (4) and (5): records of the person, survivors that refer to them, a tombstone each.
+    const note = await kit.note()
+    await kit.link(['contacts', contact], ['notes', note])
+    await kit.task({ contact__c: contact })
+    await kit.task({ contact__c: contact, company__c: company })
+    const contract = await kit.custom('contracts__c', { signer: contact })
+    await kit.custom('projects__c', { contract, company })
+    await kit.blocked(PAT, { deleted_at: RUN_AT })
+    await kit.request({ contact_id: contact })
+    await kit.merged(contact, `Pat ${t}`)
+    const listed = await kit.note()
+    await kit.link(['contacts', contact], ['notes', listed])
+    await kit.link(['companies', company], ['notes', listed])
+    marked.push({ type: 'notes', id: listed })
+  }
+  return queueErasure(kit, contact, { erased_from_review: marked })
+}

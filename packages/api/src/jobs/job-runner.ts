@@ -27,6 +27,7 @@ import {
   type Row,
   type Step,
 } from '@vibase/storage'
+import type { ErasureDefinitions } from '../erasures/classify.js'
 import type { ObjectStore } from '../objects/store.js'
 import { eventStatement } from '../outbox.js'
 import type { BudgetView } from '../webhooks/budget.js'
@@ -83,6 +84,8 @@ export interface JobRunOptions {
   /** The binding whose D1 handle the caller counts. */
   binding: D1Binding
   objects: ObjectStore
+  /** The deployment's definitions (built-ins with `extend`, the custom objects), as its registry was built from them. */
+  definitions?: ErasureDefinitions
   clock?: () => Date
   newId?: () => string
   timeBudgetMs?: number

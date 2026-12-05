@@ -188,6 +188,24 @@ describe('the kick', () => {
     expect(kickLines()).toEqual([`[kick] connections.purge: purge failed ${res.body.id} (drift)`])
   })
 
+  it('runs the oldest job of either kind: an older erasure is what the kick of a purge request takes', async () => {
+    const contact = uuidv7()
+    const erasureId = uuidv7()
+    const at = '2026-10-01T00:00:00.000Z'
+    await k.w.d1
+      .prepare(
+        "insert into erasures (id, contact_id, contact_ids, identity_ids, status, created_by, created_at, updated_at) values (?, ?, ?, '[]', 'queued', ?, ?, ?)",
+      )
+      .bind(erasureId, contact, JSON.stringify([contact]), owner.id, at, at)
+      .run()
+    const res = await ask(worker())
+    expect(res.status, JSON.stringify(res.body)).toBe(202)
+    await Promise.all(res.pending)
+    expect(kickLines()).toEqual([`[kick] connections.purge: erasure done ${erasureId}`])
+    expect((await k.sql('select status from erasures'))[0].status).toBe('done')
+    expect((await purgeRow()).status).toBe('queued')
+  })
+
   it('without a BODIES bucket nothing is registered; the cron stage says why', async () => {
     const res = await ask(k.compose({ BODIES: undefined }))
     expect(res.status).toBe(202)
