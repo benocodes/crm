@@ -514,9 +514,12 @@ describe('every answer of erasures.create (group 4)', () => {
 
   it('409 preview_changed renders the new preview, carries the marks it still offers, drops the rest and clears the confirmation', async () => {
     let n = 0
-    const { s, user } = await marked((_body) =>
-      ++n === 1 ? refusal(409, 'preview_changed', 'changed', { preview: changed() }) : ok(erasureRecord('e-1'), 202),
-    )
+    const { s, user } = await marked(() => {
+      n++
+      if (n === 1) return refusal(409, 'preview_changed', 'changed', { preview: changed() })
+      if (n === 2) return refusal(409, 'preview_changed', 'changed again', { preview: previewFixture() })
+      return ok(erasureRecord('e-1'), 202)
+    })
     await closed()
     expect(await screen.findByText(/Their data changed, so nothing was erased/)).toBeTruthy()
     expect(region('Will be erased').textContent).not.toContain('Call her back')
@@ -529,12 +532,16 @@ describe('every answer of erasures.create (group 4)', () => {
     expect(confirmField().value).toBe('')
     await typeConfirm(user, 'ada@x.test')
     await user.click(eraseButton())
-    await screen.findByRole('region', { name: 'Erasure' })
+    await closed()
     expect(s.created()[1]).toMatchObject({
       keep: [{ type: 'threads', id: 't-2' }],
       erase: [{ type: 'messages', id: 'm-1' }],
       expected_counts: changed().counts,
     })
+    // A mark that was dropped does not come back when the item is offered again.
+    await screen.findByRole('checkbox', { name: 'Keep: Only us' })
+    expect(box('Keep: Only us').checked).toBe(false)
+    expect(checkedNames()).toEqual(['Keep: (no title)', 'Erase: Re: lunch'])
   })
 
   it('400 invalid_selection reads the preview again and drops the marks the answer names', async () => {
