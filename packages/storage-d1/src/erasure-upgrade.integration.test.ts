@@ -15,7 +15,7 @@ import {
 } from './test/index.js'
 
 // [[CORE875]] D17 ([[CORE135]] D22): `0005` over a populated database: contacts (one merged away), identities, companies, deals, tasks and notes (some
-// soft-deleted), a connection, captured mail and events. It changes no earlier row, answers every search as before, leaves the three new tables empty,
+// soft-deleted), a connection, captured mail and events. It changes no earlier row, answers every search as before, leaves the two new tables empty,
 // turns on `secure-delete` on the five search indexes, and creates exactly the objects pinned below.
 const THROUGH = '0004_purge_schema.sql'
 const STEP_NAME = '0005_erasure_schema.sql'
@@ -55,7 +55,7 @@ INSERT INTO events (id, actor_id, type, resource_type, resource_id, "before", "a
 `
 
 const SEARCHES = ['contacts_search', 'companies_search', 'deals_search', 'tasks_search', 'notes_search'] as const
-const NEW_TABLES = ['erasures', 'erasure_objects', 'erased_addresses'] as const
+const NEW_TABLES = ['erasures', 'erasure_objects'] as const
 
 const rows = async <T = Record<string, unknown>>(d1: D1Like, sql: string, ...binds: unknown[]) =>
   ((
@@ -141,14 +141,6 @@ const OBJECTS: Record<string, string> = {
     "  kind TEXT NOT NULL CONSTRAINT erasure_objects_kind CHECK (kind IN ('message_prefix', 'blob')),",
     '  PRIMARY KEY (erasure_id, "key"),',
     '  CONSTRAINT erasure_objects_erasure_fk FOREIGN KEY (erasure_id) REFERENCES erasures (id)',
-    ') STRICT',
-  ].join('\n'),
-  erased_addresses: [
-    'CREATE TABLE erased_addresses (',
-    "  hash TEXT PRIMARY KEY NOT NULL CONSTRAINT erased_addresses_hash CHECK (length(hash) = 64 AND hash NOT GLOB '*[^0-9a-f]*'),",
-    '  erasure_id TEXT NOT NULL,',
-    `  created_at TEXT NOT NULL CONSTRAINT erased_addresses_created_at_timestamp CHECK (${STAMP('created_at')}),`,
-    '  CONSTRAINT erased_addresses_erasure_fk FOREIGN KEY (erasure_id) REFERENCES erasures (id)',
     ') STRICT',
   ].join('\n'),
   contacts_no_delete: guard('contacts'),

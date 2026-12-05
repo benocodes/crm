@@ -3,8 +3,8 @@ import type { D1Like, D1PreparedLike } from './binding.js'
 import { clearD1, openLocalD1, withStaged, type LocalD1 } from './test/index.js'
 import { seedDeployment, seedPrincipal } from './test/seed.js'
 
-// [[CORE875]] D17 (P1, P3, P4, P5): what the database itself refuses once `0005` is applied. Raw SQL is the permitted exception: nothing in production writes
-// the new tables or hard-deletes a contact yet, and these constraints and guards are the backstop under the code that will (#877 to #879).
+// [[CORE875]] D17 (P1, P3, P5): what the database itself refuses once `0005` is applied. Raw SQL is the permitted exception: nothing in production writes
+// the new tables or hard-deletes a contact yet, and these constraints and guards are the backstop under the code that will (#878, #879).
 const ORG = '0190b2c4-0000-7000-8000-00000000a001'
 const USER = '0190b2c4-0000-7000-8000-00000000b001'
 const AT = '2026-12-04T09:00:00.000Z'
@@ -208,26 +208,6 @@ describe('erasure_objects (P3)', () => {
     expect(await insert('erasure_objects', object({ erasure_id: STRANGER, key: 'x' }))).toMatch(/FOREIGN KEY/)
     const second = await owner({ contact_id: id(3) })
     await must('erasure_objects', object({ erasure_id: second }))
-  })
-})
-
-describe('erased_addresses (P4)', () => {
-  const HASH = '0123456789abcdef'.repeat(4)
-
-  it('holds one lowercase hex hash of 64 characters per row, naming an erasure', async () => {
-    const owner = erasure()
-    await must('erasures', owner)
-    const row = (over: Record<string, unknown> = {}) => ({ hash: HASH, erasure_id: owner.id, created_at: AT, ...over })
-    await must('erased_addresses', row())
-    expect(await insert('erased_addresses', row())).toMatch(/UNIQUE constraint failed: erased_addresses\.hash/)
-    const bad = { short: 'a'.repeat(63), long: 'a'.repeat(65), upper: 'A'.repeat(64), nonHex: `${'a'.repeat(63)}g` }
-    for (const [name, hash] of Object.entries(bad))
-      expect(await insert('erased_addresses', row({ hash })), name).toMatch(/erased_addresses_hash/)
-    expect(await insert('erased_addresses', row({ hash: null }))).toMatch(/NOT NULL/)
-    expect(await insert('erased_addresses', row({ hash: 'b'.repeat(64), erasure_id: STRANGER }))).toMatch(/FOREIGN KEY/)
-    expect(await insert('erased_addresses', row({ hash: 'b'.repeat(64), created_at: '2026-12-04' }))).toMatch(
-      /erased_addresses_created_at_timestamp/,
-    )
   })
 })
 
