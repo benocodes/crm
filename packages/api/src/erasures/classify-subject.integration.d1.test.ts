@@ -104,6 +104,8 @@ describe('the subject', () => {
       kept_counts: { threads: 0, interactions: 0, action_requests: 0, action_executions: 0 },
       references_to_null: [],
       blockers: { archived_references: [], connections: [] },
+      review: [],
+      titles: { [`contacts:${a}`]: null },
     })
   })
 })

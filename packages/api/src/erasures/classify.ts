@@ -6,7 +6,10 @@
 // are references comes from the live database's foreign keys, so an archived one (applied once, no longer declared) counts: it is a pointer for D5, keeps a record that it names, and
 // blocks the erasure when it names a record D4 erases. A connection on one of the person's identities blocks too. Blockers are returned, never thrown.
 //
-// It is a READ over the D1 binding and writes nothing: no row, no event. Nothing outside tests calls it yet (`classify-callers.test.ts`; #882's `erasures.preview` is the first).
+// [[CORE884]] (D8 (a) and (b), D9, 882.20, 884.3 to 884.8): the structural review list (what is kept that names or is linked to the person, with whether the owner may erase it) and a
+// title for every record listed. Text mentions (D8 (c)) and the truncation of the lists are #887's.
+//
+// It is a READ over the D1 binding and writes nothing: no row, no event. Nothing outside tests calls it yet (`classify-callers.test.ts`; #885's `erasures.preview` is the first).
 // It is not a snapshot: it reads in a few batches, and the engine (#878) judges again by rule inside the unit that removes.
 //
 // Bounded on D1 (876.6): for one schema it sends the same statements whatever the person holds; every set read by an earlier batch travels as ONE JSON parameter; nothing is
@@ -43,6 +46,13 @@ export interface RecordRef {
   type: string
   id: string
 }
+export type ReviewReason = 'participant' | 'linked'
+/** D8, 884.5: one record, with every reason that lists it. It is kept unless the owner marks it, and only if `erasable` (D9). */
+export interface ReviewItem extends RecordRef {
+  reasons: ReviewReason[]
+  erasable: boolean
+  title: string | null
+}
 export interface ErasureClassification {
   /** D1, D3: the contact, every contact merged into it, and their identities, live or soft-deleted. */
   person: {
@@ -61,7 +71,7 @@ export interface ErasureClassification {
     contact_id: string | null
     contact_name: string | null
   }[]
-  /** D4 (with D28 (b)). `action_requests` are the ones whose `contact_id` an erasure sets to null. */
+  /** D4 (with D28 (b)). `links` are the live ones with a contact, identity or custom record of D4 at either end (882.20); `action_requests` the ones whose `contact_id` an erasure sets to null. */
   always: {
     contacts: string[]
     identities: string[]
@@ -88,6 +98,10 @@ export interface ErasureClassification {
     archived_references: { object: string; field: string; count: number }[]
     connections: { identity_id: string; connection_id: string }[]
   }
+  /** D8 (a) and (b), D9: sorted by type, then id; never a record the erasure removes. */
+  review: ReviewItem[]
+  /** 884.7, 884.8: `<type>:<id>` to the title of every record in `always` (contacts, identities, custom records) and `unless_kept`. */
+  titles: Record<string, string | null>
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -95,6 +109,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const REF_ARRAY_SIZE = 30
 /** D1's most terms in one compound SELECT. */
 const UNION_TERMS = 5
+/** 884.8: the most characters of a title. */
+const TITLE_MAX = 120
 
 // Custom tables are not members of the typed schema, so their statements are built untyped.
 type Loose = Kysely<any>
@@ -313,6 +329,83 @@ function namingCounts(
         ),
     ),
   }
+}
+
+// ---- titles (884.7, 884.8) ----------------------------------------------------------------------------
+
+interface TitleRow {
+  type: string
+  id: string
+  title: string | null
+  /** 1 for a logged interaction. */
+  logged: number
+  /** A message's thread. */
+  thread_id: string | null
+}
+
+/** The head of a text, past its leading blank space: enough for a title, so a long note or summary is not carried back whole. */
+const head = (text: Expression<unknown>) =>
+  sql<string | null>`substr(ltrim(${text}, char(32, 9, 10, 13)), 1, ${sql.lit(TITLE_MAX * 2)})`
+
+/** 884.8: one line of at most 120 characters, never cut inside one; nothing left is no title. */
+const titleOf = (text: string | null): string | null =>
+  [...(text ?? '').split(/\r|\n/)[0]!.trim()].slice(0, TITLE_MAX).join('') || null
+
+/** 884.7: a custom record is named by its `name` field if its object declares one, else by its first declared text field. */
+function titleColumn(def: AnyResource): string | undefined {
+  const fields = Object.entries(def.declaration?.fields ?? {})
+  return (fields.find(([name]) => name === 'name') ?? fields.find(([, field]) => field.kind === 'text'))?.[0]
+}
+
+/**
+ * The title of each of these records, whatever its type: one statement over every table that can be listed, so it does not grow with what is listed. An id of a table that is
+ * not here (an archived custom object) has no row and so no title.
+ */
+function recordTitles(qc: QueryContext, { definitions }: ErasureDefinitions, ids: readonly string[]): Read {
+  const db = loose(qc)
+  const none = sql<null>`null`
+  const term = (type: string, title: Expression<unknown> | null, from: any = db.selectFrom(type), over: any[] = []) =>
+    from
+      .select([
+        sql.lit(type).as('type'),
+        `${type}.id as id`,
+        (title ? head(title) : none).as('title'),
+        over[0] ?? sql.lit(0).as('logged'),
+        over[1] ?? none.as('thread_id'),
+      ])
+      .where(`${type}.id`, 'in', db.selectFrom('named').select('named.id'))
+  const column = (name: string) => sql.ref(name)
+  const terms = [
+    term('threads', column('threads.subject')),
+    term(
+      'messages',
+      column('threads.subject'),
+      db.selectFrom('messages').innerJoin('threads', 'threads.id', 'messages.thread_id'),
+      [sql.lit(0).as('logged'), sql.ref('messages.thread_id').as('thread_id')],
+    ),
+    // A captured interaction has no summary of its own: it is named as its message is.
+    term(
+      'interactions',
+      sql`coalesce(${column('interactions.summary')}, ${column('threads.subject')})`,
+      db.selectFrom('interactions').leftJoin('threads', 'threads.id', 'interactions.thread_id'),
+      [sql<number>`(${column('interactions.origin')} = 'logged')`.as('logged')],
+    ),
+    term('notes', sql`coalesce(${column('notes.title')}, ${column('notes.content')})`),
+    term('tasks', column('tasks.title')),
+    term('deals', column('deals.name')),
+    term('companies', column('companies.name')),
+    term('contacts', column('contacts.name')),
+    term('tags', column('tags.name')),
+    term('identities', column('identities.value')),
+    term('files', column('files.name')),
+    ...definitions.map((def) => {
+      const table = String(def.table)
+      const named = titleColumn(def)
+      return term(table, named ? column(`${table}.${named}`) : null)
+    }),
+  ]
+  const outer = db.with('named', () => setOf(qc, ids))
+  return readAll(outer.selectFrom(unionOf(db, terms).as('t')).selectAll())
 }
 
 // ---- records (D4, D5) ------------------------------------------------------------------------------
@@ -535,6 +628,35 @@ interface LinkRow {
   deleted_at: string | null
 }
 
+/** D4, 882.20: every live association with one of the records D4 removes at either end. */
+function erasedLinks(qc: QueryContext, records: readonly RecordRef[]): Read {
+  const db = loose(qc).with('erased', () =>
+    loose(qc)
+      .selectFrom(
+        jsonRows(
+          qc,
+          'j',
+          { type: 'text', id: 'text' },
+          records.map(({ type, id }) => ({ type, id })),
+        ),
+      )
+      .select([sql.ref<string>('j.type').as('type'), sql.ref<string>('j.id').as('id')]),
+  )
+  const erased = (eb: any) => eb.selectFrom('erased').select(['erased.type', 'erased.id']).$asTuple('type', 'id')
+  return readAll(
+    db
+      .selectFrom('associations')
+      .select(['id', 'a_type', 'a_id', 'b_type', 'b_id'])
+      .where('associations.deleted_at', 'is', null)
+      .where((eb: any) =>
+        eb.or([
+          eb(eb.refTuple('a_type', 'a_id'), 'in', erased(eb)),
+          eb(eb.refTuple('b_type', 'b_id'), 'in', erased(eb)),
+        ]),
+      ),
+  )
+}
+
 /** Every association of these records, live or soft-deleted. */
 const linksOfRecords = (qc: QueryContext, ids: readonly string[]): Read => {
   const db = loose(qc).with('records', () => setOf(qc, ids))
@@ -587,6 +709,52 @@ function judgeRecords(
   })
 }
 
+// ---- the review list (D8 (a), (b), D9) ------------------------------------------------------------
+
+/** Each record with every reason that lists it (884.5), by `<type>:<id>`: participants first, then what is linked. */
+function reviewReasons(
+  participant: readonly string[],
+  linked: readonly string[],
+  removed: ReadonlySet<string>,
+): Map<string, ReviewReason[]> {
+  const found = new Map<string, ReviewReason[]>()
+  for (const [reason, records] of [
+    ['participant', participant],
+    ['linked', linked],
+  ] as const)
+    for (const record of new Set(records)) {
+      if (removed.has(record)) continue
+      found.set(record, [...(found.get(record) ?? []), reason])
+    }
+  return found
+}
+
+/** 884.4 (b): the other end of each link of a record D4 removes. */
+const otherEnds = (links: readonly LinkRow[], erased: ReadonlySet<string>): string[] =>
+  links.flatMap((l) => {
+    const a = key(l.a_type, l.a_id)
+    const b = key(l.b_type, l.b_id)
+    return [...(erased.has(a) ? [b] : []), ...(erased.has(b) ? [a] : [])]
+  })
+
+/** 884.6: what a row the erasure keeps names by a reference, declared or archived. */
+function namedByKept(
+  rows: readonly RecordRow[],
+  tables: ReadonlyMap<string, readonly Reference[]>,
+  removed: ReadonlySet<string>,
+): Set<string> {
+  return new Set(
+    rows
+      .filter((row) => !removed.has(key(row.type, row.id)))
+      .flatMap((row) => {
+        const values = referenceValues(row)
+        return tables
+          .get(row.type)!
+          .flatMap((ref, i) => (values[i] === null ? [] : [key(ref.target, values[i] as string)]))
+      }),
+  )
+}
+
 // ---- the classifier ------------------------------------------------------------------------------
 
 /**
@@ -637,26 +805,6 @@ export async function classifyErasure(
     ),
     threads: readAll(participantsOf(qc, 'thread', identityIds)),
     logged: readAll(participantsOf(qc, 'logged', identityIds)),
-    // D4: live links with an erased contact or identity at either end.
-    links: readAll(
-      qc.db
-        .selectFrom('associations')
-        .select('associations.id')
-        .where('associations.deleted_at', 'is', null)
-        .where((eb) =>
-          eb.or(
-            (
-              [
-                ['contacts', contactIds],
-                ['identities', identityIds],
-              ] as const
-            ).flatMap(([type, ids]) => [
-              eb.and([eb('associations.a_type', '=', type), memberOf(qc, 'associations', 'a_id', ids)]),
-              eb.and([eb('associations.b_type', '=', type), memberOf(qc, 'associations', 'b_id', ids)]),
-            ]),
-          ),
-        ),
-    ),
     // 876.7: every address row with the value of an erased email identity, whatever connection and soft-deleted or not.
     blocked: readAll(
       qc.db
@@ -696,6 +844,12 @@ export async function classifyErasure(
   const required = rowsOf<RecordRef>(found, 'required')
     .map(({ type, id }) => ({ type, id }))
     .sort(byTypeThenId)
+  // The records D4 removes that a link can name.
+  const erased: RecordRef[] = [
+    ...contactIds.map((i) => ({ type: 'contacts', id: i })),
+    ...identityIds.map((i) => ({ type: 'identities', id: i })),
+    ...required,
+  ]
 
   // A conversation is the whole thread (D5): its interactions and its files go with it, so a record pointing at one points at an erased record (876.10).
   const parts = await readBatch(binding, 'erasure.conversations', (qc) => ({
@@ -713,6 +867,18 @@ export async function classifyErasure(
         .where('message_attachments.file_id', 'is not', null)
         .where(memberOf(qc, 'messages', 'thread_id', threads.erase)),
     ),
+    // D8 (a): the messages of a kept thread with an interaction (a message's or a reaction's) naming the person.
+    theirs: readAll(
+      qc.db
+        .selectFrom('interactions')
+        .innerJoin('interaction_participants', 'interaction_participants.interaction_id', 'interactions.id')
+        .select('interactions.message_id as id')
+        .distinct()
+        .where('interactions.message_id', 'is not', null)
+        .where(memberOf(qc, 'interactions', 'thread_id', threads.withOthers))
+        .where(memberOf(qc, 'interaction_participants', 'identity_id', identityIds)),
+    ),
+    links: erasedLinks(qc, erased),
   }))
 
   // What D5 counts as a record the erasure removes: never a note, a task or another record D5 itself judges (one pass).
@@ -752,6 +918,67 @@ export async function classifyErasure(
   )
   const ofType = (type: string) => sortedIds(erasedRecords.filter((r) => r.type === type).map((r) => r.id))
 
+  const links = rowsOf<LinkRow & { id: string }>(parts, 'links')
+  // What the erasure removes (D4, D5 and the conversations' parts): never reviewed.
+  const removed = new Set([...targets, ...erasedRecords.map((r) => key(r.type, r.id))])
+  const reasons = reviewReasons(
+    [
+      ...rowsOf<{ id: string }>(parts, 'theirs').map((r) => key('messages', r.id)),
+      ...logged.withOthers.map((i) => key('interactions', i)),
+    ],
+    [
+      ...otherEnds(links, new Set(erased.map((r) => key(r.type, r.id)))),
+      ...inbound.toNull.map((r) => key(r.type, r.id)),
+    ],
+    removed,
+  )
+  const unlessKept: ErasureClassification['unless_kept'] = {
+    threads: threads.erase,
+    interactions: logged.erase,
+    notes: ofType('notes'),
+    tasks: ofType('tasks'),
+    custom_records: erasedRecords.filter((r) => r.type !== 'notes' && r.type !== 'tasks').sort(byTypeThenId),
+  }
+  const listed = [
+    ...erased.map((r) => key(r.type, r.id)),
+    ...unlessKept.threads.map((i) => key('threads', i)),
+    ...unlessKept.interactions.map((i) => key('interactions', i)),
+    ...unlessKept.notes.map((i) => key('notes', i)),
+    ...unlessKept.tasks.map((i) => key('tasks', i)),
+    ...unlessKept.custom_records.map((r) => key(r.type, r.id)),
+  ]
+  const refOf = (record: string): RecordRef => {
+    const at = record.indexOf(':')
+    return { type: record.slice(0, at), id: record.slice(at + 1) }
+  }
+  const items = [...reasons.keys()].map(refOf).sort(byTypeThenId)
+  const customTypes = new Set(definitions.definitions.map((d) => String(d.table)))
+  const last = await readBatch(binding, 'erasure.review', (qc) => ({
+    titles: recordTitles(qc, definitions, [...listed.map((r) => refOf(r).id), ...items.map((r) => r.id)]),
+    // D9: what names the listed tasks and custom records, the kinds a reference can target.
+    ...referringRecords(
+      qc,
+      referencing,
+      items.filter((r) => r.type === 'tasks' || customTypes.has(r.type)).map((r) => r.id),
+    ),
+  }))
+  const titled = new Map(rowsOf<TitleRow>(last, 'titles').map((r) => [key(r.type, r.id), r]))
+  const keptNames = namedByKept(rowsOf<RecordRow>(last, 'referring'), references, removed)
+  /** D9 (884.19): a message, a note, a logged interaction, or a task or declared custom record no row the erasure keeps names. */
+  const erasable = ({ type, id }: RecordRef): boolean => {
+    if (type === 'messages' || type === 'notes') return true
+    if (type === 'interactions') return Number(titled.get(key(type, id))?.logged) === 1
+    return (type === 'tasks' || customTypes.has(type)) && !keptNames.has(key(type, id))
+  }
+  const erasedThreads = new Set(threads.erase)
+  const review: ReviewItem[] = items.flatMap((item) => {
+    const record = key(item.type, item.id)
+    const row = titled.get(record)
+    // A message goes with its thread.
+    if (row?.thread_id && erasedThreads.has(row.thread_id)) return []
+    return [{ ...item, reasons: reasons.get(record)!, erasable: erasable(item), title: titleOf(row?.title ?? null) }]
+  })
+
   const ids = (name: string) => sortedIds(rowsOf<{ id: string }>(found, name).map((r) => r.id))
   const count = (name: string) => Number(rowsOf<{ n: number }>(found, name)[0]!.n)
   return {
@@ -762,18 +989,12 @@ export async function classifyErasure(
       contacts: contactIds,
       identities: identityIds,
       participants: ids('participants'),
-      links: ids('links'),
+      links: sortedIds(links.map((l) => l.id)),
       blocked_senders: ids('blocked'),
       custom_records: required,
       action_requests: ids('anchored'),
     },
-    unless_kept: {
-      threads: threads.erase,
-      interactions: logged.erase,
-      notes: ofType('notes'),
-      tasks: ofType('tasks'),
-      custom_records: erasedRecords.filter((r) => r.type !== 'notes' && r.type !== 'tasks').sort(byTypeThenId),
-    },
+    unless_kept: unlessKept,
     kept_counts: {
       threads: threads.withOthers.length,
       interactions: logged.withOthers.length,
@@ -787,5 +1008,7 @@ export async function classifyErasure(
         ({ identity_id, connection_id }) => ({ identity_id, connection_id }),
       ),
     },
+    review,
+    titles: Object.fromEntries(listed.map((record) => [record, titleOf(titled.get(record)?.title ?? null)])),
   }
 }

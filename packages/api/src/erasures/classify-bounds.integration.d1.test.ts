@@ -243,6 +243,100 @@ async function seed(threads: number, identities: number) {
       ...stamped,
     })),
   )
+  // [[CORE884]]: a review list as long as the data: a thread and a logged interaction with others, and a tag and a custom record linked to the person.
+  const outsider = await kit.identity('bob@other.test')
+  const withOthers = Array.from({ length: threads }, () => ({
+    thread: uuidv7(),
+    message: uuidv7(),
+    interaction: uuidv7(),
+    logged: uuidv7(),
+    tag: uuidv7(),
+    project: uuidv7(),
+  }))
+  await bulk(
+    'threads',
+    withOthers.map((r) => ({ id: r.thread, channel: 'email', subject: 'Shared', ...by })),
+  )
+  await bulk(
+    'messages',
+    withOthers.map((r, i) => ({
+      id: r.message,
+      thread_id: r.thread,
+      channel: 'email',
+      kind: 'message',
+      external_id: `y${i}@bulk.test`,
+      occurred_at: AT,
+      preview: 'p',
+      content_key: `orgs/y/${i}`,
+      version: 1,
+      ...by,
+    })),
+  )
+  const captured = {
+    kind: 'message',
+    channel: 'email',
+    direction: 'inbound',
+    origin: 'captured',
+    summary: null,
+    occurred_at: AT,
+    ...stamped,
+  }
+  await bulk(
+    'interactions',
+    withOthers.map((r) => ({ id: r.interaction, thread_id: r.thread, message_id: r.message, ...captured })),
+  )
+  await bulk(
+    'interactions',
+    withOthers.map((r) => ({
+      id: r.logged,
+      ...captured,
+      kind: 'meeting',
+      origin: 'logged',
+      thread_id: null,
+      message_id: null,
+      summary: 'Coffee',
+    })),
+  )
+  await bulk(
+    'interaction_participants',
+    withOthers.flatMap((r) =>
+      [r.interaction, r.logged].flatMap((interaction_id) => [
+        { id: uuidv7(), interaction_id, identity_id: ids[0], role: 'from', ...by },
+        { id: uuidv7(), interaction_id, identity_id: outsider, role: 'to', ...by },
+      ]),
+    ),
+  )
+  await bulk(
+    'tags',
+    withOthers.map((r, i) => ({ id: r.tag, name: `tag ${i}`, ...stamped })),
+  )
+  await bulk(
+    'thing_1__c',
+    withOthers.map((r) => ({ id: r.project, signer: bystander, label: 'Kept', ...stamped })),
+  )
+  await bulk(
+    'associations',
+    withOthers.flatMap((r) => [
+      {
+        id: uuidv7(),
+        a_type: 'contacts',
+        a_id: person,
+        b_type: 'tags',
+        b_id: r.tag,
+        relation: 'related_to',
+        ...stamped,
+      },
+      {
+        id: uuidv7(),
+        a_type: 'contacts',
+        a_id: person,
+        b_type: 'thing_1__c',
+        b_id: r.project,
+        relation: 'related_to',
+        ...stamped,
+      },
+    ]),
+  )
   return { person, rows }
 }
 
@@ -263,6 +357,9 @@ describe('bounded on D1', () => {
     const first = counting()
     const one = await kit.classify(small.person, first.binding)
     expect(one.unless_kept.threads).toHaveLength(1)
+    expect(new Set(one.review.map((r) => r.type))).toEqual(
+      new Set(['messages', 'interactions', 'tags', 'thing_1__c', 'tasks']),
+    )
 
     const large = await seed(THREADS, IDENTITIES)
     const second = counting()
@@ -275,7 +372,8 @@ describe('bounded on D1', () => {
     expect(c.person.identities).toHaveLength(IDENTITIES)
     expect(c.always.contacts).toHaveLength(IDENTITIES)
     expect(c.always.identities).toHaveLength(IDENTITIES)
-    expect(c.always.participants).toHaveLength(THREADS * 2)
+    // The person's rows in each conversation of their own and in each one with others.
+    expect(c.always.participants).toHaveLength(THREADS * 4)
     expect(sorted(c.unless_kept.threads)).toEqual(sorted(large.rows.map((r) => r.thread)))
     expect(sorted(c.unless_kept.interactions)).toEqual(sorted(large.rows.map((r) => r.logged)))
     expect(sorted(c.unless_kept.notes)).toEqual(sorted(large.rows.map((r) => r.note)))
@@ -290,9 +388,24 @@ describe('bounded on D1', () => {
     expect(c.always.custom_records.filter((r) => r.type === 'chain__c')).toHaveLength(THREADS)
     expect(c.always.custom_records).toHaveLength(THREADS * 2)
     expect(c.unless_kept.custom_records.map((r) => r.id).sort()).toEqual(sorted(large.rows.map((r) => r.project)))
-    expect(c.kept_counts).toEqual({ threads: 0, interactions: 0, action_requests: 0, action_executions: 0 })
+    expect(c.kept_counts).toEqual({ threads: THREADS, interactions: THREADS, action_requests: 0, action_executions: 0 })
     expect(c.team).toHaveLength(1)
-    expect(c.outside).toEqual([])
+    expect(c.outside).toHaveLength(1)
+    // Every review item, each with its title: the messages and logged interactions with others, the tags and the custom records linked to the person, and the kept tasks
+    // (every second one), whose reference to the person is to be set to null.
+    expect(c.review).toHaveLength(THREADS * 4 + THREADS / 2)
+    expect(new Set(c.review.map((r) => `${r.type}:${r.title?.replace(/ \d+$/, '')}:${r.erasable}`))).toEqual(
+      new Set([
+        'messages:Shared:true',
+        'interactions:Coffee:true',
+        'tags:tag:false',
+        'thing_1__c:Kept:true',
+        // The archived table's rows name each kept task, so none is erasable (884.19).
+        'tasks:t:false',
+      ]),
+    )
+    expect(Object.keys(c.titles).length).toBeGreaterThan(THREADS * 4)
+    expect(c.titles[`threads:${large.rows[0]!.thread}`]).toBe('S')
   }, 60_000)
 })
 
