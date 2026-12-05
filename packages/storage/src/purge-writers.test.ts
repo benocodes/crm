@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 // package's `src/` or `scripts/` that inserts into or deletes from `purge_staged`, or updates `events`. The allow-list holds the purge engine's module
 // alone ([[CHN859]]).
 // [[CORE875]] P5 adds a second set with an EMPTY allow-list: no such file hard-deletes `contacts` or `identities` (the database guards them as it guards captured
-// rows), or writes `erasures`, `erasure_objects` or `erased_addresses`. #877, #878 and #879 add their modules.
+// rows), or writes `erasures` or `erasure_objects`. #878 and #879 add their modules.
 // It also refuses REPLACE conflict resolution on ANY table, with no allow-list (decision 858.15): SQLite fires no delete or update trigger for the row a
 // REPLACE removes (recursive triggers are off), so such a write would pass every guard.
 const PACKAGES = fileURLToPath(new URL('../../', import.meta.url))
@@ -33,7 +33,7 @@ const PATTERNS: readonly RegExp[] = [
 /** [[CORE875]] P5: files allowed to hard-delete `contacts` or `identities`, or to write the erasure tables. None yet. */
 const ERASURE_ALLOWED: Record<string, string> = {}
 
-const ERASURE_TABLES = ['erasures', 'erasure_objects', 'erased_addresses'] as const
+const ERASURE_TABLES = ['erasures', 'erasure_objects'] as const
 const ERASURE_PATTERNS: readonly RegExp[] = [
   // SQL text: a hard delete of a contact or an identity
   ...['contacts', 'identities'].map((table) => new RegExp(`\\bdelete\\s+from\\s+${TABLE(table)}`, 'i')),
@@ -45,7 +45,7 @@ const ERASURE_PATTERNS: readonly RegExp[] = [
   ]),
   // Kysely
   /\bdeleteFrom\(\s*['"`](?:contacts|identities)\b/,
-  /\b(?:insertInto|updateTable|deleteFrom)\(\s*['"`](?:erasures|erasure_objects|erased_addresses)\b/,
+  /\b(?:insertInto|updateTable|deleteFrom)\(\s*['"`](?:erasures|erasure_objects)\b/,
 ]
 /** REPLACE conflict resolution, in SQL text (`INSERT OR REPLACE INTO` and `REPLACE INTO`, `UPDATE OR REPLACE`) and in Kysely. Refused everywhere. */
 const REPLACE_PATTERNS: readonly RegExp[] = [
@@ -175,13 +175,9 @@ describe('nothing hard-deletes a contact or an identity, or writes the erasure t
     ['a Kysely erasure insert', "qc.db.insertInto('erasures').values(row)"],
     ['a Kysely erasure update', "qc.db.updateTable('erasures').set({ status: 'done' })"],
     ['a Kysely object delete', "qc.db.deleteFrom('erasure_objects').where('key', '=', key)"],
-    ['a Kysely suppression insert', "qc.db.insertInto('erased_addresses').values(row)"],
-    ['a Kysely suppression delete', "qc.db.deleteFrom('erased_addresses').where('hash', '=', hash)"],
     ['a raw erasure insert or ignore', 'sql`insert or ignore into "erasures" (id) values (1)`'],
     ['a raw object insert', "d1.prepare('INSERT INTO erasure_objects (erasure_id) VALUES (?)')"],
-    ['a raw suppression update', 'sql`update erased_addresses set erasure_id = 1`'],
     ['a raw erasure update split over lines', 'const q = `UPDATE erasures\n  SET status = ?`'],
-    ['a raw suppression delete', 'sql`delete from erased_addresses where hash = 1`'],
   ])('catches %s', (_name, line) => {
     expect(erasers(sandbox({ 'api/src/erasure/chunk.ts': line }))).toEqual(['api/src/erasure/chunk.ts'])
     expect(erasers(sandbox({ 'server-d1/scripts/repair.ts': line }))).toEqual(['server-d1/scripts/repair.ts'])
@@ -193,7 +189,6 @@ describe('nothing hard-deletes a contact or an identity, or writes the erasure t
         "qc.db.selectFrom('contacts').selectAll()",
         "qc.db.updateTable('contacts').set({ deleted_at: now })",
         "qc.db.insertInto('identities').values(row)",
-        "qc.db.selectFrom('erased_addresses').select('hash')",
         'sql`update contacts set deleted_at = 1`',
         'sql`delete from contacts_search where rowid = 1`',
         "qc.db.deleteFrom('contacts_search')",

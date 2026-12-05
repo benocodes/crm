@@ -45,7 +45,6 @@ const HIDDEN = [
   'connection_purge_objects',
   'erasures',
   'erasure_objects',
-  'erased_addresses',
 ]
 const PRESENT = [
   'events',
@@ -81,7 +80,7 @@ describe('schema.get on the migrated D1 (D9)', () => {
   })
   // [[CORE875]] P6: the erasure tables exist and are not listed (#879 unhides `erasures`).
   it('does not list the erasure tables, which the database holds', async () => {
-    const hidden = ['erased_addresses', 'erasure_objects', 'erasures']
+    const hidden = ['erasure_objects', 'erasures']
     expect((await realTables()).filter((n) => hidden.includes(n))).toEqual(hidden)
     const names = (await getDoc()).tables.map((t: any) => t.name) as string[]
     expect(names.filter((n) => hidden.includes(n))).toEqual([])
