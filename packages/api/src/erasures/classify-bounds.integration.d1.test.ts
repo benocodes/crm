@@ -400,7 +400,8 @@ describe('bounded on D1', () => {
         'interactions:Coffee:true',
         'tags:tag:false',
         'thing_1__c:Kept:true',
-        'tasks:t:true',
+        // The archived table's rows name each kept task, so none is erasable (884.19).
+        'tasks:t:false',
       ]),
     )
     expect(Object.keys(c.titles).length).toBeGreaterThan(THREADS * 4)

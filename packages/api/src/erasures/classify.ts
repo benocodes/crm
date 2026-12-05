@@ -955,20 +955,20 @@ export async function classifyErasure(
   const customTypes = new Set(definitions.definitions.map((d) => String(d.table)))
   const last = await readBatch(binding, 'erasure.review', (qc) => ({
     titles: recordTitles(qc, definitions, [...listed.map((r) => refOf(r).id), ...items.map((r) => r.id)]),
-    // D9: what names the listed custom records.
+    // D9: what names the listed tasks and custom records, the kinds a reference can target.
     ...referringRecords(
       qc,
       referencing,
-      items.filter((r) => customTypes.has(r.type)).map((r) => r.id),
+      items.filter((r) => r.type === 'tasks' || customTypes.has(r.type)).map((r) => r.id),
     ),
   }))
   const titled = new Map(rowsOf<TitleRow>(last, 'titles').map((r) => [key(r.type, r.id), r]))
   const keptNames = namedByKept(rowsOf<RecordRow>(last, 'referring'), references, removed)
-  /** D9: a message, a note, a task, a logged interaction, or a declared custom record no row the erasure keeps names. */
+  /** D9 (884.19): a message, a note, a logged interaction, or a task or declared custom record no row the erasure keeps names. */
   const erasable = ({ type, id }: RecordRef): boolean => {
-    if (type === 'messages' || type === 'notes' || type === 'tasks') return true
+    if (type === 'messages' || type === 'notes') return true
     if (type === 'interactions') return Number(titled.get(key(type, id))?.logged) === 1
-    return customTypes.has(type) && !keptNames.has(key(type, id))
+    return (type === 'tasks' || customTypes.has(type)) && !keptNames.has(key(type, id))
   }
   const erasedThreads = new Set(threads.erase)
   const review: ReviewItem[] = items.flatMap((item) => {
