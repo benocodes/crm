@@ -401,7 +401,7 @@ test('11. [UI460] signed in: the shell with Home current, Welcome to your CRM an
     .getByRole('link')
     .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)))
   // [[UI459]] D1: with a third entry (Agents) the row of links wraps below `md` (UI443 D8 lets it), so the check is that every entry stays inside the viewport and is not covered, not that they share one line.
-  expect(links.length, 'Home, Connected accounts and Agents').toBe(3)
+  expect(links.length, 'Home, Connected accounts, Agents and Erasures').toBe(4)
   expect(
     await nav
       .getByRole('link')

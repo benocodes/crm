@@ -170,6 +170,39 @@ describe('search (group 2)', () => {
   })
 })
 
+describe('a search or preview that fails (group 2)', () => {
+  it('an identity whose contact cannot be read, a failed name search and a server not reached each say so', async () => {
+    const s = fakeServer({ contact: () => refusal(500, 'internal', 'no contact read') })
+    show(s)
+    const user = userEvent.setup()
+    await search(user, 'ada@x.test')
+    expect((await screen.findByRole('alert')).textContent).toContain('no contact read')
+    s.handlers.contacts = () => refusal(403, 'insufficient_scope', 'needs contacts:read')
+    await user.clear(screen.getByRole('searchbox'))
+    await search(user, 'ada')
+    expect(await screen.findByText('needs contacts:read')).toBeTruthy()
+    s.handlers.contacts = () => {
+      throw new Error('offline')
+    }
+    await user.click(button('Search'))
+    expect(await screen.findByText('The search could not be run. Try again.')).toBeTruthy()
+  })
+
+  it('a preview that never answers is an error with Retry', async () => {
+    const s = fakeServer({
+      preview: () => {
+        throw new Error('offline')
+      },
+    })
+    show(s)
+    const user = userEvent.setup()
+    await search(user, 'ada@x.test')
+    await user.click(await screen.findByRole('button', { name: 'Choose: Ada Vanish' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('could not be reached')
+    expect(button('Retry')).toBeTruthy()
+  })
+})
+
 describe('the preview (group 2)', () => {
   it('choosing a result runs erasures.preview and renders every section', async () => {
     const s = fakeServer()
@@ -177,8 +210,7 @@ describe('the preview (group 2)', () => {
     await toPreview()
     expect(s.bodies).toEqual([{ path: '/meta/v1/erasures/preview', body: { contact_id: 'c-ada' } }])
     const person = region('The person')
-    for (const text of ['Ada Vanish', 'ada@x.test', 'ada.home@y.test'])
-      expect(person.textContent).toContain(text)
+    for (const text of ['Ada Vanish', 'ada@x.test', 'ada.home@y.test']) expect(person.textContent).toContain(text)
     expect(region('Counted as your team').textContent).toContain('me@acme.test')
     const outside = region('Other people in their conversations')
     expect(outside.textContent).toContain('quentin@third.test')
@@ -274,6 +306,44 @@ describe('the preview (group 2)', () => {
     expect(blockers.textContent).toContain('declare it again')
     expect(blockers.textContent).toContain('A mailbox connection uses ada@x.test')
     expect(button('Erase…').disabled).toBe(true)
+  })
+
+  it('Back to search leaves the preview without asking for anything', async () => {
+    const s = fakeServer()
+    show(s)
+    const user = await toPreview()
+    await user.click(button('Back to search'))
+    expect(screen.getByRole('searchbox')).toBeTruthy()
+    expect(queryRegion('Will be erased')).toBeNull()
+    expect(s.created()).toEqual([])
+  })
+
+  it('shows a non-email address with its kind, and says when a section has nothing', async () => {
+    const base = previewFixture()
+    const s = fakeServer({
+      preview: () =>
+        ok({
+          ...base,
+          team: [],
+          outside: [
+            { identity_id: 'i-x', kind: 'x', value: 'quin', contact_id: null, contact_name: null },
+            { identity_id: 'i-g', kind: 'github', value: 'quin', contact_id: null, contact_name: null },
+          ],
+          review: [],
+        }),
+    })
+    show(s)
+    await toPreview()
+    const outside = region('Other people in their conversations')
+    expect(
+      within(outside)
+        .getAllByRole('listitem')
+        .map((l) => l.textContent),
+    ).toEqual(['quin (x)', 'quin (github)'])
+    expect(region('Counted as your team').textContent).toContain(
+      'None of your own addresses is in their conversations.',
+    )
+    expect(region('To review').textContent).toContain('Nothing to review.')
   })
 
   it('Preview again re-reads and the marks are reset', async () => {
@@ -425,7 +495,10 @@ describe('every answer of erasures.create (group 4)', () => {
 
   it.each([
     ['a new record', erasureRecord('e-new')],
-    ['the existing record', erasureRecord('e-old', { created_by: 'user-other', created_at: '2026-12-01T00:00:00.000Z' })],
+    [
+      'the existing record',
+      erasureRecord('e-old', { created_by: 'user-other', created_at: '2026-12-01T00:00:00.000Z' }),
+    ],
   ])('202 with %s shows its status and nothing that names the person', async (_name, record) => {
     await marked(() => ok(record, 202))
     const view = await screen.findByRole('region', { name: 'Erasure' })
@@ -442,9 +515,7 @@ describe('every answer of erasures.create (group 4)', () => {
   it('409 preview_changed renders the new preview, carries the marks it still offers, drops the rest and clears the confirmation', async () => {
     let n = 0
     const { s, user } = await marked((_body) =>
-      ++n === 1
-        ? refusal(409, 'preview_changed', 'changed', { preview: changed() })
-        : ok(erasureRecord('e-1'), 202),
+      ++n === 1 ? refusal(409, 'preview_changed', 'changed', { preview: changed() }) : ok(erasureRecord('e-1'), 202),
     )
     await closed()
     expect(await screen.findByText(/Their data changed, so nothing was erased/)).toBeTruthy()
@@ -514,19 +585,22 @@ describe('every answer of erasures.create (group 4)', () => {
   it.each([
     [403, 'owner_required', 'only an owner of the workspace may do this'],
     [500, 'internal', 'something broke'],
-  ])('%s is an error with Retry, which reads again and never sends the erasure by itself', async (status, code, message) => {
-    const { s, user } = await marked(() => refusal(status, code, message))
-    await closed()
-    expect((await screen.findByRole('alert')).textContent).toContain(message)
-    const lists = s.calls('GET /meta/v1/erasures').length
-    await user.click(button('Retry'))
-    await waitFor(() => expect(s.calls('POST /meta/v1/erasures/preview')).toHaveLength(2))
-    await waitFor(() => expect(s.calls('GET /meta/v1/erasures').length).toBeGreaterThan(lists))
-    await screen.findByRole('region', { name: 'Will be erased' })
-    expect(screen.queryByRole('alert')).toBeNull()
-    expect(s.created()).toHaveLength(1)
-    expect(checkedNames()).toEqual(['Keep: Only us', 'Keep: (no title)', 'Erase: Re: lunch'])
-  })
+  ])(
+    '%s is an error with Retry, which reads again and never sends the erasure by itself',
+    async (status, code, message) => {
+      const { s, user } = await marked(() => refusal(status, code, message))
+      await closed()
+      expect((await screen.findByRole('alert')).textContent).toContain(message)
+      const lists = s.calls('GET /meta/v1/erasures').length
+      await user.click(button('Retry'))
+      await waitFor(() => expect(s.calls('POST /meta/v1/erasures/preview')).toHaveLength(2))
+      await waitFor(() => expect(s.calls('GET /meta/v1/erasures').length).toBeGreaterThan(lists))
+      await screen.findByRole('region', { name: 'Will be erased' })
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(s.created()).toHaveLength(1)
+      expect(checkedNames()).toEqual(['Keep: Only us', 'Keep: (no title)', 'Erase: Re: lunch'])
+    },
+  )
 
   it('a request that never answers is an error with Retry too', async () => {
     await marked(() => {
@@ -599,11 +673,15 @@ describe('status and past erasures (group 5)', () => {
     expect(gets(s)).toBe(3)
   })
 
-  it('Erase another person goes back to an empty search', async () => {
-    const { user } = await queued(() => ok(erasureRecord('e-1')))
+  it('Erase another person goes back to an empty search, and the next preview opens no dialog by itself', async () => {
+    const { s, user } = await queued(() => ok(erasureRecord('e-1')))
     await user.click(button('Erase another person'))
     expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('')
     expect(queryRegion('Erasure')).toBeNull()
+    await toPreview(user)
+    await act(async () => void (await vi.advanceTimersByTimeAsync(50)))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(s.created()).toHaveLength(1)
   })
 
   it('the past list reads the newest 50 and shows date, who, status and the kept count, nothing naming a person', async () => {

@@ -54,7 +54,9 @@ beforeEach(async () => {
   noteId = (await post('/api/v1/notes', { title: 'About her only', content: 'x' })).id
   await post('/api/v1/associations', { a_type: 'notes', a_id: noteId, b_type: 'contacts', b_id: contactId })
   const pipeline = (await post('/meta/v1/pipelines', { name: 'Sales' })).id
-  const stage = (await post('/meta/v1/pipeline-stages', { pipeline_id: pipeline, name: 'New', kind: 'open', position: 1 })).id
+  const stage = (
+    await post('/meta/v1/pipeline-stages', { pipeline_id: pipeline, name: 'New', kind: 'open', position: 1 })
+  ).id
   dealId = (await post('/api/v1/deals', { name: 'Kept deal', stage_id: stage })).id
   await post('/api/v1/associations', { a_type: 'deals', a_id: dealId, b_type: 'contacts', b_id: contactId })
 })
@@ -62,7 +64,7 @@ beforeEach(async () => {
 describe('search over real responses', () => {
   it('an address in any case finds the identity’s contact, and a part of a name finds the contact; nothing is written', async () => {
     const api = callerApi('owner')
-    const events = async () => (await w.d1.prepare('select count(*) as n from events').first<{ n: number }>())!.n
+    const events = async () => ((await w.d1.prepare('select count(*) as n from events').first()) as { n: number }).n
     const before = await events()
     const byAddress = await api.identitiesByAddress('PENELOPE@elsewhere.test')
     expect(byAddress.status).toBe(200)

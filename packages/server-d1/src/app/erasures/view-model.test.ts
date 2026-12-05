@@ -7,7 +7,8 @@ describe('confirms', () => {
     const values = ['ada@x.test', '+15550100']
     expect(confirms('ADA@X.test', values)).toBe(true)
     expect(confirms('+15550100', values)).toBe(true)
-    for (const no of ['', ' ', 'ada@x.test ', '\tada@x.test', 'ada@x', 'ada@x.test.']) expect(confirms(no, values), no).toBe(false)
+    for (const no of ['', ' ', 'ada@x.test ', '\tada@x.test', 'ada@x', 'ada@x.test.'])
+      expect(confirms(no, values), no).toBe(false)
   })
   it('folds no letter outside ASCII', () => {
     expect(confirms('Kim@x.test', ['kim@x.test'])).toBe(false)

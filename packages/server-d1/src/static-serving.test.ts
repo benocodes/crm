@@ -126,12 +126,12 @@ const PROVIDERS: [string, (over?: Partial<D1WorkerEnv>) => ReturnType<typeof com
 ]
 
 describe('the constants the Worker serves (D1)', () => {
-  it('the app has three page paths under /app: /app/home, /app/accounts and /app/agents (UI507 D1)', () => {
-    expect([...APP_PAGE_PATHS]).toEqual(['/app/home', '/app/accounts', '/app/agents'])
+  it('the app has four page paths under /app: /app/home, /app/accounts, /app/agents and /app/erasures (UI507 D1, CORE880)', () => {
+    expect([...APP_PAGE_PATHS]).toEqual(['/app/home', '/app/accounts', '/app/agents', '/app/erasures'])
   })
 })
 
-const PAGES = ['/app/home', '/app/accounts', '/app/agents']
+const PAGES = ['/app/home', '/app/accounts', '/app/agents', '/app/erasures']
 describe.each(PROVIDERS)('routing matrix: %s (D1, D2, P4)', (_name, make) => {
   it.each(PAGES)(
     'GET and HEAD %s answer the app index.html from the binding, POST is 405 Allow: GET, HEAD, with the database behind (before the migration gate)',
@@ -163,6 +163,8 @@ describe.each(PROVIDERS)('routing matrix: %s (D1, D2, P4)', (_name, make) => {
     '/app/accounts/x',
     '/app/agents/',
     '/app/agents/x',
+    '/app/erasures/',
+    '/app/erasures/x',
     '/app/unknown',
     '/app/app.js',
     '/app/app.css',

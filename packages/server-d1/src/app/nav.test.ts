@@ -49,13 +49,16 @@ describe('the Connected accounts row', () => {
     expect(NAV[1]!.icon).toBeDefined()
     for (const ctx of CTXS.slice(0, 3)) expect(labels(ctx)).not.toContain('Connected accounts')
     expect(labels(CTXS[3]!)).toEqual(['Home', 'Connected accounts'])
-    expect(labels({ provider: 'clerk', scopes: ['connections:write'], role: 'member' })).not.toContain('Connected accounts')
+    expect(labels({ provider: 'clerk', scopes: ['connections:write'], role: 'member' })).not.toContain(
+      'Connected accounts',
+    )
   })
 })
 
 // [[UI459]] D1, D8 (group 4): the Agents row.
 describe('the Agents row', () => {
-  const labels = (scopes: string[]) => visibleNav(NAV, { provider: 'better-auth', scopes, role: 'member' }).map((e) => e.label)
+  const labels = (scopes: string[]) =>
+    visibleNav(NAV, { provider: 'better-auth', scopes, role: 'member' }).map((e) => e.label)
   it('follows Connected accounts, links to /agents with an icon, and shows only with agents:read', () => {
     const i = NAV.findIndex((r) => r.label === 'Agents')
     expect(i).toBe(NAV.findIndex((r) => r.label === 'Connected accounts') + 1)
@@ -75,6 +78,7 @@ describe('the Erasures row', () => {
     expect(NAV.at(-1)).toMatchObject({ label: 'Erasures', href: '/app/erasures' })
     expect(NAV.at(-1)!.icon).toBeDefined()
     expect(labels('owner')).toContain('Erasures')
-    for (const role of ['member', 'none']) expect(labels(role, ['contacts:read', 'contacts:write'])).not.toContain('Erasures')
+    for (const role of ['member', 'none'])
+      expect(labels(role, ['contacts:read', 'contacts:write'])).not.toContain('Erasures')
   })
 })

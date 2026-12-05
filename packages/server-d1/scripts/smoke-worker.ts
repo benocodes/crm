@@ -1113,6 +1113,18 @@ try {
       (await call('GET', '/app/agents/x')).status === 404,
     { status: res.status },
   )
+  res = await call('GET', '/app/erasures')
+  const erasuresPage = await res.text()
+  check(
+    '24c4 GET /app/erasures -> 200 HTML with the app bundle and the app policy ([[CORE880]]); /app/erasures/ and /app/erasures/x -> 404',
+    res.status === 200 &&
+      (res.headers.get('content-type') ?? '').startsWith('text/html') &&
+      erasuresPage.includes('/assets/app/app.js') &&
+      (res.headers.get('content-security-policy') ?? '').includes("style-src 'self' 'unsafe-inline'") &&
+      (await call('GET', '/app/erasures/')).status === 404 &&
+      (await call('GET', '/app/erasures/x')).status === 404,
+    { status: res.status },
+  )
   res = await fetch(new URL('/', base), { redirect: 'manual' })
   check(
     '24d GET / -> 302 to /app/home with the headers',

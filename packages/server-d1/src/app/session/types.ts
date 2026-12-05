@@ -137,3 +137,59 @@ export interface SessionSeam {
   /** Clerk's user-profile page, when the SDK knows it. */
   profileUrl(): string | null
 }
+
+// [[CORE880]]: the erasure operations' answers, as much as the page reads ([[CORE875]] D11, D19).
+export interface ErasureEntry {
+  type: string
+  id: string
+}
+
+export interface ErasurePreview {
+  person: {
+    contact_id: string
+    name: string | null
+    identities: { id: string; kind: string; value: string }[]
+  }
+  team: { identity_id: string; kind: string; value: string }[]
+  outside: { identity_id: string; kind: string; value: string; contact_name: string | null }[]
+  erase: { type: string; items: { id: string; title: string | null; keepable: boolean }[]; truncated: boolean }[]
+  keep_counts: { threads: number; interactions: number; action_requests: number; action_executions: number }
+  review: {
+    type: string
+    items: { id: string; reasons: ('participant' | 'linked')[]; erasable: boolean; title: string | null }[]
+    truncated: boolean
+  }[]
+  review_truncated: boolean
+  counts: Record<string, number>
+  blockers: {
+    archived_references: { object: string; field: string; count: number }[]
+    connections: { identity_id: string; connection_id: string }[]
+  }
+  queued_ahead: { purges: number; erasures: number }
+}
+
+export interface ErasureRecord {
+  id: string
+  status: 'queued' | 'done'
+  kept: ErasureEntry[]
+  created_by: string
+  created_at: string
+}
+
+export interface ErasureRequest {
+  contact_id: string
+  confirm: string
+  keep: ErasureEntry[]
+  erase: ErasureEntry[]
+  expected_counts: Record<string, number>
+}
+
+export interface ContactMatch {
+  id: string
+  name: string | null
+}
+
+export interface IdentityMatch {
+  id: string
+  contact_id: string | null
+}
