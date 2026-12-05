@@ -8,7 +8,8 @@
 //      `listed`: then what `erased_from_review` names of those kinds (D9); `unlinked`: then soft-deletes every live link to what is gone;
 //   3. `interactions`: takes the person's participant rows out of every interaction the erasure keeps, scrubs that interaction's events and writes one
 //      new `interaction.updated` (D7). It never deletes an interaction;
-//   4. `references`: removes the blocked-sender rows holding an address of the person's and sets every surviving reference to them to null;
+//   4. `references`: removes the blocked-sender rows holding an address of the person's, scrubs the events of their mailboxes that listed one and writes
+//      one new `connection.updated` per mailbox still connected (D31), and sets every surviving reference to them to null;
 //   5. `person`: soft-deletes their links, then hard-deletes their identities and contacts, and answers `rows_done`.
 // Then `runErasureObjects` deletes the R2 objects the chunks recorded.
 //
@@ -61,6 +62,7 @@ import {
 } from '../connections/captured-removal.js'
 import { eventSetStatement } from '../outbox.js'
 import type { AnyResource } from '../registry.js'
+import { connections } from '../resources/connections.js'
 import { interactions } from '../resources/interactions.js'
 import { afterOf, columnsOf } from '../storage/crud.js'
 import { columnKindsOf } from '../storage/definition.js'
@@ -1075,8 +1077,29 @@ interface References {
 }
 
 /**
+ * D31: whether a connection's event lists one of these addresses in `before` or `after`: an `address` entry of its `blocked_senders`, never a `domain`
+ * entry, and never the same text elsewhere in the record. `values` is a subquery or a set.
+ */
+const listsAddress = (values: unknown) =>
+  sql<SqlBool>`(${sql.join(
+    (['before', 'after'] as const).map(
+      (column) => sql`exists (select 1 from json_each(${sql.ref(`events.${column}`)}, '$.blocked_senders') as "b"
+        where json_extract("b"."value", '$.kind') = 'address' and json_extract("b"."value", '$.value') in ${values})`,
+    ),
+    sql` or `,
+  )})`
+
+interface BlockedRow {
+  id: string
+  connection_id: string | null
+  value: string
+  deleted_at: string | null
+}
+
+/**
  * D4, D28 (c): hard-deletes the blocked-sender rows holding an address of the person's, scrubbing their events, and sets the references to their contacts
- * to null (P1), each with its `.updated`.
+ * to null (P1), each with its `.updated`. D31: scrubs the events of those rows' connections that list one of the addresses, and writes one
+ * `connection.updated` for each connected one that lost a live entry or had an event scrubbed. A connection is never changed or deleted.
  */
 function referenceChunk(
   env: InternalEnv,
@@ -1100,6 +1123,8 @@ function referenceChunk(
         'fp',
       ),
     )
+  // D31: the connections of the chunk's rows; an instance-wide row has none.
+  const connectionsOf = (qc: QueryContext) => blockedOf(qc).select('blocked_senders.connection_id')
   const requestsOfContacts = (qc: QueryContext) =>
     qc.db
       .selectFrom('action_requests')
@@ -1111,7 +1136,36 @@ function referenceChunk(
     reads: (qc) => {
       const reads: Record<string, Read> = {
         erasure: readMaybe(erasureRow(qc, erasure.id)),
-        blocked: readAll(blockedOf(qc).select('blocked_senders.id')),
+        blocked: readAll(
+          blockedOf(qc).select([
+            'blocked_senders.id',
+            'blocked_senders.connection_id',
+            'blocked_senders.value',
+            'blocked_senders.deleted_at',
+          ]),
+        ),
+        connected: readAll(
+          qc.db
+            .selectFrom('connections')
+            .select('connections.id')
+            .where('connections.id', 'in', connectionsOf(qc) as never)
+            .where('connections.deleted_at', 'is', null),
+        ),
+        // Every unscrubbed event of those connections, and how many of them name an address that goes.
+        connectionEvents: readAll(
+          qc.db
+            .selectFrom('events')
+            .select([
+              'events.resource_id',
+              sql<number>`count(*)`.as('n'),
+              sql<number>`sum(case when ${listsAddress(
+                sql`(${blockedOf(qc).select('blocked_senders.value')})`,
+              )} then 1 else 0 end)`.as('listing'),
+            ])
+            .where('events.scrubbed_at', 'is', null)
+            .where('events.resource_id', 'in', connectionsOf(qc) as never)
+            .groupBy('events.resource_id'),
+        ),
         blockedSet: readAll(blockedSet(qc)),
         requests: readAll(requestsOfContacts(qc).select(fingerprinted(actionRequests, qc))),
         requestSet: readAll(requestsOfContacts(qc).select(fingerprintOf(actionRequests).as('fp'))),
@@ -1128,7 +1182,18 @@ function referenceChunk(
       const at = env.now.toISOString()
       const actorId = found.maybe('erasure')!.created_by as string
       const text = (name: string) => rowsOf<{ fp: string }>(found, name)
-      const blocked = idsOf(rowsOf(found, 'blocked'))
+      const rows = rowsOf<BlockedRow>(found, 'blocked')
+      const blocked = idsOf(rows)
+      const connectionIds = unique(rows.flatMap((r) => (r.connection_id === null ? [] : [r.connection_id])))
+      const addresses = sql`(select "value" from json_each(${JSON.stringify(unique(rows.map((r) => r.value)))}))`
+      const counted = rowsOf<{ resource_id: string; n: number; listing: number }>(found, 'connectionEvents')
+      const lost = new Set(rows.flatMap((r) => (r.deleted_at === null ? [r.connection_id] : [])))
+      const listed = new Set(counted.filter((c) => Number(c.listing) > 0).map((c) => c.resource_id))
+      const changed = idsOf(rowsOf(found, 'connected'))
+        .filter((id) => lost.has(id) || listed.has(id))
+        .map((id) => ({ eventId: env.newId(), resourceId: id, before: null }))
+      // A connection's id is staged to scrub its events only.
+      const staged = [...blocked, ...connectionIds]
       const requests = readRecords(actionRequests, found, 'requests')
       const requestEvents = requests.map(({ record: r }) => ({
         eventId: env.newId(),
@@ -1156,7 +1221,9 @@ function referenceChunk(
           ),
         ),
         noNewEvents(qc, blocked, eventCount(found, 'events', new Set(blocked))),
-        stage(qc, blocked),
+        // D16: a connection changed, disconnected or reconnected since the read has a new event.
+        noNewEvents(qc, connectionIds, eventCount(found, 'connectionEvents', new Set(connectionIds))),
+        stage(qc, staged),
         ...nulled.flatMap((n) => n.steps),
         step(
           qc.db
@@ -1183,7 +1250,26 @@ function referenceChunk(
         ),
         step(qc.db.deleteFrom('blocked_senders').where(memberOf(qc, 'blocked_senders', 'id', blocked))),
         scrub(qc, at, blocked),
-        ...unstage(qc, blocked),
+        step(
+          qc.db
+            .updateTable('events')
+            .set({ before: null, after: null, scrubbed_at: at })
+            .where('events.scrubbed_at', 'is', null)
+            .where(memberOf(qc, 'events', 'resource_id', connectionIds))
+            .where(listsAddress(addresses)),
+        ),
+        // After the scrub, while the connection's id is still staged, as D7's: the new event is not emptied. No `before`: it would list the address.
+        step(
+          eventSetStatement(qc, {
+            at,
+            actorId,
+            type: 'connection.updated',
+            resourceType: 'connection',
+            after: afterOf(connections),
+            rows: changed,
+          }),
+        ),
+        ...unstage(qc, staged),
       ]
       return unit({
         steps,
@@ -1194,6 +1280,12 @@ function referenceChunk(
             type: 'action_request.updated',
             resourceType: 'action_request',
             resourceId: r.resourceId,
+          })),
+          ...changed.map((c) => ({
+            id: c.eventId,
+            type: 'connection.updated',
+            resourceType: 'connection',
+            resourceId: c.resourceId,
           })),
         ],
         decode: () => undefined,

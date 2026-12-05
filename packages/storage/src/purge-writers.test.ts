@@ -20,7 +20,7 @@ const ALLOWED: Record<string, string> = {
   'api/src/connections/purge-engine.ts':
     "the purge chunk (CHN857 D10, D12, D15): it stages and unstages its ids in purge_staged and scrubs the removed records' events, nothing else",
   'api/src/erasures/engine.ts':
-    'the erasure chunk (CORE875 D14, D18): it stages and unstages its ids in purge_staged and scrubs the events of removed records and of kept interactions, nothing else',
+    'the erasure chunk (CORE875 D14, D18): it stages and unstages its ids in purge_staged and scrubs the events of removed records, of kept interactions and of connections that listed a removed blocked address (CORE875 D31), nothing else',
 }
 
 const TABLE = (name: string) => `["'\`]?(?:main\\.)?["'\`]?${name}["'\`]?(?![\\w])`

@@ -336,6 +336,11 @@ export const ALLOW: AllowList = {
       reason:
         'applies custom schema to a live D1: sqlite_master and pragma_table_info introspection and group_concat duplicate probes, run on a D1 handle (see direct-d1)',
     },
+    'api/src/erasures/engine.ts': {
+      count: 4,
+      reason:
+        'json_each and json_extract matching the blocked_senders entries inside a connection event before or after, and the set of removed addresses, in the D1-only erasure engine (CORE875 D31); no dialect branch',
+    },
     'api/src/erasures/engine-plan.ts': {
       count: 5,
       reason:
