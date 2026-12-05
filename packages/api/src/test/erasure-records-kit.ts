@@ -13,9 +13,13 @@ export const OBJECTS: Record<string, ObjectDeclaration> = {
   riders__c: {
     fields: { title: { kind: 'text' }, contract: { kind: 'reference', target: 'contracts__c', required: true } },
   },
-  // With `tasks.waiver__c` it can form a ring.
+  // With `tasks.waiver__c` it can form a ring. Its contract sorts before it, so a ring deleted by table name meets the foreign key.
   waivers__c: {
-    fields: { signer: { ...contact, required: true }, todo: { kind: 'reference', target: 'tasks', required: true } },
+    fields: {
+      signer: { ...contact, required: true },
+      todo: { kind: 'reference', target: 'tasks', required: true },
+      contract: { kind: 'reference', target: 'contracts__c', required: true },
+    },
   },
   projects__c: {
     fields: {

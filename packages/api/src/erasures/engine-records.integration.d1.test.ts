@@ -258,12 +258,15 @@ describe('chunk (2): records only about the person go, the rest stay', () => {
   it('removes a ring of a D5 record and the record whose required reference it holds, together', async () => {
     const contact = await person()
     const task = await kit.task()
-    const waiver = await kit.custom('waivers__c', { signer: contact, todo: task })
+    // The waiver also requires a contract, which D4 removes with it: the order of the deletes is the records', not the tables'.
+    const contract = await kit.custom('contracts__c', { signer: contact })
+    const waiver = await kit.custom('waivers__c', { signer: contact, todo: task, contract })
     await kit.all('update tasks set waiver__c = ? where id = ?', waiver, task)
     const id = await queueErasure(kit, contact)
     expect(await erase(kit, id)).toEqual({ phase: 'rows_done' })
     expect(await kit.all('select id from tasks')).toEqual([])
     expect(await kit.all('select id from waivers__c')).toEqual([])
+    expect(await kit.all('select id from contracts__c')).toEqual([])
   })
 
   it('sets even an archived column of the person’s contact to null when its target goes', async () => {

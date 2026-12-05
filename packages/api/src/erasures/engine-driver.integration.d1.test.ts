@@ -283,6 +283,8 @@ describe('what one chunk costs', () => {
         expect(batches.length, phase).toBeLessThanOrEqual(BATCHES[phase]!)
         seen[phase] = batches.map((b) => b.length)
         for (const statement of batches.flat()) {
+          // D1's limit on a statement's text.
+          expect(statement.sql.length).toBeLessThanOrEqual(100_000)
           expect(statement.values.length).toBeLessThanOrEqual(100)
           for (const value of statement.values) expect(String(value).length).toBeLessThan(200_000)
         }
