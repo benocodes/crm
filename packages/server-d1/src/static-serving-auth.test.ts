@@ -114,7 +114,7 @@ describe('the constants the Worker serves (D1, D2)', () => {
   })
   it('the page table lists the six auth pages under /app, with the ui bundle (UI510 P1, CORE733 D1)', () => {
     expect(PAGE_TABLE.filter((p) => p.bundle === 'ui').map((p) => p.path)).toEqual(PAGES)
-    expect(PAGE_TABLE.length).toBe(9)
+    expect(PAGE_TABLE.length).toBe(10)
   })
 })
 

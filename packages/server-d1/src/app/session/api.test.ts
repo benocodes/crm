@@ -305,3 +305,36 @@ describe('createApi: the Gmail settings calls', () => {
     expect(await api.gmailSettings()).toEqual({ status: 400, body: null, code: 'x' })
   })
 })
+
+// [[CORE880]]: the erasure page's requests.
+describe('createApi: erasures', () => {
+  const urls = (calls: Call[]) => calls.map((c) => `${c.init.method} ${c.url.slice(ORIGIN.length)}`)
+  it('each call’s method, path, query and body', async () => {
+    const { api, calls } = rig(() => json({ data: [], next_cursor: null }))
+    await api.identitiesByAddress('a+b@x.test')
+    await api.contactsByName('A&B *c')
+    await api.contact('c/1')
+    await api.erasurePreview('c1')
+    await api.erasure('e/1')
+    await api.erasures()
+    const body = { contact_id: 'c1', confirm: ' x ', keep: [], erase: [], expected_counts: { links: 1 } }
+    await api.createErasure(body)
+    expect(urls(calls)).toEqual([
+      'GET /api/v1/identities?kind=email&value=a%2Bb%40x.test',
+      'GET /api/v1/contacts?name=ilike.*A%26B+*c*&limit=20',
+      'GET /api/v1/contacts/c%2F1',
+      'POST /meta/v1/erasures/preview',
+      'GET /meta/v1/erasures/e%2F1',
+      'GET /meta/v1/erasures?sort=created_at&order=desc&limit=50',
+      'POST /meta/v1/erasures',
+    ])
+    expect(JSON.parse(calls[3]!.init.body as string)).toEqual({ contact_id: 'c1' })
+    expect(JSON.parse(calls[6]!.init.body as string)).toEqual(body)
+  })
+  it('a refusal carries error.preview and error.entries', async () => {
+    const entries = [{ list: 'keep', type: 'notes', id: 'n' }]
+    const { api } = rig(() => json({ error: { code: 'x', message: 'm', preview: { counts: {} }, entries } }, 409))
+    const r = await api.createErasure({ contact_id: 'c', confirm: 'a', keep: [], erase: [], expected_counts: {} })
+    expect(r).toMatchObject({ status: 409, code: 'x', message: 'm', preview: { counts: {} }, entries })
+  })
+})

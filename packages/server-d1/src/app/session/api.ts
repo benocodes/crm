@@ -1,11 +1,17 @@
-// [[UI30]] D8: the three calls the page makes. A fresh token from Clerk per request, sent only as `Authorization: Bearer`.
+// [[UI30]] D8: the calls the pages make. A fresh token from Clerk per request, sent only as `Authorization: Bearer`.
 import type {
   AgentRecord,
   ConnectionPurgeRecord,
   ConnectionRecord,
+  ContactMatch,
+  ErasureEntry,
+  ErasurePreview,
+  ErasureRecord,
+  ErasureRequest,
   FormRecord,
   GmailSaveBody,
   GmailSettingsView,
+  IdentityMatch,
   Me,
 } from './types.js'
 
@@ -25,6 +31,10 @@ export interface ApiResult<T> {
   details?: { setting: string; message: string }[]
   /** A `409 connections_exist` answer's `error.connections`: how many mailboxes the change touches. */
   connections?: number
+  /** A `409 preview_changed` answer's `error.preview`: what the erasure would do now ([[CORE880]]). */
+  preview?: ErasurePreview
+  /** A `400 invalid_selection` answer's `error.entries`: the marks that may not be chosen. */
+  entries?: (ErasureEntry & { list: 'keep' | 'erase' })[]
 }
 export interface Api {
   me(): Promise<ApiResult<Me>>
@@ -61,6 +71,17 @@ export interface Api {
   gmailSettings(): Promise<ApiResult<GmailSettingsView>>
   saveGmailSettings(body: GmailSaveBody): Promise<ApiResult<GmailSettingsView>>
   removeGmailSettings(confirmReconnect: boolean): Promise<ApiResult<GmailSettingsView>>
+  /** [[CORE880]] (880.2): the live email identity holding exactly this address (the server normalises it). Never `identities.resolve`, which creates. */
+  identitiesByAddress(address: string): Promise<ApiResult<IdentityMatch[]>>
+  /** [[CORE880]]: the first 20 contacts whose name holds the text. */
+  contactsByName(text: string): Promise<ApiResult<{ data: ContactMatch[]; next_cursor: string | null }>>
+  contact(id: string): Promise<ApiResult<ContactMatch>>
+  erasurePreview(contactId: string): Promise<ApiResult<ErasurePreview>>
+  /** [[CORE875]] D12: irreversible. `202` carries the queued record, or the contact's unfinished one. */
+  createErasure(body: ErasureRequest): Promise<ApiResult<ErasureRecord>>
+  erasure(id: string): Promise<ApiResult<ErasureRecord>>
+  /** The newest 50 (880.6): one page, never followed. */
+  erasures(): Promise<ApiResult<ErasureRecord[]>>
 }
 
 /** A refusal's `error.details`, when it is a list of a setting and its message; anything else is left out. */
@@ -91,7 +112,16 @@ export function createApi(deps: { origin: string; getToken(): Promise<string | n
     }
     if (res.ok) return { status: res.status, body: parsed }
     const error = (
-      parsed as { error?: { code?: unknown; message?: unknown; details?: unknown; connections?: unknown } } | null
+      parsed as {
+        error?: {
+          code?: unknown
+          message?: unknown
+          details?: unknown
+          connections?: unknown
+          preview?: unknown
+          entries?: unknown
+        }
+      } | null
     )?.error
     const details = settingDetails(error?.details)
     return {
@@ -101,6 +131,8 @@ export function createApi(deps: { origin: string; getToken(): Promise<string | n
       ...(typeof error?.message === 'string' ? { message: error.message } : {}),
       ...(details ? { details } : {}),
       ...(typeof error?.connections === 'number' ? { connections: error.connections } : {}),
+      ...(error?.preview ? { preview: error.preview as ErasurePreview } : {}),
+      ...(Array.isArray(error?.entries) ? { entries: error.entries as NonNullable<ApiResult<T>['entries']> } : {}),
     }
   }
 
@@ -179,6 +211,27 @@ export function createApi(deps: { origin: string; getToken(): Promise<string | n
     syncConnection: (id) =>
       call<{ requested_at: string }>('POST', `/meta/v1/connections/${encodeURIComponent(id)}/sync`),
     deleteConnection: (id) => call<null>('DELETE', `/meta/v1/connections/${encodeURIComponent(id)}`),
+    async identitiesByAddress(address) {
+      const r = await call<{ data: IdentityMatch[] }>(
+        'GET',
+        `/api/v1/identities?kind=email&value=${encodeURIComponent(address)}`,
+      )
+      return { ...r, body: r.body ? r.body.data : null }
+    },
+    // [[CORE199]] D4: `*` is `ilike`'s wildcard.
+    contactsByName: (text) =>
+      call<{ data: ContactMatch[]; next_cursor: string | null }>(
+        'GET',
+        `/api/v1/contacts?${new URLSearchParams({ name: `ilike.*${text}*`, limit: '20' }).toString().replaceAll('%2A', '*')}`,
+      ),
+    contact: (id) => call<ContactMatch>('GET', `/api/v1/contacts/${encodeURIComponent(id)}`),
+    erasurePreview: (contactId) => call<ErasurePreview>('POST', '/meta/v1/erasures/preview', { contact_id: contactId }),
+    createErasure: (body) => call<ErasureRecord>('POST', '/meta/v1/erasures', body),
+    erasure: (id) => call<ErasureRecord>('GET', `/meta/v1/erasures/${encodeURIComponent(id)}`),
+    async erasures() {
+      const r = await call<{ data: ErasureRecord[] }>('GET', '/meta/v1/erasures?sort=created_at&order=desc&limit=50')
+      return { ...r, body: r.body ? r.body.data : null }
+    },
     gmailSettings: () => call<GmailSettingsView>('GET', APP_GMAIL_SETTINGS_PATH),
     saveGmailSettings: (body) => call<GmailSettingsView>('PUT', APP_GMAIL_SETTINGS_PATH, body),
     removeGmailSettings: (confirmReconnect) =>

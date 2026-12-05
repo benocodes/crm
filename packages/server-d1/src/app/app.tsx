@@ -6,6 +6,7 @@ import { Alert, AppShell, type AppNavLinkProps, Button, Card, CommandBlock, Sett
 import { loginCommand } from './connect-text.js'
 import { AccountsPage, type AccountsApi } from './accounts/accounts.js'
 import { AgentsPage, type AgentsApi } from './agents/agents.js'
+import { ErasuresPage, type ErasuresApi } from './erasures/erasures.js'
 import { HomePage } from './home.js'
 import { NAV, visibleNav } from './nav.js'
 import type { AppController, AppState } from './state.js'
@@ -19,7 +20,7 @@ export interface AppProps {
   /** The MCP URL when discovery advertises one. */
   mcpUrl: string | null
   /** The client the Connected accounts page reads and connects with ([[UI467]]). */
-  api: AccountsApi & AgentsApi
+  api: AccountsApi & AgentsApi & ErasuresApi
   onCheckAgain(): void
   onSignIn(): void
   onSignOut(): void
@@ -39,6 +40,7 @@ export const TITLES: Record<string, string> = {
   '/app/home': 'Home',
   '/app/accounts': 'Connected accounts',
   '/app/agents': 'Agents',
+  '/app/erasures': 'Erasures',
 }
 
 /** document.title follows the route: the page's name, `Home` for an unknown path, then ` · Vibase`. */
@@ -168,7 +170,7 @@ export function App({ state, provider, origin, mcpUrl, api, onCheckAgain, onSign
       return (
         <AppShell
           workspaceName={state.who.workspaceName}
-          nav={visibleNav(NAV, { provider, scopes: state.scopes })}
+          nav={visibleNav(NAV, { provider, scopes: state.scopes, role: state.who.role })}
           navLink={RouterNavLink}
           person={{ name: state.who.name, email: state.who.email }}
           signOut={{ onClick: onSignOut }}
@@ -196,6 +198,10 @@ export function App({ state, provider, origin, mcpUrl, api, onCheckAgain, onSign
                   instructions={{ origin, signIn: provider !== null, mcpUrl }}
                 />
               }
+            />
+            <Route
+              path="/app/erasures"
+              element={<ErasuresPage api={api} userId={state.who.userId} workspaceRole={state.who.role} />}
             />
             <Route
               path="/app/home"
@@ -229,7 +235,7 @@ export function AppRoot({
   provider: string | null
   origin: string
   mcpUrl: string | null
-  api: AccountsApi & AgentsApi
+  api: AccountsApi & AgentsApi & ErasuresApi
 }) {
   const state = useSyncExternalStore(controller.subscribe, controller.state)
   return (

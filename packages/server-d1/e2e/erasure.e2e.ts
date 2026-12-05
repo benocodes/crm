@@ -1,4 +1,4 @@
-// [[CORE904]] E2E: one erasure end to end against a local Worker on `better-auth` (this worktree's local D1s and R2 from the real wrangler.jsonc): the owner signed
+// [[CORE904]], [[CORE880]] E2E: one erasure end to end, driven through the `/app/erasures` page, against a local Worker on `better-auth` (this worktree's local D1s and R2 from the real wrangler.jsonc): the owner signed
 // in through the real pages, the API called as the signed-in page calls it (a token minted from the session, sent as a bearer; the API reads no cookie), the
 // minute cron driving the job to done. No request leaves localhost.
 // Prerequisite, in packages/server-d1: FRESH local state (`rm -rf .wrangler/state`; the script consumes the owner invitation) and `.dev.vars` holding
@@ -131,6 +131,19 @@ const namesThem = (value: unknown) => {
   const text = JSON.stringify(value).toLowerCase()
   return text.includes(seed.p.address) || text.includes(seed.p.name.toLowerCase())
 }
+const LEFT_TO_YOU =
+  'Vibase does not search your notes, deals or messages for their name: find and remove mentions of them yourself. Also delete their data in Gmail and your other systems; mail left there can come back. Their do-not-contact setting and any block on their address are erased with them, and so is every custom record that requires their contact.'
+const section = (name: string) => page.getByRole('region', { name, exact: true })
+/** No horizontal scroll at 375 px, then back to the desktop size. */
+async function fitsPhone(state: string) {
+  await page.setViewportSize({ width: 375, height: 800 })
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    `no horizontal scroll at 375 px: ${state}`,
+  ).toBe(true)
+  await page.screenshot({ path: join(OUT, `erasure-${state}-375.png`), fullPage: true })
+  await page.setViewportSize({ width: 1280, height: 720 })
+}
 /** What P's erasure removes, as the API reads it. */
 const erased = () =>
   [
@@ -220,7 +233,7 @@ test('2. the initial state: the mailbox, P and Q with T1 and T2, a note linked o
   expect(namesThem(visible.filter((e) => toScrub.has(e.id))), 'the events to scrub hold P before').toBe(true)
 })
 
-test('3. preview: 200, with T1, the note, P’s contact and identity and the blocked sender', async () => {
+test('3. preview: 200, with T1, the note, P’s contact and identity and the blocked sender; the page, found by P’s address, shows the same', async () => {
   const res = await api('erasures.preview', { body: { contact_id: seed.p.contactId } })
   expect(res.status, JSON.stringify(res.body)).toBe(200)
   preview = res.body as Preview
@@ -244,6 +257,25 @@ test('3. preview: 200, with T1, the note, P’s contact and identity and the blo
   expect(preview.team.map((i) => i.value)).toContain(MAILBOX)
   expect(preview.outside.map((i) => i.value)).toEqual([seed.q.address])
   expect(preview.blockers).toEqual({ archived_references: [], connections: [] })
+
+  await page.goto(`${BASE}/app/erasures`)
+  const nav = page.getByRole('navigation', { name: 'Workspace' })
+  await expect(nav.getByRole('link')).toHaveCount(4)
+  await expect(nav.getByRole('link', { name: 'Erasures' })).toHaveAttribute('aria-current', 'page')
+  await expect(page).toHaveTitle('Erasures · Vibase')
+  await page.getByLabel('Name or email address').fill(seed.p.address)
+  await page.getByRole('button', { name: 'Search' }).click()
+  await page.getByRole('button', { name: `Choose: ${seed.p.name}` }).click()
+  await expect(section('The person')).toContainText(seed.p.address)
+  await expect(section('Counted as your team')).toContainText(MAILBOX)
+  await expect(section('Other people in their conversations')).toContainText(seed.q.address)
+  await expect(section('Will be erased')).toContainText('E2E only-theirs')
+  await expect(section('Will be erased')).toContainText('About them only')
+  await expect(section('Will be erased')).toContainText('Blocked-sender entries: 1. Their block is erased too')
+  await expect(section('Before you erase')).toContainText(LEFT_TO_YOU)
+  await expect(section('Cannot erase yet')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Erase…' })).toBeEnabled()
+  await fitsPhone('preview')
 })
 
 const create = (confirm: string) =>
@@ -251,7 +283,7 @@ const create = (confirm: string) =>
     body: { contact_id: seed.p.contactId, confirm, keep: [], erase: [], expected_counts: preview.counts },
   })
 
-test('4. a wrong confirm is refused with nothing written; the address queues the erasure; asking again answers with the same record', async () => {
+test('4. a wrong confirm is refused with nothing written; the page’s typed confirmation queues the erasure; asking again answers with the same record', async () => {
   const before = (await events()).map((e) => e.id)
   const wrong = await create('someone@e2e.test')
   expect([wrong.status, wrong.body.error.code]).toEqual([400, 'confirmation_mismatch'])
@@ -259,20 +291,34 @@ test('4. a wrong confirm is refused with nothing written; the address queues the
   expect((await events()).map((e) => e.id)).toEqual(before)
   expect((await api('contacts.get', { id: seed.p.contactId })).status).toBe(200)
 
-  const first = await create(seed.p.address)
-  expect(first.status, JSON.stringify(first.body)).toBe(202)
-  expect(first.body.status).toBe('queued')
-  erasureId = first.body.id
+  await page.getByRole('button', { name: 'Erase…' }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  const erase = dialog.getByRole('button', { name: 'Erase', exact: true })
+  await expect(erase).toBeDisabled()
+  const typed = dialog.getByRole('textbox')
+  await typed.fill('someone@e2e.test')
+  await expect(erase).toBeDisabled()
+  await typed.fill(seed.p.address.toUpperCase())
+  await expect(erase).toBeEnabled()
+  await erase.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(section('Erasure')).toContainText('Queued')
+
+  const [record, ...more] = await listAll<{ id: string; status: string }>('erasures.list')
+  expect(more).toEqual([])
+  expect(record!.status).toBe('queued')
+  erasureId = record!.id
   const again = await create(seed.p.address)
   expect([again.status, again.body.id], JSON.stringify(again.body)).toEqual([202, erasureId])
-  expect(namesThem([first.body, again.body]), 'the create answers').toBe(false)
+  expect(namesThem([record, again.body]), 'the create and list answers').toBe(false)
 
   const deletes = (await eventsOf(seed.p.contactId, seed.p.identityId)).filter((e) => e.type.endsWith('.deleted'))
   expect(deletes.map((e) => e.type).sort()).toEqual(['contact.deleted', 'identity.deleted'])
   for (const e of deletes) toScrub.add(e.id)
 })
 
-test('5. the scheduled ticks take the erasure to done within 30 of them', async () => {
+test('5. the scheduled ticks take the erasure to done within 30 of them; the open page follows, and past erasures name nobody', async () => {
   let record = (await api('erasures.get', { id: erasureId })).body
   let ticks = 0
   while (record.status !== 'done' && ticks < 30) {
@@ -283,6 +329,19 @@ test('5. the scheduled ticks take the erasure to done within 30 of them', async 
   }
   console.log(`status ${record.status} after ${ticks} tick(s): ${JSON.stringify(record)}`)
   expect(record.status, `not done after ${ticks} ticks`).toBe('done')
+
+  // The page was not reloaded: its own poll finds it (2 s doubling to 60 s).
+  await expect(section('Erasure')).toContainText('Done', { timeout: 70_000 })
+  await expect(section('Erasure')).toContainText(LEFT_TO_YOU)
+  await fitsPhone('done')
+  const rows = page.getByRole('list', { name: 'Past erasures' }).getByRole('listitem')
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toContainText('Done')
+  await expect(rows).toContainText('You · 0 kept')
+  await page.reload()
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toContainText('You · 0 kept')
+  expect(namesThem(await page.locator('body').textContent()), 'the page names P after a reload').toBe(false)
 })
 
 test('6. done: one erasure.updated after erasure.created, and neither they nor the erasure answers name P', async () => {

@@ -61,6 +61,13 @@ const api = (...answers: (ApiResult<Me> | Error)[]) => {
     saveGmailSettings: vi.fn(),
     removeGmailSettings: vi.fn(),
     forms: vi.fn(),
+    identitiesByAddress: vi.fn(),
+    contactsByName: vi.fn(),
+    contact: vi.fn(),
+    erasurePreview: vi.fn(),
+    createErasure: vi.fn(),
+    erasure: vi.fn(),
+    erasures: vi.fn(),
   } satisfies Api
 }
 const make = (s: SessionSeam | null, a: Api, path = '/app/home') =>
