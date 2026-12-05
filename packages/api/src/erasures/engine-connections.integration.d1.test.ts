@@ -163,7 +163,7 @@ describe('the scrub matches the entry, structurally', () => {
     const was = await connectionEvents(box)
     await erase(kit, await queueErasure(kit, contact))
     expect(await connectionEvents(box)).toEqual(was)
-    expect(await kit.all("select * from blocked_senders where value = ?", PAT)).toEqual([])
+    expect(await kit.all('select * from blocked_senders where value = ?', PAT)).toEqual([])
   })
 
   it('takes the rows a chunk at a time and ends with no event naming the person, across two addresses', async () => {
@@ -309,9 +309,8 @@ describe('no visible event names the person', () => {
     const objects = r2ObjectStore(fakeR2Bucket())
     let outcome = ''
     for (let i = 0; i < 200 && outcome !== 'done'; i++)
-      outcome = (
-        await runNextJob({ binding: kit.e.binding as D1Binding, objects, definitions: kit.definitions })
-      ).outcome
+      outcome = (await runNextJob({ binding: kit.e.binding as D1Binding, objects, definitions: kit.definitions }))
+        .outcome
     expect(outcome).toBe('done')
     expect(await naming()).toEqual([])
     expect(await kit.all('select id from blocked_senders where value = ?', PAT)).toEqual([])
