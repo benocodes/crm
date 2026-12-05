@@ -13,6 +13,7 @@ import {
   world,
   OWNER,
   PAT,
+  TABLES,
   type Dump,
 } from '../test/erasure-engine-kit.js'
 import { ERASURE_CHUNK_MESSAGES, ERASURE_CHUNK_SIZE, ErasureRefused } from './engine.js'
@@ -116,12 +117,14 @@ describe('resumption', () => {
     }
   })
 
-  it('goes conversations, then marked messages, then kept interactions, and stops at maxChunks', async () => {
+  it('goes in the order of D16, and stops at maxChunks', async () => {
     const { id, before } = await scenario()
     expect(await erase(kit, id, { maxChunks: 0 })).toEqual({ phase: 'conversations' })
     expect(await dumpAll(kit)).toEqual(before)
     const phases = await stepwise(id, 1)
-    expect(phases.join()).toMatch(/^(conversations,)+(messages,)+(interactions,)+rows_done$/)
+    expect(phases.join()).toMatch(
+      /^(conversations,)+(messages,)+(records,)+(listed,)+(unlinked,)*(interactions,)+(person,)+rows_done$/,
+    )
   })
 
   it('running again after nothing is left writes nothing', async () => {
@@ -150,11 +153,89 @@ describe('the record', () => {
     await erase(kit, id, {}, binding)
     const now = await erasureRow(kit, id)
     expect({ ...now, progress: was.progress }).toEqual(was)
-    expect(JSON.parse(now.progress as string)).toEqual({ conversations_done: true })
+    expect(JSON.parse(now.progress as string)).toMatchObject({ conversations_done: true, records_done: true })
     const writes = batches.flat().filter((s) => /^\s*(update|insert into|delete from) "erasures"/i.test(s.sql))
     expect(writes.length).toBeGreaterThan(0)
-    for (const s of writes) expect(s.sql).toMatch(/^update "erasures" set "progress" = json_set\([\s\S]*where/)
+    for (const s of writes) expect(s.sql).toMatch(/^update "erasures" set "progress" = \? where/)
   })
+})
+
+/**
+ * The most batches one call of one chunk sends, by the phase it starts in: [[CHN868]]'s stage slice is 21 queries, of which a purge's rows call takes 4.
+ */
+const BATCHES: Record<string, number> = {
+  conversations: 8,
+  messages: 8,
+  records: 12,
+  listed: 12,
+  unlinked: 10,
+  interactions: 10,
+  references: 10,
+  person: 10,
+}
+
+/** [[CORE878]]'s world and what chunks (2), (4) and (5) meet: records of every kind, survivors that refer to the person, a merge tombstone. */
+async function everything() {
+  const w = await world(kit)
+  const company = await kit.company('Acme')
+  const deal = await kit.deal('Big')
+  const tombstone = await kit.merged(w.contact, 'Pat Old')
+  const note = await kit.note()
+  await kit.link(['contacts', w.contact], ['notes', note])
+  const kept = await kit.note()
+  await kit.link(['contacts', w.contact], ['notes', kept])
+  await kit.link(['deals', deal], ['notes', kept])
+  await kit.link(['deals', deal], ['threads', w.formed.threadId])
+  await kit.task({ contact__c: w.contact })
+  await kit.task({ contact__c: tombstone, company__c: company })
+  const contract = await kit.custom('contracts__c', { signer: w.contact })
+  await kit.custom('projects__c', { contract, company, contact: w.contact })
+  await kit.custom('projects__c', { contact: w.contact, second: tombstone })
+  await kit.blocked(PAT)
+  await kit.request({ contact_id: tombstone })
+  await kit.link(['contacts', tombstone], ['deals', deal])
+  const id = await w.queue()
+  const { person } = await kit.classify(w.contact)
+  return {
+    id,
+    contactIds: [w.contact, tombstone],
+    identityIds: person.identities.map((i) => i.id),
+    before: await dumpAll(kit, EVERYTHING),
+  }
+}
+const EVERYTHING = [...TABLES, 'companies', 'deals', 'tasks', 'contracts__c', 'projects__c', 'blocked_senders']
+
+describe('one run over everything', () => {
+  it('ends at rows_done with nothing of the person left anywhere', async () => {
+    const s = await everything()
+    expect(await erase(kit, s.id)).toEqual({ phase: 'rows_done' })
+    const theirs = JSON.stringify([...s.contactIds, ...s.identityIds])
+    const left = async (sql: string) =>
+      (await kit.all(sql.replaceAll('?', '(select value from json_each(?1))'), theirs)).length
+    expect(await left('select id from contacts where id in ? or merged_into_id in ?')).toBe(0)
+    expect(await left('select id from identities where id in ? or contact_id in ?')).toBe(0)
+    expect(await left('select id from interaction_participants where identity_id in ?')).toBe(0)
+    expect(await left('select id from associations where deleted_at is null and (a_id in ? or b_id in ?)')).toBe(0)
+    expect(await left('select id from action_requests where contact_id in ?')).toBe(0)
+    expect(await left('select id from tasks where contact__c in ?')).toBe(0)
+    expect(await left('select id from companies where contact__c in ?')).toBe(0)
+    expect(await left('select id from contracts__c where signer in ?')).toBe(0)
+    expect(await left('select id from projects__c where contact in ? or second in ?')).toBe(0)
+    expect(await left('select id from events where resource_id in ? and scrubbed_at is null')).toBe(0)
+    expect(await kit.all('select * from blocked_senders')).toEqual([])
+    expect(await kit.all('select * from purge_staged')).toEqual([])
+  })
+
+  it('stopped after any number of chunks and run again, ends in the same rows and events', async () => {
+    const whole = await everything()
+    await erase(kit, whole.id, { chunkSize: 100 })
+    const expected = comparable(whole.before, await dumpAll(kit, EVERYTHING))
+    for (const chunkSize of [1, 2]) {
+      const parts = await everything()
+      await stepwise(parts.id, chunkSize)
+      expect(comparable(parts.before, await dumpAll(kit, EVERYTHING)), `chunkSize ${chunkSize}`).toBe(expected)
+    }
+  }, 120_000)
 })
 
 describe('what one chunk costs', () => {
@@ -164,27 +245,42 @@ describe('what one chunk costs', () => {
     const contact = await kit.contact('Pat Person')
     const pat = await kit.identity(PAT, { contact_id: contact })
     const olive = await kit.identity('olive@out.test')
+    const company = await kit.company('Acme')
     const marked: { type: string; id: string }[] = []
     for (let t = 0; t < ERASURE_CHUNK_SIZE + 1; t++) {
       const first = await kit.mail([PAT, OWNER], { attachments: 2 })
       for (let m = 0; m < 4; m++) await kit.mail([OWNER, PAT], { reply: first })
       marked.push({ type: 'messages', id: (await kit.mail(['olive@out.test', PAT])).messageId })
       await kit.logged([pat, olive])
+      // Chunks (2), (4) and (5): records of the person, survivors that refer to them, a tombstone each.
+      const note = await kit.note()
+      await kit.link(['contacts', contact], ['notes', note])
+      await kit.task({ contact__c: contact })
+      await kit.task({ contact__c: contact, company__c: company })
+      const contract = await kit.custom('contracts__c', { signer: contact })
+      await kit.custom('projects__c', { contract, company })
+      await kit.blocked(PAT, { deleted_at: RUN_AT })
+      await kit.request({ contact_id: contact })
+      await kit.merged(contact, `Pat ${t}`)
+      const listed = await kit.note()
+      await kit.link(['contacts', contact], ['notes', listed])
+      await kit.link(['companies', company], ['notes', listed])
+      marked.push({ type: 'notes', id: listed })
     }
     return queueErasure(kit, contact, { erased_from_review: marked })
   }
 
-  it('a chunk of the chosen size is four batches, as many statements as a chunk of one, none near D1 limits', async () => {
+  it('a chunk of the chosen size is as many batches and statements as a chunk of one, none near D1 limits', async () => {
     const shape = async (chunkSize: number) => {
       const id = await heavy()
       const seen: Record<string, number[]> = {}
-      for (let i = 0; i < 100; i++) {
+      for (let i = 0; i < 400; i++) {
         const { binding, batches } = recorded()
         const [phase] = [(await erase(kit, id, { chunkSize, maxChunks: 0 })).phase]
         if (phase === 'rows_done') break
         await erase(kit, id, { chunkSize, maxChunks: 1 }, binding)
-        // The selection, the chunk's reads, its commit and the selection that finds the call at its limit.
-        expect(batches, phase).toHaveLength(4)
+        // What is next (the record, then the selections, then chunk (2)'s judgement), the chunk's reads and commit, and what is next again.
+        expect(batches.length, phase).toBeLessThanOrEqual(BATCHES[phase]!)
         seen[phase] = batches.map((b) => b.length)
         for (const statement of batches.flat()) {
           expect(statement.values.length).toBeLessThanOrEqual(100)
@@ -195,9 +291,20 @@ describe('what one chunk costs', () => {
     }
     const one = await shape(1)
     const full = await shape(ERASURE_CHUNK_SIZE)
-    expect(Object.keys(full).sort()).toEqual(['conversations', 'interactions', 'messages'])
-    expect(full).toEqual(one)
-  }, 120_000)
+    expect(Object.keys(full).sort()).toEqual([
+      'conversations',
+      'interactions',
+      'listed',
+      'messages',
+      'person',
+      'records',
+      'references',
+      'unlinked',
+    ])
+    // Chunk (2) updates and deletes per table, so only the tables a chunk holds change its statements: no phase sends more at ten than the schema allows.
+    for (const phase of ['conversations', 'messages', 'interactions', 'unlinked'])
+      expect(full[phase], phase).toEqual(one[phase])
+  }, 240_000)
 })
 
 describe('a conversations chunk is bounded by messages (878.18)', () => {
@@ -253,7 +360,7 @@ describe('a conversations chunk is bounded by messages (878.18)', () => {
       const gone = before - (await messagesLeft())
       if (gone === 0) continue
       removed.push(gone)
-      expect(batches).toHaveLength(4)
+      expect(batches.length).toBeLessThanOrEqual(BATCHES.conversations!)
       for (const statement of batches.flat()) {
         expect(statement.values.length).toBeLessThanOrEqual(100)
         for (const value of statement.values) expect(String(value).length).toBeLessThan(200_000)

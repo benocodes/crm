@@ -606,6 +606,8 @@ function next(erasureId: string, size: number): PreparedOperation<Next> {
 export async function runErasure(
   binding: D1Binding,
   erasureId: string,
+  // Red stub ([[CORE893]]): taken and not read yet.
+  _definitions: unknown,
   options: ErasureOptions = {},
 ): Promise<{ phase: ErasurePhase }> {
   const identity = { kind: 'internal', organizationId: binding.organizationId } as const
