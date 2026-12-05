@@ -17,6 +17,8 @@ const OBJECTS: Record<string, ObjectDeclaration> = {
     fields: { rank: { kind: 'integer' }, mood: { kind: 'enum', values: ['good'] }, body: text, extra: text, ...about },
   },
   tallies__c: { fields: { total: { kind: 'integer' }, ...about } },
+  // A `name` of another kind than text is still the name.
+  numbered__c: { fields: { label: text, name: { kind: 'integer' }, ...about } },
   signed__c: { fields: { signer: { ...contact, required: true }, label: text } },
 }
 const EXTEND: ExtendDeclarations = {}
@@ -94,6 +96,11 @@ describe('the records erased unless kept', () => {
   it('a custom record by its name field', async () => {
     const id = await erased('named__c', { code: 'X-1', name: 'Roof repair', about: person })
     expect(await titleOf('named__c', id)).toBe('Roof repair')
+  })
+
+  it('a custom record by its name field whatever its kind', async () => {
+    const id = await erased('numbered__c', { label: 'Lot', name: 7, about: person })
+    expect(await titleOf('numbered__c', id)).toBe('7')
   })
 
   it('a title longer than 120 characters is cut to 120, not through a character', async () => {
