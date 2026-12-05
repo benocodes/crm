@@ -137,7 +137,7 @@ describe('resumption', () => {
 
   it('never runs a finished erasure, and refuses an unknown one', async () => {
     const { id } = await scenario()
-    await kit.all("update erasures set status = 'done', counts = '{}', finished_at = ? where id = ?", RUN_AT, id)
+    await kit.all("update erasures set status = 'done', finished_at = ? where id = ?", RUN_AT, id)
     const before = await dumpAll(kit)
     expect(await erase(kit, id)).toEqual({ phase: 'rows_done' })
     await expect(erase(kit, '0192f000-0000-7000-8000-00000000dead')).rejects.toBeInstanceOf(ErasureRefused)

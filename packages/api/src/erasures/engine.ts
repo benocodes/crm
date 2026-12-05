@@ -1,6 +1,6 @@
 // [[CORE878]], [[CORE893]] ([[CORE875]] D4, D5, D7, D9, D14 to D16): the erasure engine. DESTRUCTIVE and irreversible.
-// DORMANT: nothing in production calls it (`engine-callers.test.ts`); the request and the shared runner (#879) will. Given a queued `erasures` row, as the
-// request unit leaves it (the person's contacts and identities soft-deleted), `runErasure` works in D16's order, in bounded chunks:
+// DORMANT: nothing in production calls it (`engine-callers.test.ts`); the shared runner (#897) and the request (#898) will. Given a queued `erasures` row,
+// as the request unit leaves it (the person's contacts and identities soft-deleted), `runErasure` works in D16's order, in bounded chunks:
 //   1. `conversations`: removes whole every captured thread only between the person and the team (D5) that the row's `kept` does not name;
 //      `messages`: then every message of `erased_from_review`, and its thread when it empties;
 //   2. `records`: removes D4's custom records, the logged interactions only theirs and D5's notes, tasks and custom records, then closes D5's judgement;
@@ -9,12 +9,14 @@
 //      new `interaction.updated` (D7). It never deletes an interaction;
 //   4. `references`: removes the blocked-sender rows holding an address of the person's and sets every surviving reference to them to null;
 //   5. `person`: soft-deletes their links, then hard-deletes their identities and contacts, and answers `rows_done`.
+// Then `runErasureObjects` deletes the R2 objects the chunks recorded.
 //
 // Every chunk reads what is left and judges it (`engine-plan.ts`), so a repeat or a resume is harmless and drift that adds work to an earlier step sends
-// the run back to it. Two things are not re-derivable and live in `progress`: removing a marked message can leave its thread only between the person and
-// the team, which would then be taken whole (`conversations_done`); and soft-deleting a link or removing a marked record can make a kept record look
-// unlinked, so D5 is judged only until `records_done`. `progress` is the only column of the row the engine writes (878.2); status, events of the record and
-// the lease are the runner's.
+// the run back to it. What is gone is read back from the live links that still name it, not listed. What is not re-derivable lives in `progress`, which
+// stays under `ERASURE_PROGRESS_MAX_CHARS`: removing a marked message can leave its thread only between the person and the team, which would then be
+// taken whole (`conversations_done`), and what it took is not an erased record to D5 (`held`); soft-deleting a link or removing a marked record can make
+// a kept record look unlinked, so D5 is judged only until `records_done`. `progress` is the only column of the row the engine writes (878.2); status,
+// events of the record and the lease are the runner's.
 //
 // A chunk's reads and its commit are two batches, so each unit begins with its guards: what it judged by is unchanged since the read. A failed guard
 // aborts the unit as `UnitDriftError` with nothing written; so does a foreign key, with its own error. The staged writes, the scrub, the hard deletes and
@@ -42,8 +44,10 @@ import {
   type Step,
 } from '@vibase/storage'
 import { actionRequests } from '../action-requests/definition.js'
+import type { ObjectStore } from '../objects/store.js'
 import { associations } from '../associations/definition.js'
 import {
+  deleteRecordedObjects,
   detachRequests,
   fingerprinted,
   fingerprintOf,
@@ -78,6 +82,7 @@ import {
 import {
   ERASURE_CHUNK_MESSAGES,
   ERASURE_CHUNK_SIZE,
+  ERASURE_HELD_MAX,
   among,
   blockedSenders,
   contactColumns,
@@ -100,7 +105,13 @@ import {
   type Progress,
 } from './engine-plan.js'
 
-export { ERASURE_CHUNK_MESSAGES, ERASURE_CHUNK_REFERRERS, ERASURE_CHUNK_SIZE } from './engine-plan.js'
+export {
+  ERASURE_CHUNK_MESSAGES,
+  ERASURE_CHUNK_REFERRERS,
+  ERASURE_CHUNK_SIZE,
+  ERASURE_HELD_MAX,
+  ERASURE_PROGRESS_MAX_CHARS,
+} from './engine-plan.js'
 
 /** Where the engine stopped: the phase the next chunk would work in, or `rows_done` when nothing is left. */
 export type ErasurePhase =
@@ -116,7 +127,7 @@ export type ErasurePhase =
 
 /** The engine will not run; nothing was written. */
 export class ErasureRefused extends Error {
-  constructor(readonly code: 'not_found') {
+  constructor(readonly code: 'not_found' | 'done') {
     super(`erasure refused: ${code}`)
     this.name = 'ErasureRefused'
   }
@@ -231,24 +242,15 @@ interface Links extends LinkRow {
 }
 
 /**
- * The progress with the removed records that still have a live link, so that it is soft-deleted afterwards: `targets` those that stay erased records to
- * D5 (878.17), `unlinked` the rest. Null when there is nothing to add.
+ * Adds what a marked message took and a link still names. Past `ERASURE_HELD_MAX` the ids are dropped for `held_all` ([[CORE879]]), so the value does
+ * not grow with the erasure.
  */
-function remembering(
-  progress: Progress,
-  links: readonly Links[],
-  targets: readonly RecordRef[],
-  unlinked: readonly RecordRef[],
-): Progress | null {
-  const ends = new Set(links.filter((l) => l.deleted_at === null).flatMap((l) => [l.a_id, l.b_id]))
-  const linked = (records: readonly RecordRef[]) => records.filter((r) => ends.has(r.id)).map((r) => key(r.type, r.id))
-  const [now, also] = [linked(targets), linked(unlinked)]
-  if (now.length === 0 && also.length === 0) return null
-  return {
-    ...progress,
-    targets: unique([...(progress.targets ?? []), ...now]).sort(),
-    unlinked: unique([...(progress.unlinked ?? []), ...also]).sort(),
-  }
+function holding(progress: Progress, ids: readonly string[]): Progress {
+  if (progress.held_all) return progress
+  const held = unique([...(progress.held ?? []), ...ids])
+  if (held.length <= ERASURE_HELD_MAX) return { ...progress, held }
+  const { held: _dropped, ...rest } = progress
+  return { ...rest, held_all: true }
 }
 
 /** The associations with one of these ids at either end, live or not, and the guard's text of each: which they are and whether each is live. */
@@ -492,15 +494,21 @@ function conversationChunk(
         ...removedRefs('files', rows.files),
       ]
       const progress = JSON.parse(erasure.progress as string) as Progress
-      // A whole conversation stays an erased record to D5 (878.17); what a marked message takes does not.
-      const remembered = remembering(
-        progress,
-        rowsOf<Links>(found, 'links'),
-        only === null ? removed : [],
-        only === null ? [] : removed,
+      const named = new Set(
+        rowsOf<Links>(found, 'links')
+          .filter((l) => l.deleted_at === null)
+          .flatMap((l) => [l.a_id, l.b_id]),
       )
-      // From the first marked message on, no thread is judged again: what is left of one may name nobody but the person and the team.
-      const next = only === null ? remembered : { ...(remembered ?? progress), conversations_done: true }
+      const linked = removed.filter((r) => named.has(r.id)).map((r) => r.id)
+      let next: Progress = {
+        ...progress,
+        messages_removed: (progress.messages_removed ?? 0) + rows.messages.length,
+        files_removed: (progress.files_removed ?? 0) + rows.files.length,
+        ...(linked.length > 0 ? { links_pending: true } : {}),
+      }
+      // From the first marked message on, no thread is judged again: what is left of one may name nobody but the person and the team. A whole
+      // conversation stays an erased record to D5 (878.17); what a marked message takes does not.
+      if (only !== null) next = { ...(linked.length > 0 ? holding(next, linked) : next), conversations_done: true }
       const recordKeys = (keys: readonly { key: string; sha256?: string }[], kind: 'message_prefix' | 'blob') =>
         step(
           qc.db
@@ -536,7 +544,7 @@ function conversationChunk(
           files.map((f) => ({ key: f.storage_key, sha256: f.sha256 })),
           'blob',
         ),
-        ...(next ? [writeProgress(qc, erasureId, next)] : []),
+        writeProgress(qc, erasureId, next),
         ...unstage(qc, staged),
       ]
       return unit({ steps, events: detached.events, decode: () => undefined })
@@ -763,7 +771,7 @@ const linkText = (l: LinkRow) => [l.a_type, l.a_id, l.b_type, l.b_id, l.deleted_
 
 /**
  * D16 (2): removes one chunk of records (D4's custom records, logged interactions with their participants, notes, tasks and custom records), with every
- * event of theirs scrubbed. Every reference to them is set to null first (P1). Their links are left for `unlinked`, remembered in `progress`.
+ * event of theirs scrubbed. Every reference to them is set to null first (P1). Their links are left for `unlinked`.
  */
 function recordChunk(
   env: InternalEnv,
@@ -937,14 +945,8 @@ function recordChunk(
         })
       }
       const links = rowsOf<Links>(found, 'links')
-      const isTarget = (r: RecordRef) => operation === 'erasure.records' && !d5.has(key(r.type, r.id))
       const progress = JSON.parse(row.progress as string) as Progress
-      const remembered = remembering(
-        progress,
-        links,
-        chunk.filter(isTarget),
-        chunk.filter((r) => !isTarget(r)),
-      )
+      const nowPending = !progress.links_pending && links.some((l) => l.deleted_at === null)
       const check = (name: string, query: { as(alias: string): unknown } | undefined) =>
         query ? [unchanged(qc, query, text(name))] : []
       const steps: Step[] = [
@@ -985,7 +987,7 @@ function recordChunk(
           ),
         ),
         scrub(qc, at, chunkIds),
-        ...(remembered ? [writeProgress(qc, erasure.id, remembered)] : []),
+        ...(nowPending ? [writeProgress(qc, erasure.id, { ...progress, links_pending: true })] : []),
         ...unstage(qc, staged),
       ]
       return unit({
@@ -999,6 +1001,8 @@ function recordChunk(
 
 /** From here D5 records are not judged again: what follows may take a kept record's last other link or referrer. */
 function closeRecords(erasure: Erasure): PreparedOperation<void> {
+  // D5 is not judged again, so what it needed of marked messages goes.
+  const { held: _held, held_all: _heldAll, ...progress } = erasure.progress
   return defineOperation<void>({
     name: 'erasure.records_done',
     mutates: true,
@@ -1007,7 +1011,7 @@ function closeRecords(erasure: Erasure): PreparedOperation<void> {
       unit({
         steps: [
           progressUnchanged(qc, erasure.id, erasure.progressText),
-          writeProgress(qc, erasure.id, { ...erasure.progress, records_done: true }),
+          writeProgress(qc, erasure.id, { ...progress, records_done: true }),
         ],
         events: [],
         decode: () => undefined,
@@ -1017,8 +1021,16 @@ function closeRecords(erasure: Erasure): PreparedOperation<void> {
 
 // ---- links ----------------------------------------------------------------------------------------------
 
-/** D4: soft-deletes these live links, each as read, with one `association.deleted` each. */
-function linkChunk(env: InternalEnv, erasureId: string, ids: readonly string[]): PreparedOperation<void> {
+/**
+ * D4: soft-deletes these live links, each as read, with one `association.deleted` each. With `last`, no other link names a removed record, so the
+ * erasure stops looking for them.
+ */
+function linkChunk(
+  env: InternalEnv,
+  erasureId: string,
+  ids: readonly string[],
+  last?: Erasure,
+): PreparedOperation<void> {
   const live = (qc: QueryContext) =>
     qc.db
       .selectFrom('associations')
@@ -1060,6 +1072,12 @@ function linkChunk(env: InternalEnv, erasureId: string, ids: readonly string[]):
               rows: events,
             }),
           ),
+          ...(last
+            ? [
+                progressUnchanged(qc, erasureId, last.progressText),
+                writeProgress(qc, erasureId, { ...last.progress, links_pending: undefined }),
+              ]
+            : []),
         ],
         events: events.map((e) => ({
           id: e.eventId,
@@ -1320,8 +1338,11 @@ async function next(
   const listed = await judgeMarkedLeft(read, erasure, defs, found, size)
   if (listed.chunk.length > 0)
     return { phase: 'listed', run: (env) => recordChunk(env, erasure, defs, listed, 'erasure.listed') }
-  const unlink = idsOf(rows('unlink'))
-  if (unlink.length > 0) return { phase: 'unlinked', run: (env) => linkChunk(env, erasureId, unlink) }
+  const dangling = erasure.progress.links_pending ? idsOf(rows('dangling')) : []
+  if (dangling.length > 0) {
+    const last = dangling.length <= size ? erasure : undefined
+    return { phase: 'unlinked', run: (env) => linkChunk(env, erasureId, dangling.slice(0, size), last) }
+  }
   const kept = idsOf(rows('interactions'))
   if (kept.length > 0) return { phase: 'interactions', run: (env) => interactionChunk(env, erasureId, kept) }
 
@@ -1366,4 +1387,85 @@ export async function runErasure(
     if (!run || chunks === options.maxChunks) return { phase }
     await execute(binding, identity, run(internalEnv(options)))
   }
+}
+
+// ---- the objects phase (D16) ------------------------------------------------------------------------------
+
+/** The most `erasure_objects` rows one `runErasureObjects` call takes. */
+export const ERASURE_OBJECT_KEYS = 25
+
+interface PendingKey {
+  key: string
+  kind: 'message_prefix' | 'blob'
+}
+
+function pendingKeys(erasureId: string, limit: number): PreparedOperation<PendingKey[]> {
+  return defineOperation<PendingKey[]>({
+    name: 'erasure.pending_objects',
+    mutates: false,
+    reads: (qc) => ({
+      keys: readAll(
+        qc.db
+          .selectFrom('erasure_objects')
+          .select(['erasure_objects.key', 'erasure_objects.kind'])
+          .where('erasure_objects.erasure_id', '=', erasureId)
+          .orderBy('erasure_objects.key')
+          .limit(limit),
+      ),
+    }),
+    build: (found) => unit({ steps: [], events: [], decode: () => rowsOf<PendingKey>(found, 'keys') }),
+  })
+}
+
+/** R2 has confirmed: the row goes. No event (D18). */
+function forgetKey(erasureId: string, key: string): PreparedOperation<void> {
+  return defineOperation<void>({
+    name: 'erasure.forget_object',
+    mutates: true,
+    reads: () => ({}),
+    build: (_found, qc) =>
+      unit({
+        steps: [
+          step(
+            qc.db
+              .deleteFrom('erasure_objects')
+              .where('erasure_objects.erasure_id', '=', erasureId)
+              .where('erasure_objects.key', '=', key),
+          ),
+        ],
+        events: [],
+        decode: () => undefined,
+      }),
+  })
+}
+
+/**
+ * Deletes the R2 objects of erasure `erasureId`, at most `maxKeys` recorded keys a call. DESTRUCTIVE: a delete cannot be recalled. Only the shared runner
+ * (#897) may call it, holding the lease that allows one run of a job at a time (860.17): capture's guard assumes no delete of an earlier run is still in
+ * flight once a key's row is gone. A row goes only after R2's delete resolved; a failure is thrown with its row left, for the next call.
+ *
+ * Refuses (`ErasureRefused`) an unknown or finished erasure. While rows are left to remove it deletes nothing and answers their phase; `done` means no key
+ * of the erasure is left. It writes no status and no event.
+ */
+export async function runErasureObjects(
+  binding: D1Binding,
+  erasureId: string,
+  definitions: ErasureDefinitions,
+  objects: ObjectStore,
+  options: { maxKeys?: number } = {},
+): Promise<{ phase: ErasurePhase | 'objects' | 'done' }> {
+  const identity = { kind: 'internal', organizationId: binding.organizationId } as const
+  const read = async <T>(operation: PreparedOperation<T>) => (await execute(binding, identity, operation)).value
+  // `next` answers `rows_done` for a finished erasure, so that is asked first.
+  const erasure = await read(head(erasureId))
+  if (!erasure) throw new ErasureRefused('not_found')
+  if (erasure.status === 'done') throw new ErasureRefused('done')
+  const { phase } = await next(read, erasureId, definitions, 1)
+  if (phase !== 'rows_done') return { phase }
+  for (const pending of await read(pendingKeys(erasureId, options.maxKeys ?? ERASURE_OBJECT_KEYS))) {
+    await deleteRecordedObjects(objects, pending)
+    await execute(binding, identity, forgetKey(erasureId, pending.key))
+  }
+  const left = await read(pendingKeys(erasureId, 1))
+  return { phase: left.length > 0 ? 'objects' : 'done' }
 }

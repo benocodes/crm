@@ -1,8 +1,8 @@
 // [[CORE878]], [[CORE893]] ([[CORE875]] D4, D5, D9, D16): what the erasure engine reads to know what is left to do. Reads only; every write is `engine.ts`'s.
 //
 // The rules of chunk (2) are the classifier's own (`classify.ts`, P2): D4's required-reference closure, D5's one judgement over its uncut sets, with the
-// team as it stood when the erasure was asked for (878.16). What the engine itself removed is remembered in `progress` (`targets`, `unlinked`), so a record
-// that pointed at something already gone is still judged as it was.
+// team as it stood when the erasure was asked for (878.16). What the engine itself removed is read back from the live links whose record is gone, not
+// remembered ([[CORE879]]: `progress` is bounded), so a record that pointed at something already gone is still judged as it was.
 import { sql, type Expression, type SqlBool } from 'kysely'
 import {
   defineOperation,
@@ -33,6 +33,7 @@ import {
   referenceValues,
   referringRecords,
   requiredRecords,
+  requiredTables,
   rowsOf,
   unlessKeptRecords,
   type ErasureDefinitions,
@@ -58,16 +59,30 @@ export const ERASURE_CHUNK_MESSAGES = 25
  */
 export const ERASURE_CHUNK_REFERRERS = 100
 
+/** The most ids `progress.held` keeps ([[CORE879]]). */
+export const ERASURE_HELD_MAX = 1000
+/** `erasures.progress` as stored is never longer than this, whatever the erasure's size ([[CORE879]]). */
+export const ERASURE_PROGRESS_MAX_CHARS = 40_000
+
 /**
- * What the engine has done that the rows no longer say. `targets` and `unlinked` are `<type>:<id>` of removed records that still had a live link (their
- * links are soft-deleted after the removals): a `targets` entry still counts as an erased record when D5 judges what points at it.
+ * What the engine has done that the rows no longer say. A fixed set of flags, two counts and `held`, so it stays under `ERASURE_PROGRESS_MAX_CHARS`.
  */
 export interface Progress {
   conversations_done?: boolean
   /** From here D5 records are not judged again: what the engine writes next could make a kept one look unlinked. */
   records_done?: boolean
-  targets?: string[]
-  unlinked?: string[]
+  /** Records that had a live link were removed: the links left naming them are still to soft-delete (`unlinked`). */
+  links_pending?: boolean
+  /**
+   * The threads, interactions and files a marked message took that had a live link: unlike what a whole conversation takes (878.17), D5 does not count
+   * them as erased records. Kept until `records_done`, at most `ERASURE_HELD_MAX`.
+   */
+  held?: string[]
+  /** There were more than `ERASURE_HELD_MAX`: D5 counts no missing thread, interaction or file as an erased record, which only keeps more. */
+  held_all?: boolean
+  /** [[CHN864]] P5, [[CORE875]] D24: what the erasure adds to the purge mark; raised in the unit that records the keys. */
+  messages_removed?: number
+  files_removed?: number
 }
 
 export interface Erasure {
@@ -88,6 +103,8 @@ export interface Erasure {
 export const idsOf = (rows: readonly { id: string }[]) => rows.map((r) => r.id)
 export const unique = <T>(values: readonly T[]) => [...new Set(values)]
 const idOf = (record: string) => record.slice(record.indexOf(':') + 1)
+/** What a conversation or a message takes with it. D5 judges none of these. */
+const CAPTURED = ['threads', 'interactions', 'files']
 export const sortedRefs = (records: readonly RecordRef[]) =>
   [...records].sort((a, b) => (key(a.type, a.id) < key(b.type, b.id) ? -1 : 1))
 
@@ -277,6 +294,51 @@ export const liveLinks = (qc: QueryContext, ids: readonly string[]) =>
     .where((eb) => eb.or([memberOf(qc, 'associations', 'a_id', ids), memberOf(qc, 'associations', 'b_id', ids)]))
     .orderBy('associations.id')
 
+// ---- what is gone -----------------------------------------------------------------------------------
+
+/**
+ * The live links with an end whose record is gone: what the engine removed and has still to unlink. Only the tables it removes rows of and a link can
+ * name. `a_gone` and `b_gone` say which end.
+ */
+function dangling(qc: QueryContext, defs: ErasureDefinitions) {
+  const tables = [...CAPTURED, 'notes', 'tasks', ...defs.definitions.map((d) => String(d.table))]
+  // One CASE per end, not an OR per table: an OR chain nests one level a term, and a schema may have many custom objects.
+  const gone = (end: 'a' | 'b') =>
+    sql<number>`case ${sql.ref(`associations.${end}_type`)} ${sql.join(
+      tables.map(
+        (table) =>
+          sql`when ${sql.lit(table)} then not exists (select 1 from ${sql.table(table)} where ${sql.ref(`${table}.id`)} = ${sql.ref(`associations.${end}_id`)})`,
+      ),
+      sql` `,
+    )} else 0 end`
+  return qc.db
+    .selectFrom('associations')
+    .select(['associations.id', 'associations.a_type', 'associations.a_id', 'associations.b_type', 'associations.b_id'])
+    .select([gone('a').as('a_gone'), gone('b').as('b_gone')])
+    .where('associations.deleted_at', 'is', null)
+    .where(sql<SqlBool>`(${gone('a')} or ${gone('b')})`)
+    .orderBy('associations.id')
+}
+
+type Dangling = { a_type: string; a_id: string; b_type: string; b_id: string; a_gone: number; b_gone: number }
+
+/**
+ * The removed records that are still erased records to D5 (878.17), by the live links naming them: what whole conversations and logged interactions
+ * took, and D4's records. Not what a marked message took (`held`), and not a note, task or custom record D5 removed: those never were.
+ */
+function removedTargets(e: Erasure, defs: ErasureDefinitions, links: readonly Dangling[]): string[] {
+  const held = new Set(e.progress.held ?? [])
+  const d4 = new Set(requiredTables(defs))
+  const counts = (type: string, id: string) =>
+    CAPTURED.includes(type) ? !e.progress.held_all && !held.has(id) : d4.has(type)
+  return unique(
+    links.flatMap((l) => [
+      ...(l.a_gone && counts(l.a_type, l.a_id) ? [key(l.a_type, l.a_id)] : []),
+      ...(l.b_gone && counts(l.b_type, l.b_id) ? [key(l.b_type, l.b_id)] : []),
+    ]),
+  )
+}
+
 // ---- what is left -----------------------------------------------------------------------------------
 
 /** The types `erased_from_review` can name besides messages, which chunk (1) takes: the records chunk (2) removes. */
@@ -284,7 +346,6 @@ const markedTypes = (defs: ErasureDefinitions) => ['notes', 'tasks', ...defs.def
 
 /** Everything each chunk would select, in one batch. */
 export function selections(e: Erasure, defs: ErasureDefinitions, size: number): PreparedOperation<Found> {
-  const unlinking = [...(e.progress.targets ?? []), ...(e.progress.unlinked ?? [])].map(idOf)
   const personIds = [...e.contactIds, ...e.identityIds]
   return defineOperation<Found>({
     name: 'erasure.next',
@@ -296,7 +357,6 @@ export function selections(e: Erasure, defs: ErasureDefinitions, size: number): 
         ...requiredRecords(qc, defs, e.contactIds),
         logged: readAll(loggedOnlyTheirs(qc, e.id)),
         marked_interactions: readAll(markedLogged(qc, e.id)),
-        unlink: readAll(liveLinks(qc, unlinking).limit(size)),
         interactions: readAll(keptInteractions(qc, e.id).limit(size)),
         blocked: readAll(blockedSenders(qc, e).select('blocked_senders.id').limit(size)),
         requests: readAll(
@@ -337,6 +397,11 @@ export function selections(e: Erasure, defs: ErasureDefinitions, size: number): 
             .orderBy('contacts.id')
             .limit(size),
         ),
+      }
+      // Every one until `records_done`, for D5's judgement; then a chunk of them to soft-delete, and one more to tell whether it is the last.
+      if (e.progress.links_pending) {
+        const links = dangling(qc, defs)
+        reads.dangling = readAll(e.progress.records_done ? links.limit(size + 1) : links)
       }
       for (const type of markedTypes(defs)) {
         const ids = e.marked.filter((r) => r.type === type).map((r) => r.id)
@@ -487,11 +552,15 @@ export async function judgeRecordsLeft(
   const required = sortedRefs(rowsOf<RecordRef>(found, 'required').map(({ type, id }) => ({ type, id })))
   const logged = idsOf(rowsOf<{ id: string }>(found, 'logged')).sort()
   const always = new Set([...e.contactIds.map((id) => key('contacts', id)), ...required.map((r) => key(r.type, r.id))])
+  const gone =
+    e.progress.links_pending && !e.progress.records_done
+      ? removedTargets(e, defs, rowsOf<Dangling>(found, 'dangling'))
+      : []
   const targets = new Set<string>([
     ...always,
     ...e.identityIds.map((id) => key('identities', id)),
     ...logged.map((id) => key('interactions', id)),
-    ...(e.progress.targets ?? []),
+    ...gone,
   ])
   const candidates = e.progress.records_done
     ? []

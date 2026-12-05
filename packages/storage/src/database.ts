@@ -547,17 +547,16 @@ export interface ConnectionPurgeObjectsTable {
 
 /**
  * [[CORE875]] D17, D19 (D1 only): one erasure of one person. `contact_id` has no foreign key; `contact_ids` starts with it. `progress`, the lease and the
- * last error are machinery. Nothing writes the two erasure tables yet (#878, #879).
+ * last error are machinery. Nothing asks for an erasure yet (#897, #898).
  */
 export interface ErasuresTable {
   id: string
   contact_id: string
   contact_ids: JsonValue
   identity_ids: JsonValue
-  status: 'queued' | 'running' | 'done'
+  status: 'queued' | 'done'
   kept: ColumnType<unknown, string | undefined, string>
   erased_from_review: ColumnType<unknown, string | undefined, string>
-  counts: JsonValue
   progress: ColumnType<unknown, string | undefined, string>
   lease_until: NullableTimestamp
   lease_token: string | null
@@ -702,7 +701,6 @@ export const COLUMN_KINDS = {
     status: 'text',
     kept: 'json',
     erased_from_review: 'json',
-    counts: 'json',
     progress: 'json',
     lease_until: 'timestamp',
     lease_token: 'text',

@@ -379,7 +379,7 @@ export async function captureMessages(
           [...new Set(chunk.flatMap((e) => [e.base.external_id, ...(e.fallback === null ? [] : [e.fallback])]))],
           cap,
         )
-        // A purge removed something since this chunk's content was written: it may be among what its objects phase deletes, so it is stored again.
+        // A purge or an erasure removed something since this chunk's content was written: it may be among what its objects phase deletes, so it is stored again.
         if (fresh.mark !== mark) for (const e of chunk) await discardStored(e)
         mark = fresh.mark
         pending = fresh.pending
@@ -391,7 +391,7 @@ export async function captureMessages(
           await apply(e, d)
         }
       }
-      // [[CHN864]] P4, P5: nothing is written under a prefix a purge has yet to delete (its objects phase would take it with the rest). The mail
+      // [[CHN864]] P4, P5: nothing is written under a prefix a purge or erasure has yet to delete (its objects phase would take it too). The mail
       // stays uncaptured until the key is gone.
       if (await writesPending(ctx, chunk, pending)) {
         if (attempt < MAX_DRIFT_RETRIES) continue
@@ -560,11 +560,18 @@ async function existingFingerprints(
         return {
           existing,
           mark: readAll(purgeMark(qc)),
+          // [[CORE875]] D24: a key a purge or an erasure has yet to delete.
           pending: readAll(
             qc.db
               .selectFrom('connection_purge_objects')
               .select('connection_purge_objects.key')
-              .where(memberOf(qc, 'connection_purge_objects', 'key', prefixes)),
+              .where(memberOf(qc, 'connection_purge_objects', 'key', prefixes))
+              .unionAll(
+                qc.db
+                  .selectFrom('erasure_objects')
+                  .select('erasure_objects.key')
+                  .where(memberOf(qc, 'erasure_objects', 'key', prefixes)),
+              ),
           ),
         }
       },
@@ -584,7 +591,7 @@ async function existingFingerprints(
     const { value } = await execute(ctx.binding, identity, op)
     for (const [id, sha] of value.existing) known.set(id, sha)
     for (const key of value.pending) pending.add(key)
-    // The earliest read of the batch: anything a purge removed after it counts.
+    // The earliest read of the batch: anything a purge or an erasure removed after it counts.
     mark ??= value.mark
   }
   return { known, mark: mark ?? 0, pending }
