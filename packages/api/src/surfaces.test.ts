@@ -39,7 +39,7 @@ place('api', 'events', ['list', 'get'])
 place('meta', 'agents', CRUD)
 place('meta', 'connections', ['list', 'get', 'delete', 'update', 'authorize', 'sync', 'purge'])
 place('meta', 'connection_purges', ['list', 'get'])
-place('meta', 'erasures', ['preview'])
+place('meta', 'erasures', ['list', 'get', 'preview'])
 place('meta', 'blocked_senders', ['list', 'get', 'create', 'delete'])
 place('meta', 'forms', CRUD)
 place('meta', 'api_keys', [...CRUD, 'revoke'])
@@ -104,6 +104,8 @@ describe('placement (D6)', () => {
         'connections.purge',
         'connections.sync',
         'connections.update',
+        'erasures.get',
+        'erasures.list',
         'erasures.preview',
         ...CRUD.map((a) => `forms.${a}`),
         'invitations.create',
@@ -133,7 +135,7 @@ describe('placement (D6)', () => {
         'webhooks.update',
       ].sort(),
     )
-    expect(ops.length).toBe(136)
+    expect(ops.length).toBe(138)
   })
   it('names stay unique across both surfaces', () => {
     expect(new Set(ops.map((o) => o.name)).size).toBe(ops.length)

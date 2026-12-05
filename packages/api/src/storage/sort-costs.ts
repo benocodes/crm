@@ -49,6 +49,8 @@ export const STATED_SORT_COSTS: readonly StatedSortCost[] = [
   { list: 'connections', sort: 'updated_at', reason: COLUMN },
   { list: 'connection_purges', sort: 'created_at', reason: COLUMN },
   { list: 'connection_purges', sort: 'updated_at', reason: COLUMN },
+  { list: 'erasures', sort: 'created_at', reason: COLUMN },
+  { list: 'erasures', sort: 'updated_at', reason: COLUMN },
   { list: 'contacts', sort: 'created_at', reason: COLUMN },
   { list: 'contacts', sort: 'name', reason: COLUMN },
   { list: 'contacts', sort: 'updated_at', reason: COLUMN },

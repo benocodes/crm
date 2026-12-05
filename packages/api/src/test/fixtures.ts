@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { ContractFixture, FixtureKit } from './contract.js'
 
+let erasureCount = 0
+
 export const fixtures: Record<string, ContractFixture> = {
   tasks: { input: async () => ({ title: 'Contract task' }), patch: async () => ({ title: 'Renamed' }) },
   notes: {
@@ -49,6 +51,24 @@ export const fixtures: Record<string, ContractFixture> = {
         progress: {},
       })
       return { id: purge.id as string }
+    },
+  },
+  // Erasure records ([[CORE897]]): read-only; seeded as the request will leave one, every other one finished.
+  erasures: {
+    async make(kit) {
+      const contact = randomUUID()
+      const done = erasureCount++ % 2 === 1
+      const erasure = await kit.insert('erasures', {
+        contact_id: contact,
+        contact_ids: [contact],
+        identity_ids: [randomUUID()],
+        status: done ? 'done' : 'queued',
+        kept: [{ type: 'threads', id: randomUUID() }],
+        erased_from_review: [],
+        progress: {},
+        ...(done ? { finished_at: '2026-12-05T10:00:00.000Z' } : {}),
+      })
+      return { id: erasure.id as string }
     },
   },
   // The workspace blocklist (CHN410): create and delete are owner-only and human-only (`blocked_senders:write` is not agent-grantable); there is no update.
