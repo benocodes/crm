@@ -1,5 +1,6 @@
 // Test-only ([[CORE898]]): `erasures.preview` and `erasures.create` over REST on the classifier's kit, as an owner's session.
 import type { D1Binding } from '@vibase/storage'
+import type { ExtendDeclarations } from '../custom/extend.js'
 import { createApp } from '../rest/app.js'
 import { EXTEND, type ErasureKit } from './erasure-kit.js'
 import { fakeUserAuthenticator, mintTestUserToken } from './user-auth.js'
@@ -30,13 +31,13 @@ export interface CreateBody {
   expected_counts: Record<string, number>
 }
 
-export function requests(kit: ErasureKit) {
+export function requests(kit: ErasureKit, extend: ExtendDeclarations = EXTEND) {
   const call = async (url: string, body: unknown, binding?: D1Binding) => {
     const app = createApp({
       storage: () => binding ?? (kit.e.binding as D1Binding),
       userAuthenticator: fakeUserAuthenticator(),
       definitions: kit.definitions.definitions,
-      extend: EXTEND,
+      extend,
     })
     const res = await app.request(url, {
       method: 'POST',

@@ -13,16 +13,18 @@ import { fakeUserAuthenticator, mintTestUserToken } from '../test/user-auth.js'
 // concurrency. Over REST on a real D1. Who may call it is `erasure-request-access.test.ts` (server-d1).
 const PAT = 'pat@person.test'
 const ALT = 'pat.alt@person.test'
+/** The kit's extension fields, and one on contacts: the request reads and guards every column, custom ones too. */
+const FIELDS = { ...EXTEND, contacts: { nick__c: { kind: 'text' as const } } }
 
 let kit: ErasureKit
 let api: ReturnType<typeof requests>
 beforeAll(async () => {
-  kit = await openErasureKit(OBJECTS, EXTEND, {
+  kit = await openErasureKit(OBJECTS, FIELDS, {
     // What an earlier schema file also had, now archived.
     objects: { ...OBJECTS, old__c: { fields: { who: { kind: 'reference', target: 'contacts' } } } },
-    extend: EXTEND,
+    extend: FIELDS,
   })
-  api = requests(kit)
+  api = requests(kit, FIELDS)
 }, 60_000)
 afterAll(() => kit.close())
 beforeEach(async () => {
@@ -43,6 +45,20 @@ async function pat(over: Record<string, unknown> = {}) {
   const identity = await kit.identity(PAT, { contact_id: contact })
   return { contact, identity }
 }
+
+const connection = async (identityId: string) =>
+  (
+    await kit.e.insert('connections', {
+      id: uuidv7(),
+      provider: 'google',
+      account_id: `sub-${uuidv7()}`,
+      identity_id: identityId,
+      owner_id: kit.e.userId,
+      status: 'active',
+      granted_scopes: [],
+      connected_at: AT,
+    })
+  ).id as string
 
 /** The call is refused with exactly this status and code, and nothing was written. */
 async function refused(body: unknown, status: number, code: string) {
@@ -115,18 +131,17 @@ describe('refusals past the shape, in order (P2), none writing', () => {
   it('an archived reference is 409 archived_reference naming it, before a connection using their address', async () => {
     const { contact, identity } = await pat()
     await kit.custom('old__c', { who: contact })
-    await kit.all('update connections set identity_id = ? where id = (select min(id) from connections)', identity)
+    await connection(identity)
     const error = await refused(body(contact, { confirm: 'wrong' }), 409, 'archived_reference')
     expect(error.message).toContain('old__c.who (1)')
   })
 
   it('a connection using one of their addresses is 409 identity_in_use naming both, before the confirmation', async () => {
     const { contact, identity } = await pat()
-    const [connection] = await kit.all('select min(id) as id from connections')
-    await kit.all('update connections set identity_id = ? where id = ?', identity, connection!.id)
+    const used = await connection(identity)
     const error = await refused(body(contact, { confirm: 'wrong' }), 409, 'identity_in_use')
     expect(error.message).toContain(identity)
-    expect(error.message).toContain(connection!.id as string)
+    expect(error.message).toContain(used)
   })
 
   it('a wrong confirm with counts that changed is 400 confirmation_mismatch', async () => {
@@ -180,12 +195,12 @@ describe('the selection (P5): only what the recomputed preview lists, and may be
   it('a keep of an item that is always erased, and an erase of one that may not be, name each entry and its list', async () => {
     const p = await person()
     const fine = { type: 'notes', id: p.only }
-    expect(await offending(p.contact, [{ type: 'contacts', id: p.contact }, fine], [{ type: 'deals', id: p.deal }])).toEqual(
-      [
-        { list: 'keep', type: 'contacts', id: p.contact },
-        { list: 'erase', type: 'deals', id: p.deal },
-      ],
-    )
+    expect(
+      await offending(p.contact, [{ type: 'contacts', id: p.contact }, fine], [{ type: 'deals', id: p.deal }]),
+    ).toEqual([
+      { list: 'keep', type: 'contacts', id: p.contact },
+      { list: 'erase', type: 'deals', id: p.deal },
+    ])
   })
 
   it('an unknown id, a wrong type, and an item on the other list are not listed', async () => {
@@ -256,10 +271,13 @@ describe('the confirmation (P6): one of the person’s values, ignoring ASCII ca
     expect(res.status, JSON.stringify(res.body)).toBe(202)
   })
 
-  it.each([` ${PAT}`, `${PAT} `, 'pat', 'owner@vibase.test'])('"%s" is refused: nothing is trimmed', async (confirm) => {
-    const { contact } = await pat()
-    await refused(await api.asked(contact, { confirm }), 400, 'confirmation_mismatch')
-  })
+  it.each([` ${PAT}`, `${PAT} `, 'pat', 'owner@vibase.test'])(
+    '"%s" is refused: nothing is trimmed',
+    async (confirm) => {
+      const { contact } = await pat()
+      await refused(await api.asked(contact, { confirm }), 400, 'confirmation_mismatch')
+    },
+  )
 
   it('a non-ASCII letter matches only itself: Ä is not ä', async () => {
     const contact = await kit.contact('Pat Person')
@@ -356,7 +374,7 @@ describe('what the one unit writes (D13 as amended)', () => {
       storage: () => kit.e.binding as D1Binding,
       userAuthenticator: fakeUserAuthenticator(),
       definitions: kit.definitions.definitions,
-      extend: EXTEND,
+      extend: FIELDS,
     })
     const deleted = await app.request(`https://vibase.test/api/v1/contacts/${twin}`, {
       method: 'DELETE',
@@ -401,6 +419,13 @@ describe('what the one unit writes (D13 as amended)', () => {
     for (const private_ of ['Pat', 'person.test', 'Haifa']) expect(said).not.toContain(private_)
   })
 
+  it('keeps the contact’s custom field, and its delete event carries it', async () => {
+    const { contact } = await pat({ nick__c: 'Patty' })
+    expect((await api.create(await api.asked(contact))).status).toBe(202)
+    expect((await byId('contacts', contact)).nick__c).toBe('Patty')
+    expect((await eventsOf('contact.deleted'))[0]!.before.nick__c).toBe('Patty')
+  })
+
   it('stores the entries’ ids in lower case', async () => {
     const p = await full()
     const res = await api.create(await api.asked(p.contact, { keep: [{ type: 'notes', id: p.kept.toUpperCase() }] }))
@@ -439,11 +464,13 @@ describe('drift between the recompute and the commit (P3): 409 preview_changed, 
   it.each<[string, (w: World) => Promise<unknown>]>([
     [
       'a contact merged into the person',
-      (w) =>
-        kit.all('update contacts set merged_into_id = ?, deleted_at = ? where id = ?', w.contact, later, w.other),
+      (w) => kit.all('update contacts set merged_into_id = ?, deleted_at = ? where id = ?', w.contact, later, w.other),
     ],
     ['an identity attached', (w) => kit.all('update identities set contact_id = ? where id = ?', w.contact, w.loose)],
-    ['an identity’s value changed', (w) => kit.all("update identities set value = 'p@person.test' where id = ?", w.live)],
+    [
+      'an identity’s value changed',
+      (w) => kit.all("update identities set value = 'p@person.test' where id = ?", w.live),
+    ],
     [
       'an identity made our own',
       (w) => kit.all('update identities set contact_id = null, own = 1 where id = ?', w.live),
@@ -453,10 +480,8 @@ describe('drift between the recompute and the commit (P3): 409 preview_changed, 
       (w) => kit.all('update identities set deleted_at = ? where id = ?', later, w.live),
     ],
     ['the contact renamed', (w) => kit.all("update contacts set name = 'Patricia' where id = ?", w.contact)],
-    [
-      'an extension field of the contact’s set',
-      (w) => kit.all('update contacts set do_not_contact = 1 where id = ?', w.contact),
-    ],
+    ['the do-not-contact flag set', (w) => kit.all('update contacts set do_not_contact = 1 where id = ?', w.contact)],
+    ['a custom field of the contact’s', (w) => kit.all("update contacts set nick__c = 'P' where id = ?", w.contact)],
   ])('%s', async (_name, drift) => {
     const w = await world()
     const asked = await api.asked(w.contact)

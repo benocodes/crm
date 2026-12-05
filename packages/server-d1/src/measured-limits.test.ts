@@ -692,8 +692,8 @@ describe('contacts search index cost (CORE813 813.3)', () => {
 // [[CORE898]] group 3: one erasure request over the heaviest person the engine kit has (custom objects, extension references, tombstones, threads past a chunk), through
 // the composed Worker as a signed-in owner. The classifier reads in several batches and the unit adds its own, so the whole request is held to Free's 50.
 describe('an erasure request over the heaviest person (CORE898)', () => {
-  /** Auth reads, the unfinished check, the person as it stood, the classifier's batches, then the unit's commit. */
-  const ERASURE_REQUEST_QUERIES = 0
+  /** The auth read, the unfinished check, the person as it stood, the classifier's batches, then the unit (its empty read and its commit). */
+  const ERASURE_REQUEST_QUERIES = 12
 
   it('fits the Workers Free limits at exactly the pinned number of queries', async () => {
     const erasure = await openErasureKit()

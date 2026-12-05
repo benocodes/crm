@@ -144,6 +144,11 @@ export interface TenantOperation extends OperationBase {
   proposal?: ProposalDecl
   /** [[AGT8]] D28: a unit that drifts is planned and run once more, then answers `409 conflict`. */
   replanOnDrift?: boolean
+  /**
+   * [[CORE898]] 898.4: what a drifted unit answers instead of `409 conflict`, for an operation that must not simply plan again: its return is the operation's
+   * value, an `ApiError` it throws the response. Nothing was written when it runs.
+   */
+  drifted?: (env: PreparedEnv, input: OperationInput, ctx: PrepareContext) => Promise<unknown>
   prepare: (
     env: PreparedEnv,
     input: OperationInput,

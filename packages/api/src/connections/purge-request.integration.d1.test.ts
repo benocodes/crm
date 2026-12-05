@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { UnitDriftError, uuidv7, type D1Binding } from '@vibase/storage'
-import { d1Binding, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
+import { d1Binding } from '@vibase/storage-d1'
 import { createVibaseRegistry } from '../operations.js'
 import type { TenantOperation } from '../registry.js'
 import { createApp } from '../rest/app.js'

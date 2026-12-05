@@ -28,7 +28,7 @@ const record = z.object({
 export type ErasureRecord = z.infer<typeof record>
 
 /**
- * The record of an erasure ([[CORE875]] D19, [[CORE897]]): read-only here, under `contacts:read`, ids only. Nothing writes one yet (#898). The table's
+ * The record of an erasure ([[CORE875]] D19, [[CORE897]]): read-only here, under `contacts:read`, ids only. `erasures.create` (`erasures/request.ts`) queues one. The table's
  * `contact_id`, `progress`, lease and error columns are machinery, not fields of the record, so no read, filter, sort or event carries them. D1 only.
  */
 export const erasures = withColumnFilters(

@@ -353,8 +353,10 @@ async function executeOperation(
     try {
       value = await attempt()
     } catch (err) {
-      if (!(op.replanOnDrift && err instanceof UnitDriftError)) throw err
-      value = await attempt()
+      if (!(err instanceof UnitDriftError)) throw err
+      if (op.drifted) value = await op.drifted(env, input, ctx)
+      else if (op.replanOnDrift) value = await attempt()
+      else throw err
     }
   } catch (err) {
     throw mapStorageError(err)

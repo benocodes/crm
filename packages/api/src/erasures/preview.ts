@@ -7,6 +7,7 @@ import { defineOperation, readAll, unit, type Found, type QueryContext, type Rea
 import { ApiError } from '../errors.js'
 import type { TenantOperation } from '../registry.js'
 import { parseInput } from '../resources/define.js'
+import type { PreparedEnv } from '../storage/definition.js'
 import {
   classifyErasure,
   erasedItems,
@@ -36,7 +37,7 @@ const title = z
   .nullable()
   .describe('A subject, a note’s title or first line, a record’s name; null when it has none.')
 
-const preview = z.strictObject({
+export const previewSchema = z.strictObject({
   person: z
     .strictObject({
       contact_id: z.uuid(),
@@ -85,7 +86,7 @@ const preview = z.strictObject({
     .strictObject({ purges: count, erasures: count })
     .describe('Unfinished mailbox purges and erasures, which would run first.'),
 })
-type Preview = z.infer<typeof preview>
+export type Preview = z.infer<typeof previewSchema>
 
 const DESCRIPTION = [
   'Shows what erasing one person would do, and writes nothing. Send contact_id. A contact merged into another is not the person: preview the survivor.',
@@ -95,7 +96,7 @@ const DESCRIPTION = [
 ].join(' ')
 
 /** Zero for every type an erasure can remove, so a preview with nothing of a type says so. A review type is counted when something of it is listed. */
-function countsOf(c: ErasureClassification, definitions: ErasureDefinitions): Record<string, number> {
+export function countsOf(c: ErasureClassification, definitions: ErasureDefinitions): Record<string, number> {
   const erase = ['contacts', 'identities', 'threads', 'interactions', 'notes', 'tasks']
   const counts: Record<string, number> = Object.fromEntries(
     [...erase, ...definitions.definitions.map((d) => String(d.table))].map((type) => [`erase_${type}`, 0]),
@@ -137,7 +138,7 @@ const queuedOf = (found: Found) => {
 }
 
 /** The classifier's answer as it goes on the wire (885.4, 885.9). */
-function wire(c: ErasureClassification, definitions: ErasureDefinitions): Omit<Preview, 'queued_ahead'> {
+export function wire(c: ErasureClassification, definitions: ErasureDefinitions): Omit<Preview, 'queued_ahead'> {
   const erase = listByType(erasedItems(c)).map(({ type, items, truncated }) => ({
     type,
     items: items.map((i) => ({ id: i.id, title: c.titles[`${type}:${i.id}`] ?? null, keepable: i.keepable })),
@@ -161,6 +162,25 @@ function wire(c: ErasureClassification, definitions: ErasureDefinitions): Omit<P
   }
 }
 
+/** D10: after the session and scope checks of the executor, the caller owns the workspace. Judged before the input (885.3). */
+export function requireWorkspaceOwner(env: PreparedEnv) {
+  if (env.role !== 'owner') throw new ApiError(403, 'owner_required', 'only an owner of the workspace may do this')
+}
+
+/** The preview of a classification, as the wire has it; `erasures.create` answers `409 preview_changed` with it too. */
+export const previewOperation = (classification: ErasureClassification, definitions: ErasureDefinitions) =>
+  defineOperation<Preview>({
+    name: 'erasures.preview',
+    mutates: false,
+    reads: queuedReads,
+    build: (found) =>
+      unit({
+        steps: [],
+        events: [],
+        decode: () => ({ ...wire(classification, definitions), queued_ahead: queuedOf(found) }),
+      }),
+  })
+
 export function erasurePreviewOperation(definitions: ErasureDefinitions): TenantOperation {
   return {
     kind: 'tenant',
@@ -181,22 +201,12 @@ export function erasurePreviewOperation(definitions: ErasureDefinitions): Tenant
     validation: 'handler',
     d1Only: true,
     request: { body },
-    response: { status: 200, schema: preview },
+    response: { status: 200, schema: previewSchema },
     prepare: async (env, input, ctx) => {
-      if (env.role !== 'owner') throw new ApiError(403, 'owner_required', 'only an owner of the workspace may do this')
+      requireWorkspaceOwner(env)
       const { contact_id } = parseInput(body, input.body)
       const classification = await classifyErasure(ctx!.read, String(contact_id), definitions)
-      return defineOperation<Preview>({
-        name: 'erasures.preview',
-        mutates: false,
-        reads: queuedReads,
-        build: (found) =>
-          unit({
-            steps: [],
-            events: [],
-            decode: () => ({ ...wire(classification, definitions), queued_ahead: queuedOf(found) }),
-          }),
-      })
+      return previewOperation(classification, definitions)
     },
   }
 }

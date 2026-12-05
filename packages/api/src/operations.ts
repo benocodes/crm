@@ -17,6 +17,7 @@ import { accountOperations } from './account/operations.js'
 import { dealOperations } from './deals/operations.js'
 import { identityOperations } from './identity/operations.js'
 import { erasurePreviewOperation } from './erasures/preview.js'
+import { erasureCreateOperation } from './erasures/request.js'
 import { erasures } from './resources/erasures.js'
 import { assertNeighbours, endpointTypesOf } from './associations/definition.js'
 import { associationOperations } from './associations/operations.js'
@@ -121,6 +122,7 @@ export function createVibaseRegistry(
   for (const op of identityOperations(b, options.definitions ?? [])) registry.register(op)
   // [[CORE885]]: the classifier reads by the same composed definitions every other operation uses.
   registry.register(erasurePreviewOperation({ builtIns: b, definitions: options.definitions ?? [] }))
+  registry.register(erasureCreateOperation({ builtIns: b, definitions: options.definitions ?? [] }))
   for (const op of accountOperations()) registry.register(op)
   options.operations?.(registry)
   // [[CORE315]] D23: before the queue's operations, like every proposable one (the `operation` enum of `action_requests.create` lists what is registered by then).
