@@ -1,22 +1,27 @@
-// [[CORE878]] ([[CORE875]] D5, D7, D9, D14 to D16): the erasure engine, so far its conversations and kept interactions. DESTRUCTIVE and irreversible.
+// [[CORE878]], [[CORE893]] ([[CORE875]] D4, D5, D7, D9, D14 to D16): the erasure engine. DESTRUCTIVE and irreversible.
 // DORMANT: nothing in production calls it (`engine-callers.test.ts`); the request and the shared runner (#879) will. Given a queued `erasures` row, as the
 // request unit leaves it (the person's contacts and identities soft-deleted), `runErasure` works in D16's order, in bounded chunks:
 //   1. `conversations`: removes whole every captured thread only between the person and the team (D5) that the row's `kept` does not name;
 //      `messages`: then every message of `erased_from_review`, and its thread when it empties;
+//   2. `records`: removes D4's custom records, the logged interactions only theirs and D5's notes, tasks and custom records, then closes D5's judgement;
+//      `listed`: then what `erased_from_review` names of those kinds (D9); `unlinked`: then soft-deletes every live link to what is gone;
 //   3. `interactions`: takes the person's participant rows out of every interaction the erasure keeps, scrubs that interaction's events and writes one
-//      new `interaction.updated` (D7). It never deletes an interaction.
-// #893 adds D16's chunks (2), (4) and (5): until then a logged interaction only between the person and the team (or marked for erasure) is left as it is,
-// and so are the links to what is removed here, which its judgement of notes and tasks reads (878.6).
+//      new `interaction.updated` (D7). It never deletes an interaction;
+//   4. `references`: removes the blocked-sender rows holding an address of the person's and sets every surviving reference to them to null;
+//   5. `person`: soft-deletes their links, then hard-deletes their identities and contacts, and answers `rows_done`.
 //
-// Every chunk reads what is left and judges it by the same SQL that selected it, so a repeat or a resume is harmless. One thing is not re-derivable:
-// removing a marked message can leave its thread only between the person and the team, which would then be taken whole. So the chunk that removes
-// marked messages also writes `progress.conversations_done`, and threads are never selected again. `progress` is the only column of the row the engine
-// writes (878.2); status, counts, events of the record and the lease are the runner's.
+// Every chunk reads what is left and judges it (`engine-plan.ts`), so a repeat or a resume is harmless and drift that adds work to an earlier step sends
+// the run back to it. Two things are not re-derivable and live in `progress`: removing a marked message can leave its thread only between the person and
+// the team, which would then be taken whole (`conversations_done`); and soft-deleting a link or removing a marked record can make a kept record look
+// unlinked, so D5 is judged only until `records_done`. `progress` is the only column of the row the engine writes (878.2); status, events of the record and
+// the lease are the runner's.
 //
 // A chunk's reads and its commit are two batches, so each unit begins with its guards: what it judged by is unchanged since the read. A failed guard
-// aborts the unit as `UnitDriftError` with nothing written. The staged writes, the scrub and `erasure_objects` emit no event (D18).
+// aborts the unit as `UnitDriftError` with nothing written; so does a foreign key, with its own error. The staged writes, the scrub, the hard deletes and
+// `erasure_objects` emit no event (D18).
 import { sql, type SqlBool } from 'kysely'
 import {
+  UnitDriftError,
   assertStep,
   defineOperation,
   execute,
@@ -24,16 +29,20 @@ import {
   memberOf,
   readAll,
   readMaybe,
+  recordColumns,
   step,
   unit,
+  type ColumnKind,
   type D1Binding,
+  type EventReceipt,
   type Found,
   type PreparedOperation,
   type QueryContext,
-  type Row,
+  type Read,
   type Step,
 } from '@vibase/storage'
 import { actionRequests } from '../action-requests/definition.js'
+import { associations } from '../associations/definition.js'
 import {
   detachRequests,
   fingerprinted,
@@ -41,25 +50,68 @@ import {
   objectKeys,
   readRecords,
   removeCaptured,
+  requestsOn,
   unscrubbed,
+  type ReadRecord,
 } from '../connections/captured-removal.js'
 import { eventSetStatement } from '../outbox.js'
+import type { AnyResource } from '../registry.js'
 import { interactions } from '../resources/interactions.js'
-import { afterOf } from '../storage/crud.js'
+import { afterOf, columnsOf } from '../storage/crud.js'
+import { columnKindsOf } from '../storage/definition.js'
 import { internalEnv, type InternalEnv } from '../storage/internal.js'
+import {
+  REF_ARRAY_SIZE,
+  key,
+  recordTerms,
+  referenceValues,
+  referringRecords,
+  requiredRecords,
+  rowsOf,
+  unionOf,
+  type ErasureDefinitions,
+  type LinkRow,
+  type RecordRef,
+  type RecordRow,
+  type RecordTable,
+} from './classify.js'
+import {
+  ERASURE_CHUNK_MESSAGES,
+  ERASURE_CHUNK_SIZE,
+  among,
+  blockedSenders,
+  contactColumns,
+  conversations,
+  definitionOf,
+  head,
+  idsOf,
+  judgeMarkedLeft,
+  judgeRecordsLeft,
+  keptInteractions,
+  liveLinks,
+  loggedOnlyTheirs,
+  markedMessages,
+  requiredColumn,
+  selections,
+  unique,
+  type Erasure,
+  type Judged,
+  type Progress,
+} from './engine-plan.js'
 
-/**
- * The most conversations, marked messages or kept interactions one chunk takes. Every set travels as ONE JSON parameter, which D1 limits to 2 MB.
- */
-export const ERASURE_CHUNK_SIZE = 10
-/**
- * 878.18: the messages of the threads one chunk of D16 (1) reads, as many as a purge chunk takes. Whole threads only, and at least one, so a longer
- * thread is a chunk of its own; one too large for a D1 unit fails whole.
- */
-export const ERASURE_CHUNK_MESSAGES = 25
+export { ERASURE_CHUNK_MESSAGES, ERASURE_CHUNK_REFERRERS, ERASURE_CHUNK_SIZE } from './engine-plan.js'
 
-/** Where the engine stopped: the phase the next chunk would work in, or `rows_done` when nothing it handles is left. */
-export type ErasurePhase = 'conversations' | 'messages' | 'interactions' | 'rows_done'
+/** Where the engine stopped: the phase the next chunk would work in, or `rows_done` when nothing is left. */
+export type ErasurePhase =
+  | 'conversations'
+  | 'messages'
+  | 'records'
+  | 'listed'
+  | 'unlinked'
+  | 'interactions'
+  | 'references'
+  | 'person'
+  | 'rows_done'
 
 /** The engine will not run; nothing was written. */
 export class ErasureRefused extends Error {
@@ -77,77 +129,11 @@ export interface ErasureOptions {
   maxChunks?: number
 }
 
-const rowsOf = <T>(found: Found, key: string): T[] => found.all(key) as unknown as T[]
-const idsOf = (rows: readonly { id: string }[]) => rows.map((r) => r.id)
-const unique = <T>(values: readonly T[]) => [...new Set(values)]
-
 const erasureRow = (qc: QueryContext, erasureId: string) =>
   qc.db
     .selectFrom('erasures')
     .select(['status', 'progress', 'identity_ids', 'created_by'])
     .where('erasures.id', '=', erasureId)
-
-// ---- what the row says, as SQL --------------------------------------------------------------------------
-
-/** The person's identities: the row's `identity_ids`. */
-const person = (erasureId: string) =>
-  sql<string>`(select "value" from "erasures", json_each("erasures"."identity_ids") where "erasures"."id" = ${erasureId})`
-
-/** The ids of one record type the owner kept, or marked for erasure from the review list. */
-const marked = (erasureId: string, column: 'kept' | 'erased_from_review', type: string) =>
-  sql<string>`(select json_extract("value", '$.id') from "erasures", json_each(${sql.ref(`erasures.${column}`)})
-    where "erasures"."id" = ${erasureId} and json_extract("value", '$.type') = ${type})`
-
-/**
- * Someone from outside takes part in an interaction `where` matches (over `i`, the interaction): not the person, and not the team as it stood when the
- * erasure was asked for (878.16). An identity written at or after that instant counts as outside, so a later `own` only keeps more.
- */
-const outsider = (erasureId: string, where: ReturnType<typeof sql>) =>
-  sql<SqlBool>`exists (select 1 from "interactions" as "i"
-    join "interaction_participants" as "p" on "p"."interaction_id" = "i"."id"
-    join "identities" as "d" on "d"."id" = "p"."identity_id"
-    where ${where} and "d"."id" not in ${person(erasureId)}
-      and ("d"."own" = 0 or "d"."updated_at" >= (select "created_at" from "erasures" where "erasures"."id" = ${erasureId})))`
-
-/** The interactions naming one of the person's identities. */
-const theirs = (qc: QueryContext, erasureId: string) =>
-  qc.db
-    .selectFrom('interaction_participants')
-    .innerJoin('interactions', 'interactions.id', 'interaction_participants.interaction_id')
-    .where(sql<SqlBool>`"interaction_participants"."identity_id" in ${person(erasureId)}`)
-
-/** D5, rule (B): the threads the person takes part in, only with the team, that the owner did not keep. Selection and judgement are this one query. */
-const conversations = (qc: QueryContext, erasureId: string) =>
-  theirs(qc, erasureId)
-    .select('interactions.thread_id as id')
-    .distinct()
-    .where('interactions.message_id', 'is not', null)
-    .where(sql<SqlBool>`"interactions"."thread_id" not in ${marked(erasureId, 'kept', 'threads')}`)
-    .where(sql<SqlBool>`not ${outsider(erasureId, sql`"i"."thread_id" = "interactions"."thread_id"`)}`)
-
-/** The messages marked for erasure that are still there. One in a kept thread stays: a kept thread is untouched. */
-const markedMessages = (qc: QueryContext, erasureId: string) =>
-  qc.db
-    .selectFrom('messages')
-    .select(['messages.id', 'messages.thread_id'])
-    .where(sql<SqlBool>`"messages"."id" in ${marked(erasureId, 'erased_from_review', 'messages')}`)
-    .where(sql<SqlBool>`"messages"."thread_id" not in ${marked(erasureId, 'kept', 'threads')}`)
-
-/**
- * D7: the interactions the erasure keeps that still name the person. A captured one, one of a message (878.19, as the classifier tells them apart), is
- * kept once the conversations are gone. A logged one is kept when the owner kept it, or it is with others and not marked for erasure; the rest are
- * #893's to erase.
- */
-const keptInteractions = (qc: QueryContext, erasureId: string) =>
-  theirs(qc, erasureId)
-    .select('interactions.id')
-    .distinct()
-    .where(
-      sql<SqlBool>`("interactions"."message_id" is not null
-        or "interactions"."id" in ${marked(erasureId, 'kept', 'interactions')}
-        or ("interactions"."id" not in ${marked(erasureId, 'erased_from_review', 'interactions')}
-          and ${outsider(erasureId, sql`"i"."id" = "interactions"."id"`)}))`,
-    )
 
 // ---- the guards -----------------------------------------------------------------------------------------
 
@@ -218,6 +204,75 @@ const scrub = (qc: QueryContext, at: string, records: readonly string[]): Step =
       .where(memberOf(qc, 'events', 'resource_id', records)),
   )
 
+// ---- progress and links ---------------------------------------------------------------------------------
+
+/** `progress` is read, added to and written back, so the unit also asserts that it still holds what was read. */
+const progressUnchanged = (qc: QueryContext, erasureId: string, read: string): Step =>
+  assertStep(
+    qc,
+    sql<SqlBool>`exists ${qc.db
+      .selectFrom('erasures')
+      .select('erasures.id')
+      .where('erasures.id', '=', erasureId)
+      .where('erasures.progress', '=', read)}`,
+  )
+
+const writeProgress = (qc: QueryContext, erasureId: string, progress: Progress): Step =>
+  step(
+    qc.db
+      .updateTable('erasures')
+      .set({ progress: JSON.stringify(progress) })
+      .where('erasures.id', '=', erasureId),
+  )
+
+interface Links extends LinkRow {
+  id: string
+}
+
+/**
+ * The progress with the removed records that still have a live link, so that it is soft-deleted afterwards: `targets` those that stay erased records to
+ * D5 (878.17), `unlinked` the rest. Null when there is nothing to add.
+ */
+function remembering(
+  progress: Progress,
+  links: readonly Links[],
+  targets: readonly RecordRef[],
+  unlinked: readonly RecordRef[],
+): Progress | null {
+  const ends = new Set(links.filter((l) => l.deleted_at === null).flatMap((l) => [l.a_id, l.b_id]))
+  const linked = (records: readonly RecordRef[]) => records.filter((r) => ends.has(r.id)).map((r) => key(r.type, r.id))
+  const [now, also] = [linked(targets), linked(unlinked)]
+  if (now.length === 0 && also.length === 0) return null
+  return {
+    ...progress,
+    targets: unique([...(progress.targets ?? []), ...now]).sort(),
+    unlinked: unique([...(progress.unlinked ?? []), ...also]).sort(),
+  }
+}
+
+/** The associations with one of these ids at either end, live or not, and the guard's text of each: which they are and whether each is live. */
+const allLinks = (qc: QueryContext, ids: readonly string[]) =>
+  qc.db
+    .selectFrom('associations')
+    .where((eb) => eb.or([memberOf(qc, 'associations', 'a_id', ids), memberOf(qc, 'associations', 'b_id', ids)]))
+const linkRows = (qc: QueryContext, ids: readonly string[]) =>
+  allLinks(qc, ids).select([
+    'associations.id',
+    'associations.a_type',
+    'associations.a_id',
+    'associations.b_type',
+    'associations.b_id',
+    'associations.deleted_at',
+  ])
+const linkSet = (qc: QueryContext, ids: readonly string[]) =>
+  allLinks(qc, ids).select(
+    sql<string>`json_array("associations"."id", "associations"."a_id", "associations"."b_id", "associations"."deleted_at" is null)`.as(
+      'fp',
+    ),
+  )
+
+const identityFingerprint = sql<string>`json_array("identities"."id", "identities"."own", "identities"."contact_id", "identities"."updated_at")`
+
 // ---- chunk (1): conversations and marked messages -------------------------------------------------------
 
 interface MessageRow {
@@ -249,6 +304,25 @@ function conversationChunk(
       .selectFrom('message_attachments')
       .where('message_attachments.message_id', 'in', messagesOf(qc).select('messages.id'))
   const fileIdsOf = (qc: QueryContext) => attachmentsOf(qc).select('message_attachments.file_id')
+  // What a link can name of these: the threads, their interactions and files.
+  const endpoints = (qc: QueryContext) =>
+    qc.db
+      .selectFrom('associations')
+      .where((eb) =>
+        eb.or(
+          (['a_id', 'b_id'] as const).flatMap((end) => [
+            memberOf(qc, 'associations', end, threads),
+            eb(`associations.${end}`, 'in', interactionsOf(qc).select('interactions.id')),
+            eb(`associations.${end}`, 'in', fileIdsOf(qc)),
+          ]),
+        ),
+      )
+  const endpointLinkSet = (qc: QueryContext) =>
+    endpoints(qc).select(
+      sql<string>`json_array("associations"."id", "associations"."a_id", "associations"."b_id", "associations"."deleted_at" is null)`.as(
+        'fp',
+      ),
+    )
   // The guarded sets, each row as one text. Read and asserted by the same query.
   const messageSet = (qc: QueryContext) =>
     messagesOf(qc).select(sql<string>`json_array("messages"."id", "messages"."thread_id")`.as('fp'))
@@ -264,11 +338,7 @@ function conversationChunk(
     qc.db
       .selectFrom('identities')
       .where('identities.id', 'in', participantsOf(qc).select('interaction_participants.identity_id'))
-      .select(
-        sql<string>`json_array("identities"."id", "identities"."own", "identities"."contact_id", "identities"."updated_at")`.as(
-          'fp',
-        ),
-      )
+      .select(identityFingerprint.as('fp'))
 
   return defineOperation<void>({
     name: 'erasure.conversations',
@@ -291,6 +361,17 @@ function conversationChunk(
       ),
       participantSet: readAll(participantSet(qc)),
       identitySet: readAll(identitySet(qc)),
+      links: readAll(
+        endpoints(qc).select([
+          'associations.id',
+          'associations.a_type',
+          'associations.a_id',
+          'associations.b_type',
+          'associations.b_id',
+          'associations.deleted_at',
+        ]),
+      ),
+      linkSet: readAll(endpointLinkSet(qc)),
       attachments: readAll(attachmentsOf(qc).select(['message_attachments.id', 'message_attachments.message_id'])),
       files: readAll(
         qc.db
@@ -403,6 +484,22 @@ function conversationChunk(
         requests.map((r) => ({ id: r.record.id, fingerprint: r.fingerprint })),
       )
       const set = (key: string) => rowsOf<{ fp: string }>(found, key)
+      const removedRefs = (type: string, ids: readonly string[]) => ids.map((id) => ({ type, id }))
+      const removed = [
+        ...removedRefs('threads', rows.threads),
+        ...removedRefs('interactions', rows.interactions),
+        ...removedRefs('files', rows.files),
+      ]
+      const progress = JSON.parse(erasure.progress as string) as Progress
+      // A whole conversation stays an erased record to D5 (878.17); what a marked message takes does not.
+      const remembered = remembering(
+        progress,
+        rowsOf<Links>(found, 'links'),
+        only === null ? removed : [],
+        only === null ? [] : removed,
+      )
+      // From the first marked message on, no thread is judged again: what is left of one may name nobody but the person and the team.
+      const next = only === null ? remembered : { ...(remembered ?? progress), conversations_done: true }
       const recordKeys = (keys: readonly { key: string; sha256?: string }[], kind: 'message_prefix' | 'blob') =>
         step(
           qc.db
@@ -417,6 +514,8 @@ function conversationChunk(
         unchanged(qc, interactionSet(qc), set('interactionSet')),
         unchanged(qc, participantSet(qc), set('participantSet')),
         unchanged(qc, identitySet(qc), set('identitySet')),
+        unchanged(qc, endpointLinkSet(qc), set('linkSet')),
+        progressUnchanged(qc, erasureId, erasure.progress as string),
         // Every request it detaches is as read, so `action_request.updated` carries a true `before`.
         assertStep(
           qc,
@@ -436,17 +535,7 @@ function conversationChunk(
           files.map((f) => ({ key: f.storage_key, sha256: f.sha256 })),
           'blob',
         ),
-        // From the first marked message on, no thread is judged again: what is left of one may name nobody but the person and the team.
-        ...(only === null
-          ? []
-          : [
-              step(
-                qc.db
-                  .updateTable('erasures')
-                  .set({ progress: sql<string>`json_set("erasures"."progress", '$.conversations_done', json('true'))` })
-                  .where('erasures.id', '=', erasureId),
-              ),
-            ]),
+        ...(next ? [writeProgress(qc, erasureId, next)] : []),
         ...unstage(qc, staged),
       ]
       return unit({ steps, events: detached.events, decode: () => undefined })
@@ -540,11 +629,634 @@ function interactionChunk(env: InternalEnv, erasureId: string, ids: readonly str
   })
 }
 
-// ---- the engine ---------------------------------------------------------------------------------------
+// ---- references to removed records ----------------------------------------------------------------------
 
-/** The messages of the thread `thread` names: what a chunk that takes or reads it holds (878.18). */
-const messagesIn = (thread: string) =>
-  sql<number>`(select count(*) from "messages" as "m" where "m"."thread_id" = ${sql.ref(thread)})`.as('size')
+/** One text of these columns, in arrays of at most 30: D1 limits a function's arguments, and a custom object has up to 90 fields. */
+const fingerprint = (table: string, columns: readonly string[]) =>
+  sql<string>`${sql.join(
+    Array.from(
+      { length: Math.ceil(columns.length / REF_ARRAY_SIZE) },
+      (_, i) =>
+        sql`json_array(${sql.join(columns.slice(i * REF_ARRAY_SIZE, (i + 1) * REF_ARRAY_SIZE).map((c) => sql.ref(`${table}.${c}`)))})`,
+    ),
+    sql` || `,
+  )}`
+
+/** The rows of a table with one of `ids` in one of `columns`: as their event `before` shows them, with the guard's text of each. */
+function referringRows(
+  qc: QueryContext,
+  def: AnyResource,
+  table: string,
+  columns: readonly string[],
+  ids: readonly string[],
+  only?: readonly string[],
+) {
+  const rows = () => {
+    const q = qc.db.selectFrom(table as 'tasks').where((eb) => eb.or(columns.map((c) => among(qc, table, c, ids))))
+    return only ? q.where(among(qc, table, 'id', only)) : q
+  }
+  const text = fingerprint(table, unique([...columnsOf(def), ...columns]))
+  return {
+    read: readAll(
+      rows().select([
+        ...recordColumns(qc, table as 'tasks', columnsOf(def), '', columnKindsOf(def) as Record<string, ColumnKind>),
+        text.as('fingerprint'),
+      ]),
+    ),
+    set: rows().select(text.as('fp')),
+  }
+}
+
+interface NullColumn {
+  column: string
+  /** The ids this column is set to null for. */
+  targets: readonly string[]
+  /** Only on these rows; absent: on any. */
+  rows?: readonly string[]
+}
+
+/** D4, D28 (c), P1: sets these references of the rows (as read) to null, with one `<object>.updated` each. */
+function nullReferences(
+  qc: QueryContext,
+  e: { at: string; actorId: string; newId: () => string },
+  def: AnyResource,
+  table: string,
+  columns: readonly NullColumn[],
+  rows: readonly ReadRecord[],
+): { steps: Step[]; events: EventReceipt[] } {
+  if (rows.length === 0 || columns.length === 0) return { steps: [], events: [] }
+  const events = rows.map(({ record }) => ({ eventId: e.newId(), resourceId: record.id as string, before: record }))
+  const set = Object.fromEntries(
+    columns.map((c) => {
+      const named = among(qc, table, c.column, c.targets)
+      const when = c.rows ? sql<SqlBool>`${named} and ${among(qc, table, 'id', c.rows)}` : named
+      return [c.column, sql`case when ${when} then null else ${sql.ref(`${table}.${c.column}`)} end`]
+    }),
+  )
+  const type = `${def.eventName}.updated`
+  return {
+    steps: [
+      step(
+        qc.db
+          .updateTable(table as 'tasks')
+          .set({ ...set, updated_at: e.at } as never)
+          .where(
+            among(
+              qc,
+              table,
+              'id',
+              events.map((r) => r.resourceId),
+            ),
+          ),
+      ),
+      step(
+        eventSetStatement(qc, {
+          at: e.at,
+          actorId: e.actorId,
+          type,
+          resourceType: def.eventName,
+          after: afterOf(def),
+          rows: events,
+        }),
+      ),
+    ],
+    events: events.map((r) => ({ id: r.eventId, type, resourceType: def.eventName, resourceId: r.resourceId })),
+  }
+}
+
+// ---- chunk (2): records ---------------------------------------------------------------------------------
+
+/** One row per record with every reference column, as the classifier reads them, plus the guard's text of each. */
+function rawRows(qc: QueryContext, tables: readonly RecordTable[], ids: readonly string[]) {
+  const db = qc.db as never as Parameters<typeof recordTerms>[0]
+  const union = () =>
+    unionOf(
+      db,
+      recordTerms(db, tables, ['deleted_at'], (_eb, t) => [among(qc, t.table, 'id', ids)]),
+    )
+  return { rows: readAll(db.selectFrom(union().as('c')).selectAll()), set: textOf(qc, union(), tables, ['deleted_at']) }
+}
+
+/** The guard's text of each row of a `recordTerms` union. */
+function textOf(
+  qc: QueryContext,
+  query: { as(alias: string): unknown },
+  tables: readonly RecordTable[],
+  extra: readonly string[],
+) {
+  const arrays = Math.max(1, ...tables.map((t) => Math.ceil(t.references.length / REF_ARRAY_SIZE)))
+  const columns = ['type', 'id', ...extra, ...Array.from({ length: arrays }, (_, i) => `r${i}`)]
+  const db = qc.db as never as Parameters<typeof recordTerms>[0]
+  return db
+    .selectFrom(query.as('c') as never)
+    .select(sql<string>`json_array(${sql.join(columns.map((c) => sql.ref(`c.${c}`)))})`.as('fp'))
+}
+
+/** Equal sets of rows, by their text. */
+const same = (a: readonly unknown[], b: readonly unknown[]) => {
+  const text = (rows: readonly unknown[]) => JSON.stringify(rows.map((r) => JSON.stringify(r)).sort())
+  return text(a) === text(b)
+}
+const recordText = (r: RecordRow) => [r.type, r.id, r.deleted_at ?? null, referenceValues(r)]
+const linkText = (l: LinkRow) => [l.a_type, l.a_id, l.b_type, l.b_id, l.deleted_at === null]
+
+/**
+ * D16 (2): removes one chunk of records (D4's custom records, logged interactions with their participants, notes, tasks and custom records), with every
+ * event of theirs scrubbed. Every reference to them is set to null first (P1). Their links are left for `unlinked`, remembered in `progress`.
+ */
+function recordChunk(
+  env: InternalEnv,
+  erasure: Erasure,
+  defs: ErasureDefinitions,
+  judged: Judged,
+  operation: 'erasure.records' | 'erasure.listed',
+): PreparedOperation<void> {
+  const { chunk, d5, referencing } = judged
+  const chunkIds = chunk.map((r) => r.id)
+  const inChunk = new Set(chunkIds)
+  const logged = chunk.filter((r) => r.type === 'interactions').map((r) => r.id)
+  const judgedIds = chunk.filter((r) => d5.has(key(r.type, r.id))).map((r) => r.id)
+  const judgedSet = new Set(judgedIds)
+  const judgedTables = judged.tables.filter((t) => chunk.some((r) => r.type === t.table && d5.has(key(r.type, r.id))))
+  const types = new Set(chunk.map((r) => r.type))
+  // Every table that may hold a reference to one of the chunk's records.
+  const holders = referencing.filter((t) => t.references.some((r) => types.has(r.target)))
+  const defined = holders.flatMap((t) => {
+    const def = definitionOf(defs, t.table)
+    const columns = t.references.filter((r) => types.has(r.target)).map((r) => r.column)
+    return def ? [{ def, table: t.table, columns }] : []
+  })
+  const required = (qc: QueryContext) => {
+    const found = requiredRecords(qc, defs, erasure.contactIds).required
+    return found
+      ? (qc.db as never as Parameters<typeof recordTerms>[0])
+          .selectFrom((found.query as unknown as { as(alias: string): never }).as('q'))
+          .select(sql<string>`json_array("q"."type", "q"."id")`.as('fp'))
+      : undefined
+  }
+  const loggedSet = (qc: QueryContext) =>
+    qc.db.selectFrom(loggedOnlyTheirs(qc, erasure.id).as('l')).select(sql<string>`"l"."id"`.as('fp'))
+  const participantsOf = (qc: QueryContext) =>
+    qc.db
+      .selectFrom('interaction_participants')
+      .where(memberOf(qc, 'interaction_participants', 'interaction_id', logged))
+  const participantSet = (qc: QueryContext) => participantsOf(qc).select(participantFingerprint.as('fp'))
+  const identitySet = (qc: QueryContext) =>
+    qc.db
+      .selectFrom('identities')
+      .where('identities.id', 'in', participantsOf(qc).select('interaction_participants.identity_id'))
+      .select(identityFingerprint.as('fp'))
+  const anchored = (qc: QueryContext) =>
+    qc.db
+      .selectFrom('action_requests')
+      .where(memberOf(qc, 'action_requests', 'interaction_id', logged))
+      .select(fingerprintOf(actionRequests).as('fp'))
+  const optional = (name: string, query: unknown): Record<string, Read> =>
+    query ? { [name]: readAll(query as never) } : {}
+
+  return defineOperation<void>({
+    name: operation,
+    mutates: true,
+    reads: (qc) => {
+      const reads: Record<string, Read> = {
+        erasure: readMaybe(erasureRow(qc, erasure.id)),
+        links: readAll(linkRows(qc, chunkIds)),
+        linkSet: readAll(linkSet(qc, chunkIds)),
+        ...referringRecords(qc, holders, chunkIds),
+        ...requiredRecords(qc, defs, erasure.contactIds),
+        ...optional('requiredSet', required(qc)),
+        logged: readAll(loggedOnlyTheirs(qc, erasure.id)),
+        loggedSet: readAll(loggedSet(qc)),
+        participants: readAll(participantsOf(qc).select('interaction_participants.id')),
+        participantSet: readAll(participantSet(qc)),
+        identitySet: readAll(identitySet(qc)),
+        requests: readAll(requestsOn(qc, [], logged)),
+        anchored: readAll(anchored(qc)),
+        events: readAll(unscrubbed(qc, chunkIds)),
+      }
+      if (judgedTables.length > 0) {
+        const rows = rawRows(qc, judgedTables, judgedIds)
+        reads.records = rows.rows
+        reads.recordSet = readAll(rows.set)
+      }
+      for (const { def, table, columns } of defined) {
+        const rows = referringRows(qc, def, table, columns, chunkIds)
+        reads[`refs_${table}`] = rows.read
+        reads[`refset_${table}`] = readAll(rows.set)
+      }
+      return reads
+    },
+    build: (found, qc) => {
+      const at = env.now.toISOString()
+      const row = found.maybe('erasure')!
+      const actorId = row.created_by as string
+      const text = (name: string) => rowsOf<{ fp: string }>(found, name)
+      const referring = rowsOf<RecordRow>(found, 'referring')
+      // What was judged is what is there now; from here the guards hold it to the commit.
+      const touches = (l: LinkRow & { a_id: string; b_id: string }) => judgedSet.has(l.a_id) || judgedSet.has(l.b_id)
+      const asJudged =
+        same(
+          judged.candidates.filter((c) => d5.has(key(c.type, c.id)) && judgedSet.has(c.id)).map(recordText),
+          rowsOf<RecordRow>(found, 'records').map(recordText),
+        ) &&
+        same(
+          (judged.links as (LinkRow & { a_id: string; b_id: string })[]).filter(touches).map(linkText),
+          rowsOf<Links>(found, 'links').filter(touches).map(linkText),
+        ) &&
+        same(
+          judged.referring.filter((r) => referenceValues(r).some((v) => v && inChunk.has(v))).map(recordText),
+          referring.map(recordText),
+        ) &&
+        same(
+          judged.required.map((r) => [r.type, r.id]),
+          rowsOf<RecordRef>(found, 'required').map((r) => [r.type, r.id]),
+        ) &&
+        same(
+          judged.logged,
+          rowsOf<{ id: string }>(found, 'logged').map((r) => r.id),
+        )
+      if (!asJudged) throw new UnitDriftError(operation)
+
+      const participants = idsOf(rowsOf(found, 'participants'))
+      const staged = unique([...chunkIds, ...participants])
+      const detached = detachRequests(qc, {
+        at,
+        actorId,
+        newId: env.newId,
+        requests: readRecords(actionRequests, found, 'requests'),
+        threads: [],
+        interactions: logged,
+      })
+      // D4's records and the person's contacts are erased whatever they refer to: even an archived column of theirs is set to null.
+      const doomed = [...erasure.contactIds, ...judged.required.map((r) => r.id)]
+      const references = new Map(holders.map((t) => [t.table, t.references]))
+      const nulled = defined.map(({ def, table, columns: all }) => {
+        // A required reference is never set to null: its row is in the chunk too, or the foreign key stops the unit.
+        const columns = all.filter((column) => !requiredColumn(defs, table, column))
+        const wanted: NullColumn[] = columns.map((column) => {
+          const reference = references.get(table)!.find((r) => r.column === column)!
+          return { column, targets: chunkIds, ...(reference.archived ? { rows: doomed } : {}) }
+        })
+        const doomedSet = new Set(doomed)
+        const changed = new Set(
+          referring
+            .filter((r) => r.type === table)
+            .filter((r) => {
+              const values = referenceValues(r)
+              return references
+                .get(table)!
+                .some(
+                  (ref, i) =>
+                    columns.includes(ref.column) &&
+                    values[i] &&
+                    inChunk.has(values[i]!) &&
+                    (!ref.archived || doomedSet.has(r.id)),
+                )
+            })
+            .map((r) => r.id),
+        )
+        return nullReferences(
+          qc,
+          { at, actorId, newId: env.newId },
+          def,
+          table,
+          wanted,
+          readRecords(def, found, `refs_${table}`).filter((r) => changed.has(r.record.id as string)),
+        )
+      })
+      // The records D4 always erases go first: in a ring they are the ones with a required reference.
+      const always = new Set(judged.required.map((r) => r.type))
+      const tables = [...types].sort((a, b) => Number(always.has(b)) - Number(always.has(a)) || (a < b ? -1 : 1))
+      const links = rowsOf<Links>(found, 'links')
+      const isTarget = (r: RecordRef) => operation === 'erasure.records' && !d5.has(key(r.type, r.id))
+      const progress = JSON.parse(row.progress as string) as Progress
+      const remembered = remembering(
+        progress,
+        links,
+        chunk.filter(isTarget),
+        chunk.filter((r) => !isTarget(r)),
+      )
+      const check = (name: string, query: { as(alias: string): unknown } | undefined) =>
+        query ? [unchanged(qc, query, text(name))] : []
+      const steps: Step[] = [
+        ...(judgedTables.length > 0
+          ? [unchanged(qc, rawRows(qc, judgedTables, judgedIds).set, text('recordSet'))]
+          : []),
+        unchanged(qc, linkSet(qc, chunkIds), text('linkSet')),
+        ...defined.map(({ def, table, columns }) =>
+          unchanged(qc, referringRows(qc, def, table, columns, chunkIds).set, text(`refset_${table}`)),
+        ),
+        ...check('requiredSet', required(qc)),
+        unchanged(qc, loggedSet(qc), text('loggedSet')),
+        unchanged(qc, participantSet(qc), text('participantSet')),
+        unchanged(qc, identitySet(qc), text('identitySet')),
+        unchanged(qc, anchored(qc), text('anchored')),
+        noNewEvents(qc, chunkIds, eventCount(found, 'events', inChunk)),
+        progressUnchanged(qc, erasure.id, row.progress as string),
+        stage(qc, staged),
+        ...detached.steps,
+        ...nulled.flatMap((n) => n.steps),
+        step(
+          qc.db
+            .deleteFrom('interaction_participants')
+            .where(memberOf(qc, 'interaction_participants', 'id', participants)),
+        ),
+        ...tables.map((table) =>
+          step(
+            qc.db.deleteFrom(table as 'tasks').where(
+              among(
+                qc,
+                table,
+                'id',
+                chunk.filter((r) => r.type === table).map((r) => r.id),
+              ),
+            ),
+          ),
+        ),
+        scrub(qc, at, chunkIds),
+        ...(remembered ? [writeProgress(qc, erasure.id, remembered)] : []),
+        ...unstage(qc, staged),
+      ]
+      return unit({
+        steps,
+        events: [...detached.events, ...nulled.flatMap((n) => n.events)],
+        decode: () => undefined,
+      })
+    },
+  })
+}
+
+/** From here D5 records are not judged again: what follows may take a kept record's last other link or referrer. */
+function closeRecords(erasure: Erasure): PreparedOperation<void> {
+  return defineOperation<void>({
+    name: 'erasure.records_done',
+    mutates: true,
+    reads: () => ({}),
+    build: (_found, qc) =>
+      unit({
+        steps: [
+          progressUnchanged(qc, erasure.id, erasure.progressText),
+          writeProgress(qc, erasure.id, { ...erasure.progress, records_done: true }),
+        ],
+        events: [],
+        decode: () => undefined,
+      }),
+  })
+}
+
+// ---- links ----------------------------------------------------------------------------------------------
+
+/** D4: soft-deletes these live links, each as read, with one `association.deleted` each. */
+function linkChunk(env: InternalEnv, erasureId: string, ids: readonly string[]): PreparedOperation<void> {
+  const live = (qc: QueryContext) =>
+    qc.db
+      .selectFrom('associations')
+      .where('associations.deleted_at', 'is', null)
+      .where(memberOf(qc, 'associations', 'id', ids))
+  return defineOperation<void>({
+    name: 'erasure.links',
+    mutates: true,
+    reads: (qc) => ({
+      erasure: readMaybe(erasureRow(qc, erasureId)),
+      links: readAll(live(qc).select(fingerprinted(associations, qc)).orderBy('associations.id')),
+      linkSet: readAll(live(qc).select(fingerprintOf(associations).as('fp'))),
+    }),
+    build: (found, qc) => {
+      const at = env.now.toISOString()
+      const links = readRecords(associations, found, 'links')
+      const events = links.map(({ record: r }) => ({ eventId: env.newId(), resourceId: r.id as string, before: r }))
+      const linkIds = events.map((e) => e.resourceId)
+      return unit({
+        steps: [
+          unchanged(
+            qc,
+            live(qc).select(fingerprintOf(associations).as('fp')),
+            rowsOf<{ fp: string }>(found, 'linkSet'),
+          ),
+          step(
+            qc.db
+              .updateTable('associations')
+              .set({ deleted_at: at, updated_at: at })
+              .where(memberOf(qc, 'associations', 'id', linkIds)),
+          ),
+          step(
+            eventSetStatement(qc, {
+              at,
+              actorId: found.maybe('erasure')!.created_by as string,
+              type: 'association.deleted',
+              resourceType: 'association',
+              after: null,
+              rows: events,
+            }),
+          ),
+        ],
+        events: events.map((e) => ({
+          id: e.eventId,
+          type: 'association.deleted',
+          resourceType: 'association',
+          resourceId: e.resourceId,
+        })),
+        decode: () => undefined,
+      })
+    },
+  })
+}
+
+// ---- chunk (4): surviving references --------------------------------------------------------------------
+
+interface References {
+  blocked: string[]
+  requests: string[]
+  rows: ReadonlyMap<string, string[]>
+}
+
+/**
+ * D4, D28 (c): hard-deletes the blocked-sender rows holding an address of the person's, scrubbing their events, and sets the references to their contacts
+ * to null (P1), each with its `.updated`.
+ */
+function referenceChunk(
+  env: InternalEnv,
+  erasure: Erasure,
+  defs: ErasureDefinitions,
+  chosen: References,
+): PreparedOperation<void> {
+  const columns = contactColumns(defs, true)
+  const holders = [...chosen.rows].map(([table, ids]) => ({
+    def: definitionOf(defs, table)!,
+    table,
+    ids,
+    columns: columns.get(table)!,
+  }))
+  const blockedOf = (qc: QueryContext) =>
+    blockedSenders(qc, erasure).where(memberOf(qc, 'blocked_senders', 'id', chosen.blocked))
+  const blockedSet = (qc: QueryContext) =>
+    blockedOf(qc).select(
+      sql<string>`json_array("blocked_senders"."id", "blocked_senders"."connection_id", "blocked_senders"."kind", "blocked_senders"."value",
+        "blocked_senders"."created_by", "blocked_senders"."created_at", "blocked_senders"."updated_at", "blocked_senders"."deleted_at")`.as(
+        'fp',
+      ),
+    )
+  const requestsOfContacts = (qc: QueryContext) =>
+    qc.db
+      .selectFrom('action_requests')
+      .where(memberOf(qc, 'action_requests', 'id', chosen.requests))
+      .where(memberOf(qc, 'action_requests', 'contact_id', erasure.contactIds))
+  return defineOperation<void>({
+    name: 'erasure.references',
+    mutates: true,
+    reads: (qc) => {
+      const reads: Record<string, Read> = {
+        erasure: readMaybe(erasureRow(qc, erasure.id)),
+        blocked: readAll(blockedOf(qc).select('blocked_senders.id')),
+        blockedSet: readAll(blockedSet(qc)),
+        requests: readAll(requestsOfContacts(qc).select(fingerprinted(actionRequests, qc))),
+        requestSet: readAll(requestsOfContacts(qc).select(fingerprintOf(actionRequests).as('fp'))),
+        events: readAll(unscrubbed(qc, chosen.blocked)),
+      }
+      for (const h of holders) {
+        const rows = referringRows(qc, h.def, h.table, h.columns, erasure.contactIds, h.ids)
+        reads[`refs_${h.table}`] = rows.read
+        reads[`refset_${h.table}`] = readAll(rows.set)
+      }
+      return reads
+    },
+    build: (found, qc) => {
+      const at = env.now.toISOString()
+      const actorId = found.maybe('erasure')!.created_by as string
+      const text = (name: string) => rowsOf<{ fp: string }>(found, name)
+      const blocked = idsOf(rowsOf(found, 'blocked'))
+      const requests = readRecords(actionRequests, found, 'requests')
+      const requestEvents = requests.map(({ record: r }) => ({
+        eventId: env.newId(),
+        resourceId: r.id as string,
+        before: r,
+      }))
+      const nulled = holders.map((h) =>
+        nullReferences(
+          qc,
+          { at, actorId, newId: env.newId },
+          h.def,
+          h.table,
+          h.columns.map((column) => ({ column, targets: erasure.contactIds })),
+          readRecords(h.def, found, `refs_${h.table}`),
+        ),
+      )
+      const steps: Step[] = [
+        unchanged(qc, blockedSet(qc), text('blockedSet')),
+        unchanged(qc, requestsOfContacts(qc).select(fingerprintOf(actionRequests).as('fp')), text('requestSet')),
+        ...holders.map((h) =>
+          unchanged(
+            qc,
+            referringRows(qc, h.def, h.table, h.columns, erasure.contactIds, h.ids).set,
+            text(`refset_${h.table}`),
+          ),
+        ),
+        noNewEvents(qc, blocked, eventCount(found, 'events', new Set(blocked))),
+        stage(qc, blocked),
+        ...nulled.flatMap((n) => n.steps),
+        step(
+          qc.db
+            .updateTable('action_requests')
+            .set({ contact_id: null, updated_at: at })
+            .where(
+              memberOf(
+                qc,
+                'action_requests',
+                'id',
+                requestEvents.map((r) => r.resourceId),
+              ),
+            ),
+        ),
+        step(
+          eventSetStatement(qc, {
+            at,
+            actorId,
+            type: 'action_request.updated',
+            resourceType: 'action_request',
+            after: afterOf(actionRequests),
+            rows: requestEvents,
+          }),
+        ),
+        step(qc.db.deleteFrom('blocked_senders').where(memberOf(qc, 'blocked_senders', 'id', blocked))),
+        scrub(qc, at, blocked),
+        ...unstage(qc, blocked),
+      ]
+      return unit({
+        steps,
+        events: [
+          ...nulled.flatMap((n) => n.events),
+          ...requestEvents.map((r) => ({
+            id: r.eventId,
+            type: 'action_request.updated',
+            resourceType: 'action_request',
+            resourceId: r.resourceId,
+          })),
+        ],
+        decode: () => undefined,
+      })
+    },
+  })
+}
+
+// ---- chunk (5): the person ------------------------------------------------------------------------------
+
+/** Nothing live links to these. */
+const noLiveLinks = (qc: QueryContext, ids: readonly string[]) =>
+  assertStep(qc, sql<SqlBool>`not exists ${liveLinks(qc, ids)}`)
+
+/**
+ * D4, D14: hard-deletes these identities or contacts, with every event of theirs scrubbed, once nothing names them. 0005's guards refuse a delete of an
+ * id that is not staged.
+ */
+function personChunk(
+  env: InternalEnv,
+  defs: ErasureDefinitions,
+  table: 'identities' | 'contacts',
+  ids: readonly string[],
+): PreparedOperation<void> {
+  const gone = new Set(ids)
+  return defineOperation<void>({
+    name: `erasure.${table}`,
+    mutates: true,
+    reads: (qc) => ({ events: readAll(unscrubbed(qc, ids)) }),
+    build: (found, qc) => {
+      const at = env.now.toISOString()
+      // A participant row (an identity), a reference, a request anchor or an identity (a contact) that appeared since the selection.
+      const named =
+        table === 'identities'
+          ? [
+              qc.db
+                .selectFrom('interaction_participants')
+                .select('interaction_participants.id')
+                .where(memberOf(qc, 'interaction_participants', 'identity_id', ids)),
+            ]
+          : [
+              qc.db
+                .selectFrom('action_requests')
+                .select('action_requests.id')
+                .where(memberOf(qc, 'action_requests', 'contact_id', ids)),
+              ...[...contactColumns(defs, false)].map(([holder, columns]) =>
+                qc.db
+                  .selectFrom(holder as 'tasks')
+                  .select(`${holder}.id` as 'tasks.id')
+                  .where((eb) => eb.or(columns.map((c) => among(qc, holder, c, ids)))),
+              ),
+            ]
+      const steps: Step[] = [
+        ...named.map((query) => assertStep(qc, sql<SqlBool>`not exists ${query}`)),
+        noLiveLinks(qc, ids),
+        noNewEvents(qc, ids, eventCount(found, 'events', gone)),
+        stage(qc, ids),
+        step(qc.db.deleteFrom(table).where(memberOf(qc, table, 'id', ids))),
+        scrub(qc, at, ids),
+        ...unstage(qc, ids),
+      ]
+      return unit({ steps, events: [], decode: () => undefined })
+    },
+  })
+}
+
+// ---- the engine ---------------------------------------------------------------------------------------
 
 /** Whole threads, in the order selected, while their messages fit the cap; the first however long it is. */
 function capped(rows: readonly { thread: string; size: number }[]): string[] {
@@ -561,65 +1273,85 @@ function capped(rows: readonly { thread: string; size: number }[]): string[] {
 
 interface Next {
   phase: ErasurePhase
-  ids: string[]
-  /** For `messages`: the marked messages; `ids` are their threads. */
-  only: string[] | null
+  run?: (env: InternalEnv) => PreparedOperation<void>
 }
 
-/** What is left to do, in D16's order. Refuses an unknown record from the same read. */
-function next(erasureId: string, size: number): PreparedOperation<Next> {
-  return defineOperation<Next>({
-    name: 'erasure.next',
-    mutates: false,
-    reads: (qc) => ({
-      erasure: readMaybe(erasureRow(qc, erasureId)),
-      conversations: readAll(conversations(qc, erasureId).select(messagesIn('interactions.thread_id')).limit(size)),
-      messages: readAll(markedMessages(qc, erasureId).select(messagesIn('messages.thread_id')).limit(size)),
-      interactions: readAll(keptInteractions(qc, erasureId).limit(size)),
-    }),
-    build: (found) => {
-      const erasure = found.maybe('erasure') as Row | null
-      if (!erasure) throw new ErasureRefused('not_found')
-      const answer = (phase: ErasurePhase, ids: string[] = [], only: string[] | null = null) =>
-        unit({ steps: [], events: [], decode: () => ({ phase, ids, only }) })
-      // A finished erasure is never run again.
-      if (erasure.status === 'done') return answer('rows_done')
-      const progress = JSON.parse(erasure.progress as string) as { conversations_done?: boolean }
-      const whole = progress.conversations_done ? [] : rowsOf<{ id: string; size: number }>(found, 'conversations')
-      if (whole.length > 0) return answer('conversations', capped(whole.map((t) => ({ thread: t.id, size: t.size }))))
-      const messages = rowsOf<{ id: string; thread_id: string; size: number }>(found, 'messages')
-      if (messages.length > 0) {
-        // Marked messages of a thread not taken are not among those read, so the whole list goes with the capped threads.
-        const threads = capped(messages.map((m) => ({ thread: m.thread_id, size: m.size })))
-        return answer('messages', threads, idsOf(messages))
-      }
-      const kept = idsOf(rowsOf(found, 'interactions'))
-      return kept.length > 0 ? answer('interactions', kept) : answer('rows_done')
-    },
-  })
+/** What is left to do, in D16's order (P4). Refuses an unknown record. */
+async function next(
+  read: <T>(operation: PreparedOperation<T>) => Promise<T>,
+  erasureId: string,
+  defs: ErasureDefinitions,
+  size: number,
+): Promise<Next> {
+  const erasure = await read(head(erasureId))
+  if (!erasure) throw new ErasureRefused('not_found')
+  // A finished erasure is never run again.
+  if (erasure.status === 'done') return { phase: 'rows_done' }
+  const found: Found = await read(selections(erasure, defs, size))
+  const rows = <T = { id: string }>(name: string) => rowsOf<T>(found, name)
+
+  const whole = erasure.progress.conversations_done ? [] : rows<{ id: string; size: number }>('conversations')
+  if (whole.length > 0) {
+    const threads = capped(whole.map((t) => ({ thread: t.id, size: t.size })))
+    return { phase: 'conversations', run: (env) => conversationChunk(env, erasureId, threads, null) }
+  }
+  const messages = rows<{ id: string; thread_id: string; size: number }>('messages')
+  if (messages.length > 0) {
+    // Marked messages of a thread not taken are not among those read, so the whole list goes with the capped threads.
+    const threads = capped(messages.map((m) => ({ thread: m.thread_id, size: m.size })))
+    return { phase: 'messages', run: (env) => conversationChunk(env, erasureId, threads, idsOf(messages)) }
+  }
+  const records = await judgeRecordsLeft(read, erasure, defs, found, size)
+  if (records.chunk.length > 0)
+    return { phase: 'records', run: (env) => recordChunk(env, erasure, defs, records, 'erasure.records') }
+  if (!erasure.progress.records_done) return { phase: 'records', run: () => closeRecords(erasure) }
+  const listed = await judgeMarkedLeft(read, erasure, defs, found, size)
+  if (listed.chunk.length > 0)
+    return { phase: 'listed', run: (env) => recordChunk(env, erasure, defs, listed, 'erasure.listed') }
+  const unlink = idsOf(rows('unlink'))
+  if (unlink.length > 0) return { phase: 'unlinked', run: (env) => linkChunk(env, erasureId, unlink) }
+  const kept = idsOf(rows('interactions'))
+  if (kept.length > 0) return { phase: 'interactions', run: (env) => interactionChunk(env, erasureId, kept) }
+
+  const references: References = {
+    blocked: idsOf(rows('blocked')),
+    requests: idsOf(rows('requests')),
+    rows: new Map(
+      [...contactColumns(defs, true).keys()].flatMap((table) => {
+        const ids = idsOf(rows(`refs_${table}`))
+        return ids.length > 0 ? [[table, ids] as const] : []
+      }),
+    ),
+  }
+  if (references.blocked.length + references.requests.length + references.rows.size > 0)
+    return { phase: 'references', run: (env) => referenceChunk(env, erasure, defs, references) }
+
+  const links = idsOf(rows('person_links'))
+  if (links.length > 0) return { phase: 'person', run: (env) => linkChunk(env, erasureId, links) }
+  for (const table of ['identities', 'contacts'] as const) {
+    const ids = idsOf(rows(table))
+    if (ids.length > 0) return { phase: 'person', run: (env) => personChunk(env, defs, table, ids) }
+  }
+  return { phase: 'rows_done' }
 }
 
 /**
- * Runs erasure `erasureId`, a chunk at a time, until nothing it handles is left or `maxChunks` have run. It writes only `progress` on the record.
- * Events of surviving records are attributed to who asked for the erasure. One run of an erasure at a time is the caller's to ensure.
+ * Runs erasure `erasureId`, a chunk at a time, until nothing is left or `maxChunks` have run. It writes only `progress` on the record. Events of
+ * surviving records are attributed to who asked for the erasure. `definitions` are the deployment's, as its registry was built from them: a stand-in
+ * would miss a reference. One run of an erasure at a time is the caller's to ensure.
  */
 export async function runErasure(
   binding: D1Binding,
   erasureId: string,
-  // Red stub ([[CORE893]]): taken and not read yet.
-  _definitions: unknown,
+  definitions: ErasureDefinitions,
   options: ErasureOptions = {},
 ): Promise<{ phase: ErasurePhase }> {
   const identity = { kind: 'internal', organizationId: binding.organizationId } as const
+  const read = async <T>(operation: PreparedOperation<T>) => (await execute(binding, identity, operation)).value
   const size = options.chunkSize ?? ERASURE_CHUNK_SIZE
   for (let chunks = 0; ; chunks++) {
-    const { phase, ids, only } = (await execute(binding, identity, next(erasureId, size))).value
-    if (phase === 'rows_done' || chunks === options.maxChunks) return { phase }
-    const env = internalEnv(options)
-    await execute(
-      binding,
-      identity,
-      phase === 'interactions' ? interactionChunk(env, erasureId, ids) : conversationChunk(env, erasureId, ids, only),
-    )
+    const { phase, run } = await next(read, erasureId, definitions, size)
+    if (!run || chunks === options.maxChunks) return { phase }
+    await execute(binding, identity, run(internalEnv(options)))
   }
 }
