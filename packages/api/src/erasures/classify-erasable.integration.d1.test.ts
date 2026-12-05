@@ -11,7 +11,7 @@ const NOW: Record<string, ObjectDeclaration> = {
   // The record under test: it names the person and a company, so it is kept and listed.
   items__c: { fields: { about: contact, company: to('companies') } },
   // Whatever names an item.
-  pointers__c: { fields: { item: to('items__c'), company: to('companies') } },
+  pointers__c: { fields: { item: to('items__c'), task: to('tasks'), company: to('companies') } },
   // Erased by D4 with its signer.
   signed__c: { fields: { signer: { ...contact, required: true }, item: to('items__c') } },
 }
@@ -137,5 +137,35 @@ describe('a listed custom record', () => {
     await pointer({ item: named })
     expect(await only(named)).toBe(false)
     expect(await only(free)).toBe(true)
+  })
+})
+
+describe('a listed task (884.19)', () => {
+  /** Linked to the person and to a company, so it is kept and listed. */
+  const task = async () => {
+    const id = await kit.task()
+    await linkToPerson('tasks', id)
+    await kit.link(['companies', acme], ['tasks', id])
+    return id
+  }
+  const pointer = (values: Record<string, unknown>) => kit.custom('pointers__c', { company: acme, ...values })
+  const only = async (id: string) => (await erasable())[`tasks:${id}`]
+
+  it('is not erasable when a kept custom record names it through a nullable reference', async () => {
+    const target = await task()
+    await pointer({ task: target })
+    expect(await only(target)).toBe(false)
+  })
+
+  it('is erasable when the same reference is null', async () => {
+    const target = await task()
+    await pointer({ task: null })
+    expect(await only(target)).toBe(true)
+  })
+
+  it('is not erasable when a soft-deleted kept row names it', async () => {
+    const target = await task()
+    await pointer({ task: target, deleted_at: AT })
+    expect(await only(target)).toBe(false)
   })
 })
