@@ -58,6 +58,11 @@ export const ERASURE_CHUNK_MESSAGES = 25
  */
 export const ERASURE_CHUNK_REFERRERS = 100
 
+/** The most ids `progress.held` keeps ([[CORE879]]). */
+export const ERASURE_HELD_MAX = 1000
+/** `erasures.progress` as stored is never longer than this, whatever the erasure's size ([[CORE879]]). */
+export const ERASURE_PROGRESS_MAX_CHARS = 40_000
+
 /**
  * What the engine has done that the rows no longer say. `targets` and `unlinked` are `<type>:<id>` of removed records that still had a live link (their
  * links are soft-deleted after the removals): a `targets` entry still counts as an erased record when D5 judges what points at it.

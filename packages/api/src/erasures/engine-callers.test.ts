@@ -3,13 +3,15 @@ import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-// [[CORE878]]: the erasure engine is dormant. Outside tests nothing imports it or calls `runErasure`; the request and the shared runner (#879) delete
+// [[CORE878]]: the erasure engine is dormant. Outside tests nothing imports it or calls `runErasure`; the request and the shared runner (#897, #898) delete
 // this suite when they do.
 const PACKAGES = fileURLToPath(new URL('../../../', import.meta.url))
 const ENGINE = 'api/src/erasures/engine.ts'
 
 const IMPORT_ENGINE = /(?:from|import)\s*\(?\s*['"][^'"]*(?:erasures\/|\.\/)engine(?:\.js)?['"]/
 const CALL_ENGINE = /\brunErasure\b/
+/** [[CORE879]]: the objects phase deletes R2 objects, which cannot be recalled. #897 replaces this pin with the runner. */
+const CALL_OBJECTS = /\brunErasureObjects\b/
 
 /** Source without comment lines, so a comment may name the engine. */
 const code = (file: string) =>
@@ -57,6 +59,10 @@ describe('the erasure engine has no production caller', () => {
 
   it('no source or script but the engine names runErasure', () => {
     expect(production().filter((f) => CALL_ENGINE.test(code(f)))).toEqual([ENGINE])
+  })
+
+  it('no source or script but the engine names runErasureObjects', () => {
+    expect(production().filter((f) => CALL_OBJECTS.test(code(f)))).toEqual([ENGINE])
   })
 
   it.each([

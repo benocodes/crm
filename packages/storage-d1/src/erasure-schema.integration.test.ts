@@ -65,16 +65,14 @@ const erasure = (over: Record<string, unknown> = {}) => {
     ...over,
   }
 }
-const done = (over: Record<string, unknown> = {}) => erasure({ status: 'done', counts: '{}', finished_at: AT, ...over })
+const done = (over: Record<string, unknown> = {}) => erasure({ status: 'done', finished_at: AT, ...over })
 
 describe('erasures (P1)', () => {
-  it('accepts a queued, a running and a done erasure; kept, erased_from_review and progress default', async () => {
-    const first = erasure()
-    await must('erasures', first)
-    expect(await all('SELECT kept, erased_from_review, progress, counts, finished_at FROM erasures')).toEqual([
-      { kept: '[]', erased_from_review: '[]', progress: '{}', counts: null, finished_at: null },
+  it('accepts a queued and a done erasure; kept, erased_from_review and progress default', async () => {
+    await must('erasures', erasure())
+    expect(await all('SELECT kept, erased_from_review, progress, finished_at FROM erasures')).toEqual([
+      { kept: '[]', erased_from_review: '[]', progress: '{}', finished_at: null },
     ])
-    expect(await attempt("UPDATE erasures SET status = 'running' WHERE id = ?", first.id)).toBeNull()
     await must('erasures', done({ contact_id: id(3), contact_ids: JSON.stringify([id(3), id(4)]) }))
   })
 
@@ -88,21 +86,16 @@ describe('erasures (P1)', () => {
     expect(await insert('erasures', erasure({ contact_id: 'nope' }))).toMatch(/erasures_contact_id_uuid/)
   })
 
-  it('refuses a status outside queued, running and done', async () => {
-    expect(await insert('erasures', erasure({ status: 'failed' }))).toMatch(/erasures_status/)
+  it.each(['failed', 'running'])('refuses status %s: only queued and done', async (status) => {
+    expect(await insert('erasures', erasure({ status }))).toMatch(/erasures_status/)
   })
 
-  it('counts is set exactly when done', async () => {
-    for (const status of ['queued', 'running'])
-      expect(await insert('erasures', erasure({ status, counts: '{}' })), status).toMatch(/erasures_counts_when_done/)
-    expect(await insert('erasures', done({ counts: null }))).toMatch(/erasures_counts_when_done/)
+  it('has no counts column (D19 withdrawn)', async () => {
+    expect((await all('PRAGMA table_info(erasures)')).map((c) => c.name)).not.toContain('counts')
   })
 
   it('finished_at is set exactly when done', async () => {
-    for (const status of ['queued', 'running'])
-      expect(await insert('erasures', erasure({ status, finished_at: AT })), status).toMatch(
-        /erasures_finished_when_done/,
-      )
+    expect(await insert('erasures', erasure({ finished_at: AT }))).toMatch(/erasures_finished_when_done/)
     expect(await insert('erasures', done({ finished_at: null }))).toMatch(/erasures_finished_when_done/)
   })
 
@@ -135,13 +128,11 @@ describe('erasures (P1)', () => {
       )
   })
 
-  it('counts and progress are JSON objects', async () => {
-    for (const bad of ['{', '[]', '1']) {
-      expect(await insert('erasures', done({ counts: bad })), bad).toMatch(/erasures_counts\b|malformed JSON/)
+  it('progress is a JSON object', async () => {
+    for (const bad of ['{', '[]', '1'])
       expect(await insert('erasures', erasure({ progress: bad })), bad).toMatch(/erasures_progress|malformed JSON/)
-    }
     expect(await insert('erasures', erasure({ progress: null }))).toMatch(/NOT NULL/)
-    await must('erasures', done({ counts: '{"contacts":1}', progress: '{"contacts":1}' }))
+    await must('erasures', done({ progress: '{"contacts":1}' }))
   })
 
   it.each(['lease_until', 'last_error_at', 'created_at', 'updated_at'])(
@@ -163,14 +154,10 @@ describe('erasures (P1)', () => {
 
   const UNIQUE = /UNIQUE constraint failed: erasures\.contact_id/
 
-  it.each(['queued', 'running'])(
-    'refuses a second unfinished erasure of one contact while one is %s',
-    async (status) => {
-      await must('erasures', erasure({ status }))
-      expect(await insert('erasures', erasure())).toMatch(UNIQUE)
-      expect(await insert('erasures', erasure({ status: 'running' }))).toMatch(UNIQUE)
-    },
-  )
+  it('refuses a second unfinished erasure of one contact', async () => {
+    await must('erasures', erasure())
+    expect(await insert('erasures', erasure())).toMatch(UNIQUE)
+  })
 
   it('admits an unfinished erasure beside a done one, and one of another contact', async () => {
     await must('erasures', done())

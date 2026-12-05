@@ -16,7 +16,8 @@ import {
 
 // [[CORE875]] D17 ([[CORE135]] D22): `0005` over a populated database: contacts (one merged away), identities, companies, deals, tasks and notes (some
 // soft-deleted), a connection, captured mail and events. It changes no earlier row, answers every search as before, leaves the two new tables empty,
-// turns on `secure-delete` on the five search indexes, and creates exactly the objects pinned below.
+// turns on `secure-delete` on the five search indexes, and creates exactly the objects pinned below. `erasures` has no `counts`, its status is queued or
+// done, and `done` requires `finished_at` ([[CORE879]]).
 const THROUGH = '0004_purge_schema.sql'
 const STEP_NAME = '0005_erasure_schema.sql'
 const step = () => readFileSync(join(MIGRATIONS_DIR, STEP_NAME), 'utf-8')
@@ -114,10 +115,9 @@ const OBJECTS: Record<string, string> = {
     `    CONSTRAINT erasures_contact_id_uuid CHECK (${ID_CHECK('contact_id')}),`,
     `  contact_ids TEXT NOT NULL CONSTRAINT erasures_contact_ids CHECK (${ARRAY('contact_ids')} AND json_array_length(contact_ids) > 0),`,
     `  identity_ids TEXT NOT NULL CONSTRAINT erasures_identity_ids CHECK (${ARRAY('identity_ids')}),`,
-    "  status TEXT NOT NULL CONSTRAINT erasures_status CHECK (status IN ('queued', 'running', 'done')),",
+    "  status TEXT NOT NULL CONSTRAINT erasures_status CHECK (status IN ('queued', 'done')),",
     `  kept TEXT NOT NULL DEFAULT '[]' CONSTRAINT erasures_kept CHECK (${ARRAY('kept')}),`,
     `  erased_from_review TEXT NOT NULL DEFAULT '[]' CONSTRAINT erasures_erased_from_review CHECK (${ARRAY('erased_from_review')}),`,
-    "  counts TEXT CONSTRAINT erasures_counts CHECK (counts IS NULL OR (json_valid(counts) AND json_type(counts) = 'object')),",
     "  progress TEXT NOT NULL DEFAULT '{}' CONSTRAINT erasures_progress CHECK (json_valid(progress) AND json_type(progress) = 'object'),",
     stampColumn('lease_until', true),
     '  lease_token TEXT,',
@@ -128,7 +128,6 @@ const OBJECTS: Record<string, string> = {
     stampColumn('created_at'),
     stampColumn('updated_at'),
     "  CONSTRAINT erasures_contact_ids_first CHECK (coalesce(json_extract(contact_ids, '$[0]') = contact_id, 0)),",
-    "  CONSTRAINT erasures_counts_when_done CHECK ((status = 'done') = (counts IS NOT NULL)),",
     "  CONSTRAINT erasures_finished_when_done CHECK ((status = 'done') = (finished_at IS NOT NULL))",
     ') STRICT',
   ].join('\n'),

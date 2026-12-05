@@ -426,16 +426,15 @@ describe('queued_ahead (885.6)', () => {
       ...(status === 'done' ? { counts: {}, finished_at: AT } : {}),
     })
   }
-  async function erasure(status: 'queued' | 'running' | 'done') {
+  async function erasure(status: 'queued' | 'done') {
     const contact = uuidv7()
     await kit.all(
-      'insert into erasures (id, contact_id, contact_ids, identity_ids, status, counts, finished_at, created_by, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'insert into erasures (id, contact_id, contact_ids, identity_ids, status, finished_at, created_by, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)',
       uuidv7(),
       contact,
       JSON.stringify([contact]),
       '[]',
       status,
-      status === 'done' ? '{}' : null,
       status === 'done' ? AT : null,
       kit.e.userId,
       AT,
@@ -467,7 +466,7 @@ describe('queued_ahead (885.6)', () => {
     await erasure('done')
     expect(await queued()).toEqual({ purges: 0, erasures: 0 })
     await erasure('queued')
-    await erasure('running')
+    await erasure('queued')
     expect(await queued()).toEqual({ purges: 0, erasures: 2 })
   })
 })

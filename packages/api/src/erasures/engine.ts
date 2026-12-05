@@ -42,6 +42,7 @@ import {
   type Step,
 } from '@vibase/storage'
 import { actionRequests } from '../action-requests/definition.js'
+import type { ObjectStore } from '../objects/store.js'
 import { associations } from '../associations/definition.js'
 import {
   detachRequests,
@@ -100,7 +101,13 @@ import {
   type Progress,
 } from './engine-plan.js'
 
-export { ERASURE_CHUNK_MESSAGES, ERASURE_CHUNK_REFERRERS, ERASURE_CHUNK_SIZE } from './engine-plan.js'
+export {
+  ERASURE_CHUNK_MESSAGES,
+  ERASURE_CHUNK_REFERRERS,
+  ERASURE_CHUNK_SIZE,
+  ERASURE_HELD_MAX,
+  ERASURE_PROGRESS_MAX_CHARS,
+} from './engine-plan.js'
 
 /** Where the engine stopped: the phase the next chunk would work in, or `rows_done` when nothing is left. */
 export type ErasurePhase =
@@ -116,7 +123,7 @@ export type ErasurePhase =
 
 /** The engine will not run; nothing was written. */
 export class ErasureRefused extends Error {
-  constructor(readonly code: 'not_found') {
+  constructor(readonly code: 'not_found' | 'done') {
     super(`erasure refused: ${code}`)
     this.name = 'ErasureRefused'
   }
@@ -1366,4 +1373,14 @@ export async function runErasure(
     if (!run || chunks === options.maxChunks) return { phase }
     await execute(binding, identity, run(internalEnv(options)))
   }
+}
+
+export async function runErasureObjects(
+  _binding: D1Binding,
+  _erasureId: string,
+  _definitions: ErasureDefinitions,
+  _objects: ObjectStore,
+  _options: { maxKeys?: number } = {},
+): Promise<{ phase: ErasurePhase | 'objects' | 'done' }> {
+  throw new Error('not implemented')
 }
