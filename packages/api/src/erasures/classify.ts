@@ -213,6 +213,21 @@ const anyOf = (eb: any, conditions: Expression<SqlBool>[]): Expression<SqlBool> 
 
 // ---- the subject (D1) ----------------------------------------------------------------------------------
 
+/** The contacts of the subject (D1): the named contact and everything merged into it, transitively. Soft deletion is not looked at. */
+export const mergeClosure = (db: Loose, id: string) =>
+  db
+    .withRecursive('below(id)', (w: any) =>
+      w
+        .selectFrom('contacts')
+        .select('contacts.id')
+        .where('contacts.id', '=', id)
+        .union(
+          w.selectFrom('contacts').innerJoin('below', 'below.id', 'contacts.merged_into_id').select('contacts.id'),
+        ),
+    )
+    .selectFrom('contacts')
+    .innerJoin('below', 'below.id', 'contacts.id')
+
 function subjectReads(qc: QueryContext, id: string): Record<string, Read> {
   const db = loose(qc)
   return {
@@ -236,23 +251,7 @@ function subjectReads(qc: QueryContext, id: string): Record<string, Read> {
         .select('up.id')
         .where('up.next', 'is', null),
     ),
-    // The named contact and everything merged into it, transitively; soft deletion is not looked at.
-    contacts: readAll(
-      db
-        .withRecursive('below(id)', (w: any) =>
-          w
-            .selectFrom('contacts')
-            .select('contacts.id')
-            .where('contacts.id', '=', id)
-            .union(
-              w.selectFrom('contacts').innerJoin('below', 'below.id', 'contacts.merged_into_id').select('contacts.id'),
-            ),
-        )
-        .selectFrom('contacts')
-        .innerJoin('below', 'below.id', 'contacts.id')
-        .select(['contacts.id', 'contacts.name'])
-        .orderBy('contacts.id'),
-    ),
+    contacts: readAll(mergeClosure(db, id).select(['contacts.id', 'contacts.name']).orderBy('contacts.id')),
   }
 }
 

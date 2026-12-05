@@ -16,6 +16,7 @@ import {
   type QueryContext,
   type Row,
 } from '@vibase/storage'
+import { asciiLower } from '../ascii.js'
 import { ApiError } from '../errors.js'
 import { eventStatement } from '../outbox.js'
 import type { TenantOperation } from '../registry.js'
@@ -93,9 +94,6 @@ const accountOf = (found: Found): Account => {
     unfinished: unfinished ? (toRecord(connectionPurges, unfinished as Row) as unknown as ConnectionPurgeRecord) : null,
   }
 }
-
-/** Lower-cases A to Z only: a Unicode folding would accept a different address (the Kelvin sign lowercases to "k"). */
-const asciiLower = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase())
 
 /** P1, P2, after the session and scope checks of the executor: the row exists, the caller may remove this mailbox, and typed its address. */
 function judge(env: PreparedEnv, account: Account, confirm: string) {

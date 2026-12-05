@@ -445,7 +445,7 @@ describe('queued_ahead (885.6)', () => {
     const person = await kit.contact('Ann')
     return (await answer(person)).queued_ahead
   }
-  // `reset` does not empty the erasure tables, which nothing else writes yet.
+  // Each case starts with no erasure queued.
   beforeEach(async () => {
     await kit.all('delete from erasures')
   })

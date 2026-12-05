@@ -9,8 +9,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 // package's `src/` or `scripts/` that inserts into or deletes from `purge_staged`, or updates `events`. The allow-list holds the purge engine's module
 // alone ([[CHN859]]).
 // [[CORE875]] P5 adds a second set with an EMPTY allow-list: no such file hard-deletes `contacts` or `identities` (the database guards them as it guards captured
-// rows), or writes `erasures` or `erasure_objects`. The erasure engine ([[CORE878]]) is on both lists and the job runner ([[CORE900]]) on this one; #898 adds
-// its module.
+// rows), or writes `erasures` or `erasure_objects`. The erasure engine ([[CORE878]]) is on both lists and the job runner ([[CORE900]]) on this one, and the request that queues an
+// erasure ([[CORE898]], `erasures/request.ts`) on this one.
 // It also refuses REPLACE conflict resolution on ANY table, with no allow-list (decision 858.15): SQLite fires no delete or update trigger for the row a
 // REPLACE removes (recursive triggers are off), so such a write would pass every guard.
 const PACKAGES = fileURLToPath(new URL('../../', import.meta.url))
@@ -35,6 +35,8 @@ const PATTERNS: readonly RegExp[] = [
 ]
 /** [[CORE875]] P5: files allowed to hard-delete `contacts` or `identities`, or to write the erasure tables. */
 const ERASURE_ALLOWED: Record<string, string> = {
+  'api/src/erasures/request.ts':
+    'erasures.create (CORE875 D12, D13, CORE898): its one unit inserts the queued record of an erasure; it soft-deletes the person and hard-deletes nothing',
   'api/src/erasures/engine.ts':
     "the erasure engine (CORE875 D16, D18): its chunks record the removed rows' R2 keys in erasure_objects and write progress, the one column of erasures it may; its objects phase forgets each key once R2 confirms",
   'api/src/jobs/job-runner.ts':

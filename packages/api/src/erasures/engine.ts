@@ -1,5 +1,5 @@
 // [[CORE878]], [[CORE893]] ([[CORE875]] D4, D5, D7, D9, D14 to D16): the erasure engine. DESTRUCTIVE and irreversible.
-// Its one caller is the job runner (`jobs/job-runner.ts`, pinned by `job-runner-callers.test.ts`); the request that queues a record is #898's. Given a
+// Its one caller is the job runner (`jobs/job-runner.ts`, pinned by `job-runner-callers.test.ts`); `erasures.create` (`request.ts`) queues the record. Given a
 // queued `erasures` row, as the request unit leaves it (the person's contacts and identities soft-deleted), `runErasure` works in D16's order, in
 // bounded chunks:
 //   1. `conversations`: removes whole every captured thread only between the person and the team (D5) that the row's `kept` does not name;
@@ -105,6 +105,7 @@ import {
   type Judged,
   type Progress,
 } from './engine-plan.js'
+import { fingerprint, unchanged } from './guards.js'
 
 export {
   ERASURE_CHUNK_MESSAGES,
@@ -149,22 +150,6 @@ const erasureRow = (qc: QueryContext, erasureId: string) =>
     .where('erasures.id', '=', erasureId)
 
 // ---- the guards -----------------------------------------------------------------------------------------
-
-/** The rows `current` selects (one `fp` text each) are exactly those that were read: none new, none gone, none changed. */
-function unchanged(qc: QueryContext, current: { as(alias: string): unknown }, read: readonly { fp: string }[]): Step {
-  const now = () => current.as('c') as never
-  const then = jsonRows(
-    qc,
-    'r',
-    { fp: 'text' },
-    read.map(({ fp }) => ({ fp })),
-  )
-  return assertStep(
-    qc,
-    sql<SqlBool>`(select count(*) from ${now()}) = ${read.length}
-      and not exists (select 1 from ${now()} where "c"."fp" not in (select "r"."fp" from ${then}))`,
-  )
-}
 
 /** No event of a staged resource appeared since the read: the scrub covers what was read. */
 const noNewEvents = (qc: QueryContext, records: readonly string[], read: number): Step => {
@@ -640,17 +625,6 @@ function interactionChunk(env: InternalEnv, erasureId: string, ids: readonly str
 }
 
 // ---- references to removed records ----------------------------------------------------------------------
-
-/** One text of these columns, in arrays of at most 30: D1 limits a function's arguments, and a custom object has up to 90 fields. */
-const fingerprint = (table: string, columns: readonly string[]) =>
-  sql<string>`${sql.join(
-    Array.from(
-      { length: Math.ceil(columns.length / REF_ARRAY_SIZE) },
-      (_, i) =>
-        sql`json_array(${sql.join(columns.slice(i * REF_ARRAY_SIZE, (i + 1) * REF_ARRAY_SIZE).map((c) => sql.ref(`${table}.${c}`)))})`,
-    ),
-    sql` || `,
-  )}`
 
 /** The rows of a table with one of `ids` in one of `columns`: as their event `before` shows them, with the guard's text of each. */
 function referringRows(

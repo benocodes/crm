@@ -91,6 +91,8 @@ export const COVERED_WRITERS: Record<string, readonly string[]> = {
     'erasures/engine-records.integration.d1.test.ts',
     'erasures/engine-person.integration.d1.test.ts',
   ],
+  // The request unit ([[CORE898]]) sets `deleted_at` and `updated_at` of contacts and nothing else; its event and its commit guard read their `__c` columns.
+  'erasures/request.ts': ['erasures/request.integration.d1.test.ts'],
   'forms/submission.ts': ['custom/adversarial-capture.integration.d1.test.ts'],
   'identity/cascades.ts': ['custom/adversarial-writers.integration.d1.test.ts'],
   'identity/merge.ts': ['custom/adversarial-writers.integration.d1.test.ts'],

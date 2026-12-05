@@ -7,7 +7,7 @@ import { openD1Engine, type Engine } from '../test/engines.js'
 import { fakeUserAuthenticator, mintTestUserToken } from '../test/user-auth.js'
 
 // [[CORE897]] ([[CORE875]] D19, 897.1 to 897.3): the erasure record on the wire is D19's fields and nothing more, in records, filters, sorts, `schema.get`
-// and the event feed. Rows are seeded: nothing writes an erasure before #898.
+// and the event feed. Rows are seeded, so every machinery column can hold something.
 const registry = createVibaseRegistry()
 let e: Engine
 let app: ReturnType<typeof createApp>
@@ -166,9 +166,15 @@ describe('the erasure record (D19)', () => {
     noMachinery(get)
   })
 
-  it('has no write route, filters by status, and refuses a filter or sort on a column that is not the record’s', async () => {
-    const post = await request('/meta/v1/erasures', ['contacts:read', 'contacts:write'], { method: 'POST', body: '{}' })
-    expect(post.status).toBe(404)
+  it('has no write route of its own, filters by status, and refuses a filter or sort on a column that is not the record’s', async () => {
+    // The one POST is `erasures.create`'s request, never a record write; there is nothing to change or remove.
+    for (const method of ['PATCH', 'DELETE']) {
+      const res = await request(`/meta/v1/erasures/${queuedId}`, ['contacts:read', 'contacts:write'], {
+        method,
+        body: '{}',
+      })
+      expect(res.status, method).toBe(404)
+    }
     for (const [status, id] of [
       ['queued', queuedId],
       ['done', doneId],
@@ -182,10 +188,15 @@ describe('the erasure record (D19)', () => {
     }
   })
 
-  it('the registry has erasures.list and get beside the preview, reads under contacts:read, neither sessionOnly nor proposable', () => {
+  it('the registry has erasures.list and get beside the preview and the request, reads under contacts:read, neither sessionOnly nor proposable', () => {
     const ops = registry.operations().filter((o) => o.name.startsWith('erasures.')) as TenantOperation[]
-    expect(ops.map((o) => o.name).sort()).toEqual(['erasures.get', 'erasures.list', 'erasures.preview'])
-    for (const op of ops.filter((o) => o.name !== 'erasures.preview')) {
+    expect(ops.map((o) => o.name).sort()).toEqual([
+      'erasures.create',
+      'erasures.get',
+      'erasures.list',
+      'erasures.preview',
+    ])
+    for (const op of ops.filter((o) => ['erasures.get', 'erasures.list'].includes(o.name))) {
       expect(op.method).toBe('get')
       expect(op.scope).toEqual({ resource: 'contacts', action: 'read' })
       expect(op.sessionOnly).toBeUndefined()

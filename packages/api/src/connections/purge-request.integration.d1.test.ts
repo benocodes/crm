@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { UnitDriftError, uuidv7, type D1Binding } from '@vibase/storage'
-import { d1Binding, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
+import { d1Binding } from '@vibase/storage-d1'
 import { createVibaseRegistry } from '../operations.js'
 import type { TenantOperation } from '../registry.js'
 import { createApp } from '../rest/app.js'
@@ -9,6 +9,7 @@ import { SEED_AT } from '../test/insert.js'
 import { recordingObjectStore } from '../test/objects.js'
 import { fakeUserAuthenticator, mintTestUserToken } from '../test/user-auth.js'
 import { runNextJob } from '../jobs/job-runner.js'
+import { barrier } from '../test/barrier.js'
 
 // [[CHN870]] groups 2 and 3 ([[CHN857]] D18, D20, P3, P4): the request unit of `connections.purge` on a real D1. Disconnect-first, the queued record,
 // the second request's answer, two racing requests and every commit guard. The authority matrix is `purge-access.test.ts` (server-d1).
@@ -304,37 +305,6 @@ describe('a second request (D18)', () => {
   })
 })
 
-/** A D1 whose batches that insert a purge record all wait until two of them have arrived: both requests have then read before either commits. */
-function barrier(real: D1Like) {
-  const sqlOf = new WeakMap<object, string>()
-  let waiting: (() => void)[] = []
-  let arrived = 0
-  const gate: D1Like = {
-    prepare(query: string) {
-      const p = real.prepare(query)
-      return {
-        bind: (...values: unknown[]) => {
-          const bound = p.bind(...values)
-          sqlOf.set(bound, query)
-          return bound
-        },
-        run: () => p.run(),
-        all: () => p.all(),
-        first: () => p.first(),
-      } as D1PreparedLike
-    },
-    async batch(statements: D1PreparedLike[]) {
-      if (arrived < 2 && statements.some((s) => /insert into "connection_purges"/i.test(sqlOf.get(s) ?? ''))) {
-        arrived++
-        if (arrived === 2) for (const go of waiting) go()
-        else await new Promise<void>((go) => (waiting = [...waiting, go]))
-      }
-      return real.batch(statements)
-    },
-  } as D1Like
-  return { gate, arrived: () => arrived }
-}
-
 describe('two requests racing (D18)', () => {
   it.each([
     ['a connected row', ['live'] as const, 1],
@@ -343,7 +313,7 @@ describe('two requests racing (D18)', () => {
     '%s: one record, one created event, at most one connection.deleted, both 202 with the same id',
     async (_n, rows, deleted) => {
       const m = await mailbox([...rows])
-      const b = barrier(e.d1!)
+      const b = barrier(e.d1!, 'connection_purges')
       const gated = buildApp(
         d1Binding(b.gate, { organizationId: e.organizationId, authProvider: e.authProvider, authOrgId: e.authOrgId }),
       )

@@ -2776,6 +2776,24 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
     "proposable": true,
     "filters": {}
   },
+  'erasures.create': {
+    "namespace": "erasures",
+    "method": "create",
+    "http": "POST",
+    "path": "/meta/v1/erasures",
+    "fields": {
+      "contact_id": "body",
+      "confirm": "body",
+      "keep": "body",
+      "erase": "body",
+      "expected_counts": "body"
+    },
+    "body": true,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
   'erasures.get': {
     "namespace": "erasures",
     "method": "get",

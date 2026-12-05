@@ -1,5 +1,5 @@
 // Test-only ([[CORE878]]): the erasure engine over the classifier's kit: a person with every kind of conversation and logged interaction, the queued
-// record as the request unit will leave it (the person's contacts and identities soft-deleted), the engine over it, and a binding that lets a test
+// record as `erasures.create` leaves it (the person's contacts and identities soft-deleted), the engine over it, and a binding that lets a test
 // write between a chunk's reads and its commit.
 import { uuidv7, type D1Binding } from '@vibase/storage'
 import { d1Binding, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
@@ -21,7 +21,6 @@ export const OLIVE = 'olive@out.test'
 export interface Marked {
   type: string
   id: string
-  reason?: string
 }
 export interface QueueOptions {
   kept?: readonly Marked[]
@@ -49,7 +48,7 @@ export const seedForm = async (kit: ErasureKit) => {
 const idsFor = async (kit: ErasureKit, value: string) =>
   (await kit.all('select id from identities where value = ?', value))[0]!.id as string
 
-/** The request unit's rows ([[CORE875]] D13), as far as the engine reads them: the person soft-deleted and a queued record. */
+/** The request unit's rows ([[CORE875]] D13), as far as the engine reads them: the person soft-deleted and a queued record, in `erasures.create`'s shape. */
 export async function queueErasure(kit: ErasureKit, contactId: string, options: QueueOptions = {}): Promise<string> {
   const { person } = await kit.classify(contactId)
   const contactIds = [contactId, ...person.contacts.map((c) => c.id).filter((c) => c !== contactId)]
@@ -68,7 +67,7 @@ export async function queueErasure(kit: ErasureKit, contactId: string, options: 
     contact_ids: JSON.stringify(contactIds),
     identity_ids: JSON.stringify(identityIds),
     status: 'queued',
-    kept: JSON.stringify((options.kept ?? []).map((k) => ({ reason: 'needed', ...k }))),
+    kept: JSON.stringify(options.kept ?? []),
     erased_from_review: JSON.stringify(options.erased_from_review ?? []),
     created_by: kit.e.user2Id,
     created_at: QUEUED_AT,
@@ -256,6 +255,12 @@ export type World = Awaited<ReturnType<typeof world>>
 
 /** A person with more team-only threads, marked messages and logged interactions than one chunk takes. */
 export async function heavyPerson(kit: ErasureKit) {
+  const { contact, marked } = await seedHeavyPerson(kit)
+  return queueErasure(kit, contact, { erased_from_review: marked })
+}
+
+/** `heavyPerson`'s rows, with nothing queued or soft-deleted: the contact and what the owner would mark from the review list. */
+export async function seedHeavyPerson(kit: ErasureKit) {
   await kit.reset()
   const contact = await kit.contact('Pat Person')
   const pat = await kit.identity(PAT, { contact_id: contact })
@@ -282,5 +287,5 @@ export async function heavyPerson(kit: ErasureKit) {
     await kit.link(['companies', company], ['notes', listed])
     marked.push({ type: 'notes', id: listed })
   }
-  return queueErasure(kit, contact, { erased_from_review: marked })
+  return { contact, marked }
 }
