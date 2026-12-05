@@ -436,6 +436,40 @@ function chooseChunk(
 }
 
 /**
+ * P3: the records in the order their deletes must go, never by table name: each only after every record with a required reference to it (`required`: the
+ * referrers by target). Records that require one another go in one layer, which one statement of one table removes; across tables the foreign key stops it.
+ */
+export function deleteLayers(
+  records: readonly RecordRef[],
+  required: ReadonlyMap<string, ReadonlySet<string>>,
+): RecordRef[][] {
+  const left = new Map(records.map((r) => [r.id, r]))
+  /** The records left that must go before `id`, or with it. */
+  const before = (id: string) => {
+    const found = new Set<string>()
+    const next = [id]
+    while (next.length > 0)
+      for (const from of required.get(next.pop()!) ?? [])
+        if (left.has(from) && !found.has(from)) {
+          found.add(from)
+          next.push(from)
+        }
+    return found
+  }
+  const layers: RecordRef[][] = []
+  while (left.size > 0) {
+    const ancestors = new Map([...left.keys()].map((id) => [id, before(id)]))
+    // Ready: nothing must go first but what must also go after it.
+    const layer = [...left.values()].filter((r) =>
+      [...ancestors.get(r.id)!].every((from) => ancestors.get(from)!.has(r.id)),
+    )
+    layers.push(layer)
+    for (const r of layer) left.delete(r.id)
+  }
+  return layers
+}
+
+/**
  * D16 (2): D4's custom records, the logged interactions only theirs and, until `records_done`, D5's records, and the next chunk of them in an order the
  * foreign keys allow (P3): a record waits while one D5 will remove refers to it (its reference is what D5 judged it by), or one with a required
  * reference to it is still there.

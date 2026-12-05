@@ -83,6 +83,7 @@ import {
   contactColumns,
   conversations,
   definitionOf,
+  deleteLayers,
   head,
   idsOf,
   judgeMarkedLeft,
@@ -924,9 +925,17 @@ function recordChunk(
           readRecords(def, found, `refs_${table}`).filter((r) => changed.has(r.record.id as string)),
         )
       })
-      // The records D4 always erases go first: in a ring they are the ones with a required reference.
-      const always = new Set(judged.required.map((r) => r.type))
-      const tables = [...types].sort((a, b) => Number(always.has(b)) - Number(always.has(a)) || (a < b ? -1 : 1))
+      // P3: what holds a required reference to a record of the chunk, which stays set until the delete.
+      const requiredBy = new Map<string, Set<string>>()
+      for (const row of referring.filter((r) => inChunk.has(r.id))) {
+        const values = referenceValues(row)
+        references.get(row.type)!.forEach((ref, i) => {
+          const target = values[i]
+          if (!target || target === row.id || !inChunk.has(target) || !requiredColumn(defs, row.type, ref.column))
+            return
+          requiredBy.set(target, (requiredBy.get(target) ?? new Set()).add(row.id))
+        })
+      }
       const links = rowsOf<Links>(found, 'links')
       const isTarget = (r: RecordRef) => operation === 'erasure.records' && !d5.has(key(r.type, r.id))
       const progress = JSON.parse(row.progress as string) as Progress
@@ -961,14 +970,16 @@ function recordChunk(
             .deleteFrom('interaction_participants')
             .where(memberOf(qc, 'interaction_participants', 'id', participants)),
         ),
-        ...tables.map((table) =>
-          step(
-            qc.db.deleteFrom(table as 'tasks').where(
-              among(
-                qc,
-                table,
-                'id',
-                chunk.filter((r) => r.type === table).map((r) => r.id),
+        ...deleteLayers(chunk, requiredBy).flatMap((layer) =>
+          unique(layer.map((r) => r.type)).map((table) =>
+            step(
+              qc.db.deleteFrom(table as 'tasks').where(
+                among(
+                  qc,
+                  table,
+                  'id',
+                  layer.filter((r) => r.type === table).map((r) => r.id),
+                ),
               ),
             ),
           ),
@@ -1221,7 +1232,8 @@ function personChunk(
     reads: (qc) => ({ events: readAll(unscrubbed(qc, ids)) }),
     build: (found, qc) => {
       const at = env.now.toISOString()
-      // A participant row (an identity), a reference, a request anchor or an identity (a contact) that appeared since the selection.
+      // A participant row (an identity), a reference or a request anchor (a contact) that appeared since the selection. An identity attached to a contact
+      // since is left to the foreign key.
       const named =
         table === 'identities'
           ? [
