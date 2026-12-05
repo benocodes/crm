@@ -83,7 +83,10 @@ export async function queueErasure(kit: ErasureKit, contactId: string, options: 
 }
 
 export const erase = (kit: ErasureKit, id: string, options: ErasureOptions = {}, binding?: D1Binding) =>
-  runErasure(binding ?? (kit.e.binding as D1Binding), id, { clock: () => new Date(RUN_AT), ...options })
+  runErasure(binding ?? (kit.e.binding as D1Binding), id, kit.definitions, {
+    clock: () => new Date(RUN_AT),
+    ...options,
+  })
 
 export const erasureRow = async (kit: ErasureKit, id: string) =>
   (await kit.all('select * from erasures where id = ?', id))[0]!

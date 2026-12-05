@@ -86,7 +86,7 @@ describe('kept interactions lose the person (D7)', () => {
     expect(await participantsOf(w.othersLog)).toHaveLength(1)
   })
 
-  it('adds no event for any interaction that did not name the person, or that it leaves for later', async () => {
+  it('adds no event for any interaction that did not name the person, or that chunk (2) removes', async () => {
     const id = await w.queue()
     const untouched = [w.unrelated.interactionId, w.others2.interactionId, w.onlyLog, w.listedLog]
     const before = await Promise.all(untouched.map(eventsOf))
@@ -111,7 +111,8 @@ describe('kept interactions lose the person (D7)', () => {
     const id = await w.queue()
     expect((await kit.classify(w.contact)).unless_kept.interactions).toContain(bare)
     await erase(kit, id)
-    expect(await participantsOf(bare)).toHaveLength(2)
+    // So chunk (2) removes it, as a logged touch only between them and the team; it is never given D7's event.
+    expect(await kit.all('select id from interactions where id = ?', bare)).toEqual([])
     expect(await eventsOf(bare)).toEqual([])
   })
 })

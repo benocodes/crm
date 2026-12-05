@@ -234,7 +234,11 @@ describe('chunk (3): a kept interaction loses the person only as it was read', (
     const s = await setup()
     await refused(s.id, () => change(s.logged))
     await erase(kit, s.id)
-    expect(await pats(s.logged)).toBe(_name === 'a participant row re-pointed' ? 1 : 0)
+    // Re-pointed at the team, the interaction is only theirs: chunk (2) removes it.
+    expect(await pats(s.logged)).toBe(0)
+    expect(await kit.all('select id from interactions where id = ?', s.logged)).toHaveLength(
+      _name === 'a participant row re-pointed' ? 0 : 1,
+    )
     const live = await kit.all('select type from events where resource_id = ? and scrubbed_at is null', s.logged)
     expect(live.map((r) => r.type)).toEqual(_name === 'a participant row re-pointed' ? [] : ['interaction.updated'])
   })
@@ -273,11 +277,11 @@ describe('the team as of the request', () => {
     expect(updated.map((r) => r.resource_id)).toEqual([s.mail.interactionId, s.logged].sort())
   })
 
-  it('an identity marked own before the request is the team: the thread goes, the logged interaction is left', async () => {
+  it('an identity marked own before the request is the team: the thread and the logged interaction go', async () => {
     await markOwn(AT)
     const s = await setup()
     await erase(kit, s.id)
     expect(await threadLeft(s.mail.threadId)).toBe(0)
-    expect(await naming(s.logged)).toEqual([OLIVE, PAT])
+    expect(await kit.all('select id from interactions where id = ?', s.logged)).toEqual([])
   })
 })

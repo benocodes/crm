@@ -336,10 +336,10 @@ export const ALLOW: AllowList = {
       reason:
         'applies custom schema to a live D1: sqlite_master and pragma_table_info introspection and group_concat duplicate probes, run on a D1 handle (see direct-d1)',
     },
-    'api/src/erasures/engine.ts': {
-      count: 4,
+    'api/src/erasures/engine-plan.ts': {
+      count: 5,
       reason:
-        'json_each and json_extract over the JSON arrays on the erasures row (the person, kept and marked ids) in the D1-only erasure engine (CORE875); no dialect branch',
+        'json_each and json_extract over the JSON arrays on the erasures row (the person, kept and marked ids) and over the contact ids of a merge chain in the D1-only erasure engine (CORE875, CORE893); no dialect branch',
     },
     'api/src/custom/ddl.ts': {
       count: 3,

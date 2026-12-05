@@ -85,6 +85,12 @@ export const rowsOf = (d1: D1Like, table: Resource, where = '1 = 1', ...binds: u
  */
 export const COVERED_WRITERS: Record<string, readonly string[]> = {
   'deals/move-stage.ts': ['custom/adversarial-writers.integration.d1.test.ts'],
+  // The erasure engine ([[CORE893]]) nulls the references of `__c` columns and of nothing else, and deletes whole rows.
+  'erasures/engine.ts': [
+    'erasures/engine-references.integration.d1.test.ts',
+    'erasures/engine-records.integration.d1.test.ts',
+    'erasures/engine-person.integration.d1.test.ts',
+  ],
   'forms/submission.ts': ['custom/adversarial-capture.integration.d1.test.ts'],
   'identity/cascades.ts': ['custom/adversarial-writers.integration.d1.test.ts'],
   'identity/merge.ts': ['custom/adversarial-writers.integration.d1.test.ts'],

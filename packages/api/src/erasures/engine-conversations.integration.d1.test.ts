@@ -56,17 +56,21 @@ describe('conversations removed, others untouched (D5)', () => {
     expect(sorted(listed)).toEqual(sorted([w.team1.threadId, w.formed.threadId, w.keptThread.threadId]))
     const id = await w.queue()
     const before = await dumpAll(kit)
-    expect(await erase(kit, id)).toEqual({ phase: 'rows_done' })
-    const after = await dumpAll(kit)
-
-    for (const [table, rows] of Object.entries(expectedCaptured(before, w.removed)))
-      expect(after[table], table).toEqual(rows)
-
-    // Participants: the removed interactions' rows are gone, the others lose only Pat's.
     const pats = new Set(
       (await kit.all("select id from identities where value like 'pat%@person.test'")).map((r) => r.id),
     )
-    const gone = inRemoved(w.removed.interactions)
+    expect(await erase(kit, id)).toEqual({ phase: 'rows_done' })
+    const after = await dumpAll(kit)
+
+    // The logged interactions only theirs or marked go in chunk (2) ([[CORE893]]).
+    const logs = [w.onlyLog, w.listedLog]
+    for (const [table, rows] of Object.entries(expectedCaptured(before, w.removed)))
+      expect(after[table], table).toEqual(
+        table === 'interactions' ? rows.filter((r) => !logs.includes(r.id as string)) : rows,
+      )
+
+    // Participants: the removed interactions' rows are gone, the others lose only Pat's.
+    const gone = inRemoved([...w.removed.interactions, ...logs])
     const losing = inRemoved(w.losing)
     expect(after.interaction_participants).toEqual(
       before.interaction_participants!.filter(
@@ -79,17 +83,7 @@ describe('conversations removed, others untouched (D5)', () => {
     expect(ids(await kit.all('select id from messages where thread_id = ?', w.stays.threadId))).toEqual([
       w.stays.messageId,
     ])
-    // Logged interactions between Pat and the team, or marked, are #893's: untouched.
-    for (const left of [w.onlyLog, w.listedLog])
-      expect(
-        after.interaction_participants!.filter((r) => r.interaction_id === left),
-        left,
-      ).toEqual(before.interaction_participants!.filter((r) => r.interaction_id === left))
-    expect(after.contacts).toEqual(before.contacts)
-    expect(after.identities).toEqual(before.identities)
     expect(after.action_executions).toEqual(before.action_executions)
-    // Links are #893's: the note's link to the removed thread is as it was.
-    expect(after.associations).toEqual(before.associations)
     expect(after.purge_staged).toEqual([])
   })
 
@@ -165,7 +159,9 @@ describe('conversations removed, others untouched (D5)', () => {
     })
     await erase(kit, id)
     expect(await kit.all('select id from messages where thread_id = ?', w.stays.threadId)).toHaveLength(2)
-    expect(JSON.parse((await kit.all('select progress from erasures'))[0]!.progress as string)).toEqual({})
+    expect(JSON.parse((await kit.all('select progress from erasures'))[0]!.progress as string)).not.toHaveProperty(
+      'conversations_done',
+    )
   })
 
   it('leaves a thread the person is not in', async () => {
@@ -173,17 +169,23 @@ describe('conversations removed, others untouched (D5)', () => {
     expect(await kit.all('select id from threads where id = ?', w.unrelated.threadId)).toHaveLength(1)
   })
 
-  it('a person with no conversation and no interaction runs to the end, writing nothing but progress', async () => {
+  it('a person with no conversation and no interaction runs to the end, writing only progress until the person goes', async () => {
     const lonely = await kit.contact('Lonely')
     await kit.identity('lonely@person.test', { contact_id: lonely })
     const id = await queueErasure(kit, lonely)
     const before = await dumpAll(kit)
+    // Chunk (2) of a person with nothing linked: `progress` and nothing else.
+    expect(await erase(kit, id, { maxChunks: 1 })).toEqual({ phase: 'person' })
+    const closed = await dumpAll(kit)
+    expect(JSON.parse(closed.erasures![0]!.progress as string)).toEqual({ records_done: true })
+    for (const [table, rows] of Object.entries(before))
+      if (table !== 'erasures') expect(closed[table], table).toEqual(rows)
     expect(await erase(kit, id)).toEqual({ phase: 'rows_done' })
     const after = await dumpAll(kit)
-    const record = ({ progress: _p, ...rest }: Record<string, unknown>) => rest
-    expect(after.erasures!.map(record)).toEqual(before.erasures!.map(record))
+    expect(after.contacts).toEqual(before.contacts!.filter((r) => r.id !== lonely))
+    expect(after.identities).toEqual(before.identities!.filter((r) => r.contact_id !== lonely))
     for (const [table, rows] of Object.entries(before))
-      if (table !== 'erasures') expect(after[table], table).toEqual(rows)
+      if (!['erasures', 'contacts', 'identities'].includes(table)) expect(after[table], table).toEqual(rows)
   })
 })
 
