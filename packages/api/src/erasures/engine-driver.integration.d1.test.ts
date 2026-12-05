@@ -244,7 +244,7 @@ describe('a conversations chunk is bounded by messages (878.18)', () => {
   const messagesLeft = async () => Number((await kit.all('select count(*) as n from messages'))[0]!.n)
 
   /** How many messages each chunk removed, and that each cost four batches with no statement near a limit. */
-  async function chunks(id: string) {
+  async function chunks(id: string, bound: (values: string[]) => void = () => {}) {
     const removed: number[] = []
     for (let phase = ''; phase !== 'rows_done' && removed.length < 20; ) {
       const before = await messagesLeft()
@@ -257,6 +257,7 @@ describe('a conversations chunk is bounded by messages (878.18)', () => {
       for (const statement of batches.flat()) {
         expect(statement.values.length).toBeLessThanOrEqual(100)
         for (const value of statement.values) expect(String(value).length).toBeLessThan(200_000)
+        bound(statement.values.map(String))
       }
     }
     return removed
@@ -293,6 +294,11 @@ describe('a conversations chunk is bounded by messages (878.18)', () => {
     const id = await queueErasure(kit, contact, {
       erased_from_review: marked.map((m) => ({ type: 'messages', id: m.messageId })),
     })
-    expect(await chunks(id)).toEqual([1, 1, 1])
+    // No statement of a chunk names two of the three threads: the others are not read.
+    const named = (value: string) => marked.filter((m) => value.includes(m.threadId)).length
+    let most = 0
+    const removed = await chunks(id, (values) => (most = Math.max(most, ...values.map(named))))
+    expect(removed).toEqual([1, 1, 1])
+    expect(most).toBe(1)
   }, 120_000)
 })

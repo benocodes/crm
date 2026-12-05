@@ -589,8 +589,9 @@ function next(erasureId: string, size: number): PreparedOperation<Next> {
       if (whole.length > 0) return answer('conversations', capped(whole.map((t) => ({ thread: t.id, size: t.size }))))
       const messages = rowsOf<{ id: string; thread_id: string; size: number }>(found, 'messages')
       if (messages.length > 0) {
+        // Marked messages of a thread not taken are not among those read, so the whole list goes with the capped threads.
         const threads = capped(messages.map((m) => ({ thread: m.thread_id, size: m.size })))
-        return answer('messages', threads, idsOf(messages.filter((m) => threads.includes(m.thread_id))))
+        return answer('messages', threads, idsOf(messages))
       }
       const kept = idsOf(rowsOf(found, 'interactions'))
       return kept.length > 0 ? answer('interactions', kept) : answer('rows_done')
