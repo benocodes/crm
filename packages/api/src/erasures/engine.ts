@@ -1,6 +1,7 @@
 // [[CORE878]], [[CORE893]] ([[CORE875]] D4, D5, D7, D9, D14 to D16): the erasure engine. DESTRUCTIVE and irreversible.
-// DORMANT: nothing in production calls it (`engine-callers.test.ts`); the shared runner (#897) and the request (#898) will. Given a queued `erasures` row,
-// as the request unit leaves it (the person's contacts and identities soft-deleted), `runErasure` works in D16's order, in bounded chunks:
+// Its one caller is the job runner (`jobs/job-runner.ts`, pinned by `job-runner-callers.test.ts`); the request that queues a record is #898's. Given a
+// queued `erasures` row, as the request unit leaves it (the person's contacts and identities soft-deleted), `runErasure` works in D16's order, in
+// bounded chunks:
 //   1. `conversations`: removes whole every captured thread only between the person and the team (D5) that the row's `kept` does not name;
 //      `messages`: then every message of `erased_from_review`, and its thread when it empties;
 //   2. `records`: removes D4's custom records, the logged interactions only theirs and D5's notes, tasks and custom records, then closes D5's judgement;
@@ -1440,8 +1441,8 @@ function forgetKey(erasureId: string, key: string): PreparedOperation<void> {
 }
 
 /**
- * Deletes the R2 objects of erasure `erasureId`, at most `maxKeys` recorded keys a call. DESTRUCTIVE: a delete cannot be recalled. Only the shared runner
- * (#897) may call it, holding the lease that allows one run of a job at a time (860.17): capture's guard assumes no delete of an earlier run is still in
+ * Deletes the R2 objects of erasure `erasureId`, at most `maxKeys` recorded keys a call. DESTRUCTIVE: a delete cannot be recalled. Only the job runner
+ * may call it, holding the lease that allows one run of a job at a time (860.17): capture's guard assumes no delete of an earlier run is still in
  * flight once a key's row is gone. A row goes only after R2's delete resolved; a failure is thrown with its row left, for the next call.
  *
  * Refuses (`ErasureRefused`) an unknown or finished erasure. While rows are left to remove it deletes nothing and answers their phase; `done` means no key

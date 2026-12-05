@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { openD1Engine, type Engine } from '../test/engines.js'
 import { SEEDED_AT, all, dump, populate, purgeKit, CONN1 } from '../test/purge-kit.js'
 import { NINE, runnerWorld, type RunnerWorld } from '../test/purge-runner-kit.js'
-import { PURGE_LEASE_MS, PURGE_RUN_MS } from './purge-runner.js'
+import { JOB_LEASE_MS, JOB_RUN_MS } from '../jobs/job-runner.js'
 
 // [[CHN860]] groups 2 and 3 (§E, P3 to P5): the runner's status writes and counts, and its failures in each phase.
 type Kind = 'rows' | 'objects'
@@ -46,7 +46,7 @@ beforeEach(async () => {
  */
 const oneCallARun = () => {
   engine.after = (kind, phase) => {
-    if (!(kind === 'rows' && phase === 'rows_done')) w.advance(PURGE_RUN_MS)
+    if (!(kind === 'rows' && phase === 'rows_done')) w.advance(JOB_RUN_MS)
   }
 }
 const small = { chunkSize: 2, maxKeys: 2 }
@@ -57,7 +57,7 @@ describe('status and counts (P3, P4)', () => {
   it('drives a queued record through running to done by repeated calls, one event per status write', async () => {
     oneCallARun()
     const startedAt = iso(w.now)
-    expect(await w.run(small)).toEqual({ outcome: 'running', purge_id: w.purgeId })
+    expect(await w.run(small)).toEqual({ outcome: 'running', kind: 'purge', job_id: w.purgeId })
     const running = await w.record()
     expect(running).toMatchObject({
       status: 'running',
@@ -74,7 +74,7 @@ describe('status and counts (P3, P4)', () => {
       const out = await w.run(small)
       calls++
       if (out.outcome === 'done') break
-      expect(out).toEqual({ outcome: 'running', purge_id: w.purgeId })
+      expect(out).toEqual({ outcome: 'running', kind: 'purge', job_id: w.purgeId })
       // Progress and lease writes are machinery: `updated_at` stays and nothing is emitted.
       expect(await w.record()).toMatchObject({ status: 'running', updated_at: startedAt })
       expect(await w.purgeEvents()).toHaveLength(1)
@@ -136,7 +136,7 @@ describe('status and counts (P3, P4)', () => {
   })
 
   it('finishes in one call when the time budget allows', async () => {
-    expect(await w.run()).toEqual({ outcome: 'done', purge_id: w.purgeId })
+    expect(await w.run()).toEqual({ outcome: 'done', kind: 'purge', job_id: w.purgeId })
     expect((await w.record()).status).toBe('done')
     expect(await w.purgeEvents()).toHaveLength(2)
   })
@@ -146,7 +146,7 @@ describe('status and counts (P3, P4)', () => {
     const kit = await purgeKit(e)
     await kit.disconnect()
     const id = await kit.queue()
-    expect(await w.run()).toEqual({ outcome: 'done', purge_id: id })
+    expect(await w.run()).toEqual({ outcome: 'done', kind: 'purge', job_id: id })
     const [row] = await all(e, 'select counts, progress from connection_purges')
     expect(row!.progress).toBe('{}')
     expect(JSON.parse(row!.counts as string)).toEqual(countsOf({}))
@@ -181,7 +181,7 @@ describe('failures (P5): the code is recorded, nothing else changes, the next ru
   /** A `running` record whose rows are done, with every recorded key still to delete. */
   const inObjects = async () => {
     engine.after = (kind, phase) => {
-      if (kind === 'rows' && phase === 'rows_done') w.advance(PURGE_RUN_MS)
+      if (kind === 'rows' && phase === 'rows_done') w.advance(JOB_RUN_MS)
     }
     expect((await w.run()).outcome).toBe('running')
     engine.after = null
@@ -305,7 +305,7 @@ describe('failures (P5): the code is recorded, nothing else changes, the next ru
     await inject()
     const at = iso(w.now)
     // Every key in one objects call, so the listing of a message prefix is reached.
-    expect(await w.run({ chunkSize: 2 })).toEqual({ outcome: 'failed', purge_id: w.purgeId, code })
+    expect(await w.run({ chunkSize: 2 })).toEqual({ outcome: 'failed', kind: 'purge', job_id: w.purgeId, code })
     // It failed in this phase, and nothing is called after the failure (a drift included).
     expect(engine.calls.at(-1)).toEqual({ kind: phase })
     expect(await kept()).toEqual(before)
@@ -318,7 +318,7 @@ describe('failures (P5): the code is recorded, nothing else changes, the next ru
     if (phase === 'objects' && code !== 'connection_live') {
       expect(await w.record()).toMatchObject({
         lease_token: expect.any(String),
-        lease_until: iso(w.now + PURGE_LEASE_MS),
+        lease_until: iso(w.now + JOB_LEASE_MS),
       })
       expect(await w.run(small)).toEqual({ outcome: 'held' })
       w.expire()

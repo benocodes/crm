@@ -8,7 +8,7 @@ import { controlCredentials, openD1Engine, type Engine } from '../test/engines.j
 import { SEED_AT } from '../test/insert.js'
 import { recordingObjectStore } from '../test/objects.js'
 import { fakeUserAuthenticator, mintTestUserToken } from '../test/user-auth.js'
-import { runNextPurge } from './purge-runner.js'
+import { runNextJob } from '../jobs/job-runner.js'
 
 // [[CHN870]] groups 2 and 3 ([[CHN857]] D18, D20, P3, P4): the request unit of `connections.purge` on a real D1. Disconnect-first, the queued record,
 // the second request's answer, two racing requests and every commit guard. The authority matrix is `purge-access.test.ts` (server-d1).
@@ -136,7 +136,7 @@ const record = (id: string, account: string, over: Record<string, unknown> = {})
   finished_at: null,
   ...over,
 })
-const runner = () => runNextPurge({ binding: e.binding as D1Binding, objects: recordingObjectStore() })
+const runner = () => runNextJob({ binding: e.binding as D1Binding, objects: recordingObjectStore() })
 
 describe('the request unit (D20, D18)', () => {
   it('a connected row: disconnected as connections.delete does it and a queued record, in one unit; credentials gone after', async () => {
@@ -160,13 +160,13 @@ describe('the request unit (D20, D18)', () => {
     expect(events[1]!.after).toMatchObject({ id: res.body.id, status: 'queued', mailbox: MAILBOX })
     expect(await controlCredentials(e)).toEqual([])
     // The disconnect is what lets the engine run: no live connection of the account is left.
-    expect(await runner()).toEqual({ outcome: 'done', purge_id: res.body.id })
+    expect(await runner()).toEqual({ outcome: 'done', kind: 'purge', job_id: res.body.id })
   })
 
   it('the engine can then run: no live connection of the account is left', async () => {
     const m = await mailbox(['live'])
     const res = await purge(m.ids[0]!)
-    expect(await runner()).toEqual({ outcome: 'done', purge_id: res.body.id })
+    expect(await runner()).toEqual({ outcome: 'done', kind: 'purge', job_id: res.body.id })
   })
 
   it('a disconnected row with no live row: the record and its event only', async () => {
@@ -193,7 +193,7 @@ describe('the request unit (D20, D18)', () => {
       ['connection_purge.created', res.body.id],
     ])
     expect(await controlCredentials(e)).toEqual([])
-    expect(await runner()).toEqual({ outcome: 'done', purge_id: res.body.id })
+    expect(await runner()).toEqual({ outcome: 'done', kind: 'purge', job_id: res.body.id })
   })
 
   it('the id is accepted in upper case', async () => {
@@ -295,7 +295,7 @@ describe('a second request (D18)', () => {
   it('after done, a request queues a new purge', async () => {
     const m = await mailbox(['disconnected'])
     const first = await purge(m.ids[0]!)
-    expect(await runner()).toEqual({ outcome: 'done', purge_id: first.body.id })
+    expect(await runner()).toEqual({ outcome: 'done', kind: 'purge', job_id: first.body.id })
     const next = await purge(m.ids[0]!)
     expect(next.status).toBe(202)
     expect(next.body.id).not.toBe(first.body.id)

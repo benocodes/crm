@@ -27,7 +27,8 @@
     "./test/rail": "./src/test/rail-kit.ts",
     "./test/custom-objects": "./src/test/custom-objects.ts",
     "./test/api-key": "./src/test/api-key-kit.ts",
-    "./test/purge": "./src/test/purge-stage-kit.ts"
+    "./test/purge": "./src/test/purge-stage-kit.ts",
+    "./test/erasure": "./src/test/erasure-stage-kit.ts"
   },
   "//": "test: 4 is the default file parallelism, chosen by measurement (OPS223 D4); on a loaded machine run VITEST_MAX_WORKERS=N pnpm test with a lower N and name N in RESULT.md (vitest rejects a second --maxWorkers flag). Postgres stays serial (vitest.projects.ts).",
   "scripts": {
