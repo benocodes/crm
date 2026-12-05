@@ -119,6 +119,18 @@ describe('chunk (1): a conversation is removed only as it was read', () => {
         ),
       false,
     ],
+    ['another row of someone already taking part', (s) => participant(s.second.interactionId, identity[OWNER]!), true],
+    [
+      'a column of a participant row',
+      (s) =>
+        bypassing('interaction_participants_append_only', 'interaction_participants', () =>
+          kit.all(
+            "update interaction_participants set name = 'Renamed' where interaction_id = ?",
+            s.second.interactionId,
+          ),
+        ),
+      true,
+    ],
     [
       'a column of an interaction',
       (s) =>
