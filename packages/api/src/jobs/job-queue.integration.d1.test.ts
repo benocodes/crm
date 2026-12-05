@@ -367,3 +367,26 @@ describe('a run whose lease was replaced writes nothing more', () => {
     expect(row).toMatchObject({ lease_until: iso(w.now + JOB_LEASE_MS), lease_token: expect.any(String) })
   })
 })
+
+describe('without definitions no erasure is claimed (900.4)', () => {
+  const without = { definitions: undefined }
+
+  it('the oldest job an erasure: nothing is written, and the younger purge waits', async () => {
+    const id = await queueErasureRow(e, { created_at: OLDER, updated_at: OLDER })
+    const was = { ...(await dump(e)), ...(await jobs()) }
+    expect(await w.run(without)).toEqual({ outcome: 'no_definitions', ...erasure(id) })
+    expect({ ...(await dump(e)), ...(await jobs()) }).toEqual(was)
+    expect(engine.calls).toEqual([])
+  })
+
+  it('the oldest job a purge: it runs, and the erasure then waits', async () => {
+    const id = await queueErasureRow(e, { created_at: NEWER, updated_at: NEWER })
+    expect(await w.run(without)).toEqual({ outcome: 'done', ...purge() })
+    expect(await w.run(without)).toEqual({ outcome: 'no_definitions', ...erasure(id) })
+  })
+
+  it('a leased job is held first', async () => {
+    await queueErasureRow(e, { created_at: OLDER, updated_at: OLDER, ...live() })
+    expect(await w.run(without)).toEqual({ outcome: 'held' })
+  })
+})
