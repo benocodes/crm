@@ -1,5 +1,5 @@
 // Test-only ([[CORE893]]): the engine's kit with a schema that has every shape chunks (2), (4) and (5) meet: chains of required custom records, a ring,
-// references from built-ins' extensions, and archived columns and an archived table ([[CORE315]] D31).
+// references from the `__c` columns of built-ins, and archived columns and an archived table ([[CORE315]] D31).
 import { uuidv7 } from '@vibase/storage'
 import type { ObjectDeclaration } from '../custom/declaration.js'
 import type { ExtendDeclarations } from '../custom/extend.js'

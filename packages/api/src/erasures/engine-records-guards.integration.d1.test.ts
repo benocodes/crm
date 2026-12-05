@@ -121,6 +121,7 @@ describe('chunk (2): a record goes only as it was judged', () => {
     ['a record gains a live link', (s) => kit.link(['deals', s.deal], ['notes', s.note])],
     ['a record loses its live link', (s) => set('associations', 'deleted_at', RUN_AT, s.noteLink)],
     ['a record gains a declared reference', (s) => set('projects__c', 'company', s.company, s.project)],
+    ['a record loses its reference', (s) => set('projects__c', 'contact', null, s.project)],
     ['a record gains an archived reference', (s) => set('projects__c', 'legacy', s.company, s.project)],
     [
       'a required reference is re-pointed off the erased set',
