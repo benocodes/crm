@@ -3,10 +3,10 @@ import { NAV, visibleNav, type NavRow } from './nav.js'
 
 // [[UI460]] D7, D8 (group 5): the sidebar is a table whose rows are added with their pages and shown by `visible(ctx)` over { provider, scopes }.
 const CTXS = [
-  { provider: 'clerk', scopes: [] as string[] },
-  { provider: 'better-auth', scopes: [] as string[] },
-  { provider: null, scopes: [] as string[] },
-  { provider: 'better-auth', scopes: ['connections:read'] },
+  { provider: 'clerk', scopes: [] as string[], role: 'member' },
+  { provider: 'better-auth', scopes: [] as string[], role: 'member' },
+  { provider: null, scopes: [] as string[], role: 'member' },
+  { provider: 'better-auth', scopes: ['connections:read'], role: 'member' },
 ]
 
 describe('NAV', () => {
@@ -49,13 +49,13 @@ describe('the Connected accounts row', () => {
     expect(NAV[1]!.icon).toBeDefined()
     for (const ctx of CTXS.slice(0, 3)) expect(labels(ctx)).not.toContain('Connected accounts')
     expect(labels(CTXS[3]!)).toEqual(['Home', 'Connected accounts'])
-    expect(labels({ provider: 'clerk', scopes: ['connections:write'] })).not.toContain('Connected accounts')
+    expect(labels({ provider: 'clerk', scopes: ['connections:write'], role: 'member' })).not.toContain('Connected accounts')
   })
 })
 
 // [[UI459]] D1, D8 (group 4): the Agents row.
 describe('the Agents row', () => {
-  const labels = (scopes: string[]) => visibleNav(NAV, { provider: 'better-auth', scopes }).map((e) => e.label)
+  const labels = (scopes: string[]) => visibleNav(NAV, { provider: 'better-auth', scopes, role: 'member' }).map((e) => e.label)
   it('follows Connected accounts, links to /agents with an icon, and shows only with agents:read', () => {
     const i = NAV.findIndex((r) => r.label === 'Agents')
     expect(i).toBe(NAV.findIndex((r) => r.label === 'Connected accounts') + 1)
@@ -64,5 +64,17 @@ describe('the Agents row', () => {
     expect(labels([])).not.toContain('Agents')
     expect(labels(['agents:write', 'connections:read'])).not.toContain('Agents')
     expect(labels(['agents:read'])).toContain('Agents')
+  })
+})
+
+// [[CORE880]] group 1 (880.3): the Erasures row, shown by the workspace role and not by a scope.
+describe('the Erasures row', () => {
+  const labels = (role: string, scopes: string[] = []) =>
+    visibleNav(NAV, { provider: 'better-auth', scopes, role }).map((e) => e.label)
+  it('is the last row, links to /app/erasures with an icon, and shows to an owner only', () => {
+    expect(NAV.at(-1)).toMatchObject({ label: 'Erasures', href: '/app/erasures' })
+    expect(NAV.at(-1)!.icon).toBeDefined()
+    expect(labels('owner')).toContain('Erasures')
+    for (const role of ['member', 'none']) expect(labels(role, ['contacts:read', 'contacts:write'])).not.toContain('Erasures')
   })
 })
