@@ -13,7 +13,6 @@
 import { sql, type SqlBool } from 'kysely'
 import {
   assertStep,
-  bind,
   defineOperation,
   execute,
   exactly,
@@ -21,16 +20,13 @@ import {
   memberOf,
   readAll,
   readMaybe,
-  recordColumns,
   step,
   unit,
-  type ColumnKind,
   type D1Binding,
   type EventReceipt,
   type Found,
   type PreparedOperation,
   type QueryContext,
-  type Read,
   type Row,
   type Step,
 } from '@vibase/storage'
@@ -39,8 +35,17 @@ import { associations } from '../associations/definition.js'
 import { fileBlobKey } from '../messaging/r2-keys.js'
 import type { ObjectStore } from '../objects/store.js'
 import { eventSetStatement } from '../outbox.js'
-import { afterOf, columnsOf, toRecord } from '../storage/crud.js'
-import { columnKindsOf, type PreparedResource } from '../storage/definition.js'
+import {
+  detachRequests,
+  fingerprinted,
+  fingerprintOf,
+  objectKeys,
+  readRecords,
+  removeCaptured,
+  requestsOn,
+  unscrubbed,
+  type ReadRecord,
+} from './captured-removal.js'
 import { internalEnv, type InternalEnv } from '../storage/internal.js'
 
 /**
@@ -118,22 +123,6 @@ const rowsOf = <T>(found: Found, key: string): T[] => found.all(key) as unknown 
 const idsOf = (rows: readonly { id: string }[]) => rows.map((r) => r.id)
 const unique = <T>(values: readonly T[]) => [...new Set(values)]
 
-const recordsOf = (def: PreparedResource, qc: QueryContext) =>
-  recordColumns(qc, def.table, columnsOf(def), '', columnKindsOf(def) as Record<string, ColumnKind>)
-
-/** The requests anchored to one of these threads or interactions, as their event `before` shows them. */
-const requestsOn = (qc: QueryContext, threadIds: readonly string[], interactionIds: readonly string[]): Read['query'] =>
-  qc.db
-    .selectFrom('action_requests')
-    .select(fingerprinted(actionRequests, qc))
-    .where((eb) =>
-      eb.or([
-        memberOf(qc, 'action_requests', 'thread_id', threadIds),
-        memberOf(qc, 'action_requests', 'interaction_id', interactionIds),
-      ]),
-    )
-    .orderBy('action_requests.id')
-
 /** The live associations with an endpoint among these records (D9). */
 const linksOn = (qc: QueryContext, endpoints: Readonly<Record<'threads' | 'interactions' | 'files', string[]>>) =>
   qc.db
@@ -149,40 +138,6 @@ const linksOn = (qc: QueryContext, endpoints: Readonly<Record<'threads' | 'inter
       ),
     )
     .orderBy('associations.id')
-
-/**
- * One text of every column a record's event `before` shows, for the guard that it is unchanged. Two arrays joined, because D1 limits a function to
- * 32 arguments.
- */
-const fingerprintOf = (def: PreparedResource) => {
-  const columns = columnsOf(def).map((c) => sql.ref(`${def.table}.${c}`))
-  const half = Math.ceil(columns.length / 2)
-  return sql<string>`json_array(${sql.join(columns.slice(0, half))}) || json_array(${sql.join(columns.slice(half))})`
-}
-const fingerprinted = (def: PreparedResource, qc: QueryContext) => [
-  ...recordsOf(def, qc),
-  fingerprintOf(def).as('fingerprint'),
-]
-
-/** A record the chunk will write: as its event `before` shows it, with the fingerprint it had when read. */
-interface ReadRecord {
-  record: Record<string, unknown>
-  fingerprint: string
-}
-const readRecords = (def: PreparedResource, found: Found, key: string): ReadRecord[] =>
-  rowsOf<Row>(found, key).map(({ fingerprint, ...row }) => ({
-    record: toRecord(def, row as Row) as unknown as Record<string, unknown>,
-    fingerprint: fingerprint as string,
-  }))
-
-/** How many events of each of these records still carry content. */
-const unscrubbed = (qc: QueryContext, resourceIds: readonly string[]) =>
-  qc.db
-    .selectFrom('events')
-    .select(['events.resource_id', sql<number>`count(*)`.as('n')])
-    .where('events.scrubbed_at', 'is', null)
-    .where(memberOf(qc, 'events', 'resource_id', resourceIds))
-    .groupBy('events.resource_id')
 
 // ---- what a chunk writes ------------------------------------------------------------------------------
 
@@ -376,34 +331,22 @@ function chunkUnit(qc: QueryContext, env: InternalEnv, purgeId: string, purge: R
       { id: 'uuid' },
       ids.map((id) => ({ id })),
     )
-  const requestEvents = c.requests.map(({ record: r }) => ({
-    eventId: env.newId(),
-    resourceId: r.id as string,
-    before: r,
-  }))
-  const requestIds = c.requests.map((r) => r.record.id as string)
+  const detached = detachRequests(qc, {
+    at,
+    actorId,
+    newId: env.newId,
+    requests: c.requests,
+    threads: c.threads,
+    interactions: c.interactions,
+  })
   const linkEvents = c.links.map(({ record: r }) => ({ eventId: env.newId(), resourceId: r.id as string, before: r }))
   const linkIds = c.links.map((l) => l.record.id as string)
-  const threadAnchor = memberOf(qc, 'action_requests', 'thread_id', c.threads)
-  const interactionAnchor = memberOf(qc, 'action_requests', 'interaction_id', c.interactions)
-  const recordKeys = (keys: readonly { key: string; sha256?: string }[], kind: 'message_prefix' | 'blob') => {
-    let q = qc.db
-      .selectFrom(jsonRows(qc, 'k', { key: 'text', sha256: 'text' }, [...keys]))
-      .select([bind(qc, 'uuid', purgeId).as('purge_id'), sql.ref<string>('k.key').as('key'), sql.lit(kind).as('kind')])
-      .where(sql<SqlBool>`true`)
-    // P3: a blob only when no remaining `files` row uses it. This runs after the chunk's deletes, so a row removed here is gone. The removed
-    // file's SHA leads to the rows through `idx_files_sha256` (CHN864 P6: one `storage_key` is only ever used by rows of one `sha256`).
-    if (kind === 'blob')
-      q = q.where(
-        sql<SqlBool>`not exists (select 1 from "files" where "files"."sha256" = "k"."sha256" and "files"."storage_key" = "k"."key")`,
-      )
-    return qc.db
+  const recordKeys = (keys: readonly { key: string; sha256?: string }[], kind: 'message_prefix' | 'blob') =>
+    qc.db
       .insertInto('connection_purge_objects')
       .columns(['purge_id', 'key', 'kind'])
-      .expression(q)
+      .expression(objectKeys(qc, 'purge_id', purgeId, keys, kind))
       .onConflict((oc) => oc.columns(['purge_id', 'key']).doNothing())
-  }
-
   const steps: Step[] = [
     ...guards(qc, purgeId, c, records, tally.events_scrubbed!),
     progressUnchanged(qc, purgeId, purge.progress as string),
@@ -413,29 +356,8 @@ function chunkUnit(qc: QueryContext, env: InternalEnv, purgeId: string, purge: R
         .columns(['id'])
         .expression(qc.db.selectFrom(set(staged)).select(sql.ref<string>('r.id').as('id'))),
     ),
-    // D8: only the anchor columns change; arguments, evidence and executions are not touched. Before the rows they name go.
-    step(
-      qc.db
-        .updateTable('action_requests')
-        .set({
-          thread_id: sql<string | null>`case when ${threadAnchor} then null else "action_requests"."thread_id" end`,
-          interaction_id: sql<
-            string | null
-          >`case when ${interactionAnchor} then null else "action_requests"."interaction_id" end`,
-          updated_at: at,
-        })
-        .where(memberOf(qc, 'action_requests', 'id', requestIds)),
-    ),
-    step(
-      eventSetStatement(qc, {
-        at,
-        actorId,
-        type: 'action_request.updated',
-        resourceType: 'action_request',
-        after: afterOf(actionRequests),
-        rows: requestEvents,
-      }),
-    ),
+    // D8.
+    ...detached.steps,
     // D9.
     step(
       qc.db
@@ -454,18 +376,7 @@ function chunkUnit(qc: QueryContext, env: InternalEnv, purgeId: string, purge: R
       }),
     ),
     // D7.
-    step(
-      qc.db
-        .deleteFrom('interaction_participants')
-        .where(memberOf(qc, 'interaction_participants', 'id', c.participants)),
-    ),
-    step(qc.db.deleteFrom('interactions').where(memberOf(qc, 'interactions', 'id', c.interactions))),
-    step(qc.db.deleteFrom('message_attachments').where(memberOf(qc, 'message_attachments', 'id', c.attachments))),
-    step(qc.db.deleteFrom('files').where(memberOf(qc, 'files', 'id', c.files))),
-    step(qc.db.deleteFrom('message_sources').where(memberOf(qc, 'message_sources', 'id', c.messageSources))),
-    step(qc.db.deleteFrom('thread_sources').where(memberOf(qc, 'thread_sources', 'id', c.threadSources))),
-    step(qc.db.deleteFrom('messages').where(memberOf(qc, 'messages', 'id', c.messages))),
-    step(qc.db.deleteFrom('threads').where(memberOf(qc, 'threads', 'id', c.threads))),
+    ...removeCaptured(qc, c),
     // D12: the content of every event of a removed record, whatever its type.
     step(
       qc.db
@@ -492,14 +403,11 @@ function chunkUnit(qc: QueryContext, env: InternalEnv, purgeId: string, purge: R
     step(qc.db.deleteFrom('purge_staged').where(memberOf(qc, 'purge_staged', 'id', staged))),
     assertStep(qc, sql<SqlBool>`not exists (select 1 from "purge_staged")`),
   ]
-  const receipts = (type: string, resourceType: string, rows: typeof requestEvents): EventReceipt[] =>
+  const receipts = (type: string, resourceType: string, rows: typeof linkEvents): EventReceipt[] =>
     rows.map((r) => ({ id: r.eventId, type, resourceType, resourceId: r.resourceId }))
   return unit({
     steps,
-    events: [
-      ...receipts('action_request.updated', 'action_request', requestEvents),
-      ...receipts('association.deleted', 'association', linkEvents),
-    ],
+    events: [...detached.events, ...receipts('association.deleted', 'association', linkEvents)],
     decode: () => undefined,
   })
 }
