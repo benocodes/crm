@@ -43,7 +43,6 @@ const HIDDEN = [
   'search_keys',
   'purge_staged',
   'connection_purge_objects',
-  'erasures',
   'erasure_objects',
 ]
 const PRESENT = [
@@ -78,12 +77,12 @@ describe('schema.get on the migrated D1 (D9)', () => {
     expect(names).toEqual([...names].sort())
     expect(doc.engine).toBe('d1')
   })
-  // [[CORE875]] P6: the erasure tables exist and are not listed (#879 unhides `erasures`).
-  it('does not list the erasure tables, which the database holds', async () => {
-    const hidden = ['erasure_objects', 'erasures']
-    expect((await realTables()).filter((n) => hidden.includes(n))).toEqual(hidden)
+  // [[CORE897]] 897.3: `erasures` is a resource; the pending R2 keys stay machinery.
+  it('lists erasures and not erasure_objects, both of which the database holds', async () => {
+    const tables = ['erasure_objects', 'erasures']
+    expect((await realTables()).filter((n) => tables.includes(n))).toEqual(tables)
     const names = (await getDoc()).tables.map((t: any) => t.name) as string[]
-    expect(names.filter((n) => hidden.includes(n))).toEqual([])
+    expect(names.filter((n) => tables.includes(n))).toEqual(['erasures'])
   })
   it('never lists _cf_*, sqlite_*, d1_migrations or the hidden tables, and always lists events, principals, tasks, notes, associations', async () => {
     const names = (await getDoc()).tables.map((t: any) => t.name) as string[]
