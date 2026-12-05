@@ -6302,7 +6302,11 @@ export interface paths {
          */
         get: operations["erasures.list"];
         put?: never;
-        post?: never;
+        /**
+         * Erase a person’s data. Irreversible
+         * @description Irreversible. Erases one person: their contact (and every contact merged into it), their addresses, what is only about them and what you mark, with the copies in events. Preview first with erasures.preview and send back its counts. At once the person's contacts and addresses are deleted (they leave every list and search); the rest is removed in the background. Answers 202 with the erasures record (queued); read erasures.get to follow it. While an erasure of the contact is unfinished, asking again answers with that record. Who may call it: a workspace owner, a person in a signed-in session, with contacts:write. Refusals, none of which writes anything: 401 without a credential; agents (API keys and agent accounts) 403 user_required; MCP connectors and the vibase CLI, like every token issued to an OAuth client, 403 session_required; a member who is not a workspace owner 403 owner_required; 400 validation_error; 404 not_found for an unknown contact; 409 contact_merged, naming the survivor; 409 archived_reference and 409 identity_in_use, naming what the preview's blockers name; 400 confirmation_mismatch; 409 preview_changed, with the new preview in error.preview, when the counts differ or the person changed while the request ran; 400 invalid_selection, listing in error.entries each entry of keep or erase that is not a listed item that may be chosen. It cannot be proposed. On an instance with no signed-in people (--auth none) it is unavailable. Out of reach of an erasure: D1 Time Travel can restore the database to a point before it until its retention lapses (up to 30 days on Workers Paid, 7 on Free), and a restore to before an erasure brings the person back and loses the record of it, so it has to be repeated. The mailbox at Google, agents’ own stores and webhook payloads already delivered are untouched. R2 keeps no versions (the buckets Vibase uses turn none on). A removed row’s bytes may stay in free database pages until reused. Left to you: Vibase does not search free text for the person, so find and remove mentions of them yourself (in notes, tasks, deals, companies, custom fields and the text of kept messages). Delete the person’s data in Gmail and in every other system that feeds Vibase or holds a copy. Mail left in Gmail can be captured again by a later sync or reconnect, and new mail with them is captured as anyone’s. An opt-out on the contact (do not contact) and a blocked-sender entry for their address are erased with them, so they no longer stop mail or sends. A custom record that requires the person’s contact (a required reference, at any depth) is erased with them, and the preview lists each one.
+         */
+        post: operations["erasures.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7898,6 +7902,87 @@ export interface operations {
                         }[];
                         /** @description Opaque cursor for the next page, or null at the end. Pass it back as after, with the same sort and order. */
                         next_cursor: string | null;
+                    };
+                };
+            };
+        };
+    };
+    "erasures.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The contact to erase, live or deleted: the one that was previewed. */
+                    contact_id: string;
+                    /** @description One of the person's addresses as the preview lists them, typed to confirm (their contact id when they have none). ASCII case is ignored; nothing is trimmed. */
+                    confirm: string;
+                    /** @description Items of the preview's erase lists with keepable true, to keep instead. Up to 500, each once. */
+                    keep: {
+                        /** @description The record type, as the preview names it. */
+                        type: string;
+                        id: string;
+                    }[];
+                    /** @description Items of the preview's review lists with erasable true, to erase as well. Up to 500, each once. */
+                    erase: {
+                        /** @description The record type, as the preview names it. */
+                        type: string;
+                        id: string;
+                    }[];
+                    /** @description The preview's counts, as shown to the person who confirms. */
+                    expected_counts: {
+                        [key: string]: number;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @description The person’s contacts: the one asked for first, then every contact merged into it. */
+                        contact_ids: string[];
+                        /** @description The person’s identities. */
+                        identity_ids: string[];
+                        /**
+                         * @description queued until the work is finished, done once it is.
+                         * @enum {string}
+                         */
+                        status: "queued" | "done";
+                        /** @description What the owner chose to keep. */
+                        kept: {
+                            /** @description The record type, as the preview names it: contacts, threads, notes, a custom object and so on. */
+                            type: string;
+                            /** Format: uuid */
+                            id: string;
+                        }[];
+                        /** @description What the owner marked for erasure from the review list. */
+                        erased_from_review: {
+                            /** @description The record type, as the preview names it: contacts, threads, notes, a custom object and so on. */
+                            type: string;
+                            /** Format: uuid */
+                            id: string;
+                        }[];
+                        /**
+                         * Format: uuid
+                         * @description The person who asked for the erasure.
+                         */
+                        created_by: string;
+                        created_at: string;
+                        /** @description When the status last changed. */
+                        updated_at: string;
+                        /** @description When the erasure finished; null until done. */
+                        finished_at: string | null;
                     };
                 };
             };
@@ -10767,6 +10852,14 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['deals.update']>
     result: ResultOf<ApiDocument.operations['deals.update'], 200>
     proposable: true
+    paginated: false
+  }
+  'erasures.create': {
+    namespace: 'erasures'
+    method: 'create'
+    args: ArgsOf<MetaDocument.operations['erasures.create']>
+    result: ResultOf<MetaDocument.operations['erasures.create'], 202>
+    proposable: false
     paginated: false
   }
   'erasures.get': {
