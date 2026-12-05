@@ -202,7 +202,11 @@ test('2. the initial state: the mailbox, P and Q with T1 and T2, a note linked o
   expect(t2.body.participants.map((v: { identity_id: string }) => v.identity_id)).toContain(seed.p.identityId)
 
   const visible = await events()
-  for (const id of seed.scrubbedEventIds) expect(visible.map((e) => e.id), `seed event ${id}`).toContain(id)
+  for (const id of seed.scrubbedEventIds)
+    expect(
+      visible.map((e) => e.id),
+      `seed event ${id}`,
+    ).toContain(id)
   const written = visible.filter((e) => [noteId, blockedId].includes(e.resource_id))
   expect(written.map((e) => e.type).sort()).toEqual(['blocked_sender.created', 'note.created'])
   for (const id of [...seed.scrubbedEventIds, ...written.map((e) => e.id)]) toScrub.add(id)
@@ -270,7 +274,13 @@ test('4. a wrong confirm is refused with nothing written; the address queues the
 
 test('5. the scheduled ticks take the erasure to done within 30 of them', async () => {
   let record = (await api('erasures.get', { id: erasureId })).body
-  const ticks = 0
+  let ticks = 0
+  while (record.status !== 'done' && ticks < 30) {
+    const res = await page.request.get(`${BASE}/__scheduled?cron=*+*+*+*+*`)
+    expect(res.status(), 'the --test-scheduled route').toBe(200)
+    ticks++
+    record = (await api('erasures.get', { id: erasureId })).body
+  }
   console.log(`status ${record.status} after ${ticks} tick(s): ${JSON.stringify(record)}`)
   expect(record.status, `not done after ${ticks} ticks`).toBe('done')
 })
@@ -289,8 +299,7 @@ test('6. done: one erasure.updated after erasure.created, and neither they nor t
 })
 
 test('7. what was only about P answers 404 and the block is gone; T2 is kept without P, with one new interaction.updated', async () => {
-  for (const [operation, id] of erased())
-    expect((await api(operation, { id })).status, `${operation} ${id}`).toBe(404)
+  for (const [operation, id] of erased()) expect((await api(operation, { id })).status, `${operation} ${id}`).toBe(404)
   expect(await listAll('blocked_senders.list')).toEqual([])
 
   expect((await api('threads.get', { id: seed.t2.thread })).status).toBe(200)

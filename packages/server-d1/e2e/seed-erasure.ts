@@ -63,9 +63,7 @@ try {
         { kind: 'email', value: mailbox, role: 'to' },
         ...others.map((o) => ({ kind: 'email' as const, value: o.address, name: o.name, role: 'cc' as const })),
       ],
-      attachments: Array.from({ length: attachments }, (_, i) =>
-        storedAttachment(org, i, { sha256: 'e'.repeat(64) }),
-      ),
+      attachments: Array.from({ length: attachments }, (_, i) => storedAttachment(org, i, { sha256: 'e'.repeat(64) })),
     })
   const only = message('only-theirs', [], 1)
   const shared = message('with-others', [Q], 0)
@@ -73,7 +71,11 @@ try {
     await execute(
       binding,
       { kind: 'tenant', actorId: user.id, organizationId: org },
-      recordMessagesOperation(env(), { source: { kind: 'connection', id: connection }, channel: 'email', messages: [m] }),
+      recordMessagesOperation(env(), {
+        source: { kind: 'connection', id: connection },
+        channel: 'email',
+        messages: [m],
+      }),
     )
 
   const rows = async (sql: string, ...values: unknown[]) =>
@@ -84,7 +86,10 @@ try {
         .all()
     ).results as Record<string, string>[]
   const personOf = async (who: typeof P) => {
-    const found = await rows('select id, contact_id from identities where value = ? and deleted_at is null', who.address)
+    const found = await rows(
+      'select id, contact_id from identities where value = ? and deleted_at is null',
+      who.address,
+    )
     const row = found[0]
     if (found.length !== 1 || !row?.contact_id) throw new Error(`capture gave ${who.address} no contact`)
     return { ...who, contactId: row.contact_id, identityId: row.id! }
