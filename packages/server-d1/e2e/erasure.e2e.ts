@@ -328,7 +328,7 @@ test('8. every listed event reads back scrubbed: on no surface, its content empt
   expect(rows).toHaveLength(toScrub.size)
   expect(rows.filter((r) => r.before !== null || r.after !== null || !r.scrubbed_at)).toEqual([])
   console.log(`scrubbed events checked: ${toScrub.size}`)
-  // 904.3: a report, not an assertion: [[CORE875]] D7 keeps some events, so what else still names P is listed for a person to read.
+  // 906.5 ([[CORE875]] D31): nothing else listed names P either, a kept mailbox's `connection.updated` events included.
   const others = (await events()).filter(namesThem).map((e) => `${e.type} ${e.resource_id}`)
-  console.log(`other visible events naming P: ${others.length ? others.join('; ') : 'none'}`)
+  expect(others, 'other visible events naming P').toEqual([])
 })
