@@ -6,6 +6,7 @@ import { blockedSenders } from './resources/blocked-senders.js'
 import { forms } from './resources/forms.js'
 import { connections } from './resources/connections.js'
 import { connectionPurges } from './resources/connection-purges.js'
+import { erasures } from './resources/erasures.js'
 import { files } from './resources/files.js'
 import { interactions } from './resources/interactions.js'
 import { messages } from './resources/messages.js'
@@ -38,6 +39,7 @@ runContractSuite({
       .registerResource(tags)
       .registerResource(connections)
       .registerResource(connectionPurges)
+      .registerResource(erasures)
       .registerResource(blockedSenders)
       .registerResource(forms)
       .registerResource(pipelines)
@@ -60,6 +62,7 @@ runContractSuite({
     tags: fixtures.tags!,
     connections: fixtures.connections!,
     connection_purges: fixtures.connection_purges!,
+    erasures: fixtures.erasures!,
     blocked_senders: fixtures.blocked_senders!,
     forms: fixtures.forms!,
     pipelines: fixtures.pipelines!,

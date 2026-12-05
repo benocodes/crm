@@ -2776,6 +2776,117 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
     "proposable": true,
     "filters": {}
   },
+  'erasures.get': {
+    "namespace": "erasures",
+    "method": "get",
+    "http": "GET",
+    "path": "/meta/v1/erasures/{id}",
+    "fields": {
+      "id": "path"
+    },
+    "body": false,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
+  'erasures.list': {
+    "namespace": "erasures",
+    "method": "list",
+    "http": "GET",
+    "path": "/meta/v1/erasures",
+    "fields": {
+      "after": "query",
+      "limit": "query",
+      "id": "query",
+      "status": "query",
+      "created_by": "query",
+      "created_at": "query",
+      "updated_at": "query",
+      "finished_at": "query",
+      "sort": "query",
+      "order": "query"
+    },
+    "body": false,
+    "output": "json",
+    "paginated": true,
+    "proposable": false,
+    "filters": {
+      "id": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in"
+        ],
+        "max": 4
+      },
+      "status": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "created_by": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in"
+        ],
+        "max": 4
+      },
+      "created_at": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in"
+        ],
+        "max": 4
+      },
+      "updated_at": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in"
+        ],
+        "max": 4
+      },
+      "finished_at": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "is"
+        ],
+        "max": 4
+      }
+    }
+  },
   'erasures.preview': {
     "namespace": "erasures",
     "method": "preview",

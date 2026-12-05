@@ -17,6 +17,7 @@ import { accountOperations } from './account/operations.js'
 import { dealOperations } from './deals/operations.js'
 import { identityOperations } from './identity/operations.js'
 import { erasurePreviewOperation } from './erasures/preview.js'
+import { erasures } from './resources/erasures.js'
 import { assertNeighbours, endpointTypesOf } from './associations/definition.js'
 import { associationOperations } from './associations/operations.js'
 import { schemaOperations } from './schema/operations.js'
@@ -79,6 +80,7 @@ export function createVibaseRegistry(
   registry.registerResource(pipelines).registerResource(pipelineStages).registerResource(b.deals)
   registry.registerResource(connections)
   registry.registerResource(connectionPurges)
+  registry.registerResource(erasures)
   registry.registerResource(blockedSenders)
   registry.registerResource(forms)
   registry.decorate('connections.delete', (op) =>

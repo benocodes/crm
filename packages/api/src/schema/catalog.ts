@@ -3,6 +3,7 @@ import { companiesDeclaration } from '../declarations/companies.js'
 import { contactsDeclaration } from '../declarations/contacts.js'
 import { dealsDeclaration } from '../declarations/deals.js'
 import { tasksDeclaration } from '../declarations/tasks.js'
+import { LEFT_TO_YOU, OUT_OF_REACH } from '../erasures/descriptions.js'
 import { DISCONNECTED_AT_DESCRIPTION, SYNCING_DESCRIPTION } from '../resources/connections.js'
 
 // API63 D6, D16: the code-owned meaning of the built-in tables. Physical facts (types, nullability, keys) come from the database;
@@ -46,8 +47,7 @@ export const HIDDEN_TABLES: readonly string[] = [
   // [[CHN858]]: the purge's staging and its pending R2 keys are machinery; the purge record itself is a resource ([[CHN860]]).
   'purge_staged',
   'connection_purge_objects',
-  // [[CORE875]] P6: the erasure record and its pending R2 keys are machinery until #897 makes `erasures` a resource.
-  'erasures',
+  // [[CORE875]] P6: an erasure's pending R2 keys are machinery; the erasure record itself is a resource ([[CORE897]]).
   'erasure_objects',
 ]
 
@@ -390,6 +390,25 @@ export const CATALOG: Catalog = {
         last_error_at: 'When the last run failed; internal, never returned.',
         finished_at: 'When the purge finished; null until done.',
         created_by: 'The person who asked for the purge.',
+      },
+    },
+    erasures: {
+      label: 'Erasures',
+      description: `One erasure of one person's data, under /meta/v1: which contact and identity ids went, what the owner kept or marked for erasure, who asked and when it finished. Ids only, never a name, address or content. Read-only; an erasure record is never deleted. At most one unfinished erasure per contact. ${OUT_OF_REACH} ${LEFT_TO_YOU}`,
+      columns: {
+        contact_id: 'The contact the erasure was asked for; internal, never returned (it is the first of contact_ids).',
+        contact_ids: 'The ids of the person’s contacts: the one asked for first, then every contact merged into it.',
+        identity_ids: 'The ids of the person’s identities.',
+        status: 'queued until the work is finished, done once it is.',
+        kept: 'What the owner chose to keep, as {type, id} entries.',
+        erased_from_review: 'What the owner marked for erasure from the review list, as {type, id} entries.',
+        progress: 'The running state of the erasure; internal, never returned.',
+        lease_until: "When the current run's lease lapses; internal, never returned.",
+        lease_token: 'Identifies the run holding the lease; internal, never returned.',
+        last_error_code: "The class of the last run's failure; internal, never returned.",
+        last_error_at: 'When the last run failed; internal, never returned.',
+        finished_at: 'When the erasure finished; null until done.',
+        created_by: 'The person who asked for the erasure.',
       },
     },
     connection_capture_labels: {

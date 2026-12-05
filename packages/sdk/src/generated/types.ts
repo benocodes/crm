@@ -5425,6 +5425,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/meta/v1/erasures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List erasures
+         * @description Erasures of a person's data: which contact and identity ids went, what was kept or marked for erasure, who asked and whether it has finished (queued, done). Ids only, so a copy of the CRM kept elsewhere can erase its own by id. Filter by status. Example: vibase erasures list --status eq.done. Out of reach of an erasure: D1 Time Travel can restore the database to a point before it until its retention lapses (up to 30 days on Workers Paid, 7 on Free), and a restore to before an erasure brings the person back and loses the record of it, so it has to be repeated. The mailbox at Google, agents’ own stores and webhook payloads already delivered are untouched. R2 keeps no versions (the buckets Vibase uses turn none on). A removed row’s bytes may stay in free database pages until reused. Left to you: Vibase does not search free text for the person, so find and remove mentions of them yourself (in notes, tasks, deals, companies, custom fields and the text of kept messages). Delete the person’s data in Gmail and in every other system that feeds Vibase or holds a copy. Mail left in Gmail can be captured again by a later sync or reconnect, and new mail with them is captured as anyone’s. An opt-out on the contact (do not contact) and a blocked-sender entry for their address are erased with them, so they no longer stop mail or sends. A custom record that requires the person’s contact (a required reference, at any depth) is erased with them, and the preview lists each one.
+         */
+        get: operations["erasures.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meta/v1/erasures/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a erasure
+         * @description One erasure; read it again to follow its status. Example: vibase erasures get <id>. Out of reach of an erasure: D1 Time Travel can restore the database to a point before it until its retention lapses (up to 30 days on Workers Paid, 7 on Free), and a restore to before an erasure brings the person back and loses the record of it, so it has to be repeated. The mailbox at Google, agents’ own stores and webhook payloads already delivered are untouched. R2 keeps no versions (the buckets Vibase uses turn none on). A removed row’s bytes may stay in free database pages until reused. Left to you: Vibase does not search free text for the person, so find and remove mentions of them yourself (in notes, tasks, deals, companies, custom fields and the text of kept messages). Delete the person’s data in Gmail and in every other system that feeds Vibase or holds a copy. Mail left in Gmail can be captured again by a later sync or reconnect, and new mail with them is captured as anyone’s. An opt-out on the contact (do not contact) and a blocked-sender entry for their address are erased with them, so they no longer stop mail or sends. A custom record that requires the person’s contact (a required reference, at any depth) is erased with them, and the preview lists each one.
+         */
+        get: operations["erasures.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meta/v1/blocked-senders": {
         parameters: {
             query?: never;
@@ -5899,7 +5939,7 @@ export interface paths {
         put?: never;
         /**
          * Show what erasing a person’s data would do
-         * @description Shows what erasing one person would do, and writes nothing. Send contact_id. A contact merged into another is not the person: preview the survivor. Who may call it: a workspace owner, a person in a signed-in session, with contacts:write. Refusals: 401 without a credential; agents (API keys and agent accounts) 403 user_required; MCP connectors and the vibase CLI, like every token issued to an OAuth client, 403 session_required; a member who is not a workspace owner 403 owner_required; 404 not_found for an unknown contact; 409 contact_merged, naming the survivor. It cannot be proposed. On an instance with no signed-in people (--auth none) it is unavailable. Out of reach of an erasure: D1 Time Travel can restore the database to a point before it until its retention lapses (up to 30 days on Workers Paid, 7 on Free), and a restore to before an erasure brings the person back and loses the record of it, so it has to be repeated. The mailbox at Google, agents’ own stores and webhook payloads already delivered are untouched. R2 keeps no versions (the buckets Vibase uses turn none on). A removed row’s bytes may stay in free database pages until reused. Left to you: Vibase does not search free text for the person, so find and remove mentions of them yourself (in notes, tasks, deals, companies, custom fields and the text of kept messages). Delete the person’s data in Gmail and in every other system that feeds Vibase or holds a copy. Mail left in Gmail can be captured again by a later sync or reconnect, and new mail with them is captured as anyone’s. An opt-out on the contact (do not contact) and a blocked-sender entry for their address are erased with them, so they no longer stop mail or sends. A custom record that requires the person’s contact (a required reference, at any depth) is erased with them, and each one is listed.
+         * @description Shows what erasing one person would do, and writes nothing. Send contact_id. A contact merged into another is not the person: preview the survivor. Who may call it: a workspace owner, a person in a signed-in session, with contacts:write. Refusals: 401 without a credential; agents (API keys and agent accounts) 403 user_required; MCP connectors and the vibase CLI, like every token issued to an OAuth client, 403 session_required; a member who is not a workspace owner 403 owner_required; 404 not_found for an unknown contact; 409 contact_merged, naming the survivor. It cannot be proposed. On an instance with no signed-in people (--auth none) it is unavailable. Out of reach of an erasure: D1 Time Travel can restore the database to a point before it until its retention lapses (up to 30 days on Workers Paid, 7 on Free), and a restore to before an erasure brings the person back and loses the record of it, so it has to be repeated. The mailbox at Google, agents’ own stores and webhook payloads already delivered are untouched. R2 keeps no versions (the buckets Vibase uses turn none on). A removed row’s bytes may stay in free database pages until reused. Left to you: Vibase does not search free text for the person, so find and remove mentions of them yourself (in notes, tasks, deals, companies, custom fields and the text of kept messages). Delete the person’s data in Gmail and in every other system that feeds Vibase or holds a copy. Mail left in Gmail can be captured again by a later sync or reconnect, and new mail with them is captured as anyone’s. An opt-out on the contact (do not contact) and a blocked-sender entry for their address are erased with them, so they no longer stop mail or sends. A custom record that requires the person’s contact (a required reference, at any depth) is erased with them, and the preview lists each one.
          */
         post: operations["erasures.preview"];
         delete?: never;
@@ -6913,6 +6953,144 @@ export interface operations {
                         /** @description When the status last changed. */
                         updated_at: string;
                         /** @description When the purge finished; null until done. */
+                        finished_at: string | null;
+                    };
+                };
+            };
+        };
+    };
+    "erasures.list": {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor: pass the next_cursor of the previous page back unchanged. With sort it must come from a page with the same sort and order; without sort it is the id of the last record. */
+                after?: string;
+                limit?: number;
+                /** @description Filter by id (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send id=eq.<value> for a literal. */
+                id?: string | string[];
+                /** @description Filter by status (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: status=ilike.*acme*. A range is two conditions: status=gte.a&status=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send status=eq.<value> for a literal. */
+                status?: string | string[];
+                /** @description Filter by created_by (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: created_by=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send created_by=eq.<value> for a literal. */
+                created_by?: string | string[];
+                /** @description Filter by created_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: created_at=gte.2026-11-01. A range is two conditions: created_at=gte.2026-11-01&created_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send created_at=eq.<value> for a literal. */
+                created_at?: string | string[];
+                /** @description Filter by updated_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: updated_at=gte.2026-11-01. A range is two conditions: updated_at=gte.2026-11-01&updated_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send updated_at=eq.<value> for a literal. */
+                updated_at?: string | string[];
+                /** @description Filter by finished_at (timestamp, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is. Example: finished_at=gte.2026-11-01. A range is two conditions: finished_at=gte.2026-11-01&finished_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send finished_at=eq.<value> for a literal. */
+                finished_at?: string | string[];
+                /** @description Sort by id or created_at or updated_at. Stored columns need only this list's read scope; derived fields need the scopes that show them. null sorts as the lowest value: first in asc, last in desc. Ties break on id in the same direction. Newest first: sort=created_at&order=desc; for mail use sort=occurred_at&order=desc. Without sort the list is in ascending id order with UUID cursors. Paging is by keyset, not a snapshot: values can rise between pages (or fall), so a record may repeat in asc or be missed in desc. In descending mail date order, newly arrived mail ahead of the cursor is not seen; backfilled older mail behind it is. A complete walk uses the default order. An incremental walk also uses the default ascending id order. Mail created_at uses a temporary sort over the workspace's rows; id is indexed and follows capture order. */
+                sort?: "id" | "created_at" | "updated_at";
+                /** @description Sort direction: asc (default) or desc. Needs sort. */
+                order?: "asc" | "desc";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @description The person’s contacts: the one asked for first, then every contact merged into it. */
+                            contact_ids: string[];
+                            /** @description The person’s identities. */
+                            identity_ids: string[];
+                            /**
+                             * @description queued until the work is finished, done once it is.
+                             * @enum {string}
+                             */
+                            status: "queued" | "done";
+                            /** @description What the owner chose to keep. */
+                            kept: {
+                                /** @description The record type, as the preview names it: contacts, threads, notes, a custom object and so on. */
+                                type: string;
+                                /** Format: uuid */
+                                id: string;
+                            }[];
+                            /** @description What the owner marked for erasure from the review list. */
+                            erased_from_review: {
+                                /** @description The record type, as the preview names it: contacts, threads, notes, a custom object and so on. */
+                                type: string;
+                                /** Format: uuid */
+                                id: string;
+                            }[];
+                            /**
+                             * Format: uuid
+                             * @description The person who asked for the erasure.
+                             */
+                            created_by: string;
+                            created_at: string;
+                            /** @description When the status last changed. */
+                            updated_at: string;
+                            /** @description When the erasure finished; null until done. */
+                            finished_at: string | null;
+                        }[];
+                        /** @description Opaque cursor for the next page, or null at the end. Pass it back as after, with the same sort and order. */
+                        next_cursor: string | null;
+                    };
+                };
+            };
+        };
+    };
+    "erasures.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @description The person’s contacts: the one asked for first, then every contact merged into it. */
+                        contact_ids: string[];
+                        /** @description The person’s identities. */
+                        identity_ids: string[];
+                        /**
+                         * @description queued until the work is finished, done once it is.
+                         * @enum {string}
+                         */
+                        status: "queued" | "done";
+                        /** @description What the owner chose to keep. */
+                        kept: {
+                            /** @description The record type, as the preview names it: contacts, threads, notes, a custom object and so on. */
+                            type: string;
+                            /** Format: uuid */
+                            id: string;
+                        }[];
+                        /** @description What the owner marked for erasure from the review list. */
+                        erased_from_review: {
+                            /** @description The record type, as the preview names it: contacts, threads, notes, a custom object and so on. */
+                            type: string;
+                            /** Format: uuid */
+                            id: string;
+                        }[];
+                        /**
+                         * Format: uuid
+                         * @description The person who asked for the erasure.
+                         */
+                        created_by: string;
+                        created_at: string;
+                        /** @description When the status last changed. */
+                        updated_at: string;
+                        /** @description When the erasure finished; null until done. */
                         finished_at: string | null;
                     };
                 };
@@ -9726,6 +9904,23 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['deals.update'], 200>
     proposable: true
     paginated: false
+  }
+  'erasures.get': {
+    namespace: 'erasures'
+    method: 'get'
+    args: ArgsOf<MetaDocument.operations['erasures.get']>
+    result: ResultOf<MetaDocument.operations['erasures.get'], 200>
+    proposable: false
+    paginated: false
+  }
+  'erasures.list': {
+    namespace: 'erasures'
+    method: 'list'
+    args: WithFilters<ArgsOf<MetaDocument.operations['erasures.list']>, { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'finished_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is'] }>
+    result: ResultOf<MetaDocument.operations['erasures.list'], 200>
+    item: ItemOf<ResultOf<MetaDocument.operations['erasures.list'], 200>>
+    proposable: false
+    paginated: true
   }
   'erasures.preview': {
     namespace: 'erasures'

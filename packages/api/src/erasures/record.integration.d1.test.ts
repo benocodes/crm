@@ -207,7 +207,7 @@ describe('the erasure record (D19)', () => {
     const table = doc.tables.find((t: any) => t.name === 'erasures')
     expect(table, 'erasures is listed').toBeDefined()
     expect(table.resource).toMatchObject({ name: 'erasures', read_scope: 'contacts:read' })
-    expect(table.resource.operations).toEqual(['list', 'get'])
+    expect(table.resource.operations).toEqual(['erasures.list', 'erasures.get'])
     expect(
       table.columns
         .filter((c: any) => c.exposed)
