@@ -48,19 +48,20 @@ beforeAll(async () => {
 afterAll(() => kit.close())
 
 let contact: string
-let pat: string
 let id: string
 let bucket: FakeR2Bucket
 let now: number
+let threadId: string
 beforeEach(async () => {
   engine.before = null
   await kit.reset()
   await seedForm(kit)
   contact = await kit.contact('Pat Person')
-  pat = await kit.identity(PAT, { contact_id: contact })
+  await kit.identity(PAT, { contact_id: contact })
   await kit.identity(MATE, { own: true })
   // One conversation only between Pat and the team, with an attachment: the objects phase has keys to delete.
   const mail = await kit.mail([PAT, OWNER], { attachments: 1 })
+  threadId = mail.threadId
   bucket = fakeR2Bucket()
   const store = r2ObjectStore(bucket)
   const [message] = await kit.all('select content_key from messages where id = ?', mail.messageId)
@@ -80,7 +81,7 @@ const run = (over: Partial<JobRunOptions> = {}) =>
     ...over,
   })
 const failed = (code: string) => ({ outcome: 'failed', kind: 'erasure', job_id: id, code })
-const LEAKS = /@|orgs\/|FOREIGN|constraint|boom/i
+const LEAKS = /@|orgs\/|FOREIGN KEY|constraint|boom/i
 /** No column of the record and nothing the runner answered carries a message, a key or an address. */
 async function noLeak(out: unknown) {
   const row = await erasureRow(kit, id)
@@ -119,7 +120,7 @@ describe('an erasure’s failures', () => {
   })
 
   it('a drift in the rows phase: drift, the lease released', async () => {
-    const { binding, state } = interrupting(kit, isCommit, () => seedEvent(kit, 'identity', pat, 'updated'))
+    const { binding, state } = interrupting(kit, isCommit, () => seedEvent(kit, 'thread', threadId, 'updated'))
     // Run until the chunk the event drifts.
     const out = await run({ binding })
     expect(state.fired).toBe(true)

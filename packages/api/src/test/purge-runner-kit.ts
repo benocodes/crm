@@ -4,7 +4,7 @@ import type { D1Binding } from '@vibase/storage'
 import { JOB_LEASE_MS, runNextJob, type JobRunOptions, type JobRunResult } from '../jobs/job-runner.js'
 import { fileBlobKey } from '../messaging/r2-keys.js'
 import type { Engine, RawRow } from './engines.js'
-import { noExtensions } from './job-kit.js'
+import { builtInDefinitions } from './job-kit.js'
 import { recordingObjectStore, type RecordingStore } from './objects.js'
 import { PURGE_AT, all, anchor, populate, purgeKit, type Populated, type PurgeKit } from './purge-kit.js'
 
@@ -65,7 +65,7 @@ export async function runnerWorld(e: Engine): Promise<RunnerWorld> {
       runNextJob({
         binding: e.binding as D1Binding,
         objects: store,
-        definitions: noExtensions(),
+        definitions: builtInDefinitions(),
         clock: () => new Date(w.now),
         ...over,
       }),

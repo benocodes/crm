@@ -67,6 +67,7 @@ import {
   type AnyResource,
   type ExtendDeclarations,
   createBuiltIns,
+  defaultBuiltIns,
   type Registry,
   type StreamPrimitives,
   type TransportRegistry,
@@ -219,11 +220,15 @@ export interface D1WorkerEnv {
  */
 export const PURGE_REQUEST_COST = 24
 
-/** One line for one run of the purge: the outcome, and the purge's id and error code; never an address or content ([[CHN868]] 860.20). */
-function logPurgeRun(prefix: string, out: JobRunResult): void {
+/**
+ * One line for one run of the job runner: the job's kind, the outcome, the job's id and error code; never an address or content ([[CHN868]] 860.20,
+ * [[CORE875]] D24). An answer that names no job (`idle`, `held`, `deferred`) is the purge stage's own line.
+ */
+function logJobRun(prefix: string, out: JobRunResult): void {
+  const kind = 'kind' in out ? out.kind : 'purge'
   const id = 'job_id' in out ? ` ${out.job_id}` : ''
   const code = out.outcome === 'failed' ? ` (${out.code})` : ''
-  const line = `${prefix}: purge ${out.outcome}${id}${code}`
+  const line = `${prefix}: ${kind} ${out.outcome}${id}${code}`
   if (out.outcome === 'failed' || out.outcome === 'lease_lost') console.error(line)
   else console.log(line)
 }
@@ -512,7 +517,18 @@ export function composeD1Worker(
   const recording = googleRecording({ raw: vars.GOOGLE_RECORDING_UNTIL, bucket: env.BODIES, clock, plain: deps.fetch })
 
   /**
-   * [[CHN857]] §E, 860.18: the kick, one purge run a request that queued a purge registers on `waitUntil`. It shares the request's invocation, so its call
+   * [[CORE900]] (900.4): what the job runner judges an erasure by, as the registries here are built. With an invalid attached schema file there is
+   * nothing to give it, so it claims no erasure.
+   */
+  const erasureDefinitions = deps.schemaFile?.error
+    ? undefined
+    : {
+        builtIns: deps.extend ? createBuiltIns(deps.extend) : defaultBuiltIns(),
+        definitions: deps.definitions ?? [],
+      }
+
+  /**
+   * [[CHN857]] §E, 860.18: the kick, one run of the job runner (whatever job is oldest, 900.6) that a request which queued a purge registers on `waitUntil`. It shares the request's invocation, so its call
    * budget is what is left after the request; its time budget is the runner's own, inside `waitUntil`'s 30 s (860.17). It never rejects.
    */
   async function purgeKick(binding: D1Binding): Promise<void> {
@@ -522,13 +538,14 @@ export function composeD1Worker(
       const out = await runNextJob({
         binding: d1Binding(countD1(env.DB, budget), binding),
         objects: r2ObjectStore(countCalls(env.BODIES!, ['list', 'delete'], budget)),
+        ...(erasureDefinitions ? { definitions: erasureDefinitions } : {}),
         clock,
         newId,
         budget,
         chunkSize: PURGE_TICK_CHUNK_SIZE,
         maxKeys: JOB_TICK_MAX_KEYS,
       })
-      logPurgeRun(prefix, out)
+      logJobRun(prefix, out)
     } catch (err) {
       console.error(`${prefix}: purge stage failed: ${err instanceof Error ? err.name : 'error'}`)
     }
@@ -981,7 +998,7 @@ export function composeD1Worker(
   }
 
   /**
-   * The per-minute tick ([[AGT8]] D54, [[API7]] D6): the expiry sweep, then the runner sweep, then the mailbox purge ([[CHN857]] §E), then webhook dispatch ([[API219]]), then the webhook sender
+   * The per-minute tick ([[AGT8]] D54, [[API7]] D6): the expiry sweep, then the runner sweep, then the job runner (mailbox purges and erasures, [[CHN857]] §E, [[CORE875]] D24), then webhook dispatch ([[API219]]), then the webhook sender
    * ([[API220]]), behind the same gates as the Gmail tick (initialised, not behind its migrations). The stages are independent: one failing does not stop the others, and the first failure is rethrown after all ran. Dispatch needs no
    * CREDENTIALS_KEY (rows are written whatever the key); the sender idles without it. All of them share one budget of D1 queries plus outbound fetches ([[API7]] D24, `CRON_TICK_BUDGET`).
    */
@@ -1061,22 +1078,23 @@ export function composeD1Worker(
     if (controlWhy === 'failed') failure ??= controlFailure
     else if (controlWhy === 'ok' && controlCounted) tickPort = webhookStore(controlCounted)
     else console.log(`[cron] ${controller.cron}: webhooks skipped, control plane: ${controlWhy}`)
-    // [[CHN868]] ([[CHN857]] §E, 860.18): the purge of a mailbox's captured mail, one run a tick. It reads no control table, so it runs whatever the
+    // [[CHN868]] ([[CHN857]] §E, 860.18), [[CORE900]]: the job runner (a mailbox purge or an erasure, whichever is oldest), one run a tick. It reads no control table, so it runs whatever the
     // control condition. Its slice is at most half of what is left; the runner asks it before each step, and dispatch and the sender split the rest.
-    // Its lines name a purge by id and code only: never an address or content (860.20).
+    // Its lines name a job by kind, id and code only: never an address or content (860.20).
     if (!env.BODIES) console.log(`[cron] ${controller.cron}: purge skipped, the BODIES bucket is missing`)
     else {
       try {
         const out = await runNextJob({
           binding: found.binding,
           objects: r2ObjectStore(countCalls(env.BODIES, ['list', 'delete'], budget)),
+          ...(erasureDefinitions ? { definitions: erasureDefinitions } : {}),
           clock,
           newId,
           budget: budget.slice(Math.floor(budget.remaining() / 2)),
           chunkSize: PURGE_TICK_CHUNK_SIZE,
           maxKeys: JOB_TICK_MAX_KEYS,
         })
-        logPurgeRun(`[cron] ${controller.cron}`, out)
+        logJobRun(`[cron] ${controller.cron}`, out)
       } catch (err) {
         console.error(`[cron] ${controller.cron}: purge stage failed: ${err instanceof Error ? err.name : 'error'}`)
         failure ??= err

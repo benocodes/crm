@@ -320,9 +320,10 @@ describe('each guard of the claim: a write between its read and its commit leave
 describe('a run whose lease was replaced writes nothing more', () => {
   const replace = (table: 'erasures', id: string) =>
     e.d1!.prepare(`update ${table} set lease_token = 'taken over' where id = ?`).bind(id).run()
+  /** What the runner could have written. `progress` is the engine's, which the call that is under way may still write. */
   const untouched = async (id: string) => {
-    const row = await erasureRecord(e, id)
-    return { ...row, lease_until: null }
+    const { progress: _theEngines, ...row } = await erasureRecord(e, id)
+    return row
   }
 
   it.each([

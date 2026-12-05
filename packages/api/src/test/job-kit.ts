@@ -6,7 +6,7 @@ import type { Engine, RawRow } from './engines.js'
 import { SEEDED_AT, all } from './purge-kit.js'
 
 /** The definitions of a deployment with no custom object and no extension field. */
-export const noExtensions = (): ErasureDefinitions => ({ builtIns: defaultBuiltIns(), definitions: [] })
+export const builtInDefinitions = (): ErasureDefinitions => ({ builtIns: defaultBuiltIns(), definitions: [] })
 
 /**
  * A queued erasure of a person the database holds nothing of: the engine finds nothing to remove, so a run takes it straight to `done`. Enough for
