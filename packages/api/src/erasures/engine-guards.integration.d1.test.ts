@@ -2,6 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { UnitDriftError, uuidv7 } from '@vibase/storage'
 import { AT, type ErasureKit } from '../test/erasure-kit.js'
 import {
+  QUEUED_AT,
+  RUN_AT,
   dumpAll,
   erase,
   interrupting,
@@ -145,6 +147,11 @@ describe('chunk (1): a conversation is removed only as it was read', () => {
       false,
     ],
     [
+      'a participant identity written again, its own and contact as they were',
+      () => kit.all('update identities set updated_at = ? where id = ?', RUN_AT, identity[MATE]!),
+      false,
+    ],
+    [
       "a participant identity's contact",
       async () => {
         const other = await kit.contact('Other')
@@ -230,5 +237,47 @@ describe('chunk (3): a kept interaction loses the person only as it was read', (
     expect(await pats(s.logged)).toBe(_name === 'a participant row re-pointed' ? 1 : 0)
     const live = await kit.all('select type from events where resource_id = ? and scrubbed_at is null', s.logged)
     expect(live.map((r) => r.type)).toEqual(_name === 'a participant row re-pointed' ? [] : ['interaction.updated'])
+  })
+})
+
+// 878.16: the team is the team as it stood when the erasure was asked for. An identity written since counts as outside, own or not.
+describe('the team as of the request', () => {
+  /** A thread and a logged interaction between Pat and Olive, then the erasure asked for. */
+  const setup = async () => {
+    const mail = await kit.mail([PAT, OLIVE])
+    const logged = await kit.logged([identity[PAT]!, identity[OLIVE]!])
+    return { mail, logged, id: await queueErasure(kit, contact) }
+  }
+  const markOwn = (at: string) =>
+    kit.all('update identities set own = 1, updated_at = ? where id = ?', at, identity[OLIVE]!)
+  const naming = async (interactionId: string) =>
+    (
+      await kit.all(
+        'select i.value from interaction_participants p join identities i on i.id = p.identity_id where p.interaction_id = ? order by 1',
+        interactionId,
+      )
+    ).map((r) => r.value)
+
+  it.each([
+    ['after the request', RUN_AT],
+    ['at the instant of the request', QUEUED_AT],
+  ])('an outside identity marked own %s: the thread is kept and the person leaves it', async (_name, at) => {
+    const s = await setup()
+    await markOwn(at)
+    expect(await erase(kit, s.id)).toEqual({ phase: 'rows_done' })
+    expect(await threadLeft(s.mail.threadId)).toBe(1)
+    expect(await naming(s.mail.interactionId)).toEqual([OLIVE])
+    // The logged one too is with others: chunk (3) takes the person out of it.
+    expect(await naming(s.logged)).toEqual([OLIVE])
+    const updated = await kit.all("select resource_id from events where type = 'interaction.updated' order by 1")
+    expect(updated.map((r) => r.resource_id)).toEqual([s.mail.interactionId, s.logged].sort())
+  })
+
+  it('an identity marked own before the request is the team: the thread goes, the logged interaction is left', async () => {
+    await markOwn(AT)
+    const s = await setup()
+    await erase(kit, s.id)
+    expect(await threadLeft(s.mail.threadId)).toBe(0)
+    expect(await naming(s.logged)).toEqual([OLIVE, PAT])
   })
 })

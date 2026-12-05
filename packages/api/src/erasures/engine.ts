@@ -53,6 +53,8 @@ import { internalEnv, type InternalEnv } from '../storage/internal.js'
  * travels as ONE JSON parameter, so the size keeps a chunk of long threads well under D1's 2 MB value limit.
  */
 export const ERASURE_CHUNK_SIZE = 10
+/** Red: not yet applied. */
+export const ERASURE_CHUNK_MESSAGES = 25
 
 /** Where the engine stopped: the phase the next chunk would work in, or `rows_done` when nothing it handles is left. */
 export type ErasurePhase = 'conversations' | 'messages' | 'interactions' | 'rows_done'

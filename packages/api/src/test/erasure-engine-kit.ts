@@ -9,6 +9,8 @@ import { AT, MAILBOX_1, MAILBOX_2, openErasureKit, type ErasureKit, type Mail } 
 
 export const FORM = '00000000-0000-7000-8000-0000000000f1'
 export const RUN_AT = '2026-12-05T12:00:00.000Z'
+/** When the erasure was asked for: after every seeded identity was last written, so the team is the team as it stood (878.16). */
+export const QUEUED_AT = '2026-12-05T11:00:00.000Z'
 
 export const PAT = 'pat@person.test'
 export const PAT_ALT = 'pat.alt@person.test'
@@ -55,8 +57,8 @@ export async function queueErasure(kit: ErasureKit, contactId: string, options: 
   for (const table of ['contacts', 'identities'] as const)
     await kit.all(
       `update ${table} set deleted_at = ?, updated_at = ? where deleted_at is null and id in (select value from json_each(?))`,
-      AT,
-      AT,
+      QUEUED_AT,
+      QUEUED_AT,
       JSON.stringify(table === 'contacts' ? contactIds : identityIds),
     )
   const id = uuidv7()
@@ -69,8 +71,8 @@ export async function queueErasure(kit: ErasureKit, contactId: string, options: 
     kept: JSON.stringify((options.kept ?? []).map((k) => ({ reason: 'needed', ...k }))),
     erased_from_review: JSON.stringify(options.erased_from_review ?? []),
     created_by: kit.e.user2Id,
-    created_at: AT,
-    updated_at: AT,
+    created_at: QUEUED_AT,
+    updated_at: QUEUED_AT,
   }
   const columns = Object.keys(row)
   await kit.all(

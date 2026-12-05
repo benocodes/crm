@@ -1,5 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { D1Binding } from '@vibase/storage'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { uuidv7, type D1Binding } from '@vibase/storage'
 import { d1Binding, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
 import { LINK } from '../test/engines.js'
 import type { ErasureKit } from '../test/erasure-kit.js'
@@ -15,7 +15,7 @@ import {
   PAT,
   type Dump,
 } from '../test/erasure-engine-kit.js'
-import { ERASURE_CHUNK_SIZE, ErasureRefused } from './engine.js'
+import { ERASURE_CHUNK_MESSAGES, ERASURE_CHUNK_SIZE, ErasureRefused } from './engine.js'
 
 // [[CORE878]] group 5 ([[CORE875]] D16): resumption, what the driver writes of the record, and what one chunk costs.
 let kit: ErasureKit
@@ -197,5 +197,102 @@ describe('what one chunk costs', () => {
     const full = await shape(ERASURE_CHUNK_SIZE)
     expect(Object.keys(full).sort()).toEqual(['conversations', 'interactions', 'messages'])
     expect(full).toEqual(one)
+  }, 120_000)
+})
+
+describe('a conversations chunk is bounded by messages (878.18)', () => {
+  let contact: string
+  beforeEach(async () => {
+    await kit.reset()
+    contact = await kit.contact('Pat Person')
+    await kit.identity(PAT, { contact_id: contact })
+    await kit.identity('olive@out.test')
+  })
+
+  /** A captured thread of `size` messages: the first captured, the rest copies of its rows. */
+  async function thread(size: number, addresses = [PAT, OWNER]) {
+    const first = await kit.mail(addresses)
+    const copies = Array.from({ length: size - 1 }, () => ({ message: uuidv7(), interaction: uuidv7() }))
+    const [message] = await kit.all('select * from messages where id = ?', first.messageId)
+    const [interaction] = await kit.all('select * from interactions where id = ?', first.interactionId)
+    const participants = await kit.all(
+      'select * from interaction_participants where interaction_id = ?',
+      first.interactionId,
+    )
+    const [source] = await kit.all('select * from message_sources where message_id = ?', first.messageId)
+    if (copies.length > 0) {
+      await kit.bulk(
+        'messages',
+        copies.map((c) => ({ ...message, id: c.message, external_id: c.message, content_key: c.message })),
+      )
+      await kit.bulk(
+        'interactions',
+        copies.map((c) => ({ ...interaction, id: c.interaction, message_id: c.message })),
+      )
+      await kit.bulk(
+        'interaction_participants',
+        copies.flatMap((c) => participants.map((p) => ({ ...p, id: uuidv7(), interaction_id: c.interaction }))),
+      )
+      await kit.bulk(
+        'message_sources',
+        copies.map((c) => ({ ...source, id: uuidv7(), message_id: c.message, provider_message_id: c.message })),
+      )
+    }
+    return first
+  }
+
+  const messagesLeft = async () => Number((await kit.all('select count(*) as n from messages'))[0]!.n)
+
+  /** How many messages each chunk removed, and that each cost four batches with no statement near a limit. */
+  async function chunks(id: string) {
+    const removed: number[] = []
+    for (let phase = ''; phase !== 'rows_done' && removed.length < 20; ) {
+      const before = await messagesLeft()
+      const { binding, batches } = recorded()
+      phase = (await erase(kit, id, { maxChunks: 1 }, binding)).phase
+      const gone = before - (await messagesLeft())
+      if (gone === 0) continue
+      removed.push(gone)
+      expect(batches).toHaveLength(4)
+      for (const statement of batches.flat()) {
+        expect(statement.values.length).toBeLessThanOrEqual(100)
+        for (const value of statement.values) expect(String(value).length).toBeLessThan(200_000)
+      }
+    }
+    return removed
+  }
+
+  it('takes one 100-message thread a chunk', async () => {
+    for (let t = 0; t < 3; t++) await thread(100)
+    expect(ERASURE_CHUNK_MESSAGES).toBeLessThan(100)
+    expect(await chunks(await queueErasure(kit, contact))).toEqual([100, 100, 100])
+    expect(await messagesLeft()).toBe(0)
+  }, 120_000)
+
+  it('takes whole threads while their messages fit the cap, the cap itself included', async () => {
+    const half = Math.floor(ERASURE_CHUNK_MESSAGES / 2)
+    // Three threads that together are one message over: whichever two go first fit, in whatever order they are selected.
+    for (let t = 0; t < 2; t++) await thread(half)
+    await thread(ERASURE_CHUNK_MESSAGES - half)
+    const id = await queueErasure(kit, contact)
+    const removed = await chunks(id)
+    expect(removed).toHaveLength(2)
+    expect(Math.max(...removed)).toBeLessThanOrEqual(ERASURE_CHUNK_MESSAGES)
+    expect(removed.reduce((a, b) => a + b)).toBe(ERASURE_CHUNK_MESSAGES + half)
+  }, 120_000)
+
+  it('two threads that fill the cap exactly go in one chunk', async () => {
+    await thread(ERASURE_CHUNK_MESSAGES - 1)
+    await thread(1)
+    expect(await chunks(await queueErasure(kit, contact))).toEqual([ERASURE_CHUNK_MESSAGES])
+  })
+
+  it('bounds the marked messages by the size of the threads they are read with', async () => {
+    const marked = []
+    for (let t = 0; t < 3; t++) marked.push(await thread(100, ['olive@out.test', PAT]))
+    const id = await queueErasure(kit, contact, {
+      erased_from_review: marked.map((m) => ({ type: 'messages', id: m.messageId })),
+    })
+    expect(await chunks(id)).toEqual([1, 1, 1])
   }, 120_000)
 })

@@ -102,4 +102,16 @@ describe('kept interactions lose the person (D7)', () => {
     expect(await participantsOf(w.othersLog)).toHaveLength(1)
     expect((await eventsOf(w.othersLog)).map((e) => e.type)).toEqual(['interaction.updated'])
   })
+
+  // 878.19: as the classifier tells them apart. A row with no message is a logged touch whatever its origin says.
+  it('an interaction with no message is judged as a logged one, not by its origin', async () => {
+    const [pat] = await kit.all("select id from identities where value = 'pat@person.test'")
+    const [owner] = await kit.all("select id from identities where value = 'owner@vibase.test'")
+    const bare = await kit.logged([pat!.id as string, owner!.id as string], { origin: 'captured' })
+    const id = await w.queue()
+    expect((await kit.classify(w.contact)).unless_kept.interactions).toContain(bare)
+    await erase(kit, id)
+    expect(await participantsOf(bare)).toHaveLength(2)
+    expect(await eventsOf(bare)).toEqual([])
+  })
 })
