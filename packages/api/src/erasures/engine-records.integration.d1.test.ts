@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { uuidv7 } from '@vibase/storage'
-import { AT, type ErasureKit } from '../test/erasure-kit.js'
+import type { ErasureKit } from '../test/erasure-kit.js'
 import { RUN_AT, dumpAll, erase, queueErasure, MATE, OWNER, PAT } from '../test/erasure-engine-kit.js'
 import { eventsOf, idOf, openRecordsKit, rowsById, seedEvent } from '../test/erasure-records-kit.js'
 
@@ -39,10 +38,9 @@ async function world() {
   const noteDeal = await kit.note()
   await kit.link(['contacts', contact], ['notes', noteDeal])
   await kit.link(['deals', deal], ['notes', noteDeal])
-  const noteKept = await kit.note()
-  await kit.link(['contacts', contact], ['notes', noteKept])
-  const taskListed = await kit.task({ contact__c: contact })
-  await kit.link(['deals', deal], ['tasks', taskListed])
+  // Kept by the rule, not by a mark (921.10): a link to a deal; its reference to the person is set to null.
+  const taskDeal = await kit.task({ contact__c: contact })
+  await kit.link(['deals', deal], ['tasks', taskDeal])
 
   const projectOnly = await kit.custom('projects__c', { contact })
   const projectArchived = await kit.custom('projects__c', { contact, legacy: company })
@@ -61,7 +59,7 @@ async function world() {
 
   const removed = {
     notes: [noteOnly, noteThread],
-    tasks: [taskListed],
+    tasks: [] as string[],
     projects__c: [projectOnly],
     contracts__c: [contract],
     riders__c: [rider],
@@ -71,10 +69,7 @@ async function world() {
   for (const [table, ids] of Object.entries(removed))
     for (const id of ids) await seedEvent(kit, table.replace(/s$/, ''), id)
   const queue = async () => {
-    const id = await queueErasure(kit, contact, {
-      kept: [{ type: 'notes', id: noteKept }],
-      erased_from_review: [{ type: 'tasks', id: taskListed }],
-    })
+    const id = await queueErasure(kit, contact)
     // Marked own after the request: still outside to this erasure (878.16).
     await kit.all('update identities set own = 1, updated_at = ? where id = ?', RUN_AT, late)
     return id
@@ -85,7 +80,7 @@ async function world() {
     deal,
     team,
     noteDeal,
-    noteKept,
+    taskDeal,
     noteContract,
     projectArchived,
     projectKept,
@@ -106,7 +101,7 @@ describe('chunk (2): records only about the person go, the rest stay', () => {
     const id = await w.queue()
     const before = await dumpAll(kit, ['associations', 'events'])
     const kept = async () => ({
-      notes: await rowsById(kit, 'notes', [w.noteDeal, w.noteKept, w.noteContract]),
+      notes: await rowsById(kit, 'notes', [w.noteDeal, w.noteContract]),
       companies: await rowsById(kit, 'companies', [w.company]),
       deals: await rowsById(kit, 'deals', [w.deal]),
       log: await rowsById(kit, 'interactions', [w.lateLog]),
@@ -125,6 +120,7 @@ describe('chunk (2): records only about the person go, the rest stay', () => {
     expect(await kept()).toEqual(was)
     expect(await exists('projects__c', w.projectArchived)).toBe(true)
     expect(await exists('projects__c', w.projectKept)).toBe(true)
+    expect((await rowsById(kit, 'tasks', [w.taskDeal]))[0]?.contact__c).toBeNull()
 
     // Every live link with a removed record or the removed thread (or the person) at an end is soft-deleted, each with one event; no other.
     const gone = new Set([...w.removedIds, w.team.threadId, w.contact])
@@ -169,74 +165,6 @@ describe('chunk (2): records only about the person go, the rest stay', () => {
     for (const [table, rows] of Object.entries(before))
       if (table !== 'erasures') expect(after[table], table).toEqual(rows)
     expect(after.erasures![0]!.progress).toBe('{"records_done":true}')
-  })
-
-  it('judges every record, not only the first 500 of a type that are listed (P2)', async () => {
-    const contact = await person()
-    const notes = Array.from({ length: 501 }, () => uuidv7()).sort()
-    await kit.bulk(
-      'notes',
-      notes.map((id) => ({ id, title: 'n', content: 'c', created_by: kit.e.userId, created_at: AT, updated_at: AT })),
-    )
-    await kit.bulk(
-      'associations',
-      notes.map((id) => ({
-        id: uuidv7(),
-        a_type: 'contacts',
-        a_id: contact,
-        b_type: 'notes',
-        b_id: id,
-        relation: 'related_to',
-        created_by: kit.e.userId,
-        created_at: AT,
-        updated_at: AT,
-      })),
-    )
-    const id = await queueErasure(kit, contact, { kept: notes.slice(0, 500).map((n) => ({ type: 'notes', id: n })) })
-    await erase(kit, id, { maxChunks: 1 })
-    expect((await kit.all('select id from notes')).map((r) => r.id).sort()).toEqual(notes.slice(0, 500))
-  })
-
-  it('what the owner marks goes only while nothing kept refers to it, a referrer before its target (D9)', async () => {
-    const contact = await person()
-    const company = await kit.company('Acme')
-    const target = await kit.custom('projects__c', { company })
-    const referrer = await kit.custom('projects__c', { company, parent: target })
-    const named = await kit.custom('projects__c', { company })
-    const holder = await kit.custom('projects__c', { company, parent: named })
-    const id = await queueErasure(kit, contact, {
-      erased_from_review: [target, referrer, named].map((p) => ({ type: 'projects__c', id: p })),
-    })
-    expect(await erase(kit, id, { chunkSize: 1 })).toEqual({ phase: 'rows_done' })
-    expect((await kit.all('select id from projects__c order by id')).map((r) => r.id)).toEqual([named, holder].sort())
-  })
-
-  it('leaves a marked record that refers to a marked one something kept refers to', async () => {
-    const contact = await person()
-    const company = await kit.company('Acme')
-    const deepest = await kit.custom('projects__c', { company })
-    const middle = await kit.custom('projects__c', { company, parent: deepest })
-    await kit.custom('projects__c', { company, parent: middle })
-    const id = await queueErasure(kit, contact, {
-      erased_from_review: [deepest, middle].map((p) => ({ type: 'projects__c', id: p })),
-    })
-    await erase(kit, id)
-    expect(await kit.all('select id from projects__c')).toHaveLength(3)
-  })
-
-  it('does not judge D5 again once records are done, so a removed marked record leaves what it referred to', async () => {
-    const contact = await person()
-    const task = await kit.task({ contact__c: contact })
-    const project = await kit.custom('projects__c', { contact, company: await kit.company('Acme') })
-    const note = await kit.note()
-    await kit.link(['notes', note], ['projects__c', project])
-    await kit.link(['contacts', contact], ['notes', note])
-    const id = await queueErasure(kit, contact, { erased_from_review: [{ type: 'projects__c', id: project }] })
-    await erase(kit, id)
-    expect(await exists('projects__c', project)).toBe(false)
-    // The note was linked to the marked record, so it was never only about the person.
-    expect(await exists('notes', note)).toBe(true)
-    expect(await exists('tasks', task)).toBe(false)
   })
 
   it('bounds a chunk by the rows that refer to its records, whole records, at least one', async () => {

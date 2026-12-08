@@ -189,16 +189,6 @@ describe('chunk (1): a conversation is removed only as it was read', () => {
       s.first.threadId,
     )
   })
-
-  it('a marked message: a message added to its thread between read and commit refuses the unit', async () => {
-    const only = await kit.mail([OLIVE, PAT])
-    const id = await queueErasure(kit, contact, { erased_from_review: [{ type: 'messages', id: only.messageId }] })
-    await refused(id, () => newMessage(only.messageId))
-    await erase(kit, id)
-    // The marked message is gone and the thread, no longer emptied, stays.
-    expect(await kit.all('select id from messages where id = ?', only.messageId)).toEqual([])
-    expect(await threadLeft(only.threadId)).toBe(1)
-  })
 })
 
 describe('chunk (3): a kept interaction loses the person only as it was read', () => {

@@ -68,11 +68,9 @@ const erasure = (over: Record<string, unknown> = {}) => {
 const done = (over: Record<string, unknown> = {}) => erasure({ status: 'done', finished_at: AT, ...over })
 
 describe('erasures (P1)', () => {
-  it('accepts a queued and a done erasure; kept, erased_from_review and progress default', async () => {
+  it('accepts a queued and a done erasure; progress defaults', async () => {
     await must('erasures', erasure())
-    expect(await all('SELECT kept, erased_from_review, progress, finished_at FROM erasures')).toEqual([
-      { kept: '[]', erased_from_review: '[]', progress: '{}', finished_at: null },
-    ])
+    expect(await all('SELECT progress, finished_at FROM erasures')).toEqual([{ progress: '{}', finished_at: null }])
     await must('erasures', done({ contact_id: id(3), contact_ids: JSON.stringify([id(3), id(4)]) }))
   })
 
@@ -90,8 +88,26 @@ describe('erasures (P1)', () => {
     expect(await insert('erasures', erasure({ status }))).toMatch(/erasures_status/)
   })
 
-  it('has no counts column (D19 withdrawn)', async () => {
-    expect((await all('PRAGMA table_info(erasures)')).map((c) => c.name)).not.toContain('counts')
+  // [[CORE923]] group 4 (921.12): D19's fields and the engine's machinery, nothing else: no counts (D19 withdrawn), no per-item marks.
+  it('has exactly D19’s columns and the machinery, and no CHECK for a mark', async () => {
+    expect((await all('PRAGMA table_info(erasures)')).map((c) => c.name)).toEqual([
+      'id',
+      'contact_id',
+      'contact_ids',
+      'identity_ids',
+      'status',
+      'progress',
+      'lease_until',
+      'lease_token',
+      'last_error_code',
+      'last_error_at',
+      'finished_at',
+      'created_by',
+      'created_at',
+      'updated_at',
+    ])
+    const [table] = await all("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'erasures'")
+    expect(table!.sql).not.toMatch(/erasures_kept|erasures_erased_from_review|\bkept\b|erased_from_review/)
   })
 
   it('finished_at is set exactly when done', async () => {
@@ -99,8 +115,7 @@ describe('erasures (P1)', () => {
     expect(await insert('erasures', done({ finished_at: null }))).toMatch(/erasures_finished_when_done/)
   })
 
-  const ARRAYS = ['identity_ids', 'kept', 'erased_from_review'] as const
-  it.each(ARRAYS)('%s is a JSON array and not null', async (column) => {
+  it.each(['identity_ids'])('%s is a JSON array and not null', async (column) => {
     for (const bad of ['{', '{}', '1', '"x"'])
       expect(await insert('erasures', erasure({ [column]: bad })), bad).toMatch(
         new RegExp(`erasures_${column}\\b|malformed JSON`),

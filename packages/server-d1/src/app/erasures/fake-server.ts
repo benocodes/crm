@@ -14,14 +14,12 @@ export const refusal = (status: number, code: string, message: string, extra: ob
   body: { error: { code, message, ...extra } },
 })
 
-/** The record as the API serves it until [[CORE923]]: `kept` and `erased_from_review` are always empty (921.36). */
+/** The record as the API serves it: D19's fields (921.11). */
 export const erasureRecord = (id: string, over: Record<string, unknown> = {}) => ({
   id,
   contact_ids: ['c-ada'],
   identity_ids: ['i-ada'],
   status: 'queued',
-  kept: [] as { type: string; id: string }[],
-  erased_from_review: [] as { type: string; id: string }[],
   created_by: ME,
   created_at: '2026-12-05T10:00:00.000Z',
   updated_at: '2026-12-05T10:00:00.000Z',

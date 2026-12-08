@@ -117,17 +117,19 @@ export {
   ERASURE_PROGRESS_MAX_CHARS,
 } from './engine-plan.js'
 
-/** Where the engine stopped: the phase the next chunk would work in, or `rows_done` when nothing is left. */
-export type ErasurePhase =
-  | 'conversations'
-  | 'messages'
-  | 'records'
-  | 'listed'
-  | 'unlinked'
-  | 'interactions'
-  | 'references'
-  | 'person'
-  | 'rows_done'
+/** D16's phases, in order: where the engine stopped is the phase the next chunk would work in, or `rows_done` when nothing is left. */
+export const ERASURE_PHASES = [
+  'conversations',
+  'messages',
+  'records',
+  'listed',
+  'unlinked',
+  'interactions',
+  'references',
+  'person',
+  'rows_done',
+] as const
+export type ErasurePhase = (typeof ERASURE_PHASES)[number]
 
 /** The engine will not run; nothing was written. */
 export class ErasureRefused extends Error {

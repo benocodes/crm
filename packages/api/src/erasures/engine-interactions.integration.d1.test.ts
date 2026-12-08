@@ -21,7 +21,7 @@ const participantsOf = (interactionId: string) =>
 const eventsOf = (id: string) => kit.all('select * from events where resource_id = ? order by seq', id)
 
 describe('kept interactions lose the person (D7)', () => {
-  it("takes the person's rows out of captured and logged interactions with others or kept, keeping the interaction", async () => {
+  it("takes the person's rows out of captured and logged interactions with others, keeping the interaction", async () => {
     const id = await w.queue()
     const before = new Map(
       await Promise.all(
@@ -88,7 +88,7 @@ describe('kept interactions lose the person (D7)', () => {
 
   it('adds no event for any interaction that did not name the person, or that chunk (2) removes', async () => {
     const id = await w.queue()
-    const untouched = [w.unrelated.interactionId, w.others2.interactionId, w.onlyLog, w.listedLog]
+    const untouched = [w.unrelated.interactionId, w.others2.interactionId, w.onlyLog]
     const before = await Promise.all(untouched.map(eventsOf))
     await erase(kit, id)
     expect(await Promise.all(untouched.map(eventsOf))).toEqual(before)

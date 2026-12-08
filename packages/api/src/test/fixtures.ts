@@ -63,8 +63,6 @@ export const fixtures: Record<string, ContractFixture> = {
         contact_ids: [contact],
         identity_ids: [randomUUID()],
         status: done ? 'done' : 'queued',
-        kept: [{ type: 'threads', id: randomUUID() }],
-        erased_from_review: [],
         progress: {},
         ...(done ? { finished_at: '2026-12-05T10:00:00.000Z' } : {}),
       })
