@@ -32,6 +32,8 @@ export interface ActionMenuProps {
 const itemClass =
   'flex w-full cursor-default items-center rounded-sm px-2 py-1.5 text-left text-sm outline-none select-none hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive'
 
+const menuItems = (menu: HTMLElement | null) => [...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
+
 export function ActionMenu({ label, items }: ActionMenuProps) {
   const id = useId()
   const triggerId = `${id}-button`
@@ -43,11 +45,9 @@ export function ActionMenu({ label, items }: ActionMenuProps) {
   const [open, setOpen] = useState<number | null>(null)
   const isOpen = open !== null
 
-  const menuItems = () => [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
-
   useEffect(() => {
     if (open === null) return
-    const all = menuItems()
+    const all = menuItems(menu.current)
     all[(open + all.length) % all.length]?.focus()
   }, [open])
 
@@ -76,7 +76,7 @@ export function ActionMenu({ label, items }: ActionMenuProps) {
   }
 
   const onMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const all = menuItems()
+    const all = menuItems(menu.current)
     const at = all.indexOf(document.activeElement as HTMLElement)
     const move = (to: number) => {
       event.preventDefault()
