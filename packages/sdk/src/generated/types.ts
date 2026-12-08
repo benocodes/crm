@@ -5434,13 +5434,13 @@ export interface paths {
         };
         /**
          * List erasures
-         * @description Erasures of a person's data: which contact and identity ids went, what was kept or marked for erasure, who asked and whether it has finished (queued, done). Ids only, so a copy of the CRM kept elsewhere can erase its own by id. Filter by status. Example: vibase erasures list --status eq.done. Out of reach of an erasure: D1 Time Travel can restore the database to a point before it until its retention lapses (up to 30 days on Workers Paid, 7 on Free), and a restore to before an erasure brings the person back and loses the record of it, so it has to be repeated. The mailbox at Google, agents’ own stores and webhook payloads already delivered are untouched. R2 keeps no versions (the buckets Vibase uses turn none on). A removed row’s bytes may stay in free database pages until reused. Left to you: Vibase does not search free text for the person, so find and remove mentions of them yourself (in notes, tasks, deals, companies, custom fields and the text of kept messages). Delete the person’s data in Gmail and in every other system that feeds Vibase or holds a copy. Mail left in Gmail can be captured again by a later sync or reconnect, and new mail with them is captured as anyone’s. An opt-out on the contact (do not contact) and a blocked-sender entry for their address are erased with them, so they no longer stop mail or sends. A custom record that requires the person’s contact (a required reference, at any depth) is erased with them, and the preview lists each one.
+         * @description Erasures of a person's data: which contact and identity ids went, what was kept or marked for erasure, who asked and whether it has finished (queued, done). Ids only, so a copy of the CRM kept elsewhere can erase its own by id. Filter by status. Example: vibase erasures list --status eq.done. Out of reach of an erasure: D1 Time Travel can restore the database to a point before it until its retention lapses (up to 30 days on Workers Paid, 7 on Free), and a restore to before an erasure brings the person back and loses the record of it, so it has to be repeated. The mailbox at Google, agents’ own stores and webhook payloads already delivered are untouched. R2 keeps no versions (the buckets Vibase uses turn none on). A removed row’s bytes may stay in free database pages until reused. Left to you: kept records may still mention the person, and Vibase does not search free text for them, so find and remove mentions of them yourself (in notes, tasks, deals, companies, custom fields and the text of kept messages). Delete the person’s data in Gmail and in every other system that feeds Vibase or holds a copy. Mail left in Gmail can be captured again by a later sync or reconnect, and new mail with them is captured as anyone’s. An opt-out on the contact (do not contact) and a blocked-sender entry for their address are erased with them, so they no longer stop mail or sends. A custom record that requires the person’s contact (a required reference, at any depth) is erased with them, and the preview counts them by type.
          */
         get: operations["erasures.list"];
         put?: never;
         /**
          * Erase a person’s data. Irreversible
-         * @description Irreversible. Erases one person: their contact (and every contact merged into it), their addresses, what is only about them and what you mark, with the copies in events. Preview first with erasures.preview and send back its counts. At once the person's contacts and addresses are deleted (they leave every list and search); the rest is removed in the background. Answers 202 with the erasures record (queued); read erasures.get to follow it. While an erasure of the contact is unfinished, asking again answers with that record. Who may call it: a workspace owner, a person in a signed-in session, with contacts:write. Refusals, none of which writes anything: 401 without a credential; agents (API keys and agent accounts) 403 user_required; MCP connectors and the vibase CLI, like every token issued to an OAuth client, 403 session_required; a member who is not a workspace owner 403 owner_required; 400 validation_error; 404 not_found for an unknown contact; 409 contact_merged, naming the survivor; 409 archived_reference and 409 identity_in_use, naming what the preview's blockers name; 400 confirmation_mismatch; 409 preview_changed, with the new preview in error.preview, when the counts differ or the person changed while the request ran; 400 invalid_selection, listing in error.entries each entry of keep or erase that is not a listed item that may be chosen. It cannot be proposed. On an instance with no signed-in people (--auth none) it is unavailable. Out of reach of an erasure: D1 Time Travel can restore the database to a point before it until its retention lapses (up to 30 days on Workers Paid, 7 on Free), and a restore to before an erasure brings the person back and loses the record of it, so it has to be repeated. The mailbox at Google, agents’ own stores and webhook payloads already delivered are untouched. R2 keeps no versions (the buckets Vibase uses turn none on). A removed row’s bytes may stay in free database pages until reused. Left to you: Vibase does not search free text for the person, so find and remove mentions of them yourself (in notes, tasks, deals, companies, custom fields and the text of kept messages). Delete the person’s data in Gmail and in every other system that feeds Vibase or holds a copy. Mail left in Gmail can be captured again by a later sync or reconnect, and new mail with them is captured as anyone’s. An opt-out on the contact (do not contact) and a blocked-sender entry for their address are erased with them, so they no longer stop mail or sends. A custom record that requires the person’s contact (a required reference, at any depth) is erased with them, and the preview lists each one.
+         * @description Irreversible. Erases one person: their contact (and every contact merged into it), their addresses and what is only about them, by fixed rules, with the copies in events; nothing is chosen item by item. Preview first with erasures.preview and send back its counts as expected_counts. At once the person's contacts and addresses are deleted (they leave every list and search); the rest is removed in the background. Answers 202 with the erasures record (queued); read erasures.get to follow it. While an erasure of the contact is unfinished, asking again answers with that record. Who may call it: a workspace owner, a person in a signed-in session, with contacts:write. Refusals, none of which writes anything: 401 without a credential; agents (API keys and agent accounts) 403 user_required; MCP connectors and the vibase CLI, like every token issued to an OAuth client, 403 session_required; a member who is not a workspace owner 403 owner_required; 400 validation_error (a body with any field but contact_id, confirm and expected_counts, keep and erase included); 404 not_found for an unknown contact; 409 contact_merged, naming the survivor; 409 archived_reference and 409 identity_in_use, naming what the preview's blockers name; 400 confirmation_mismatch; 409 preview_changed, with the new preview in error.preview, when any number or type of the counts differs or the person changed while the request ran. It cannot be proposed. On an instance with no signed-in people (--auth none) it is unavailable. Out of reach of an erasure: D1 Time Travel can restore the database to a point before it until its retention lapses (up to 30 days on Workers Paid, 7 on Free), and a restore to before an erasure brings the person back and loses the record of it, so it has to be repeated. The mailbox at Google, agents’ own stores and webhook payloads already delivered are untouched. R2 keeps no versions (the buckets Vibase uses turn none on). A removed row’s bytes may stay in free database pages until reused. Left to you: kept records may still mention the person, and Vibase does not search free text for them, so find and remove mentions of them yourself (in notes, tasks, deals, companies, custom fields and the text of kept messages). Delete the person’s data in Gmail and in every other system that feeds Vibase or holds a copy. Mail left in Gmail can be captured again by a later sync or reconnect, and new mail with them is captured as anyone’s. An opt-out on the contact (do not contact) and a blocked-sender entry for their address are erased with them, so they no longer stop mail or sends. A custom record that requires the person’s contact (a required reference, at any depth) is erased with them, and the preview counts them by type.
          */
         post: operations["erasures.create"];
         delete?: never;
@@ -5458,7 +5458,7 @@ export interface paths {
         };
         /**
          * Get a erasure
-         * @description One erasure; read it again to follow its status. Example: vibase erasures get <id>. Out of reach of an erasure: D1 Time Travel can restore the database to a point before it until its retention lapses (up to 30 days on Workers Paid, 7 on Free), and a restore to before an erasure brings the person back and loses the record of it, so it has to be repeated. The mailbox at Google, agents’ own stores and webhook payloads already delivered are untouched. R2 keeps no versions (the buckets Vibase uses turn none on). A removed row’s bytes may stay in free database pages until reused. Left to you: Vibase does not search free text for the person, so find and remove mentions of them yourself (in notes, tasks, deals, companies, custom fields and the text of kept messages). Delete the person’s data in Gmail and in every other system that feeds Vibase or holds a copy. Mail left in Gmail can be captured again by a later sync or reconnect, and new mail with them is captured as anyone’s. An opt-out on the contact (do not contact) and a blocked-sender entry for their address are erased with them, so they no longer stop mail or sends. A custom record that requires the person’s contact (a required reference, at any depth) is erased with them, and the preview lists each one.
+         * @description One erasure; read it again to follow its status. Example: vibase erasures get <id>. Out of reach of an erasure: D1 Time Travel can restore the database to a point before it until its retention lapses (up to 30 days on Workers Paid, 7 on Free), and a restore to before an erasure brings the person back and loses the record of it, so it has to be repeated. The mailbox at Google, agents’ own stores and webhook payloads already delivered are untouched. R2 keeps no versions (the buckets Vibase uses turn none on). A removed row’s bytes may stay in free database pages until reused. Left to you: kept records may still mention the person, and Vibase does not search free text for them, so find and remove mentions of them yourself (in notes, tasks, deals, companies, custom fields and the text of kept messages). Delete the person’s data in Gmail and in every other system that feeds Vibase or holds a copy. Mail left in Gmail can be captured again by a later sync or reconnect, and new mail with them is captured as anyone’s. An opt-out on the contact (do not contact) and a blocked-sender entry for their address are erased with them, so they no longer stop mail or sends. A custom record that requires the person’s contact (a required reference, at any depth) is erased with them, and the preview counts them by type.
          */
         get: operations["erasures.get"];
         put?: never;
@@ -5943,7 +5943,7 @@ export interface paths {
         put?: never;
         /**
          * Show what erasing a person’s data would do
-         * @description Shows what erasing one person would do, and writes nothing. Send contact_id. A contact merged into another is not the person: preview the survivor. Who may call it: a workspace owner, a person in a signed-in session, with contacts:write. Refusals: 401 without a credential; agents (API keys and agent accounts) 403 user_required; MCP connectors and the vibase CLI, like every token issued to an OAuth client, 403 session_required; a member who is not a workspace owner 403 owner_required; 404 not_found for an unknown contact; 409 contact_merged, naming the survivor. It cannot be proposed. On an instance with no signed-in people (--auth none) it is unavailable. Out of reach of an erasure: D1 Time Travel can restore the database to a point before it until its retention lapses (up to 30 days on Workers Paid, 7 on Free), and a restore to before an erasure brings the person back and loses the record of it, so it has to be repeated. The mailbox at Google, agents’ own stores and webhook payloads already delivered are untouched. R2 keeps no versions (the buckets Vibase uses turn none on). A removed row’s bytes may stay in free database pages until reused. Left to you: Vibase does not search free text for the person, so find and remove mentions of them yourself (in notes, tasks, deals, companies, custom fields and the text of kept messages). Delete the person’s data in Gmail and in every other system that feeds Vibase or holds a copy. Mail left in Gmail can be captured again by a later sync or reconnect, and new mail with them is captured as anyone’s. An opt-out on the contact (do not contact) and a blocked-sender entry for their address are erased with them, so they no longer stop mail or sends. A custom record that requires the person’s contact (a required reference, at any depth) is erased with them, and the preview lists each one.
+         * @description Shows what erasing one person would do, as counts by record type (nothing is listed), and writes nothing. Send contact_id. A contact merged into another is not the person: preview the survivor. Who may call it: a workspace owner, a person in a signed-in session, with contacts:write. Refusals: 401 without a credential; agents (API keys and agent accounts) 403 user_required; MCP connectors and the vibase CLI, like every token issued to an OAuth client, 403 session_required; a member who is not a workspace owner 403 owner_required; 404 not_found for an unknown contact; 409 contact_merged, naming the survivor. It cannot be proposed. On an instance with no signed-in people (--auth none) it is unavailable. Out of reach of an erasure: D1 Time Travel can restore the database to a point before it until its retention lapses (up to 30 days on Workers Paid, 7 on Free), and a restore to before an erasure brings the person back and loses the record of it, so it has to be repeated. The mailbox at Google, agents’ own stores and webhook payloads already delivered are untouched. R2 keeps no versions (the buckets Vibase uses turn none on). A removed row’s bytes may stay in free database pages until reused. Left to you: kept records may still mention the person, and Vibase does not search free text for them, so find and remove mentions of them yourself (in notes, tasks, deals, companies, custom fields and the text of kept messages). Delete the person’s data in Gmail and in every other system that feeds Vibase or holds a copy. Mail left in Gmail can be captured again by a later sync or reconnect, and new mail with them is captured as anyone’s. An opt-out on the contact (do not contact) and a blocked-sender entry for their address are erased with them, so they no longer stop mail or sends. A custom record that requires the person’s contact (a required reference, at any depth) is erased with them, and the preview counts them by type.
          */
         post: operations["erasures.preview"];
         delete?: never;
@@ -7057,21 +7057,17 @@ export interface operations {
                     contact_id: string;
                     /** @description One of the person's addresses as the preview lists them, typed to confirm (their contact id when they have none). ASCII case is ignored; nothing is trimmed. */
                     confirm: string;
-                    /** @description Items of the preview's erase lists with keepable true, to keep instead. Up to 500, each once. */
-                    keep: {
-                        /** @description The record type, as the preview names it. */
-                        type: string;
-                        id: string;
-                    }[];
-                    /** @description Items of the preview's review lists with erasable true, to erase as well. Up to 500, each once. */
-                    erase: {
-                        /** @description The record type, as the preview names it. */
-                        type: string;
-                        id: string;
-                    }[];
-                    /** @description The preview's counts, as shown to the person who confirms. */
+                    /** @description The preview's counts as received, shown to the person who confirms: erase, keep and cleared. */
                     expected_counts: {
-                        [key: string]: number;
+                        erase: {
+                            [key: string]: number;
+                        };
+                        keep: {
+                            [key: string]: number;
+                        };
+                        cleared: {
+                            [key: string]: number;
+                        };
                     };
                 };
             };
@@ -8923,51 +8919,26 @@ export interface operations {
                             contact_id: string | null;
                             contact_name: string | null;
                         }[];
-                        /** @description What will be erased, by record type. */
-                        erase: {
-                            /** @description The record type: contacts, threads, notes, a custom object and so on. */
-                            type: string;
-                            /** @description At most 500, ordered by id. Only a listed item can be kept or marked for erasure. */
-                            items: {
-                                /** Format: uuid */
-                                id: string;
-                                /** @description A subject, a note’s title or first line, a record’s name; null when it has none. */
-                                title: string | null;
-                                /** @description False: always erased. True: erased unless the owner keeps it. */
-                                keepable: boolean;
-                            }[];
-                            /** @description True when this type has more items than are listed; counts has them all. */
-                            truncated: boolean;
-                        }[];
-                        /** @description Kept: conversations and touches with others, and the requests and executions naming the person. */
-                        keep_counts: {
-                            threads: number;
-                            interactions: number;
-                            action_requests: number;
-                            action_executions: number;
-                        };
-                        /** @description Kept unless the owner marks an item: what the person took part in or was linked to. */
-                        review: {
-                            /** @description The record type: contacts, threads, notes, a custom object and so on. */
-                            type: string;
-                            /** @description At most 500, ordered by id. Only a listed item can be kept or marked for erasure. */
-                            items: {
-                                /** Format: uuid */
-                                id: string;
-                                reasons: ("participant" | "linked")[];
-                                /** @description Whether the owner may mark it for erasure. */
-                                erasable: boolean;
-                                /** @description A subject, a note’s title or first line, a record’s name; null when it has none. */
-                                title: string | null;
-                            }[];
-                            /** @description True when this type has more items than are listed; counts has them all. */
-                            truncated: boolean;
-                        }[];
-                        /** @description True when any review type is truncated. */
-                        review_truncated: boolean;
-                        /** @description Complete numbers, whatever is listed: erase_<type>, review_<type>, review_reason_participant, review_reason_linked, participants, links, blocked_senders (a block on their address is erased too), anchored_requests, references_to_null, keep_threads, keep_interactions, keep_action_requests, keep_action_executions. */
+                        /** @description Complete numbers, compared whole by erasures.create. Nothing is listed. */
                         counts: {
-                            [key: string]: number;
+                            /** @description What will be erased, by record type: contacts, identities, threads (one per conversation, whole), interactions (logged), notes, tasks and each declared custom object, 0 when there is none. */
+                            erase: {
+                                [key: string]: number;
+                            };
+                            /** @description The kept records the person took part in or was linked to, by record type, each counted once: threads, interactions, deals, companies, notes, tasks, action_requests, action_executions and each declared custom object, 0 when there is none; any other type only when it has some. */
+                            keep: {
+                                [key: string]: number;
+                            };
+                            /** @description The rows naming the person that are removed from, or nulled in, what is kept. */
+                            cleared: {
+                                participants: number;
+                                links: number;
+                                /** @description A block on their address is erased too, so their mail is captured again. */
+                                blocked_senders: number;
+                                anchored_requests: number;
+                                /** @description References to them from kept records, set to null. */
+                                references_to_null: number;
+                            };
                         };
                         /** @description What stands in the way: references held by an archived field or object (declare it again), and a connection using one of their addresses (detach the address from the contact and mark it your own). */
                         blockers: {

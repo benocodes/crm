@@ -1,6 +1,7 @@
-// [[CORE880]] ([[CORE875]] D26): the preview as the page lays it out. It draws the view model and reports marks and the two buttons; it reads nothing.
+// [[CORE880]] ([[CORE875]] D26) and [[CORE921]] (D26 as amended, 921.38): the preview as the page lays it out, as counts: one line per record type and no
+// per-record element, so its length does not grow with the person's data. It draws the view model and reports the two buttons; it reads nothing.
 import { Alert, Button, SettingsSection } from '@vibase/ui/components'
-import { type GroupView, LEFT_TO_YOU_TEXT, OUT_OF_REACH_TEXT, type PreviewView } from './view-model.js'
+import { LEFT_TO_YOU_TEXT, OUT_OF_REACH_TEXT, type PreviewView, STILL_MENTIONED } from './view-model.js'
 
 const Lines = ({ lines, empty }: { lines: string[]; empty?: string }) =>
   lines.length === 0 ? (
@@ -15,48 +16,13 @@ const Lines = ({ lines, empty }: { lines: string[]; empty?: string }) =>
     </ul>
   )
 
-function Group({ group, verb, onToggle }: { group: GroupView; verb: 'Keep' | 'Erase'; onToggle(key: string): void }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <h3 className="text-sm font-semibold">{group.label}</h3>
-      <ul className="flex flex-col divide-y divide-border rounded-lg border">
-        {group.items.map((item) => (
-          <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
-            <div className="flex min-w-0 flex-[1_1_12rem] flex-col gap-1">
-              <span className="break-words">{item.title}</span>
-              {item.reasons.length > 0 ? (
-                <span className="text-xs text-muted-foreground">{item.reasons.join(', ')}</span>
-              ) : null}
-              {item.note ? <span className="text-xs text-muted-foreground">{item.note}</span> : null}
-            </div>
-            {item.choosable ? (
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  className="size-4"
-                  checked={item.marked}
-                  aria-label={`${verb}: ${item.title}`}
-                  onChange={() => onToggle(item.key)}
-                />
-                {verb}
-              </label>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-      {group.cut ? <p className="text-sm text-muted-foreground">{group.cut}</p> : null}
-    </div>
-  )
-}
-
 export interface PreviewSectionsProps {
   view: PreviewView
-  onToggle(list: 'keep' | 'erase', key: string): void
   onPreviewAgain(): void
   onErase(): void
 }
 
-export function PreviewSections({ view, onToggle, onPreviewAgain, onErase }: PreviewSectionsProps) {
+export function PreviewSections({ view, onPreviewAgain, onErase }: PreviewSectionsProps) {
   return (
     <>
       <SettingsSection title="The person">
@@ -80,23 +46,12 @@ export function PreviewSections({ view, onToggle, onPreviewAgain, onErase }: Pre
         </div>
       </SettingsSection>
       <SettingsSection title="Will be erased">
-        <div className="flex flex-col gap-4">
-          {view.erase.map((group) => (
-            <Group key={group.type} group={group} verb="Keep" onToggle={(key) => onToggle('keep', key)} />
-          ))}
-          <Lines lines={view.erasedCounts} />
-        </div>
+        <Lines lines={view.erased} />
       </SettingsSection>
-      <SettingsSection title="Kept">
-        <Lines lines={view.keptCounts} />
-      </SettingsSection>
-      <SettingsSection title="To review" description="These stay unless you mark them.">
-        <div className="flex flex-col gap-4">
-          {view.review.length === 0 ? <p className="text-sm text-muted-foreground">Nothing to review.</p> : null}
-          {view.review.map((group) => (
-            <Group key={group.type} group={group} verb="Erase" onToggle={(key) => onToggle('erase', key)} />
-          ))}
-          {view.reviewCut ? <p className="text-sm text-muted-foreground">{view.reviewCut}</p> : null}
+      <SettingsSection title="Kept, with them removed">
+        <div className="flex flex-col gap-2">
+          <p className="text-sm">{STILL_MENTIONED}</p>
+          <Lines lines={[...view.kept, ...(view.cleared ? [view.cleared] : [])]} empty="Nothing of theirs is kept." />
         </div>
       </SettingsSection>
       <SettingsSection title="Before you erase">

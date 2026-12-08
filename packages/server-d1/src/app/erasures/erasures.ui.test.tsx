@@ -7,7 +7,16 @@ import { MemoryRouter } from 'react-router'
 import { App } from '../app.js'
 import type { AppState } from '../state.js'
 import { ErasuresPage } from './erasures.js'
-import { countsFixture, erasureRecord, fakeServer, ME, ok, previewFixture, refusal, type Answer } from './fake-server.js'
+import {
+  countsFixture,
+  erasureRecord,
+  fakeServer,
+  ME,
+  ok,
+  previewFixture,
+  refusal,
+  type Answer,
+} from './fake-server.js'
 
 // [[CORE880]] groups 1 to 5 ([[CORE875]] D26, D30) and [[CORE921]] groups 4 and 5 (D26 as amended, 921.13, 921.38): the erasure page over the real
 // `createApi` and a fake server that logs every request. The preview is counts by type: no item, no checkbox, no Keep or Erase mark.
@@ -330,8 +339,7 @@ describe('the preview (group 2)', () => {
     let n = 0
     const base = countsFixture()
     const s = fakeServer({
-      preview: () =>
-        ok(previewFixture(++n === 1 ? {} : { counts: { ...base, erase: { ...base.erase, notes: 4 } } })),
+      preview: () => ok(previewFixture(++n === 1 ? {} : { counts: { ...base, erase: { ...base.erase, notes: 4 } } })),
     })
     show(s)
     const user = await toPreview()
@@ -736,7 +744,10 @@ describe('usability at real size (921.38)', () => {
   it('Erase stays disabled while a blocker stands, whatever the counts', async () => {
     const s = fakeServer({
       preview: () =>
-        ok({ ...sized(2000), blockers: { archived_references: [{ object: 'a__c', field: 'who', count: 9 }], connections: [] } }),
+        ok({
+          ...sized(2000),
+          blockers: { archived_references: [{ object: 'a__c', field: 'who', count: 9 }], connections: [] },
+        }),
     })
     show(s)
     await toPreview()

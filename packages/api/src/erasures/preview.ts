@@ -1,6 +1,6 @@
-// [[CORE885]] ([[CORE875]] D10, D11, 875.75, 885.2 to 885.6): `erasures.preview`, what erasing one person would do. A READ: no row, no event. It reveals everything
-// about the person, so it takes the same authority as the request will (D10): a workspace owner, a person in a signed-in session. The classification is
-// `classify.ts`'s; this file is who may ask, the wire shape, the cut and the counts.
+// [[CORE885]] ([[CORE875]] D10, D11, 885.2 to 885.6) and [[CORE921]] (D11 as amended, 921.6 to 921.8): `erasures.preview`, what erasing one person would do, as
+// counts by type: no item lists, no titles, no cut. A READ: no row, no event. It reveals everything about the person, so it takes the same authority as the request
+// (D10): a workspace owner, a person in a signed-in session. The classification is `classify.ts`'s; this file is who may ask, the wire shape and the counts.
 import { sql, type Kysely } from 'kysely'
 import { z } from 'zod'
 import { defineOperation, readAll, unit, type Found, type QueryContext, type Read } from '@vibase/storage'
@@ -8,34 +8,37 @@ import { ApiError } from '../errors.js'
 import type { TenantOperation } from '../registry.js'
 import { parseInput } from '../resources/define.js'
 import type { PreparedEnv } from '../storage/definition.js'
-import {
-  classifyErasure,
-  erasedItems,
-  listByType,
-  type ErasureClassification,
-  type ErasureDefinitions,
-} from './classify.js'
+import { classifyErasure, type ErasureClassification, type ErasureDefinitions } from './classify.js'
 import { LEFT_TO_YOU, OUT_OF_REACH } from './descriptions.js'
 
 const body = z.strictObject({ contact_id: z.string().describe('The contact to erase, live or deleted.') })
 
 const count = z.number().int().nonnegative()
 const identity = { identity_id: z.uuid(), kind: z.string(), value: z.string() }
-/** One record type's items: at most 500, ordered by id, with whether more were left out (875.75). */
-const listing = <T extends z.ZodType>(item: T) =>
-  z.array(
-    z.strictObject({
-      type: z.string().describe('The record type: contacts, threads, notes, a custom object and so on.'),
-      items: z
-        .array(item)
-        .describe('At most 500, ordered by id. Only a listed item can be kept or marked for erasure.'),
-      truncated: z.boolean().describe('True when this type has more items than are listed; counts has them all.'),
-    }),
-  )
-const title = z
-  .string()
-  .nullable()
-  .describe('A subject, a note’s title or first line, a record’s name; null when it has none.')
+/** A number per record type (921.6). */
+const byType = (description: string) => z.record(z.string(), count).describe(description)
+
+/** D11's `counts` (921.6): `erasures.create` takes it back as `expected_counts` and compares it whole (921.37). */
+export const countsSchema = z
+  .strictObject({
+    erase: byType(
+      'What will be erased, by record type: contacts, identities, threads (one per conversation, whole), interactions (logged), notes, tasks and each declared custom object, 0 when there is none.',
+    ),
+    keep: byType(
+      'The kept records the person took part in or was linked to, by record type, each counted once: threads, interactions, deals, companies, notes, tasks, action_requests, action_executions and each declared custom object, 0 when there is none; any other type only when it has some.',
+    ),
+    cleared: z
+      .strictObject({
+        participants: count,
+        links: count,
+        blocked_senders: count.describe('A block on their address is erased too, so their mail is captured again.'),
+        anchored_requests: count,
+        references_to_null: count.describe('References to them from kept records, set to null.'),
+      })
+      .describe('The rows naming the person that are removed from, or nulled in, what is kept.'),
+  })
+  .describe('Complete numbers, compared whole by erasures.create. Nothing is listed.')
+export type PreviewCounts = z.infer<typeof countsSchema>
 
 export const previewSchema = z.strictObject({
   person: z
@@ -50,30 +53,7 @@ export const previewSchema = z.strictObject({
   outside: z
     .array(z.strictObject({ ...identity, contact_id: z.uuid().nullable(), contact_name: z.string().nullable() }))
     .describe('The other people’s identities found there. Mark a teammate’s address as your own and preview again.'),
-  erase: listing(
-    z.strictObject({
-      id: z.uuid(),
-      title,
-      keepable: z.boolean().describe('False: always erased. True: erased unless the owner keeps it.'),
-    }),
-  ).describe('What will be erased, by record type.'),
-  keep_counts: z
-    .strictObject({ threads: count, interactions: count, action_requests: count, action_executions: count })
-    .describe('Kept: conversations and touches with others, and the requests and executions naming the person.'),
-  review: listing(
-    z.strictObject({
-      id: z.uuid(),
-      reasons: z.array(z.enum(['participant', 'linked'])),
-      erasable: z.boolean().describe('Whether the owner may mark it for erasure.'),
-      title,
-    }),
-  ).describe('Kept unless the owner marks an item: what the person took part in or was linked to.'),
-  review_truncated: z.boolean().describe('True when any review type is truncated.'),
-  counts: z
-    .record(z.string(), count)
-    .describe(
-      'Complete numbers, whatever is listed: erase_<type>, review_<type>, review_reason_participant, review_reason_linked, participants, links, blocked_senders (a block on their address is erased too), anchored_requests, references_to_null, keep_threads, keep_interactions, keep_action_requests, keep_action_executions.',
-    ),
+  counts: countsSchema,
   blockers: z
     .strictObject({
       archived_references: z.array(z.strictObject({ object: z.string(), field: z.string(), count })),
@@ -89,39 +69,66 @@ export const previewSchema = z.strictObject({
 export type Preview = z.infer<typeof previewSchema>
 
 const DESCRIPTION = [
-  'Shows what erasing one person would do, and writes nothing. Send contact_id. A contact merged into another is not the person: preview the survivor.',
+  'Shows what erasing one person would do, as counts by record type (nothing is listed), and writes nothing. Send contact_id. A contact merged into another is not the person: preview the survivor.',
   'Who may call it: a workspace owner, a person in a signed-in session, with contacts:write. Refusals: 401 without a credential; agents (API keys and agent accounts) 403 user_required; MCP connectors and the vibase CLI, like every token issued to an OAuth client, 403 session_required; a member who is not a workspace owner 403 owner_required; 404 not_found for an unknown contact; 409 contact_merged, naming the survivor. It cannot be proposed. On an instance with no signed-in people (--auth none) it is unavailable.',
   OUT_OF_REACH,
   LEFT_TO_YOU,
 ].join(' ')
 
-/** Zero for every type an erasure can remove, so a preview with nothing of a type says so. A review type is counted when something of it is listed. */
-export function countsOf(c: ErasureClassification, definitions: ErasureDefinitions): Record<string, number> {
-  const erase = ['contacts', 'identities', 'threads', 'interactions', 'notes', 'tasks']
-  const counts: Record<string, number> = Object.fromEntries(
-    [...erase, ...definitions.definitions.map((d) => String(d.table))].map((type) => [`erase_${type}`, 0]),
+/** D11's zero-filled types, then any other type that has some (921.6). */
+function tally(zeroFilled: readonly string[], records: readonly { type: string }[]): Record<string, number> {
+  const counts: Record<string, number> = Object.fromEntries(zeroFilled.map((type) => [type, 0]))
+  const others: Record<string, number> = {}
+  for (const { type } of records) {
+    if (Object.hasOwn(counts, type)) counts[type]! += 1
+    else others[type] = (others[type] ?? 0) + 1
+  }
+  for (const type of Object.keys(others).sort()) counts[type] = others[type]!
+  return counts
+}
+
+/** The counts of a classification (921.6): every type an erasure can remove or keep, zero-filled, and what is cleared from what is kept. */
+export function countsOf(c: ErasureClassification, definitions: ErasureDefinitions): PreviewCounts {
+  const custom = definitions.definitions.map((d) => String(d.table))
+  const of = (type: string, ids: readonly string[]) => ids.map((id) => ({ type, id }))
+  const keep = tally(
+    [
+      'threads',
+      'interactions',
+      'deals',
+      'companies',
+      'notes',
+      'tasks',
+      'action_requests',
+      'action_executions',
+      ...custom,
+    ],
+    c.kept,
   )
-  const add = (name: string) => {
-    counts[name] = (counts[name] ?? 0) + 1
-  }
-  for (const item of erasedItems(c)) add(`erase_${item.type}`)
-  counts.review_reason_participant = 0
-  counts.review_reason_linked = 0
-  for (const item of c.review) {
-    add(`review_${item.type}`)
-    for (const reason of item.reasons) add(`review_reason_${reason}`)
-  }
+  keep.action_requests = c.kept_counts.action_requests
+  keep.action_executions = c.kept_counts.action_executions
   return {
-    ...counts,
-    participants: c.always.participants.length,
-    links: c.always.links.length,
-    blocked_senders: c.always.blocked_senders.length,
-    anchored_requests: c.always.action_requests.length,
-    references_to_null: c.references_to_null.length,
-    keep_threads: c.kept_counts.threads,
-    keep_interactions: c.kept_counts.interactions,
-    keep_action_requests: c.kept_counts.action_requests,
-    keep_action_executions: c.kept_counts.action_executions,
+    erase: tally(
+      ['contacts', 'identities', 'threads', 'interactions', 'notes', 'tasks', ...custom],
+      [
+        ...of('contacts', c.always.contacts),
+        ...of('identities', c.always.identities),
+        ...c.always.custom_records,
+        ...of('threads', c.unless_kept.threads),
+        ...of('interactions', c.unless_kept.interactions),
+        ...of('notes', c.unless_kept.notes),
+        ...of('tasks', c.unless_kept.tasks),
+        ...c.unless_kept.custom_records,
+      ],
+    ),
+    keep,
+    cleared: {
+      participants: c.always.participants.length,
+      links: c.always.links.length,
+      blocked_senders: c.always.blocked_senders.length,
+      anchored_requests: c.always.action_requests.length,
+      references_to_null: c.references_to_null.length,
+    },
   }
 }
 
@@ -137,26 +144,12 @@ const queuedOf = (found: Found) => {
   return { purges: n('purges'), erasures: n('erasures') }
 }
 
-/** The classifier's answer as it goes on the wire (885.4, 885.9). */
+/** The classifier's answer as it goes on the wire (921.6). */
 export function wire(c: ErasureClassification, definitions: ErasureDefinitions): Omit<Preview, 'queued_ahead'> {
-  const erase = listByType(erasedItems(c)).map(({ type, items, truncated }) => ({
-    type,
-    items: items.map((i) => ({ id: i.id, title: c.titles[`${type}:${i.id}`] ?? null, keepable: i.keepable })),
-    truncated,
-  }))
-  const review = listByType(c.review).map(({ type, items, truncated }) => ({
-    type,
-    items: items.map(({ id, reasons, erasable, title }) => ({ id, reasons, erasable, title })),
-    truncated,
-  }))
   return {
     person: c.person,
     team: c.team,
     outside: c.outside,
-    erase,
-    keep_counts: c.kept_counts,
-    review,
-    review_truncated: review.some((r) => r.truncated),
     counts: countsOf(c, definitions),
     blockers: c.blockers,
   }

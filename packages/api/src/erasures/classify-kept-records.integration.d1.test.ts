@@ -195,6 +195,12 @@ describe('linked (D8 (b))', () => {
     expect(await kept()).toEqual(of(['threads', shared.threadId], ['threads', other.threadId]))
   })
 
+  it('a logged interaction linked to them, which they did not take part in, under interactions', async () => {
+    const logged = await kit.logged([outsider, own])
+    await kit.link(['contacts', person], ['interactions', logged])
+    expect(await kept()).toEqual([`interactions:${logged}`])
+  })
+
   it('not what the erasure removes: erased threads, their messages, interactions and files, a logged one, a task', async () => {
     const ours = await kit.mail([PERSON, OWNER], { attachments: 1 })
     const logged = await kit.logged([mine, own])

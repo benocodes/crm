@@ -1,4 +1,5 @@
-// [[CORE898]] ([[CORE875]] D10, D12, D13 as amended by 898.2; 898.3 to 898.7): `erasures.create`, the request that makes an erasure reachable. DESTRUCTIVE and
+// [[CORE898]] ([[CORE875]] D10, D12, D13 as amended by 898.2; 898.3 to 898.7) and [[CORE921]] (D12 as amended, 921.9, 921.36, 921.37): `erasures.create`, the
+// request that makes an erasure reachable. It takes no selection: the rules decide what goes (921.1). DESTRUCTIVE and
 // irreversible in effect: the record it queues is what the job runner removes a person by (`engine.ts`). A workspace owner in a signed-in session (`sessionOnly`
 // and the owner check) confirms one of the person's addresses against the counts they were shown. One unit soft-deletes the person's live contacts and
 // identities, with the delete events their own delete programs render, and inserts the queued record.
@@ -38,19 +39,10 @@ import { columnKindsOf, physicalTable, type PreparedEnv, type PreparedResource }
 import { classifyErasure, mergeClosure, type ErasureClassification, type ErasureDefinitions } from './classify.js'
 import { LEFT_TO_YOU, OUT_OF_REACH } from './descriptions.js'
 import { fingerprint, unchanged } from './guards.js'
-import { countsOf, previewOperation, previewSchema, requireWorkspaceOwner, wire } from './preview.js'
+import { countsOf, previewOperation, previewSchema, requireWorkspaceOwner, type PreviewCounts } from './preview.js'
 
-/** As many entries as the preview lists of one type (875.75). */
-const MAX_CHOICES = 500
-
-const choice = z.strictObject({
-  type: z.string().describe('The record type, as the preview names it.'),
-  id: z.string(),
-})
-const choices = z
-  .array(choice)
-  .max(MAX_CHOICES)
-  .refine((list) => new Set(list.map(entryKey)).size === list.length, 'an entry is given twice')
+/** 921.37: a number per key, each map compared whole; a key on one side only is a difference, not a malformed body. */
+const counted = z.record(z.string(), z.number().int().nonnegative())
 
 const body = z.strictObject({
   contact_id: z.string().describe('The contact to erase, live or deleted: the one that was previewed.'),
@@ -59,26 +51,15 @@ const body = z.strictObject({
     .describe(
       "One of the person's addresses as the preview lists them, typed to confirm (their contact id when they have none). ASCII case is ignored; nothing is trimmed.",
     ),
-  keep: choices.describe(
-    "Items of the preview's erase lists with keepable true, to keep instead. Up to 500, each once.",
-  ),
-  erase: choices.describe(
-    "Items of the preview's review lists with erasable true, to erase as well. Up to 500, each once.",
-  ),
   expected_counts: z
-    .record(z.string(), z.number().int().nonnegative())
-    .describe("The preview's counts, as shown to the person who confirms."),
+    .strictObject({ erase: counted, keep: counted, cleared: counted })
+    .describe("The preview's counts as received, shown to the person who confirms: erase, keep and cleared."),
 })
 type Body = z.infer<typeof body>
-type Choice = z.infer<typeof choice>
-
-function entryKey({ type, id }: { type: string; id: string }) {
-  return `${type}:${id.toLowerCase()}`
-}
 
 const DESCRIPTION = [
-  "Irreversible. Erases one person: their contact (and every contact merged into it), their addresses, what is only about them and what you mark, with the copies in events. Preview first with erasures.preview and send back its counts. At once the person's contacts and addresses are deleted (they leave every list and search); the rest is removed in the background. Answers 202 with the erasures record (queued); read erasures.get to follow it. While an erasure of the contact is unfinished, asking again answers with that record.",
-  "Who may call it: a workspace owner, a person in a signed-in session, with contacts:write. Refusals, none of which writes anything: 401 without a credential; agents (API keys and agent accounts) 403 user_required; MCP connectors and the vibase CLI, like every token issued to an OAuth client, 403 session_required; a member who is not a workspace owner 403 owner_required; 400 validation_error; 404 not_found for an unknown contact; 409 contact_merged, naming the survivor; 409 archived_reference and 409 identity_in_use, naming what the preview's blockers name; 400 confirmation_mismatch; 409 preview_changed, with the new preview in error.preview, when the counts differ or the person changed while the request ran; 400 invalid_selection, listing in error.entries each entry of keep or erase that is not a listed item that may be chosen. It cannot be proposed. On an instance with no signed-in people (--auth none) it is unavailable.",
+  "Irreversible. Erases one person: their contact (and every contact merged into it), their addresses and what is only about them, by fixed rules, with the copies in events; nothing is chosen item by item. Preview first with erasures.preview and send back its counts as expected_counts. At once the person's contacts and addresses are deleted (they leave every list and search); the rest is removed in the background. Answers 202 with the erasures record (queued); read erasures.get to follow it. While an erasure of the contact is unfinished, asking again answers with that record.",
+  "Who may call it: a workspace owner, a person in a signed-in session, with contacts:write. Refusals, none of which writes anything: 401 without a credential; agents (API keys and agent accounts) 403 user_required; MCP connectors and the vibase CLI, like every token issued to an OAuth client, 403 session_required; a member who is not a workspace owner 403 owner_required; 400 validation_error (a body with any field but contact_id, confirm and expected_counts, keep and erase included); 404 not_found for an unknown contact; 409 contact_merged, naming the survivor; 409 archived_reference and 409 identity_in_use, naming what the preview's blockers name; 400 confirmation_mismatch; 409 preview_changed, with the new preview in error.preview, when any number or type of the counts differs or the person changed while the request ran. It cannot be proposed. On an instance with no signed-in people (--auth none) it is unavailable.",
   OUT_OF_REACH,
   LEFT_TO_YOU,
 ].join(' ')
@@ -217,19 +198,14 @@ async function judge(ctx: PrepareContext, definitions: ErasureDefinitions, c: Er
   if (!accepted.some((v) => asciiLower(v) === typed))
     throw new ApiError(400, 'confirmation_mismatch', "confirm must be one of the person's addresses")
   if (!sameCounts(countsOf(c, definitions), asked.expected_counts)) throw await previewChanged(ctx, definitions, c)
-  const unlisted = unlistedOf(c, definitions, asked)
-  if (unlisted.length > 0)
-    throw new DetailedRefusal(
-      400,
-      'invalid_selection',
-      'an entry is not an item of the preview that may be chosen: keep takes erase items with keepable true, erase takes review items with erasable true',
-      { entries: unlisted },
-    )
 }
 
-const sameCounts = (a: Record<string, number>, b: Record<string, number>) =>
+/** 921.37: the three maps equal key for key; a type on one side only is a difference. */
+const sameMap = (a: Record<string, number>, b: Record<string, number>) =>
   Object.keys(a).length === Object.keys(b).length &&
   Object.entries(a).every(([k, v]) => Object.hasOwn(b, k) && b[k] === v)
+const sameCounts = (a: PreviewCounts, b: Body['expected_counts']) =>
+  sameMap(a.erase, b.erase) && sameMap(a.keep, b.keep) && sameMap(a.cleared, b.cleared)
 
 async function previewChanged(ctx: PrepareContext, definitions: ErasureDefinitions, c: ErasureClassification) {
   const preview = previewSchema.parse(await ctx.read(previewOperation(c, definitions)))
@@ -241,38 +217,20 @@ async function previewChanged(ctx: PrepareContext, definitions: ErasureDefinitio
   )
 }
 
-/** P5: the entries that are not on their list of the preview as the wire has it, cut included. */
-function unlistedOf(c: ErasureClassification, definitions: ErasureDefinitions, asked: Body) {
-  const shown = wire(c, definitions)
-  const may = {
-    keep: new Set(shown.erase.flatMap((l) => l.items.filter((i) => i.keepable).map((i) => entryKey({ ...l, ...i })))),
-    erase: new Set(shown.review.flatMap((l) => l.items.filter((i) => i.erasable).map((i) => entryKey({ ...l, ...i })))),
-  }
-  return (['keep', 'erase'] as const).flatMap((list) =>
-    asked[list].filter((e) => !may[list].has(entryKey(e))).map(({ type, id }) => ({ list, type, id })),
-  )
-}
-
 // ---- the unit -------------------------------------------------------------------------------------------
 
-function requestUnit(
-  env: PreparedEnv,
-  definitions: ErasureDefinitions,
-  contactId: string,
-  person: Person,
-  asked: Body,
-) {
+function requestUnit(env: PreparedEnv, definitions: ErasureDefinitions, contactId: string, person: Person) {
   const at = codecs.timestamp.write(env.now)
   const id = env.newId()
-  const stored = (list: Choice[]) => list.map((e) => ({ type: e.type, id: e.id.toLowerCase() }))
   const ids = (subjects: Subject[]) => subjects.map((s) => s.record.id as string)
   const record: ErasureRecord = {
     id,
     contact_ids: [contactId, ...ids(person.contacts).filter((c) => c !== contactId)],
     identity_ids: ids(person.identities),
     status: 'queued',
-    kept: stored(asked.keep),
-    erased_from_review: stored(asked.erase),
+    // 921.36: nothing is kept or marked by id; both go with their columns in [[CORE923]].
+    kept: [],
+    erased_from_review: [],
     created_by: env.actor.id,
     created_at: at,
     updated_at: at,
@@ -414,7 +372,7 @@ export function erasureCreateOperation(definitions: ErasureDefinitions): TenantO
       const person = await readPerson(ctx!, definitions, contactId)
       const classification = await classifyErasure(ctx!.read, contactId, definitions)
       await judge(ctx!, definitions, classification, parsed)
-      return requestUnit(env, definitions, contactId, person, parsed)
+      return requestUnit(env, definitions, contactId, person)
     },
     // The unit wrote nothing: another request queued this erasure first, or the person changed after they were read.
     drifted: async (_env, input, ctx) => {

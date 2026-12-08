@@ -315,7 +315,9 @@ describe('bounded on D1', () => {
     // 25 statements until [[CORE921]]: the titles' read and two reads of the review list's are gone, a message is counted by its thread.
     expect(first.sent.length).toBe(CLASSIFIER_STATEMENTS)
     expect(one.unless_kept.threads).toHaveLength(1)
-    expect(new Set(one.kept.map((r) => r.type))).toEqual(new Set(['threads', 'interactions', 'tags', 'thing_1__c', 'tasks']))
+    expect(new Set(one.kept.map((r) => r.type))).toEqual(
+      new Set(['threads', 'interactions', 'tags', 'thing_1__c', 'tasks']),
+    )
 
     const large = await seed(THREADS, IDENTITIES)
     const second = kit.recording()
@@ -358,7 +360,17 @@ describe('bounded on D1', () => {
       THREADS / 2,
     ])
     expect(Object.keys(c).sort()).toEqual(
-      ['always', 'blockers', 'kept', 'kept_counts', 'outside', 'person', 'references_to_null', 'team', 'unless_kept'].sort(),
+      [
+        'always',
+        'blockers',
+        'kept',
+        'kept_counts',
+        'outside',
+        'person',
+        'references_to_null',
+        'team',
+        'unless_kept',
+      ].sort(),
     )
     // No statement reads a title.
     expect(second.sent.filter((x) => x.sql.includes('ltrim('))).toEqual([])

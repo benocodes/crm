@@ -79,22 +79,28 @@ describe('the body shape (P2, 921.9, 921.37)', () => {
     ['keep, even empty', (body) => ({ ...body, keep: [] })],
     ['erase, even empty', (body) => ({ ...body, erase: [] })],
     ['keep with an entry', (body) => ({ ...body, keep: [entry()] })],
-    [
-      'the old flat counts',
-      (body) => ({ ...body, expected_counts: { erase_contacts: 1, links: 0, keep_threads: 0 } }),
-    ],
+    ['the old flat counts', (body) => ({ ...body, expected_counts: { erase_contacts: 1, links: 0, keep_threads: 0 } })],
     [
       'a fourth top-level key in the counts',
       (body) => ({ ...body, expected_counts: { ...body.expected_counts, review: {} } }),
     ],
-    ['counts missing a map', ({ expected_counts: { cleared: _c, ...rest }, ...body }) => ({ ...body, expected_counts: rest })],
+    [
+      'counts missing a map',
+      ({ expected_counts: { cleared: _c, ...rest }, ...body }) => ({ ...body, expected_counts: rest }),
+    ],
     [
       'a count that is not a number',
-      (body) => ({ ...body, expected_counts: { ...body.expected_counts, erase: { ...body.expected_counts.erase, notes: '1' } } }),
+      (body) => ({
+        ...body,
+        expected_counts: { ...body.expected_counts, erase: { ...body.expected_counts.erase, notes: '1' } },
+      }),
     ],
     [
       'a negative count',
-      (body) => ({ ...body, expected_counts: { ...body.expected_counts, keep: { ...body.expected_counts.keep, deals: -1 } } }),
+      (body) => ({
+        ...body,
+        expected_counts: { ...body.expected_counts, keep: { ...body.expected_counts.keep, deals: -1 } },
+      }),
     ],
     [
       'a fractional count',

@@ -2857,8 +2857,6 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
     "fields": {
       "contact_id": "body",
       "confirm": "body",
-      "keep": "body",
-      "erase": "body",
       "expected_counts": "body"
     },
     "body": true,

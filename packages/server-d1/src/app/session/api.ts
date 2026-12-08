@@ -4,7 +4,6 @@ import type {
   ConnectionPurgeRecord,
   ConnectionRecord,
   ContactMatch,
-  ErasureEntry,
   ErasurePreview,
   ErasureRecord,
   ErasureRequest,
@@ -33,8 +32,6 @@ export interface ApiResult<T> {
   connections?: number
   /** A `409 preview_changed` answer's `error.preview`: what the erasure would do now ([[CORE880]]). */
   preview?: ErasurePreview
-  /** A `400 invalid_selection` answer's `error.entries`: the marks that may not be chosen. */
-  entries?: (ErasureEntry & { list: 'keep' | 'erase' })[]
 }
 export interface Api {
   me(): Promise<ApiResult<Me>>
@@ -119,7 +116,6 @@ export function createApi(deps: { origin: string; getToken(): Promise<string | n
           details?: unknown
           connections?: unknown
           preview?: unknown
-          entries?: unknown
         }
       } | null
     )?.error
@@ -132,7 +128,6 @@ export function createApi(deps: { origin: string; getToken(): Promise<string | n
       ...(details ? { details } : {}),
       ...(typeof error?.connections === 'number' ? { connections: error.connections } : {}),
       ...(error?.preview ? { preview: error.preview as ErasurePreview } : {}),
-      ...(Array.isArray(error?.entries) ? { entries: error.entries as NonNullable<ApiResult<T>['entries']> } : {}),
     }
   }
 
