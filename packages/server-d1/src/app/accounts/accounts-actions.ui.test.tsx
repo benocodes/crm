@@ -58,6 +58,25 @@ const show = (api: ReturnType<typeof fakeApi>, scopes: string[] = RW, navigate =
   return navigate
 }
 const rowOf = (address: string) => screen.getByText(address).closest('li') as HTMLElement
+// #916: a row's actions sit behind its menu button, Reconnect excepted; these reach them the way a person does.
+const actionsOf = (address: string) => within(rowOf(address)).getByRole('button', { name: `Actions: ${address}` })
+const choose = async (address: string, item: string, user = userEvent.setup()) => {
+  await user.click(actionsOf(address))
+  await user.click(await screen.findByRole('menuitem', { name: item }))
+  return user
+}
+const menuOf = async (address: string) => {
+  const user = userEvent.setup()
+  await user.click(actionsOf(address))
+  const items = (await screen.findAllByRole('menuitem')).map((i) => ({
+    label: i.textContent,
+    href: i.getAttribute('href'),
+    destructive: i.getAttribute('data-variant') === 'destructive',
+  }))
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+  return items
+}
 const noViolations = async () => {
   const results = await axe.run(
     { include: [document.body], exclude: [['[data-aria-hidden]']] },
@@ -71,22 +90,30 @@ const deferred = <T,>() => {
   return { promise, resolve }
 }
 
-describe('row actions render by the matrix (group 1: P4)', () => {
-  it("a writer: own active row has Settings (a link), Sync now, Disconnect; another member's active row has the same", async () => {
+describe('row actions render by the matrix (group 1: P4), in each row’s menu (#916)', () => {
+  it("a writer: own active row's menu has Settings (a link), Sync now, Disconnect and Remove (destructive); another member's has the first three", async () => {
     show(fakeApi())
     await screen.findByText('amy@x.test')
-    for (const address of ['amy@x.test', 'bob@x.test']) {
+    for (const [address, id] of [
+      ['amy@x.test', 'amy'],
+      ['bob@x.test', 'bob'],
+    ] as const) {
       const row = within(rowOf(address))
-      expect(row.getByRole('link', { name: `Settings: ${address}` }).getAttribute('href')).toBe(
-        address === 'amy@x.test' ? '/app/accounts?connection=amy' : '/app/accounts?connection=bob',
-      )
-      expect(row.getByRole('button', { name: `Sync now: ${address}` })).toBeTruthy()
-      expect(row.getByRole('button', { name: `Disconnect: ${address}` })).toBeTruthy()
-      expect(row.queryByRole('button', { name: /^Reconnect/ })).toBeNull()
+      // The row shows one menu button and no action buttons or links of its own.
+      expect(row.getAllByRole('button')).toEqual([actionsOf(address)])
+      expect(actionsOf(address).getAttribute('aria-haspopup')).toBe('menu')
+      expect(row.queryByRole('link')).toBeNull()
+      expect(await menuOf(address)).toEqual([
+        { label: 'Settings', href: `/app/accounts?connection=${id}`, destructive: false },
+        { label: 'Sync now', href: null, destructive: false },
+        { label: 'Disconnect', href: null, destructive: true },
+        // [[CHN861]] 861.2: Remove is the mailbox owner's (or a workspace owner's), so it is on the member's own row only.
+        ...(id === 'amy' ? [{ label: 'Remove mailbox and mail', href: null, destructive: true }] : []),
+      ])
     }
   })
 
-  it("a non-active row has no Sync now; an own one has Reconnect, another member's has none", async () => {
+  it("a non-active row has no Sync now; an own one has Reconnect as a visible button beside the menu, another member's has none", async () => {
     show(
       fakeApi({
         connections: async () =>
@@ -94,25 +121,41 @@ describe('row actions render by the matrix (group 1: P4)', () => {
       }),
     )
     await screen.findByText('amy@x.test')
-    expect(screen.queryByRole('button', { name: /^Sync now/ })).toBeNull()
     expect(screen.getAllByRole('button', { name: /^Reconnect/ })).toHaveLength(1)
-    expect(screen.getByRole('button', { name: 'Disconnect: bob@x.test' })).toBeTruthy()
+    expect(
+      within(rowOf('amy@x.test'))
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Reconnect: amy@x.test', 'Actions: amy@x.test'])
+    expect((await menuOf('amy@x.test')).map((i) => i.label)).toEqual([
+      'Settings',
+      'Disconnect',
+      'Remove mailbox and mail',
+    ])
+    expect((await menuOf('bob@x.test')).map((i) => i.label)).toEqual(['Settings', 'Disconnect'])
+    expect(within(rowOf('bob@x.test')).getAllByRole('button')).toEqual([actionsOf('bob@x.test')])
   })
 
   it('a reader gets Settings only', async () => {
     show(fakeApi(), ['connections:read'])
     await screen.findByText('amy@x.test')
-    expect(screen.getAllByRole('link', { name: /^Settings: / })).toHaveLength(2)
+    for (const address of ['amy@x.test', 'bob@x.test'])
+      expect((await menuOf(address)).map((i) => i.label)).toEqual(['Settings'])
     expect(screen.queryByRole('button', { name: /^(Sync now|Disconnect|Reconnect)/ })).toBeNull()
+  })
+
+  it('Settings in the menu is a link that navigates to the settings view', async () => {
+    show(fakeApi())
+    await screen.findByText('amy@x.test')
+    await userEvent.setup().click(actionsOf('amy@x.test'))
+    const settings = await screen.findByRole('menuitem', { name: 'Settings' })
+    expect(settings.tagName).toBe('A')
+    expect(settings.getAttribute('href')).toBe('/app/accounts?connection=amy')
   })
 })
 
 describe('Disconnect (group 5: D8, P6)', () => {
-  const open = async (address = 'amy@x.test') => {
-    const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: `Disconnect: ${address}` }))
-    return user
-  }
+  const open = (address = 'amy@x.test') => choose(address, 'Disconnect')
 
   it("opens the dialog with D8's texts and focus on Cancel; the extra line only on another member's mailbox", async () => {
     show(fakeApi())
@@ -128,6 +171,8 @@ describe('Disconnect (group 5: D8, P6)', () => {
     await noViolations()
     await userEvent.setup().keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    // #916: closing the dialog returns focus to the row's menu button it was opened from.
+    await waitFor(() => expect(document.activeElement).toBe(actionsOf('amy@x.test')))
     await open('bob@x.test')
     expect((await screen.findByRole('alertdialog')).textContent).toContain("This is another member's mailbox.")
   })
@@ -201,7 +246,7 @@ describe('Disconnect (group 5: D8, P6)', () => {
 
 describe('Sync now (group 5: D9, P5)', () => {
   const click = async (address = 'amy@x.test') => {
-    await userEvent.setup().click(screen.getByRole('button', { name: `Sync now: ${address}` }))
+    await choose(address, 'Sync now')
   }
   const statusOf = (address: string) =>
     within(rowOf(address))
@@ -269,10 +314,8 @@ describe('Sync now (group 5: D9, P5)', () => {
     const api = fakeApi({ syncConnection: () => d.promise })
     show(api)
     await screen.findByText('amy@x.test')
-    const user = userEvent.setup()
-    const button = screen.getByRole('button', { name: 'Sync now: amy@x.test' })
-    await user.click(button)
-    await user.click(button)
+    const user = await choose('amy@x.test', 'Sync now')
+    await choose('amy@x.test', 'Sync now', user)
     expect(api.syncConnection).toHaveBeenCalledTimes(1)
     d.resolve({ status: 202, body: { requested_at: 't' } })
     await waitFor(() => expect(statusOf('amy@x.test')).toContain('Sync requested'))
@@ -308,7 +351,7 @@ describe('a syncing row (UI827 D7, D9)', () => {
     expect(within(rowOf('bob@x.test')).getByText('Not synced yet')).toBeTruthy()
 
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    await user.click(screen.getByRole('button', { name: 'Sync now: amy@x.test' }))
+    await choose('amy@x.test', 'Sync now', user)
     await act(() => vi.advanceTimersByTimeAsync(10 * 60_000))
 
     expect(api.syncConnection).toHaveBeenCalledExactlyOnceWith('amy')

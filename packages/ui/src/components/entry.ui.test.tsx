@@ -14,9 +14,10 @@ import type {
 import * as entry from './index'
 
 describe('@vibase/ui/components entry', () => {
-  it('exports every D7 component, the code helpers and the UI443 and UI458 D11 composites', () => {
+  it('exports every D7 component, the code helpers and the UI443 and UI458 D11 composites and the #916 ActionMenu', () => {
     expect(Object.keys(entry).sort()).toEqual(
       [
+        'ActionMenu',
         'Alert',
         'AppShell',
         'Button',
