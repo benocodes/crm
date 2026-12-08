@@ -4,7 +4,14 @@ import { describe, expect, it } from 'vitest'
 import { createVibaseRegistry } from '../operations.js'
 import { parseScope } from '../scopes.js'
 import { NOT_DEFAULT_GRANT as ROLES_NOT_DEFAULT_GRANT, defaultGrantScopes } from './roles.js'
-import { NOT_DEFAULT_GRANT, SCOPE_AREAS, areaOfScope, type ScopeArea } from './scope-areas.js'
+import {
+  NOT_DEFAULT_GRANT,
+  RESOURCE_LABELS,
+  SCOPE_AREAS,
+  areaOfScope,
+  resourceLabel,
+  type ScopeArea,
+} from './scope-areas.js'
 
 const declared = createVibaseRegistry().declaredScopes()
 const declaredResources = new Set(declared.map((s) => parseScope(s).resource))
@@ -80,6 +87,15 @@ describe('scope areas (UI449 D1, D2)', () => {
       expect(areaOfScope(bad), bad).toBeNull()
     expect(areaOfScope('openid')).toBeNull()
     expect(areaOfScope('')).toBeNull()
+  })
+
+  it('[[UI913]] every area resource has a consent label, and no label names a resource outside the areas', () => {
+    const areaResources = SCOPE_AREAS.flatMap((a) => a.resources)
+    for (const r of areaResources) expect(RESOURCE_LABELS[r]?.trim(), r).toBeTruthy()
+    expect(Object.keys(RESOURCE_LABELS).sort()).toEqual([...areaResources].sort())
+    expect(resourceLabel('interactions')).toBe(RESOURCE_LABELS.interactions)
+    expect(resourceLabel('project_milestones__c')).toBe('Project milestones')
+    expect(resourceLabel('ghosts')).toBe('Ghosts')
   })
 
   it('the leaf imports nothing', () => {

@@ -440,6 +440,76 @@ describe('rendered as text and accessible (group 4)', () => {
   })
 })
 
+// [[UI913]]: "Customize" opens one row of switches per resource, so interactions:write can be granted without messages:write.
+describe('per-resource switches (UI913)', () => {
+  const Q = `client_id=app-1&sig=s&scope=${encodeURIComponent(
+    'openid interactions:read interactions:write messages:read messages:write',
+  )}`
+  const INTERACTIONS = /^Messages Interactions: emails, meetings, calls and logged contact Write$/
+  beforeEach(() => at(Q))
+
+  it('closed by default: only the area switches; opening shows a row per resource, each switch named by area, resource and action', async () => {
+    fakeFetch(routes())
+    render(<ConsentPage navigate={vi.fn()} />)
+    await sw('Messages', 'Read')
+    expect(screen.getAllByRole('switch').length).toBe(2)
+    const toggle = screen.getByRole('button', { name: 'Customize' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    await userEvent.setup().click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getAllByRole('switch').length).toBe(2 + 4)
+    expect(await screen.findByRole('switch', { name: INTERACTIONS })).toBeTruthy()
+    expect(await screen.findByRole('switch', { name: 'Messages Message content and sending Write' })).toBeTruthy()
+  })
+
+  it('the acceptance: Interactions Write alone sends interactions:write and not messages:write; the area Write says "Some on"', async () => {
+    const f = fakeFetch(routes())
+    render(<ConsentPage navigate={vi.fn()} />)
+    const u = userEvent.setup()
+    await u.click(await screen.findByRole('button', { name: 'Customize' }))
+    await u.click(await screen.findByRole('switch', { name: INTERACTIONS }))
+    const areaWrite = await sw('Messages', 'Write')
+    expect(areaWrite.getAttribute('aria-checked')).toBe('false')
+    expect(document.getElementById(areaWrite.getAttribute('aria-describedby')!)?.textContent).toBe('Some on')
+    await allow()
+    await waitFor(() => expect(consentBody(f)).toBeTruthy())
+    expect(consentBody(f).scope).toBe('openid interactions:read interactions:write messages:read')
+  })
+
+  it('the area switch moves every resource switch', async () => {
+    const f = fakeFetch(routes())
+    render(<ConsentPage navigate={vi.fn()} />)
+    const u = userEvent.setup()
+    await u.click(await screen.findByRole('button', { name: 'Customize' }))
+    await u.click(await sw('Messages', 'Write'))
+    expect((await screen.findByRole('switch', { name: INTERACTIONS })).getAttribute('aria-checked')).toBe('true')
+    await allow()
+    await waitFor(() => expect(consentBody(f)).toBeTruthy())
+    expect(String(consentBody(f).scope).split(' ')).toEqual(
+      expect.arrayContaining(['interactions:write', 'messages:write']),
+    )
+  })
+
+  it('an area with one requested resource offers no Customize', async () => {
+    at(DEFAULT_QUERY)
+    fakeFetch(routes())
+    render(<ConsentPage navigate={vi.fn()} />)
+    await sw('CRM records', 'Read')
+    // crm (contacts, companies) and messages (interactions, messages) have two each; activity and integrations one
+    expect(screen.getAllByRole('button', { name: 'Customize' }).length).toBe(2)
+  })
+
+  it('axe is clean with Customize open', async () => {
+    fakeFetch(routes())
+    const { container } = render(<ConsentPage navigate={vi.fn()} />)
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Customize' }))
+    await screen.findByRole('switch', { name: INTERACTIONS })
+    const axe = (await import('axe-core')).default
+    const r = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })
+    expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html.slice(0, 80)).join(' | ')}`)).toEqual([])
+  })
+})
+
 // [[CORE673]] D11 (the page): what the approving account cannot approve is off and disabled, with one line by account kind.
 describe('the page holds the approving account (CORE673)', () => {
   const QUERY_BOUND =

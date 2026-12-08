@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { buildConsentModel, defaultState, effectiveOn, grantedScopes } from './consent-model.js'
+import {
+  buildConsentModel,
+  defaultState,
+  effectiveOn,
+  grantedScopes,
+  locked,
+  partlyOn,
+  setSwitch,
+} from './consent-model.js'
 
 // [[UI455]] group 1 (the matrix): request shape x areas, switches, defaults and the body with the defaults untouched ([[UI449]] D3 to D6).
 const DEFAULT_SET = [
@@ -145,12 +153,13 @@ describe('Write forces Propose', () => {
   it('Write on makes the effective Propose on and puts the area write and request_approval scopes in the body; off releases it to what it was', () => {
     const m = buildConsentModel(['contacts:read', 'contacts:request_approval', 'contacts:write'])
     const id = (k: string) => m.areas[0]!.switches.find((w) => w.kind === k)!
-    const s = { ...defaultState(m), [id('request_approval').id]: false }
+    const s = setSwitch(defaultState(m), id('request_approval'), false)
     expect(grantedScopes(m, s)).toBe('contacts:read')
-    const on = { ...s, [id('write').id]: true }
+    const on = setSwitch(s, id('write'), true)
     expect(effectiveOn(m, on, id('request_approval'))).toBe(true)
+    expect(locked(m, on, id('request_approval'))).toBe(true)
     expect(grantedScopes(m, on)).toBe('contacts:read contacts:request_approval contacts:write')
-    const off = { ...on, [id('write').id]: false }
+    const off = setSwitch(on, id('write'), false)
     expect(effectiveOn(m, off, id('request_approval'))).toBe(false)
     expect(grantedScopes(m, off)).toBe('contacts:read')
   })
@@ -170,8 +179,8 @@ describe('read_metadata rides on the Read switch', () => {
   it('requested alone it still gets the Read switch, and turning Read off drops it', () => {
     const r = shape(['contacts:read_metadata'])
     expect(r.switches('crm')).toEqual([['read', true]])
-    const off = { ...r.s, 'crm:read': false }
-    expect(grantedScopes(r.m, off)).toBe('')
+    const read = r.m.areas[0]!.switches.find((w) => w.kind === 'read')!
+    expect(grantedScopes(r.m, setSwitch(r.s, read, false))).toBe('')
   })
   it('every requested scope lands in exactly one switch (nothing dropped, nothing doubled)', () => {
     const requested = [
@@ -230,10 +239,10 @@ describe('buildConsentModel with the approving account bound (CORE673)', () => {
       kind: 'person',
       scopes: ['webhooks:request_approval'],
     })
-    const state: Record<string, boolean> = { ...defaultState(m), 'integrations:write': true }
+    let state = setSwitch(defaultState(m), find(m, 'integrations:write'), true)
     expect(find(m, 'integrations:write').disabled).toBe(true)
     expect(find(m, 'integrations:request_approval').disabled).toBe(false)
-    state['integrations:request_approval'] = false
+    state = setSwitch(state, find(m, 'integrations:request_approval'), false)
     expect(effectiveOn(m, state, find(m, 'integrations:request_approval'))).toBe(false)
     expect(grantedScopes(m, state)).toBe('')
   })
@@ -246,5 +255,92 @@ describe('buildConsentModel with the approving account bound (CORE673)', () => {
   it('all_permissions is held by a person: it passes the hook untouched', () => {
     const m = buildConsentModel(['all_permissions'], { kind: 'person', scopes: [] })
     expect(m.areas.flatMap((a) => a.switches).every((w) => !w.disabled)).toBe(true)
+  })
+})
+
+// [[UI913]]: an area switch is made of one part per resource; the parts hold the state, so one resource's Write can be granted without another's.
+describe('per-resource parts (UI913)', () => {
+  const REQ = [
+    'openid',
+    'interactions:read',
+    'interactions:write',
+    'messages:read',
+    'messages:request_approval',
+    'messages:write',
+  ]
+  const parts = (m: ReturnType<typeof buildConsentModel>, kind: string) =>
+    m.areas[0]!.switches.find((w) => w.kind === kind)!.parts!
+  const part = (m: ReturnType<typeof buildConsentModel>, kind: string, resource: string) =>
+    parts(m, kind).find((p) => p.resource === resource)!
+
+  it('each area switch has one part per resource, in request order, and the area lists the resources with their labels', () => {
+    const m = buildConsentModel(REQ)
+    const messages = m.areas[0]!
+    expect(parts(m, 'write').map((p) => [p.id, p.scopes])).toEqual([
+      ['messages:write:interactions', ['interactions:write']],
+      ['messages:write:messages', ['messages:write']],
+    ])
+    expect(messages.resources.map((r) => [r.resource, r.parts.map((p) => p.kind)])).toEqual([
+      ['interactions', ['read', 'write']],
+      ['messages', ['read', 'request_approval', 'write']],
+    ])
+    expect(messages.resources[0]!.label).toMatch(/^Interactions/)
+  })
+
+  it('the acceptance: interactions:write on alone sends interactions:write and not messages:write; the area Write reads as partly on', () => {
+    const m = buildConsentModel(REQ)
+    const s = setSwitch(defaultState(m), part(m, 'write', 'interactions'), true)
+    expect(grantedScopes(m, s)).toBe(
+      'openid interactions:read interactions:write messages:read messages:request_approval',
+    )
+    const write = m.areas[0]!.switches.find((w) => w.kind === 'write')!
+    expect(effectiveOn(m, s, write)).toBe(false)
+    expect(partlyOn(m, s, write)).toBe(true)
+  })
+
+  it('the area switch moves every part, and reads on only when all are on', () => {
+    const m = buildConsentModel(REQ)
+    const write = m.areas[0]!.switches.find((w) => w.kind === 'write')!
+    const all = setSwitch(defaultState(m), write, true)
+    expect(effectiveOn(m, all, write)).toBe(true)
+    expect(partlyOn(m, all, write)).toBe(false)
+    expect(grantedScopes(m, all).split(' ')).toEqual(expect.arrayContaining(['interactions:write', 'messages:write']))
+    const none = setSwitch(all, write, false)
+    expect(grantedScopes(m, none)).not.toMatch(/:write/)
+  })
+
+  it('Write forces Propose per resource: interactions Write leaves messages Propose free', () => {
+    const m = buildConsentModel(REQ)
+    let s = setSwitch(defaultState(m), part(m, 'request_approval', 'messages'), false)
+    s = setSwitch(s, part(m, 'write', 'interactions'), true)
+    expect(effectiveOn(m, s, part(m, 'request_approval', 'messages'))).toBe(false)
+    expect(locked(m, s, part(m, 'request_approval', 'messages'))).toBe(false)
+    s = setSwitch(s, part(m, 'write', 'messages'), true)
+    expect(effectiveOn(m, s, part(m, 'request_approval', 'messages'))).toBe(true)
+    expect(locked(m, s, part(m, 'request_approval', 'messages'))).toBe(true)
+  })
+
+  it('a bound disables single parts; the area switch reads and moves over the held parts only', () => {
+    const m = buildConsentModel(REQ, {
+      kind: 'agent',
+      scopes: ['interactions:read', 'interactions:write', 'messages:read'],
+    })
+    expect(part(m, 'write', 'messages').disabled).toBe(true)
+    expect(part(m, 'write', 'interactions').disabled).toBe(false)
+    const write = m.areas[0]!.switches.find((w) => w.kind === 'write')!
+    expect(write.disabled).toBe(false)
+    const s = setSwitch(defaultState(m), write, true)
+    expect(effectiveOn(m, s, write)).toBe(true)
+    expect(grantedScopes(m, s)).toBe('openid interactions:read interactions:write messages:read')
+  })
+
+  it('sensitive reads and unparseable names stay single switches outside the parts', () => {
+    const m = buildConsentModel(['members:read', 'audit:read'])
+    const admin = m.areas[0]!
+    expect(admin.switches.map((w) => [w.kind, w.parts?.length])).toEqual([
+      ['read', 1],
+      ['read_sensitive', undefined],
+    ])
+    expect(admin.resources.map((r) => r.resource)).toEqual(['members'])
   })
 })

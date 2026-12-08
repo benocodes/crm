@@ -13,10 +13,16 @@ import {
   buildConsentModel,
   defaultState,
   effectiveOn,
+  forced,
   grantedScopes,
+  locked,
   nothingHeld,
+  partlyOn,
+  setSwitch,
   type AreaModel,
   type ConsentBound,
+  type ConsentModel,
+  type SwitchDef,
   type SwitchState,
 } from './consent-model.js'
 import { MESSAGES, consentReturnsTo, genericFailure, permissionsOf, showPermissions } from './messages.js'
@@ -49,54 +55,115 @@ function Disclosure({ scopes, label }: { scopes: readonly string[]; label: strin
   )
 }
 
+type SwitchRowProps = {
+  model: ConsentModel
+  sw: SwitchDef
+  state: SwitchState
+  setState: (s: SwitchState) => void
+  kind: ConsentBound['kind'] | undefined
+  /** The ids of the elements that name the switch before its own label (the area's legend, and the resource's label for a part). */
+  labelledBy: string
+  uid: string
+}
+
+function SwitchRow({ model, sw, state, setState, kind, labelledBy, uid }: SwitchRowProps) {
+  const labelId = `${uid}-${sw.id}`
+  const partly = partlyOn(model, state, sw)
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-2">
+        <ui.Switch
+          id={`${labelId}-switch`}
+          aria-labelledby={`${labelledBy} ${labelId}`}
+          aria-describedby={partly ? `${labelId}-partly` : undefined}
+          checked={effectiveOn(model, state, sw)}
+          disabled={locked(model, state, sw) || sw.disabled}
+          onCheckedChange={(on) => setState(setSwitch(state, sw, on))}
+        />
+        <ui.Label id={labelId} htmlFor={`${labelId}-switch`}>
+          {sw.label}
+        </ui.Label>
+        {partly ? (
+          <span id={`${labelId}-partly`} className="text-sm text-muted-foreground">
+            {MESSAGES.switchPartlyOn}
+          </span>
+        ) : null}
+      </div>
+      {sw.disabled ? (
+        <p className="text-sm text-muted-foreground">
+          {kind === 'agent' ? MESSAGES.switchNotHeldAgent : MESSAGES.switchNotHeldPerson}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+/** [[UI455]], with [[UI913]]'s "Customize": an area with two or more requested resources can open one row of switches per resource. */
 function Area({
+  model,
   area,
   state,
   setState,
   kind,
 }: {
+  model: ConsentModel
   area: AreaModel
   state: SwitchState
   setState: (s: SwitchState) => void
   kind: ConsentBound['kind'] | undefined
 }) {
   const uid = useId()
-  const model = { requested: [], signIn: [], areas: [area] }
+  const [open, setOpen] = useState(false)
   const legendId = `${uid}-legend`
-  const write = area.switches.find((w) => w.kind === 'write')
-  const forced = !!write && !write.disabled && !!state[write.id]
+  const anyForced = area.switches.some((w) => (w.parts ?? [w]).some((p) => forced(model, state, p)))
+  const row = (sw: SwitchDef, labelledBy: string) => (
+    <SwitchRow
+      key={sw.id}
+      model={model}
+      sw={sw}
+      state={state}
+      setState={setState}
+      kind={kind}
+      labelledBy={labelledBy}
+      uid={uid}
+    />
+  )
   return (
     <fieldset className="flex flex-col gap-2 rounded-md border p-3">
       <legend id={legendId} className="px-1 font-medium">
         {area.name}
       </legend>
       <p className="text-sm text-muted-foreground">{area.sentence}</p>
-      {area.switches.map((w) => {
-        const labelId = `${uid}-${w.id}`
-        const lock = w.kind === 'request_approval' && forced
-        return (
-          <div key={w.id} className="flex flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <ui.Switch
-                id={`${labelId}-switch`}
-                aria-labelledby={`${legendId} ${labelId}`}
-                checked={effectiveOn(model, state, w)}
-                disabled={lock || w.disabled}
-                onCheckedChange={(on) => setState({ ...state, [w.id]: on })}
-              />
-              <ui.Label id={labelId} htmlFor={`${labelId}-switch`}>
-                {w.label}
-              </ui.Label>
+      {area.switches.map((w) => row(w, legendId))}
+      {anyForced ? <p className="text-sm text-muted-foreground">{MESSAGES.writeIncludesPropose}</p> : null}
+      {area.resources.length > 1 ? (
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            className="self-start text-sm text-muted-foreground underline"
+            aria-expanded={open}
+            aria-controls={`${uid}-customize`}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? MESSAGES.customizeHide : MESSAGES.customize}
+          </button>
+          {open ? (
+            <div id={`${uid}-customize`} className="flex flex-col gap-3 border-l pl-3">
+              {area.resources.map((r) => {
+                const resId = `${uid}-res-${r.resource}`
+                return (
+                  <div key={r.resource} className="flex flex-col gap-1">
+                    <p id={resId} className="text-sm font-medium">
+                      {r.label}
+                    </p>
+                    {r.parts.map((p) => row(p, `${legendId} ${resId}`))}
+                  </div>
+                )
+              })}
             </div>
-            {w.disabled ? (
-              <p className="text-sm text-muted-foreground">
-                {kind === 'agent' ? MESSAGES.switchNotHeldAgent : MESSAGES.switchNotHeldPerson}
-              </p>
-            ) : null}
-          </div>
-        )
-      })}
-      {forced ? <p className="text-sm text-muted-foreground">{MESSAGES.writeIncludesPropose}</p> : null}
+          ) : null}
+        </div>
+      ) : null}
       <Disclosure scopes={area.requested} label={permissionsOf(area.name)} />
     </fieldset>
   )
@@ -224,6 +291,7 @@ export function ConsentPage({ navigate = goTo }: PageProps) {
           {model.areas.map((area) => (
             <Area
               key={area.key}
+              model={model}
               area={area}
               state={state}
               setState={setState}

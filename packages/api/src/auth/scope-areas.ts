@@ -59,6 +59,41 @@ export const SCOPE_AREAS: readonly ScopeArea[] = [
 const CUSTOM_SUFFIX = '__c'
 const CUSTOM_AREA = 'custom'
 
+/** [[UI913]]: the consent page's name for each area resource, shown on its own row of switches under the area's "Customize". The catalogue test holds one per area resource. */
+export const RESOURCE_LABELS: Readonly<Record<string, string>> = {
+  contacts: 'Contacts',
+  companies: 'Companies',
+  deals: 'Deals',
+  pipelines: 'Pipelines',
+  tasks: 'Tasks',
+  notes: 'Notes',
+  tags: 'Tags',
+  associations: 'Links between records',
+  interactions: 'Interactions: emails, meetings, calls and logged contact',
+  messages: 'Message content and sending',
+  files: 'Attachments and files',
+  connections: 'Connected mailboxes',
+  blocked_senders: 'Blocked senders',
+  forms: 'Forms',
+  events: 'Event log',
+  action_requests: 'Approval queue',
+  webhooks: 'Webhooks',
+  schema: 'Schema',
+  members: 'Members',
+  agents: 'Agents',
+  invitations: 'Invitations',
+  oauth_clients: 'Sign-in apps',
+  audit: 'Audit log',
+}
+
+/** A resource's label: the catalogue's, else (a custom object, an unknown resource) its name without the `__c` suffix, underscores as spaces, first letter capital. */
+export function resourceLabel(resource: string): string {
+  if (Object.hasOwn(RESOURCE_LABELS, resource)) return RESOURCE_LABELS[resource]!
+  const base = resource.endsWith(CUSTOM_SUFFIX) ? resource.slice(0, -CUSTOM_SUFFIX.length) : resource
+  const words = base.replace(/_+/g, ' ').trim()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 /** The key of the area a scope belongs to, by its resource; `null` for a name in no area or one that is not `resource:action`. */
 export function areaOfScope(scope: string): string | null {
   const resource = /^([a-z][a-z0-9_]*):(?:read|read_metadata|request_approval|write)$/.exec(scope)?.[1]
