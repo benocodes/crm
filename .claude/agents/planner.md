@@ -25,6 +25,8 @@ Relationship to other specs, Non-goals, Open questions only where genuinely defe
   Salesforce do it before designing. Where they agree, follow them. Where that consensus is impossible on our
   design or contradicts our philosophy or architecture, don't decide: report `needs owner` with the consensus,
   why it does not fit, and the options.
+- Usability, whoever decides (`spec-author` §3, 1b): walk every flow at a realistic large size and drop any
+  option, list or setting a person could not actually use there; no control that only looks granular.
 - If the design needs a capability that no spec in the sprint covers, don't open a spec for it and don't
   fold it into this one: name it under `Next` in your report as `admission: <the capability, and why this
   spec needs it>`. The user decides whether it joins the sprint.
@@ -64,6 +66,9 @@ row, is a finding. Be strict about:
 - correctness against the spec's contracts (exact shapes, error codes, names);
 - AGENTS.md's invariants (tenancy, the test harness not masking RLS, `ON CONFLICT`, agents act within owner-granted authority,
   every write emits an event, raw bodies out of the database, structured-cloneable workflow returns);
+- usability at real sizes (`spec-author` §3, 1b): a page, list or choice that a person could not use with a
+  realistic large data set (hundreds or thousands of rows) is a finding, even when the spec asked for it;
+  say so and name the spec decision to revisit;
 - anything committed that shouldn't be (secrets, `.env*`, stray generated files).
 
 Don't restyle working code. Verdict: `approve` or `changes requested`, with each finding as
