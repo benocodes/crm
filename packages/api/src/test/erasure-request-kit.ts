@@ -8,27 +8,19 @@ import { fakeUserAuthenticator, mintTestUserToken } from './user-auth.js'
 export const PREVIEW = 'https://vibase.test/meta/v1/erasures/preview'
 export const CREATE = 'https://vibase.test/meta/v1/erasures'
 
-export interface Listed {
-  type: string
-  items: { id: string; keepable?: boolean; erasable?: boolean }[]
-  truncated: boolean
+export interface PreviewCounts {
+  erase: Record<string, number>
+  keep: Record<string, number>
+  cleared: Record<string, number>
 }
 export interface PreviewAnswer {
   person: { contact_id: string; identities: { id: string; value: string }[]; contacts: { id: string }[] }
-  erase: Listed[]
-  review: Listed[]
-  counts: Record<string, number>
-}
-export interface Choice {
-  type: string
-  id: string
+  counts: PreviewCounts
 }
 export interface CreateBody {
   contact_id: string
   confirm: string
-  keep: Choice[]
-  erase: Choice[]
-  expected_counts: Record<string, number>
+  expected_counts: PreviewCounts
 }
 
 export function requests(kit: ErasureKit, extend: ExtendDeclarations = EXTEND) {
@@ -61,8 +53,6 @@ export function requests(kit: ErasureKit, extend: ExtendDeclarations = EXTEND) {
     return {
       contact_id: contactId,
       confirm: seen.person.identities[0]?.value ?? contactId,
-      keep: [],
-      erase: [],
       expected_counts: seen.counts,
       ...over,
     }

@@ -1,5 +1,5 @@
-// [[CORE880]] ([[CORE875]] D26, D30): the erasure page, for a workspace owner. Search, the preview with its marks, the typed confirmation, the queued record
-// followed to done, and past erasures. The shaping is the pure view model (`view-model.ts`). The request it sends is irreversible, so it is sent only from the
+// [[CORE880]] ([[CORE875]] D26, D30) and [[CORE921]] (D26 as amended): the erasure page, for a workspace owner. Search, the preview as counts, the typed
+// confirmation, the queued record followed to done, and past erasures. Nothing is chosen item by item. The shaping is the pure view model (`view-model.ts`). The request it sends is irreversible, so it is sent only from the
 // dialog's Erase: no retry, effect or poll ever sends it. Anyone else gets one line and no request is made (880.3).
 // Every string from the vault is rendered as text, never markup.
 import { useEffect, useState } from 'react'
@@ -14,10 +14,7 @@ import { ContactSearch, type SearchApi } from './search.js'
 import {
   buildPastRows,
   buildPreviewView,
-  keptMarks,
   LEFT_TO_YOU_TEXT,
-  type Marks,
-  NO_MARKS,
   requestBody,
   STATUS_TEXT,
   upsertRecords,
@@ -35,8 +32,6 @@ export interface ErasuresPageProps {
 }
 
 const CHANGED = 'Their data changed, so nothing was erased. Check the preview and confirm again.'
-const NOT_OFFERED =
-  'Some of your choices are no longer possible, so nothing was erased. Check the preview and confirm again.'
 const GONE = 'That contact no longer exists. Search again.'
 const PREVIEW_UNREACHABLE = 'The preview could not be read. The server could not be reached.'
 const CREATE_UNREACHABLE = 'The server could not be reached. Check past erasures before trying again.'
@@ -61,14 +56,14 @@ export function ErasuresPage(props: ErasuresPageProps) {
 type View =
   | { kind: 'search' }
   | { kind: 'reading'; contactId: string }
-  | { kind: 'preview'; contactId: string; preview: ErasurePreview; marks: Marks }
+  | { kind: 'preview'; contactId: string; preview: ErasurePreview }
   | { kind: 'record'; id: string }
 
 function OwnersPage({ api, userId, formatDate = defaultFormat }: ErasuresPageProps) {
   const [view, setView] = useState<View>({ kind: 'search' })
   const [notice, setNotice] = useState<string | null>(null)
   /** What went wrong, and the contact whose preview Retry reads again. */
-  const [failure, setFailure] = useState<{ message: string; contactId: string; marks: Marks } | null>(null)
+  const [failure, setFailure] = useState<{ message: string; contactId: string } | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [records, setRecords] = useState<ErasureRecord[]>([])
   const [past, setPast] = useState<'loading' | 'error' | 'ready'>('loading')
@@ -101,8 +96,8 @@ function OwnersPage({ api, userId, formatDate = defaultFormat }: ErasuresPagePro
     (record) => setRecords((shown) => upsertRecords(shown, record)),
   )
 
-  /** Reads the preview. `marks` are carried over where it still offers them (880.5); none for a fresh look. */
-  async function read(contactId: string, marks: Marks = NO_MARKS, refused: Parameters<typeof keptMarks>[2] = []) {
+  /** Reads the preview. */
+  async function read(contactId: string) {
     setFailure(null)
     setView({ kind: 'reading', contactId })
     let r: ApiResult<ErasurePreview> | null = null
@@ -111,11 +106,10 @@ function OwnersPage({ api, userId, formatDate = defaultFormat }: ErasuresPagePro
     } catch {
       r = null
     }
-    if (r?.status === 200 && r.body)
-      return setView({ kind: 'preview', contactId, preview: r.body, marks: keptMarks(marks, r.body, refused) })
+    if (r?.status === 200 && r.body) return setView({ kind: 'preview', contactId, preview: r.body })
     setView({ kind: 'search' })
     if (r?.status === 404) return setNotice(GONE)
-    setFailure({ message: r ? refusalText(r) : PREVIEW_UNREACHABLE, contactId, marks })
+    setFailure({ message: r ? refusalText(r) : PREVIEW_UNREACHABLE, contactId })
   }
 
   function choose(contactId: string): void {
@@ -126,11 +120,11 @@ function OwnersPage({ api, userId, formatDate = defaultFormat }: ErasuresPagePro
   /** The one place the erasure is asked for, from the dialog's Erase. */
   async function erase(typed: string): Promise<'mismatch' | undefined> {
     if (view.kind !== 'preview') return
-    const { contactId, preview, marks } = view
+    const { contactId, preview } = view
     setNotice(null)
     let r: ApiResult<ErasureRecord> | null = null
     try {
-      r = await api.createErasure(requestBody(preview, marks, typed))
+      r = await api.createErasure(requestBody(preview, typed))
     } catch {
       r = null
     }
@@ -142,27 +136,23 @@ function OwnersPage({ api, userId, formatDate = defaultFormat }: ErasuresPagePro
     }
     if (r?.code === 'confirmation_mismatch') return 'mismatch'
     if (r?.code && BLOCKED.includes(r.code)) throw new Error(refusalText(r))
+    // The new preview is shown; the dialog closes on this answer, and the typed confirmation with it (921.29).
     if (r?.code === 'preview_changed' && r.preview) {
-      setView({ kind: 'preview', contactId, preview: r.preview, marks: keptMarks(marks, r.preview) })
+      setView({ kind: 'preview', contactId, preview: r.preview })
       setNotice(CHANGED)
       return
     }
-    if (r?.code === 'invalid_selection') {
-      setNotice(NOT_OFFERED)
-      void read(contactId, marks, r.entries)
-      return
-    }
-    setFailure({ message: r ? refusalText(r) : CREATE_UNREACHABLE, contactId, marks })
+    setFailure({ message: r ? refusalText(r) : CREATE_UNREACHABLE, contactId })
   }
 
   function retry(): void {
     if (!failure) return
     setPast('loading')
     setAttempt((n) => n + 1)
-    void read(failure.contactId, failure.marks)
+    void read(failure.contactId)
   }
 
-  const shown = view.kind === 'preview' ? buildPreviewView(view.preview, view.marks) : null
+  const shown = view.kind === 'preview' ? buildPreviewView(view.preview) : null
   const current = view.kind === 'record' ? records.find((r) => r.id === view.id) : undefined
   const rows = buildPastRows(records, userId, formatDate)
 
@@ -200,11 +190,6 @@ function OwnersPage({ api, userId, formatDate = defaultFormat }: ErasuresPagePro
           </div>
           <PreviewSections
             view={shown}
-            onToggle={(list, key) => {
-              const next = new Set(view.marks[list])
-              if (!next.delete(key)) next.add(key)
-              setView({ ...view, marks: { ...view.marks, [list]: next } })
-            }}
             onPreviewAgain={() => {
               setNotice(null)
               void read(view.contactId)
@@ -263,7 +248,7 @@ function OwnersPage({ api, userId, formatDate = defaultFormat }: ErasuresPagePro
               id: row.id,
               title: row.date,
               status: <StatusBadge tone={row.status === 'Done' ? 'success' : 'neutral'}>{row.status}</StatusBadge>,
-              meta: [`${row.by} · ${row.kept} kept`],
+              meta: [row.by],
             }))}
           />
         ) : null}

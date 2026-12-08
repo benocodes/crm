@@ -7,7 +7,8 @@ import { MAILBOX_1, type ErasureKit } from '../test/erasure-kit.js'
 import { requests } from '../test/erasure-request-kit.js'
 import { fakeR2Bucket } from '../test/objects.js'
 
-// [[CORE898]] group 5: the record `erasures.create` writes (not the kit's) is driven to `done` by the job runner ([[CORE900]]).
+// [[CORE898]] group 5: the record `erasures.create` writes (not the kit's) is driven to `done` by the job runner ([[CORE900]]). [[CORE921]]: the request
+// carries no selection, so the rules alone decide (921.1).
 let kit: ErasureKit
 beforeAll(async () => {
   kit = await openEngineKit()
@@ -15,7 +16,7 @@ beforeAll(async () => {
 afterAll(() => kit.close())
 
 describe('from the request to done', () => {
-  it('the person goes with what is only about them; what the owner kept stays; what the owner marked goes', async () => {
+  it('the person goes with what is only about them, and what is also about someone else stays', async () => {
     await kit.reset()
     const contact = await kit.contact('Pat Person')
     const tombstone = await kit.merged(contact, 'Old Pat')
@@ -25,20 +26,15 @@ describe('from the request to done', () => {
     // D5: a note linked only to the person.
     const only = await kit.note()
     const onlyLink = await kit.link(['contacts', contact], ['notes', only])
-    const kept = await kit.note()
-    const keptLink = await kit.link(['contacts', contact], ['notes', kept])
-    // Review items: notes also about the company; the owner marks one.
-    const reviewed = await kit.note()
-    await kit.link(['contacts', contact], ['notes', reviewed])
-    await kit.link(['companies', company], ['notes', reviewed])
+    const second = await kit.note()
+    const secondLink = await kit.link(['contacts', contact], ['notes', second])
+    // A note also about the company: kept, less its link to the person.
     const left = await kit.note()
     const leftContactLink = await kit.link(['contacts', contact], ['notes', left])
     const leftCompanyLink = await kit.link(['companies', company], ['notes', left])
 
     const api = requests(kit)
-    const keep = [{ type: 'notes', id: kept }]
-    const erase = [{ type: 'notes', id: reviewed }]
-    const res = await api.create(await api.asked(contact, { keep, erase }))
+    const res = await api.create(await api.asked(contact))
     expect(res.status, JSON.stringify(res.body)).toBe(202)
     const seq = (await kit.all('select max(seq) as seq from events'))[0]!.seq as number
 
@@ -61,17 +57,16 @@ describe('from the request to done', () => {
     expect(await ids('threads')).not.toContain(thread.threadId)
     const notes = await ids('notes')
     expect(notes).not.toContain(only)
-    expect(notes).not.toContain(reviewed)
-    expect(notes).toContain(kept)
+    expect(notes).not.toContain(second)
     expect(notes).toContain(left)
 
     const links = await kit.all('select id, deleted_at from associations')
     const live = (id: string) => links.find((l) => l.id === id)?.deleted_at === null
-    for (const gone of [onlyLink, keptLink, leftContactLink]) expect(live(gone)).toBe(false)
+    for (const gone of [onlyLink, secondLink, leftContactLink]) expect(live(gone)).toBe(false)
     expect(live(leftCompanyLink)).toBe(true)
     const after = await kit.all('select type, resource_id, after from events where seq > ? order by seq', seq)
     const unlinked = after.filter((e) => e.type === 'association.deleted').map((e) => e.resource_id)
-    for (const link of [onlyLink, keptLink, leftContactLink]) expect(unlinked).toContain(link)
+    for (const link of [onlyLink, secondLink, leftContactLink]) expect(unlinked).toContain(link)
     const updated = after.filter((e) => e.type === 'erasure.updated')
     expect(updated.map((e) => [e.resource_id, JSON.parse(e.after as string).status])).toEqual([[res.body.id, 'done']])
     const record = (await kit.all('select * from erasures where id = ?', res.body.id))[0]!

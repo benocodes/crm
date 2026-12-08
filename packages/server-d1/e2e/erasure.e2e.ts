@@ -59,8 +59,7 @@ interface Preview {
   person: { contact_id: string; name: string | null; identities: { id: string; value: string }[] }
   team: { value: string }[]
   outside: { value: string }[]
-  erase: { type: string; items: { id: string }[] }[]
-  counts: Record<string, number>
+  counts: { erase: Record<string, number>; keep: Record<string, number>; cleared: Record<string, number> }
   blockers: { archived_references: unknown[]; connections: unknown[] }
 }
 
@@ -131,8 +130,9 @@ const namesThem = (value: unknown) => {
   const text = JSON.stringify(value).toLowerCase()
   return text.includes(seed.p.address) || text.includes(seed.p.name.toLowerCase())
 }
+/** D30 as amended (921.14): the API's text, which the page shows verbatim. */
 const LEFT_TO_YOU =
-  'Vibase does not search your notes, deals or messages for their name: find and remove mentions of them yourself. Also delete their data in Gmail and your other systems; mail left there can come back. Their do-not-contact setting and any block on their address are erased with them, and so is every custom record that requires their contact.'
+  'Left to you: kept records may still mention the person, and Vibase does not search free text for them, so find and remove mentions of them yourself (in notes, tasks, deals, companies, custom fields and the text of kept messages). Delete the person’s data in Gmail and in every other system that feeds Vibase or holds a copy. Mail left in Gmail can be captured again by a later sync or reconnect, and new mail with them is captured as anyone’s. An opt-out on the contact (do not contact) and a blocked-sender entry for their address are erased with them, so they no longer stop mail or sends. A custom record that requires the person’s contact (a required reference, at any depth) is erased with them, and the preview counts them by type.'
 const section = (name: string) => page.getByRole('region', { name, exact: true })
 /** No horizontal scroll at 375 px, then back to the desktop size. */
 async function fitsPhone(state: string) {
@@ -233,26 +233,17 @@ test('2. the initial state: the mailbox, P and Q with T1 and T2, a note linked o
   expect(namesThem(visible.filter((e) => toScrub.has(e.id))), 'the events to scrub hold P before').toBe(true)
 })
 
-test('3. preview: 200, with T1, the note, P’s contact and identity and the blocked sender; the page, found by P’s address, shows the same', async () => {
+test('3. preview: 200, counts only: T1, the note, P’s contact and identity, T2 kept and the blocked sender; the page, found by P’s address, shows the same and no item', async () => {
   const res = await api('erasures.preview', { body: { contact_id: seed.p.contactId } })
   expect(res.status, JSON.stringify(res.body)).toBe(200)
   preview = res.body as Preview
   console.log(JSON.stringify(preview.counts))
-  expect(preview.counts).toMatchObject({
-    erase_contacts: 1,
-    erase_identities: 1,
-    erase_threads: 1,
-    erase_notes: 1,
-    blocked_senders: 1,
-    keep_threads: 1,
-  })
-  const listed = Object.fromEntries(preview.erase.map((l) => [l.type, l.items.map((i) => i.id)]))
-  expect(listed).toMatchObject({
-    contacts: [seed.p.contactId],
-    identities: [seed.p.identityId],
-    threads: [seed.t1.thread],
-    notes: [noteId],
-  })
+  // [[CORE921]] (921.6, 921.8): counts by type, and no item list.
+  expect(Object.keys(preview)).not.toContain('erase')
+  expect(Object.keys(preview)).not.toContain('review')
+  expect(preview.counts.erase).toMatchObject({ contacts: 1, identities: 1, threads: 1, notes: 1 })
+  expect(preview.counts.keep).toMatchObject({ threads: 1 })
+  expect(preview.counts.cleared).toMatchObject({ blocked_senders: 1 })
   expect(preview.person.identities.map((i) => i.value)).toEqual([seed.p.address])
   expect(preview.team.map((i) => i.value)).toContain(MAILBOX)
   expect(preview.outside.map((i) => i.value)).toEqual([seed.q.address])
@@ -269,22 +260,35 @@ test('3. preview: 200, with T1, the note, P’s contact and identity and the blo
   await expect(section('The person')).toContainText(seed.p.address)
   await expect(section('Counted as your team')).toContainText(MAILBOX)
   await expect(section('Other people in their conversations')).toContainText(seed.q.address)
-  await expect(section('Will be erased')).toContainText('E2E only-theirs')
-  await expect(section('Will be erased')).toContainText('About them only')
-  await expect(section('Will be erased')).toContainText('Blocked-sender entries: 1. Their block is erased too')
+  const erasedLines = section('Will be erased').getByRole('listitem')
+  // One line per non-zero type (921.38), the person's contact and address first.
+  await expect(erasedLines).toHaveCount(Object.values(preview.counts.erase).filter((n) => n > 0).length)
+  await expect(erasedLines.nth(0)).toHaveText('Contacts: 1')
+  await expect(erasedLines.nth(1)).toHaveText('Addresses: 1')
+  for (const line of ['Conversations: 1', 'Notes: 1']) await expect(section('Will be erased')).toContainText(line)
+  const kept = section('Kept, with them removed')
+  await expect(kept).toContainText('Kept records may still mention them.')
+  await expect(kept.getByRole('listitem').first()).toHaveText('Conversations: 1')
+  await expect(kept).toContainText('1 blocked-sender entry (the block on their address is erased too')
+  // No item title and nothing to choose.
+  for (const title of ['E2E only-theirs', 'About them only']) await expect(page.getByText(title)).toHaveCount(0)
+  await expect(page.getByRole('checkbox')).toHaveCount(0)
   await expect(section('Before you erase')).toContainText(LEFT_TO_YOU)
   await expect(section('Cannot erase yet')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Erase…' })).toBeEnabled()
   await fitsPhone('preview')
 })
 
-const create = (confirm: string) =>
+const create = (confirm: string, over: Record<string, unknown> = {}) =>
   api('erasures.create', {
-    body: { contact_id: seed.p.contactId, confirm, keep: [], erase: [], expected_counts: preview.counts },
+    body: { contact_id: seed.p.contactId, confirm, expected_counts: preview.counts, ...over },
   })
 
-test('4. a wrong confirm is refused with nothing written; the page’s typed confirmation queues the erasure; asking again answers with the same record', async () => {
+test('4. a body with keep and a wrong confirm are refused with nothing written; the page’s typed confirmation queues the erasure; asking again answers with the same record', async () => {
   const before = (await events()).map((e) => e.id)
+  // [[CORE921]] (921.9): there is no selection to send.
+  const selected = await create(seed.p.address, { keep: [] })
+  expect([selected.status, selected.body.error.code]).toEqual([400, 'validation_error'])
   const wrong = await create('someone@e2e.test')
   expect([wrong.status, wrong.body.error.code]).toEqual([400, 'confirmation_mismatch'])
   expect(await listAll('erasures.list')).toEqual([])
@@ -337,10 +341,10 @@ test('5. the scheduled ticks take the erasure to done within 30 of them; the ope
   const rows = page.getByRole('list', { name: 'Past erasures' }).getByRole('listitem')
   await expect(rows).toHaveCount(1)
   await expect(rows).toContainText('Done')
-  await expect(rows).toContainText('You · 0 kept')
+  await expect(rows).toContainText('You')
   await page.reload()
   await expect(rows).toHaveCount(1)
-  await expect(rows).toContainText('You · 0 kept')
+  await expect(rows).toContainText('You')
   expect(namesThem(await page.locator('body').textContent()), 'the page names P after a reload').toBe(false)
 })
 

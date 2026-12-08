@@ -173,17 +173,19 @@ describe('the references to set to null (D28 (c))', () => {
     ])
   })
 
-  it('a nullable reference to a custom record D4 erases', async () => {
+  it('a nullable reference to a custom record D4 erases, from a kept record', async () => {
     const contract = await kit.custom('contracts__c', { signer: person })
     const holder = await kit.custom('memos__c', { contract })
+    // Linked to a company too, so it is kept (D5); one that pointed only at the contract would be erased, its reference with it (921.7).
+    await kit.link(['memos__c', holder], ['companies', acme])
     expect(await toNull()).toEqual([at('memos__c', holder, 'contract', 'contracts__c', contract)])
   })
 
-  it('one from a record D5 would erase: the owner may keep it', async () => {
+  it('not one from a record D5 erases: nothing is kept by id any more, so its reference goes with it (921.7)', async () => {
     const candidate = await memo()
     const c = await classify()
     expect(c.unless_kept.custom_records).toEqual(memos(candidate))
-    expect(c.references_to_null).toEqual([at('memos__c', candidate, 'about', 'contacts', person)])
+    expect(c.references_to_null).toEqual([])
   })
 
   it('not a null value, a reference to a record that stays, or one from a record D4 erases', async () => {

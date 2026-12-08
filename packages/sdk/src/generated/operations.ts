@@ -2784,8 +2784,6 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
     "fields": {
       "contact_id": "body",
       "confirm": "body",
-      "keep": "body",
-      "erase": "body",
       "expected_counts": "body"
     },
     "body": true,

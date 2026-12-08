@@ -36,7 +36,7 @@ async function body() {
     body: { contact_id: contact },
   })
   expect(seen.status, seen.text).toBe(200)
-  return { contact_id: contact, confirm: contact, keep: [], erase: [], expected_counts: seen.body.counts }
+  return { contact_id: contact, confirm: contact, expected_counts: seen.body.counts }
 }
 const create = (token: string | undefined, args: unknown, on = worker) =>
   request(on, 'POST', URL, { ...(token ? { token } : {}), body: args })

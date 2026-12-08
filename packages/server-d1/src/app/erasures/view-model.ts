@@ -1,55 +1,22 @@
-// [[CORE880]] ([[CORE875]] D9, D11, D12, D26, D30): what the erasure page shows and sends, from the API's answers. Pure and dependency-free: no React.
-// Every string from the vault is data, never markup.
-import type { ErasureEntry, ErasurePreview, ErasureRecord, ErasureRequest } from '../session/types.js'
+// [[CORE880]] ([[CORE875]] D11, D12, D26, D30) and [[CORE921]] (D26 as amended, 921.13, 921.38): what the erasure page shows and sends, from the API's answers.
+// The preview is counts: one line per record type, whatever the numbers, and nothing to choose. Pure and dependency-free: no React.
+// Every string from Vibase is data, never markup.
+import type { ErasurePreview, ErasureRecord, ErasureRequest } from '../session/types.js'
 
-/** D30, in D26's words: what Vibase leaves to the owner. Shown on the preview and again once the erasure is done. */
+/** D30, the API's own text (`erasures/descriptions.ts`; `erasures-real.test.ts` holds the two equal): the browser bundle never imports `@vibase/api`. */
 export const LEFT_TO_YOU_TEXT =
-  'Vibase does not search your notes, deals or messages for their name: find and remove mentions of them yourself. Also delete their data in Gmail and your other systems; mail left there can come back. Their do-not-contact setting and any block on their address are erased with them, and so is every custom record that requires their contact.'
+  'Left to you: kept records may still mention the person, and Vibase does not search free text for them, so find and remove mentions of them yourself (in notes, tasks, deals, companies, custom fields and the text of kept messages). Delete the person’s data in Gmail and in every other system that feeds Vibase or holds a copy. Mail left in Gmail can be captured again by a later sync or reconnect, and new mail with them is captured as anyone’s. An opt-out on the contact (do not contact) and a blocked-sender entry for their address are erased with them, so they no longer stop mail or sends. A custom record that requires the person’s contact (a required reference, at any depth) is erased with them, and the preview counts them by type.'
 
-/** D25, the API's own text (`erasures/descriptions.ts`; `erasures-real.test.ts` holds the two equal): the browser bundle never imports `@vibase/api`. */
+/** D25, the API's own text (`erasures/descriptions.ts`; `erasures-real.test.ts` holds the two equal). */
 export const OUT_OF_REACH_TEXT =
   'Out of reach of an erasure: D1 Time Travel can restore the database to a point before it until its retention lapses (up to 30 days on Workers Paid, 7 on Free), and a restore to before an erasure brings the person back and loses the record of it, so it has to be repeated. The mailbox at Google, agents’ own stores and webhook payloads already delivered are untouched. R2 keeps no versions (the buckets Vibase uses turn none on). A removed row’s bytes may stay in free database pages until reused.'
 
-/** The marks of the shown preview, as `<type>:<id>`: erase items to keep, review items to erase. */
-export interface Marks {
-  keep: ReadonlySet<string>
-  erase: ReadonlySet<string>
-}
-export const NO_MARKS: Marks = { keep: new Set(), erase: new Set() }
-export const markKey = (entry: ErasureEntry): string => `${entry.type}:${entry.id}`
+/** D26: said beside what is kept. */
+export const STILL_MENTIONED = 'Kept records may still mention them.'
 
-/** The items of each list that may be marked, in the preview's order. */
-function choosable(preview: ErasurePreview): { keep: ErasureEntry[]; erase: ErasureEntry[] } {
-  return {
-    keep: preview.erase.flatMap((l) => l.items.filter((i) => i.keepable).map((i) => ({ type: l.type, id: i.id }))),
-    erase: preview.review.flatMap((l) => l.items.filter((i) => i.erasable).map((i) => ({ type: l.type, id: i.id }))),
-  }
-}
-
-/** 880.5: the marks the preview still offers, less those a refusal named. */
-export function keptMarks(
-  marks: Marks,
-  preview: ErasurePreview,
-  refused: readonly (ErasureEntry & { list: 'keep' | 'erase' })[] = [],
-): Marks {
-  const offered = choosable(preview)
-  const of = (list: 'keep' | 'erase') => {
-    const named = new Set(refused.filter((e) => e.list === list).map(markKey))
-    return new Set(offered[list].map(markKey).filter((k) => marks[list].has(k) && !named.has(k)))
-  }
-  return { keep: of('keep'), erase: of('erase') }
-}
-
-/** What `erasures.create` is sent: the marked items of the shown preview and its counts, the confirmation as typed. */
-export function requestBody(preview: ErasurePreview, marks: Marks, confirm: string): ErasureRequest {
-  const offered = choosable(preview)
-  return {
-    contact_id: preview.person.contact_id,
-    confirm,
-    keep: offered.keep.filter((e) => marks.keep.has(markKey(e))),
-    erase: offered.erase.filter((e) => marks.erase.has(markKey(e))),
-    expected_counts: preview.counts,
-  }
+/** What `erasures.create` is sent (921.9): the contact, the confirmation as typed and the shown preview's counts, nothing else. */
+export function requestBody(preview: ErasurePreview, confirm: string): ErasureRequest {
+  return { contact_id: preview.person.contact_id, confirm, expected_counts: preview.counts }
 }
 
 const asciiLower = (s: string): string => s.replace(/[A-Z]/g, (c) => c.toLowerCase())
@@ -58,6 +25,7 @@ const asciiLower = (s: string): string => s.replace(/[A-Z]/g, (c) => c.toLowerCa
 export const confirms = (typed: string, values: readonly string[]): boolean =>
   values.some((v) => asciiLower(v) === asciiLower(typed))
 
+/** A record type as the page names it; a custom object goes by its table name. */
 const TYPE_LABELS: Record<string, string> = {
   contacts: 'Contacts',
   identities: 'Addresses',
@@ -69,26 +37,40 @@ const TYPE_LABELS: Record<string, string> = {
   deals: 'Deals',
   companies: 'Companies',
   files: 'Files',
+  tags: 'Tags',
+  action_requests: 'Action requests naming them',
+  action_executions: 'Action executions naming them',
 }
-const REASONS = { participant: 'they took part', linked: 'linked to them' } as const
 
-export interface ItemView {
-  id: string
-  /** The `Marks` key. */
-  key: string
-  title: string
-  choosable: boolean
-  reasons: string[]
-  /** Why a review item cannot be marked. */
-  note: string | null
-  marked: boolean
+/** 921.38: numbers grouped by thousands, the same on every machine. */
+const grouped = new Intl.NumberFormat('en-US')
+const count = (n: number, one: string, many: string) => `${grouped.format(n)} ${n === 1 ? one : many}`
+
+/** One line per type with a non-zero count, `first` in their order, then the rest in the answer's (D26). */
+function typeLines(counts: Record<string, number>, first: readonly string[] = []): string[] {
+  const types = [
+    ...first.filter((t) => Object.hasOwn(counts, t)),
+    ...Object.keys(counts).filter((t) => !first.includes(t)),
+  ]
+  return types.flatMap((t) => (counts[t] ? [`${TYPE_LABELS[t] ?? t}: ${grouped.format(counts[t])}`] : []))
 }
-export interface GroupView {
-  type: string
-  label: string
-  items: ItemView[]
-  cut: string | null
+
+/** D26: what is taken out of what is kept, as one line; null when nothing is. */
+function clearedLine(cleared: Record<string, number>): string | null {
+  const parts = [
+    cleared.participants ? count(cleared.participants, 'participant entry', 'participant entries') : null,
+    cleared.links ? count(cleared.links, 'link', 'links') : null,
+    cleared.blocked_senders
+      ? `${count(cleared.blocked_senders, 'blocked-sender entry', 'blocked-sender entries')} (the block on their address is erased too, so mail from it is captured again)`
+      : null,
+    cleared.anchored_requests
+      ? `${count(cleared.anchored_requests, 'action request', 'action requests')} that stop naming their contact`
+      : null,
+    cleared.references_to_null ? `${count(cleared.references_to_null, 'reference', 'references')} set to empty` : null,
+  ].filter((p) => p !== null)
+  return parts.length > 0 ? `Taken out of what is kept: ${parts.join(', ')}` : null
 }
+
 export interface PreviewView {
   name: string
   addresses: string[]
@@ -96,22 +78,14 @@ export interface PreviewView {
   confirmValues: string[]
   team: string[]
   outside: string[]
-  erase: GroupView[]
-  erasedCounts: string[]
-  keptCounts: string[]
-  review: GroupView[]
-  reviewCut: string | null
+  /** One line per record type to erase, the person's contacts and addresses first. */
+  erased: string[]
+  /** One line per kept record type. */
+  kept: string[]
+  cleared: string | null
   blockers: string[]
   queued: string | null
 }
-
-const noteOf = (type: string): string =>
-  type === 'deals' || type === 'companies'
-    ? 'Edit or delete it yourself; an edit leaves its earlier values in its history.'
-    : 'Another record refers to it, so it stays.'
-
-const cutNote = (truncated: boolean, listed: number, total: number | undefined, rest: string): string | null =>
-  truncated ? `Only the first ${listed} of ${total} are listed; ${rest}` : null
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
@@ -119,31 +93,9 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const shownAddress = (i: { kind: string; value: string }): string =>
   i.kind === 'email' ? i.value : `${i.value} (${i.kind})`
 
-export function buildPreviewView(preview: ErasurePreview, marks: Marks): PreviewView {
+export function buildPreviewView(preview: ErasurePreview): PreviewView {
   const { counts, person, blockers, queued_ahead: queued } = preview
   const values = person.identities.map((i) => i.value)
-  const item = (
-    type: string,
-    id: string,
-    title: string | null,
-    may: boolean,
-    marked: ReadonlySet<string>,
-    reasons: string[] = [],
-    note: string | null = null,
-  ): ItemView => {
-    const key = markKey({ type, id })
-    return { id, key, title: title ?? '(no title)', choosable: may, reasons, note, marked: marked.has(key) }
-  }
-  const erasedCounts = [
-    [counts.participants, (n: number) => `Participant entries removed: ${n}`],
-    [counts.links, (n: number) => `Links removed: ${n}`],
-    [
-      counts.blocked_senders,
-      (n: number) =>
-        `Blocked-sender entries: ${n}. Their block is erased too, so mail from that address is captured again.`,
-    ],
-    [counts.anchored_requests, (n: number) => `Action requests that stop naming their contact: ${n}`],
-  ] as const
   const ahead = [
     queued.purges ? plural(queued.purges, 'mailbox removal', 'mailbox removals') : null,
     queued.erasures ? plural(queued.erasures, 'erasure', 'erasures') : null,
@@ -154,36 +106,9 @@ export function buildPreviewView(preview: ErasurePreview, marks: Marks): Preview
     confirmValues: values.length > 0 ? values : [person.contact_id],
     team: preview.team.map(shownAddress),
     outside: preview.outside.map((i) => (i.contact_name ? `${shownAddress(i)}, ${i.contact_name}` : shownAddress(i))),
-    erase: preview.erase.map((l) => ({
-      type: l.type,
-      label: TYPE_LABELS[l.type] ?? l.type,
-      items: l.items.map((i) => item(l.type, i.id, i.title, i.keepable, marks.keep)),
-      cut: cutNote(l.truncated, l.items.length, counts[`erase_${l.type}`], 'the others are erased too.'),
-    })),
-    erasedCounts: erasedCounts.flatMap(([n, line]) => (n ? [line(n)] : [])),
-    keptCounts: [
-      `Conversations with others: ${preview.keep_counts.threads}`,
-      `Logged interactions with others: ${preview.keep_counts.interactions}`,
-      `Action requests naming them: ${preview.keep_counts.action_requests}`,
-      `Action executions naming them: ${preview.keep_counts.action_executions}`,
-    ],
-    review: preview.review.map((l) => ({
-      type: l.type,
-      label: TYPE_LABELS[l.type] ?? l.type,
-      items: l.items.map((i) =>
-        item(
-          l.type,
-          i.id,
-          i.title,
-          i.erasable,
-          marks.erase,
-          i.reasons.map((r) => REASONS[r]),
-          i.erasable ? null : noteOf(l.type),
-        ),
-      ),
-      cut: cutNote(l.truncated, l.items.length, counts[`review_${l.type}`], 'the others stay.'),
-    })),
-    reviewCut: preview.review_truncated ? 'Not every record to review is listed.' : null,
+    erased: typeLines(counts.erase, ['contacts', 'identities']),
+    kept: typeLines(counts.keep),
+    cleared: clearedLine(counts.cleared),
     blockers: [
       ...blockers.archived_references.map(
         (r) =>
@@ -213,10 +138,9 @@ export interface PastRow {
   date: string
   status: 'Queued' | 'Done'
   by: 'You' | 'Another owner'
-  kept: number
 }
 
-/** 880.6: ids only, so nothing here names the person; no other read is made for names. */
+/** 880.6, 921.30: date, by whom and status; ids only, so nothing here names the person, and no other read is made for names. */
 export function buildPastRows(
   records: readonly ErasureRecord[],
   userId: string,
@@ -227,6 +151,5 @@ export function buildPastRows(
     date: formatDate(r.created_at),
     status: STATUS_TEXT[r.status],
     by: r.created_by === userId ? 'You' : 'Another owner',
-    kept: r.kept.length,
   }))
 }

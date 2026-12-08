@@ -3,9 +3,10 @@ import { clerkUser, mintClerkToken } from '@vibase/api/test/clerk'
 import { bootstrapD1, clerkKit, composeD1Worker, openWorkerD1, type ClerkKit, type WorkerD1 } from '../../test/kit.js'
 import { LEFT_TO_YOU, OUT_OF_REACH } from '../../../../api/src/erasures/descriptions.js'
 import { createApi } from '../session/api.js'
-import { buildPastRows, buildPreviewView, requestBody, NO_MARKS, OUT_OF_REACH_TEXT } from './view-model.js'
+import { buildPastRows, buildPreviewView, LEFT_TO_YOU_TEXT, OUT_OF_REACH_TEXT, requestBody } from './view-model.js'
 
-// [[CORE880]] group 2 ([[CORE875]] D26): the page's API client and view model over the REAL composed Worker on D1, as the owner and as a member.
+// [[CORE880]] group 2 ([[CORE875]] D26) and [[CORE921]] group 4: the page's API client and view model over the REAL composed Worker on D1, as the owner and
+// as a member. The preview is counts; the request carries no selection.
 let w: WorkerD1
 let ck: ClerkKit
 let worker: ReturnType<typeof composeD1Worker>
@@ -35,7 +36,6 @@ const post = async (path: string, body: unknown) => {
 
 let contactId: string
 let noteId: string
-let dealId: string
 beforeEach(async () => {
   await w.reset()
   await w.d1.prepare('drop table if exists d1_migrations').run()
@@ -57,7 +57,7 @@ beforeEach(async () => {
   const stage = (
     await post('/meta/v1/pipeline-stages', { pipeline_id: pipeline, name: 'New', kind: 'open', position: 1 })
   ).id
-  dealId = (await post('/api/v1/deals', { name: 'Kept deal', stage_id: stage })).id
+  const dealId = (await post('/api/v1/deals', { name: 'Kept deal', stage_id: stage })).id
   await post('/api/v1/associations', { a_type: 'deals', a_id: dealId, b_type: 'contacts', b_id: contactId })
 })
 
@@ -84,45 +84,32 @@ describe('erasures over real responses', () => {
     const seen = await api.erasurePreview(contactId)
     expect(seen.status).toBe(200)
     const preview = seen.body!
-    const view = buildPreviewView(preview, NO_MARKS)
+    const view = buildPreviewView(preview)
     expect(view.name).toBe('Penelope Vanish')
     expect(view.addresses).toEqual(['penelope@elsewhere.test'])
     expect(view.confirmValues).toEqual(['penelope@elsewhere.test'])
-    const erase = Object.fromEntries(view.erase.map((g) => [g.type, g.items.map((i) => [i.title, i.choosable])]))
-    expect(erase.notes).toEqual([['About her only', true]])
-    expect(erase.contacts).toEqual([['Penelope Vanish', false]])
-    const review = Object.fromEntries(view.review.map((g) => [g.type, g.items]))
-    expect(review.deals).toEqual([
-      expect.objectContaining({
-        title: 'Kept deal',
-        choosable: false,
-        reasons: ['linked to them'],
-        note: expect.stringContaining('Edit or delete it yourself'),
-      }),
-    ])
-    expect(view.erasedCounts).toContain('Links removed: 2')
-    expect(view.keptCounts).toHaveLength(4)
+    // Non-zero types only, the person's contact and address first; the note linked only to them goes, the deal stays.
+    expect(view.erased).toEqual(['Contacts: 1', 'Addresses: 1', 'Notes: 1'])
+    expect(view.kept).toEqual(['Deals: 1'])
+    expect(view.cleared).toBe('Taken out of what is kept: 2 links')
     expect(view.blockers).toEqual([])
     expect(view.queued).toBeNull()
 
-    const wrong = await api.createErasure(requestBody(preview, NO_MARKS, 'someone@elsewhere.test'))
+    const wrong = await api.createErasure(requestBody(preview, 'someone@elsewhere.test'))
     expect([wrong.status, wrong.code]).toEqual([400, 'confirmation_mismatch'])
     // The preview's counts compared by the server, and a refusal that carries the new preview.
+    const body = requestBody(preview, 'penelope@elsewhere.test')
     const stale = await api.createErasure({
-      ...requestBody(preview, NO_MARKS, 'penelope@elsewhere.test'),
-      expected_counts: { ...preview.counts, links: 99 },
+      ...body,
+      expected_counts: { ...body.expected_counts, cleared: { ...body.expected_counts.cleared, links: 99 } },
     })
     expect([stale.status, stale.code]).toEqual([409, 'preview_changed'])
     expect(stale.preview!.counts).toEqual(preview.counts)
-    const unlisted = await api.createErasure({
-      ...requestBody(preview, NO_MARKS, 'penelope@elsewhere.test'),
-      erase: [{ type: 'deals', id: dealId }],
-    })
-    expect([unlisted.status, unlisted.code]).toEqual([400, 'invalid_selection'])
-    expect(unlisted.entries).toEqual([{ list: 'erase', type: 'deals', id: dealId }])
+    // A selection is no longer taken.
+    const selected = await api.createErasure({ ...body, keep: [{ type: 'notes', id: noteId }] } as never)
+    expect([selected.status, selected.code]).toEqual([400, 'validation_error'])
 
-    const marks = { keep: new Set([`notes:${noteId}`]), erase: new Set<string>() }
-    const created = await api.createErasure(requestBody(preview, marks, 'PENELOPE@ELSEWHERE.TEST'))
+    const created = await api.createErasure(requestBody(preview, 'PENELOPE@ELSEWHERE.TEST'))
     expect(created.status).toBe(202)
     const got = await api.erasure(created.body!.id)
     expect(got.body).toEqual(created.body)
@@ -130,7 +117,7 @@ describe('erasures over real responses', () => {
     expect(listed.status).toBe(200)
     const me = (await api.me()).body!
     expect(buildPastRows(listed.body!, me.user!.id, (iso) => iso.slice(0, 10))).toEqual([
-      { id: created.body!.id, date: created.body!.created_at.slice(0, 10), status: 'Queued', by: 'You', kept: 1 },
+      { id: created.body!.id, date: created.body!.created_at.slice(0, 10), status: 'Queued', by: 'You' },
     ])
   })
 
@@ -138,13 +125,17 @@ describe('erasures over real responses', () => {
     const api = callerApi('member')
     for (const r of [
       await api.erasurePreview(contactId),
-      await api.createErasure({ contact_id: contactId, confirm: 'x', keep: [], erase: [], expected_counts: {} }),
+      await api.createErasure({
+        contact_id: contactId,
+        confirm: 'x',
+        expected_counts: { erase: {}, keep: {}, cleared: {} },
+      }),
     ])
       expect([r.status, r.code]).toEqual([403, 'owner_required'])
   })
 
-  it('the page’s copy of what is out of reach is the API’s own text, and its reminder names what the API names', () => {
+  it('the page’s copies of D25 and D30 equal the API’s own text', () => {
     expect(OUT_OF_REACH_TEXT).toBe(OUT_OF_REACH)
-    expect(LEFT_TO_YOU).toContain('Left to you')
+    expect(LEFT_TO_YOU_TEXT).toBe(LEFT_TO_YOU)
   })
 })

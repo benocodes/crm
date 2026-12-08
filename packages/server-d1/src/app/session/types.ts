@@ -138,10 +138,14 @@ export interface SessionSeam {
   profileUrl(): string | null
 }
 
-// [[CORE880]]: the erasure operations' answers, as much as the page reads ([[CORE875]] D11, D19).
-export interface ErasureEntry {
-  type: string
-  id: string
+// [[CORE880]], [[CORE921]]: the erasure operations' answers, as much as the page reads ([[CORE875]] D11 and D19 as amended). The browser bundle never imports
+// `@vibase/api`, so these are written by hand.
+
+/** D11's counts (921.6): a number per record type to erase and to keep, and what is cleared from what is kept. */
+export interface ErasureCounts {
+  erase: Record<string, number>
+  keep: Record<string, number>
+  cleared: Record<string, number>
 }
 
 export interface ErasurePreview {
@@ -152,15 +156,7 @@ export interface ErasurePreview {
   }
   team: { identity_id: string; kind: string; value: string }[]
   outside: { identity_id: string; kind: string; value: string; contact_name: string | null }[]
-  erase: { type: string; items: { id: string; title: string | null; keepable: boolean }[]; truncated: boolean }[]
-  keep_counts: { threads: number; interactions: number; action_requests: number; action_executions: number }
-  review: {
-    type: string
-    items: { id: string; reasons: ('participant' | 'linked')[]; erasable: boolean; title: string | null }[]
-    truncated: boolean
-  }[]
-  review_truncated: boolean
-  counts: Record<string, number>
+  counts: ErasureCounts
   blockers: {
     archived_references: { object: string; field: string; count: number }[]
     connections: { identity_id: string; connection_id: string }[]
@@ -171,17 +167,15 @@ export interface ErasurePreview {
 export interface ErasureRecord {
   id: string
   status: 'queued' | 'done'
-  kept: ErasureEntry[]
   created_by: string
   created_at: string
 }
 
+/** 921.9: exactly these three fields; any other is refused. */
 export interface ErasureRequest {
   contact_id: string
   confirm: string
-  keep: ErasureEntry[]
-  erase: ErasureEntry[]
-  expected_counts: Record<string, number>
+  expected_counts: ErasureCounts
 }
 
 export interface ContactMatch {
