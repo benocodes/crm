@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { uuidv7, type D1Binding } from '@vibase/storage'
+import type { ObjectDeclaration } from '../custom/declaration.js'
 import { createVibaseRegistry } from '../operations.js'
 import { deriveTools } from '../mcp/tools.js'
 import { proposableOperations } from '../proposal.js'
@@ -7,17 +8,24 @@ import { createApp } from '../rest/app.js'
 import { coldStorage } from '../test/storage.js'
 import { fakeUserAuthenticator, mintTestUserToken } from '../test/user-auth.js'
 import { AT, EXTEND, OBJECTS, openErasureKit, sorted, type ErasureKit } from '../test/erasure-kit.js'
-import type { ErasureClassification } from './classify.js'
 
-// [[CORE885]] groups 2 to 5 ([[CORE875]] D11, 875.75, 885.4 to 885.9): `erasures.preview` over REST on a real D1. Who may call it, with real tokens, is `erasure-access.test.ts` (server-d1).
+// [[CORE885]] groups 2 to 5 and [[CORE921]] groups 1 and 2 ([[CORE875]] D8 and D11 as amended, 921.4, 921.6 to 921.8): `erasures.preview` over REST on a
+// real D1, as counts by type and no lists. Who may call it, with real tokens, is `erasure-access.test.ts` (server-d1).
 const PATH = 'https://vibase.test/meta/v1/erasures/preview'
+/** The kit's extension fields, and a reference on deals, so a deal can be both linked to the person and name them. */
+const FIELDS = { ...EXTEND, deals: { contact__c: { kind: 'reference' as const, target: 'contacts' } } }
+/** The kit's objects, and one that is declared and never has a row. */
+const DECLARED: Record<string, ObjectDeclaration> = {
+  ...OBJECTS,
+  spare__c: { fields: { label: { kind: 'text' } } },
+}
 
 let kit: ErasureKit
 beforeAll(async () => {
-  kit = await openErasureKit(OBJECTS, EXTEND, {
+  kit = await openErasureKit(DECLARED, FIELDS, {
     // What an earlier schema file also had, now archived.
-    objects: { ...OBJECTS, old__c: { fields: { who: { kind: 'reference', target: 'contacts' } } } },
-    extend: EXTEND,
+    objects: { ...DECLARED, old__c: { fields: { who: { kind: 'reference', target: 'contacts' } } } },
+    extend: FIELDS,
   })
 }, 60_000)
 afterAll(() => kit.close())
@@ -25,7 +33,7 @@ beforeEach(async () => {
   await kit.reset()
 })
 
-const composition = () => ({ definitions: kit.definitions.definitions, extend: EXTEND })
+const composition = () => ({ definitions: kit.definitions.definitions, extend: FIELDS })
 const registry = () => createVibaseRegistry(composition())
 const appOver = (binding: () => D1Binding) =>
   createApp({ storage: binding, userAuthenticator: fakeUserAuthenticator(), ...composition() })
@@ -51,45 +59,40 @@ async function answer(contactId: string, binding?: D1Binding) {
   return res.body
 }
 
-interface Group {
-  type: string
-  items: { id: string }[]
-  truncated: boolean
-}
-const group = (groups: Group[], type: string) => groups.find((g) => g.type === type)!
-const typesOf = (groups: Group[]) => groups.map((g) => g.type)
-
-/** Every record the classifier says is erased, as the wire lists it: by type, then id. */
-function eraseOf(c: ErasureClassification) {
-  const item = (type: string, id: string, keepable: boolean) => ({ type, id, keepable })
-  const all = [
-    ...c.always.contacts.map((id) => item('contacts', id, false)),
-    ...c.always.identities.map((id) => item('identities', id, false)),
-    ...c.always.custom_records.map((r) => item(r.type, r.id, false)),
-    ...c.unless_kept.threads.map((id) => item('threads', id, true)),
-    ...c.unless_kept.interactions.map((id) => item('interactions', id, true)),
-    ...c.unless_kept.notes.map((id) => item('notes', id, true)),
-    ...c.unless_kept.tasks.map((id) => item('tasks', id, true)),
-    ...c.unless_kept.custom_records.map((r) => item(r.type, r.id, true)),
-  ]
-  return sorted([...new Set(all.map((i) => i.type))]).map((type) => ({
-    type,
-    truncated: false,
-    items: all
-      .filter((i) => i.type === type)
-      .sort((a, b) => (a.id < b.id ? -1 : 1))
-      .map(({ id, keepable }) => ({ id, title: c.titles[`${type}:${id}`] ?? null, keepable })),
-  }))
-}
-const reviewOf = (c: ErasureClassification) =>
-  sorted([...new Set(c.review.map((r) => r.type))]).map((type) => ({
-    type,
-    truncated: false,
-    items: c.review
-      .filter((r) => r.type === type)
-      .sort((a, b) => (a.id < b.id ? -1 : 1))
-      .map(({ id, reasons, erasable, title }) => ({ id, reasons, erasable, title })),
-  }))
+/** D11's zero-filled types, the declared custom objects included, in the wire's order. */
+const ERASE_TYPES = [
+  'contacts',
+  'identities',
+  'threads',
+  'interactions',
+  'notes',
+  'tasks',
+  'contracts__c',
+  'projects__c',
+  'spare__c',
+]
+const KEEP_TYPES = [
+  'threads',
+  'interactions',
+  'deals',
+  'companies',
+  'notes',
+  'tasks',
+  'action_requests',
+  'action_executions',
+  'contracts__c',
+  'projects__c',
+  'spare__c',
+]
+const CLEARED = ['participants', 'links', 'blocked_senders', 'anchored_requests', 'references_to_null']
+const zeros = (keys: readonly string[]) => Object.fromEntries(keys.map((k) => [k, 0]))
+type Counts = { erase: Record<string, number>; keep: Record<string, number>; cleared: Record<string, number> }
+/** The counts of a person with one contact and one address and nothing else, with `over` laid on. */
+const countsWith = (over: Partial<Counts> = {}): Counts => ({
+  erase: { ...zeros(ERASE_TYPES), contacts: 1, identities: 1, ...over.erase },
+  keep: { ...zeros(KEEP_TYPES), ...over.keep },
+  cleared: { ...zeros(CLEARED), ...over.cleared },
+})
 
 /** One person with something in every category, and a second one with the two blockers. */
 async function seedEverything() {
@@ -98,19 +101,19 @@ async function seedEverything() {
   const mine = await kit.identity('ann@x.test', { contact_id: person })
   const bob = await kit.contact('Bob')
   await kit.identity('bob@other.test', { contact_id: bob })
-  const shared = await kit.mail(['ann@x.test', 'bob@other.test'], { subject: 'Shared' })
-  const private_ = await kit.mail(['ann@x.test', 'owner@vibase.test'], { subject: 'Private' })
-  const lunch = await kit.logged([mine, own], { summary: 'Lunch with Ann' })
+  await kit.mail(['ann@x.test', 'bob@other.test'], { subject: 'Shared' })
+  await kit.mail(['ann@x.test', 'owner@vibase.test'], { subject: 'Private' })
+  await kit.logged([mine, own], { summary: 'Lunch with Ann' })
   const note = await kit.note({ title: 'About Ann' })
   await kit.link(['contacts', person], ['notes', note])
   const task = await kit.task({ title: 'Call Ann' })
   await kit.link(['contacts', person], ['tasks', task])
-  const contract = await kit.custom('contracts__c', { title: 'Signed', signer: person })
-  const project = await kit.custom('projects__c', { title: 'Hers', contact: person })
+  await kit.custom('contracts__c', { title: 'Signed', signer: person })
+  await kit.custom('projects__c', { title: 'Hers', contact: person })
   const deal = await kit.deal('Big deal')
   await kit.link(['contacts', person], ['deals', deal])
   const acme = await kit.company('Acme')
-  const nulled = await kit.custom('projects__c', { title: 'Acme build', contact: person, company: acme })
+  await kit.custom('projects__c', { title: 'Acme build', contact: person, company: acme })
   await kit.blocked('ann@x.test')
   await kit.request({ contact_id: person })
   await kit.execution({ resolution: { to: 'ann@x.test' } })
@@ -129,123 +132,54 @@ async function seedEverything() {
     })
   ).id as string
   await kit.custom('old__c', { who: second })
-  return {
-    own,
-    person,
-    second,
-    mailbox,
-    connection,
-    shared,
-    private_,
-    lunch,
-    note,
-    task,
-    contract,
-    project,
-    deal,
-    nulled,
-  }
+  return { person, second, mailbox, connection }
 }
 
-describe('the answer (D11)', () => {
-  it('each wire field is the classifier’s answer for the same database, for a person with every category', async () => {
+describe('the answer (D11 as amended)', () => {
+  it('the person, team, outside, counts, blockers and queued_ahead, and nothing else', async () => {
     const s = await seedEverything()
     const c = await kit.classify(s.person)
     const body = await answer(s.person)
 
-    expect(Object.keys(body)).toEqual([
-      'person',
-      'team',
-      'outside',
-      'erase',
-      'keep_counts',
-      'review',
-      'review_truncated',
-      'counts',
-      'blockers',
-      'queued_ahead',
-    ])
+    expect(Object.keys(body)).toEqual(['person', 'team', 'outside', 'counts', 'blockers', 'queued_ahead'])
+    expect(Object.keys(body.counts)).toEqual(['erase', 'keep', 'cleared'])
     expect(body.person).toEqual(c.person)
     expect(body.team).toEqual(c.team)
     expect(body.outside).toEqual(c.outside)
     expect(body.team.map((t: any) => t.value)).toEqual(['owner@vibase.test'])
     expect(body.outside.map((o: any) => [o.value, o.contact_name])).toEqual([['bob@other.test', 'Bob']])
-    expect(body.erase).toEqual(eraseOf(c))
-    expect(body.review).toEqual(reviewOf(c))
-    expect(body.review_truncated).toBe(false)
-    expect(body.keep_counts).toEqual(c.kept_counts)
-    expect(body.keep_counts).toEqual({ threads: 1, interactions: 0, action_requests: 1, action_executions: 1 })
     expect(body.blockers).toEqual(c.blockers)
     expect(body.blockers).toEqual({ archived_references: [], connections: [] })
     expect(body.queued_ahead).toEqual({ purges: 0, erasures: 0 })
-
-    // What each seeded record is, by name.
-    expect(typesOf(body.erase)).toEqual([
-      'contacts',
-      'contracts__c',
-      'identities',
-      'interactions',
-      'notes',
-      'projects__c',
-      'tasks',
-      'threads',
-    ])
-    const listed = Object.fromEntries(
-      body.erase.map((g: any) => [g.type, g.items.map((i: any) => [i.id, i.title, i.keepable])]),
+    // The zero-filled types in D11's order, a declared object with no row included.
+    expect(Object.keys(body.counts.erase)).toEqual(ERASE_TYPES)
+    expect(Object.keys(body.counts.keep)).toEqual(KEEP_TYPES)
+    expect(Object.keys(body.counts.cleared)).toEqual(CLEARED)
+    expect(body.counts).toEqual(
+      countsWith({
+        erase: { threads: 1, interactions: 1, notes: 1, tasks: 1, contracts__c: 1, projects__c: 1 },
+        keep: { threads: 1, deals: 1, projects__c: 1, action_requests: 1, action_executions: 1 },
+        // The kept project's reference only: the erased project's goes with its row (921.7).
+        cleared: { participants: 3, links: 3, blocked_senders: 1, anchored_requests: 1, references_to_null: 1 },
+      }),
     )
-    expect(listed.contracts__c).toEqual([[s.contract, 'Signed', false]])
-    expect(listed.threads).toEqual([[s.private_.threadId, 'Private', true]])
-    expect(listed.interactions).toEqual([[s.lunch, 'Lunch with Ann', true]])
-    expect(listed.notes).toEqual([[s.note, 'About Ann', true]])
-    expect(listed.tasks).toEqual([[s.task, 'Call Ann', true]])
-    expect(listed.projects__c).toEqual([[s.project, 'Hers', true]])
-    expect(listed.contacts).toEqual([[s.person, 'Ann', false]])
-    expect(listed.identities.map((i: any) => i.slice(1))).toEqual([['ann@x.test', false]])
-    expect(body.review).toEqual([
-      {
-        type: 'deals',
-        truncated: false,
-        items: [{ id: s.deal, reasons: ['linked'], erasable: false, title: 'Big deal' }],
-      },
-      {
-        type: 'messages',
-        truncated: false,
-        items: [{ id: s.shared.messageId, reasons: ['participant'], erasable: true, title: 'Shared' }],
-      },
-      {
-        type: 'projects__c',
-        truncated: false,
-        items: [{ id: s.nulled, reasons: ['linked'], erasable: true, title: 'Acme build' }],
-      },
+    // No titles anywhere: what the seed named its records is not in the answer.
+    const text = JSON.stringify(body)
+    for (const title of [
+      'Shared',
+      'Private',
+      'Lunch with Ann',
+      'About Ann',
+      'Call Ann',
+      'Signed',
+      'Hers',
+      'Big deal',
+      'Acme build',
     ])
-    expect(body.counts).toEqual({
-      erase_contacts: 1,
-      erase_identities: 1,
-      erase_threads: 1,
-      erase_interactions: 1,
-      erase_notes: 1,
-      erase_tasks: 1,
-      erase_contracts__c: 1,
-      erase_projects__c: 1,
-      review_deals: 1,
-      review_messages: 1,
-      review_projects__c: 1,
-      review_reason_participant: 1,
-      review_reason_linked: 2,
-      participants: 3,
-      links: 3,
-      blocked_senders: 1,
-      anchored_requests: 1,
-      // The nulled record's reference, and the D5 project's, which is nulled if the owner keeps it.
-      references_to_null: 2,
-      keep_threads: 1,
-      keep_interactions: 0,
-      keep_action_requests: 1,
-      keep_action_executions: 1,
-    })
+      expect(text).not.toContain(title)
   })
 
-  it('the blockers of a person with an archived reference and a connection are listed as the classifier returns them', async () => {
+  it('the blockers of a person with an archived reference and a connection are as the classifier returns them', async () => {
     const s = await seedEverything()
     const c = await kit.classify(s.second)
     const body = await answer(s.second)
@@ -254,7 +188,6 @@ describe('the answer (D11)', () => {
       archived_references: [{ object: 'old__c', field: 'who', count: 1 }],
       connections: [{ identity_id: s.mailbox, connection_id: s.connection }],
     })
-    expect(body.erase).toEqual(eraseOf(c))
   })
 
   it.each([
@@ -286,7 +219,159 @@ describe('the answer (D11)', () => {
   })
 })
 
-/** A person with `n` notes of their own (D5) and `n` linked deals (review). */
+// [[CORE921]] group 1: each erase and keep type and each cleared key, on a person with one contact and one address; every other number is countsWith's.
+describe('counts by rule (921.4, 921.6, 921.7)', () => {
+  const PERSON = 'ann@x.test'
+  const OUTSIDER = 'bob@other.test'
+  const OWNER = 'owner@vibase.test'
+  interface Seeded {
+    person: string
+    mine: string
+    own: string
+  }
+  async function seeded(): Promise<Seeded> {
+    const { own } = await kit.reset()
+    const person = await kit.contact('Ann')
+    const mine = await kit.identity(PERSON, { contact_id: person })
+    return { person, mine, own }
+  }
+
+  it.each<[string, (s: Seeded) => Promise<unknown>, Partial<Counts>]>([
+    // ---- erase ----
+    ['erase.contacts: a contact merged into them', (s) => kit.merged(s.person, 'Ann old'), { erase: { contacts: 2 } }],
+    [
+      'erase.identities: a second address',
+      (s) => kit.identity('ann.home@x.test', { contact_id: s.person }),
+      { erase: { identities: 2 } },
+    ],
+    [
+      'erase.threads: two conversations only with the team, one of three messages, each counted once',
+      async () => {
+        const first = await kit.mail([PERSON, OWNER])
+        await kit.mail([OWNER, PERSON], { reply: first })
+        await kit.mail([PERSON, OWNER], { reply: first })
+        await kit.mail([PERSON, OWNER])
+      },
+      { erase: { threads: 2 }, cleared: { participants: 4 } },
+    ],
+    [
+      'erase.interactions: a logged interaction only with the team',
+      (s) => kit.logged([s.mine, s.own]),
+      { erase: { interactions: 1 }, cleared: { participants: 1 } },
+    ],
+    [
+      'erase.notes: a note linked only to them',
+      async (s) => kit.link(['contacts', s.person], ['notes', await kit.note()]),
+      { erase: { notes: 1 }, cleared: { links: 1 } },
+    ],
+    [
+      'erase.tasks: a task linked only to them',
+      async (s) => kit.link(['contacts', s.person], ['tasks', await kit.task()]),
+      { erase: { tasks: 1 }, cleared: { links: 1 } },
+    ],
+    [
+      'erase.contracts__c: a record that requires their contact (D4)',
+      (s) => kit.custom('contracts__c', { signer: s.person }),
+      { erase: { contracts__c: 1 } },
+    ],
+    [
+      'erase.projects__c, whose reference to them is not counted as nulled: its only pointer is them (D5)',
+      (s) => kit.custom('projects__c', { contact: s.person }),
+      { erase: { projects__c: 1 } },
+    ],
+    // ---- keep ----
+    [
+      'keep.threads: a conversation with others counts once, though three of its messages involve them',
+      async () => {
+        const first = await kit.mail([PERSON, OUTSIDER])
+        await kit.mail([OUTSIDER, PERSON], { reply: first })
+        await kit.mail([PERSON, OUTSIDER], { reply: first })
+      },
+      { keep: { threads: 1 }, cleared: { participants: 3 } },
+    ],
+    [
+      'keep.interactions: a logged interaction with others',
+      async (s) => kit.logged([s.mine, await kit.identity(OUTSIDER)]),
+      { keep: { interactions: 1 }, cleared: { participants: 1 } },
+    ],
+    [
+      'keep.deals: a deal both linked to them and naming them counts once',
+      async (s) => {
+        const deal = await kit.deal('Renewal', { contact__c: s.person })
+        await kit.link(['contacts', s.person], ['deals', deal])
+      },
+      { keep: { deals: 1 }, cleared: { links: 1, references_to_null: 1 } },
+    ],
+    [
+      'keep.companies: a company linked to them',
+      async (s) => kit.link(['contacts', s.person], ['companies', await kit.company('Acme')]),
+      { keep: { companies: 1 }, cleared: { links: 1 } },
+    ],
+    [
+      'keep.notes: a note linked to them and to a company',
+      async (s) => {
+        const note = await kit.note()
+        await kit.link(['contacts', s.person], ['notes', note])
+        await kit.link(['companies', await kit.company('Acme')], ['notes', note])
+      },
+      { keep: { notes: 1 }, cleared: { links: 1 } },
+    ],
+    [
+      'keep.tasks: a task naming them and a company',
+      async (s) => kit.task({ contact__c: s.person, company__c: await kit.company('Acme') }),
+      { keep: { tasks: 1 }, cleared: { references_to_null: 1 } },
+    ],
+    [
+      'keep.action_requests: a request anchored on their contact',
+      (s) => kit.request({ contact_id: s.person }),
+      { keep: { action_requests: 1 }, cleared: { anchored_requests: 1 } },
+    ],
+    [
+      'keep.action_executions: an execution naming their address',
+      () => kit.execution({ resolution: { to: PERSON } }),
+      { keep: { action_executions: 1 } },
+    ],
+    [
+      'keep.contracts__c: a record signed by someone else and linked to them',
+      async (s) =>
+        kit.link(
+          ['contacts', s.person],
+          ['contracts__c', await kit.custom('contracts__c', { signer: await kit.contact('Bob') })],
+        ),
+      { keep: { contracts__c: 1 }, cleared: { links: 1 } },
+    ],
+    [
+      'keep.projects__c: a record naming them and a company',
+      async (s) => kit.custom('projects__c', { contact: s.person, company: await kit.company('Acme') }),
+      { keep: { projects__c: 1 }, cleared: { references_to_null: 1 } },
+    ],
+    [
+      'keep.tags: a type D11 does not list appears once it is not zero',
+      async (s) => kit.link(['contacts', s.person], ['tags', await kit.tag('VIP')]),
+      { keep: { tags: 1 }, cleared: { links: 1 } },
+    ],
+    // ---- cleared ----
+    [
+      'cleared.blocked_senders: a block on their address',
+      () => kit.blocked(PERSON),
+      { cleared: { blocked_senders: 1 } },
+    ],
+  ])('%s', async (_name, seed, expected) => {
+    const s = await seeded()
+    await seed(s)
+    const body = await answer(s.person)
+    expect(body.counts).toEqual(countsWith(expected))
+  })
+
+  it('a declared custom object with no records is 0 in both maps', async () => {
+    const s = await seeded()
+    await kit.custom('projects__c', { contact: s.person })
+    const { counts } = await answer(s.person)
+    expect([counts.erase.spare__c, counts.keep.spare__c]).toEqual([0, 0])
+  })
+})
+
+/** A person with `n` notes of their own (D5) and `n` linked deals (kept). */
 async function seedMany(n: number) {
   await kit.reset()
   const person = await kit.contact('Ann')
@@ -317,89 +402,35 @@ async function seedMany(n: number) {
   )
   return { person, notes: sorted(notes), deals: sorted(deals) }
 }
-const ids = (g: Group) => g.items.map((i) => i.id)
 
-describe('the cut and the counts (875.75)', () => {
-  it('lists the lowest 500 ids of a type, flags it, and counts all 501', async () => {
+// [[CORE921]] group 2 (921.8): no item lists, no titles and no cut, whatever the person holds.
+describe('no lists, whatever the size (921.8)', () => {
+  /** The answer with every id and every number blanked: what is left is its shape and its words. */
+  const shapeOf = (body: unknown) =>
+    JSON.stringify(body)
+      .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<id>')
+      .replace(/\d+/g, '#')
+
+  it('a person with 501 notes and 501 deals answers counts only, shaped as for two of each', async () => {
+    const few = await answer((await seedMany(2)).person)
     const s = await seedMany(501)
-    const body = await answer(s.person)
-    expect(ids(group(body.erase, 'notes'))).toEqual(s.notes.slice(0, 500))
-    expect(ids(group(body.review, 'deals'))).toEqual(s.deals.slice(0, 500))
-    expect(body.erase.map((g: Group) => [g.type, g.truncated])).toEqual([
-      ['contacts', false],
-      ['notes', true],
-    ])
-    expect(body.review.map((g: Group) => [g.type, g.truncated])).toEqual([['deals', true]])
-    expect(body.review_truncated).toBe(true)
-    expect(body.counts).toMatchObject({
-      erase_notes: 501,
-      review_deals: 501,
-      review_reason_linked: 501,
-      links: 1002,
-    })
-    expect(group(body.erase, 'notes').items.every((i: any) => i.title === 'N' && i.keepable === true)).toBe(true)
-    expect(group(body.review, 'deals').items.every((i: any) => i.title === 'D')).toBe(true)
+    const many = await answer(s.person)
+    expect(many.counts.erase.notes).toBe(501)
+    expect(many.counts.keep.deals).toBe(501)
+    expect(many.counts.cleared.links).toBe(1002)
+    expect(shapeOf(many)).toEqual(shapeOf(few))
+    // No record of the person's is named by id, and no title or list is there.
+    const text = JSON.stringify(many)
+    for (const id of [...s.notes, ...s.deals]) expect(text).not.toContain(id)
+    expect(text).not.toMatch(/"title"|"items"|"truncated"|"review"/)
   })
 
-  it('cuts nothing at exactly 500', async () => {
-    const s = await seedMany(500)
-    const body = await answer(s.person)
-    expect(ids(group(body.erase, 'notes'))).toEqual(s.notes)
-    expect(ids(group(body.review, 'deals'))).toEqual(s.deals)
-    expect([...body.erase, ...body.review].map((g: Group) => g.truncated)).toEqual([false, false, false])
-    expect(body.review_truncated).toBe(false)
-    expect(body.counts).toMatchObject({ erase_notes: 500, review_deals: 500 })
-  })
-
-  it('a person with no records has empty lists beside themself, every count 0 and no flag', async () => {
+  it('a person with no records counts their own contact, and every other number is 0', async () => {
     const person = await kit.contact('Ann')
     const body = await answer(person)
-    expect(body).toMatchObject({ team: [], outside: [], review: [], review_truncated: false })
-    expect(body.erase).toEqual([
-      { type: 'contacts', truncated: false, items: [{ id: person, title: 'Ann', keepable: false }] },
-    ])
-    const { erase_contacts, ...rest } = body.counts
-    expect(erase_contacts).toBe(1)
-    expect(Object.keys(rest).sort()).toEqual(
-      [
-        'anchored_requests',
-        'blocked_senders',
-        'erase_contracts__c',
-        'erase_identities',
-        'erase_interactions',
-        'erase_notes',
-        'erase_projects__c',
-        'erase_tasks',
-        'erase_threads',
-        'keep_action_executions',
-        'keep_action_requests',
-        'keep_interactions',
-        'keep_threads',
-        'links',
-        'participants',
-        'references_to_null',
-        'review_reason_linked',
-        'review_reason_participant',
-      ].sort(),
-    )
-    expect(new Set(Object.values(rest))).toEqual(new Set([0]))
+    expect(body).toMatchObject({ team: [], outside: [] })
+    expect(body.counts).toEqual(countsWith({ erase: { identities: 0 } }))
     expect(body.blockers).toEqual({ archived_references: [], connections: [] })
-  })
-
-  it('reads titles for the listed items only', async () => {
-    const s = await seedMany(501)
-    const { binding, sent } = kit.recording()
-    await answer(s.person, binding)
-    // The one statement that reads titles trims the head of a text.
-    const titles = sent.filter((x) => x.sql.includes('ltrim('))
-    expect(titles).toHaveLength(1)
-    const bound = new Set(
-      titles[0]!.values.flatMap((v) =>
-        typeof v === 'string' && v.startsWith('[') ? (JSON.parse(v) as { id: string }[]).map((r) => r.id) : [],
-      ),
-    )
-    expect(s.notes.filter((id) => bound.has(id))).toEqual(s.notes.slice(0, 500))
-    expect(s.deals.filter((id) => bound.has(id))).toEqual(s.deals.slice(0, 500))
   })
 })
 
@@ -488,6 +519,13 @@ describe('surfaced, not proposable, D1 only', () => {
     expect(tool.op.kind === 'tenant' && tool.op.scope).toEqual({ resource: 'contacts', action: 'write' })
     expect(tool.tool.description).toContain('Requires contacts:write')
     expect(proposableOperations(r).map((o) => o.name)).not.toContain('erasures.preview')
+  })
+
+  it('says kept records may still mention the person, and that the preview counts the custom records that require them (D30)', () => {
+    const description = createVibaseRegistry().get('erasures.preview')!.description
+    expect(description).toContain('Left to you: kept records may still mention the person')
+    expect(description).toContain('and the preview counts them by type')
+    expect(description).not.toContain('lists each one')
   })
 
   it('answers 501 not_implemented on a binding that is not D1', async () => {

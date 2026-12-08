@@ -101,11 +101,10 @@ describe('the subject', () => {
         action_requests: [],
       },
       unless_kept: { threads: [], interactions: [], notes: [], tasks: [], custom_records: [] },
-      kept_counts: { threads: 0, interactions: 0, action_requests: 0, action_executions: 0 },
+      kept_counts: { action_requests: 0, action_executions: 0 },
+      kept: [],
       references_to_null: [],
       blockers: { archived_references: [], connections: [] },
-      review: [],
-      titles: { [`contacts:${a}`]: null },
     })
   })
 })

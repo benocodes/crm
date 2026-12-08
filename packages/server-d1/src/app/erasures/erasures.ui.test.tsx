@@ -7,18 +7,10 @@ import { MemoryRouter } from 'react-router'
 import { App } from '../app.js'
 import type { AppState } from '../state.js'
 import { ErasuresPage } from './erasures.js'
-import {
-  erasureRecord,
-  fakeServer,
-  ME,
-  ok,
-  previewFixture,
-  refusal,
-  type Answer,
-  type PreviewFixture,
-} from './fake-server.js'
+import { countsFixture, erasureRecord, fakeServer, ME, ok, previewFixture, refusal, type Answer } from './fake-server.js'
 
-// [[CORE880]] groups 1 to 5 ([[CORE875]] D26, D30): the erasure page over the real `createApi` and a fake server that logs every request.
+// [[CORE880]] groups 1 to 5 ([[CORE875]] D26, D30) and [[CORE921]] groups 4 and 5 (D26 as amended, 921.13, 921.38): the erasure page over the real
+// `createApi` and a fake server that logs every request. The preview is counts by type: no item, no checkbox, no Keep or Erase mark.
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
@@ -30,7 +22,6 @@ const show = (s: Server, role = 'owner') =>
 const region = (name: string) => screen.getByRole('region', { name })
 const queryRegion = (name: string) => screen.queryByRole('region', { name })
 const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement
-const box = (name: string) => screen.getByRole('checkbox', { name }) as HTMLInputElement
 const noViolations = async () => {
   const results = await axe.run(
     { include: [document.body], exclude: [['[data-aria-hidden]']] },
@@ -66,8 +57,20 @@ const confirmErase = async (user: ReturnType<typeof userEvent.setup>, text = 'ad
   await user.click(eraseButton())
 }
 const OWNERS_ONLY = 'Only workspace owners can erase a person'
+/** The lines of a section's lists, in order. */
+const lines = (name: string) =>
+  within(region(name))
+    .queryAllByRole('listitem')
+    .map((li) => li.textContent)
+/** D26 as amended: nothing on the page offers a choice of items. */
+const noMarks = () => {
+  expect(screen.queryAllByRole('checkbox')).toEqual([])
+  expect(screen.queryByRole('button', { name: /^(Keep|Erase)\b(?!…)/ })).toBeNull()
+  expect(document.body.textContent).not.toMatch(/To review|Keep:|Erase:/)
+}
+/** D30, the API's own text (921.14; `erasures-real.test.ts` holds the page's copy equal to it). */
 const D30 =
-  'Vibase does not search your notes, deals or messages for their name: find and remove mentions of them yourself. Also delete their data in Gmail and your other systems; mail left there can come back. Their do-not-contact setting and any block on their address are erased with them, and so is every custom record that requires their contact.'
+  'Left to you: kept records may still mention the person, and Vibase does not search free text for them, so find and remove mentions of them yourself (in notes, tasks, deals, companies, custom fields and the text of kept messages). Delete the person’s data in Gmail and in every other system that feeds Vibase or holds a copy. Mail left in Gmail can be captured again by a later sync or reconnect, and new mail with them is captured as anyone’s. An opt-out on the contact (do not contact) and a blocked-sender entry for their address are erased with them, so they no longer stop mail or sends. A custom record that requires the person’s contact (a required reference, at any depth) is erased with them, and the preview counts them by type.'
 
 describe('who sees it (group 1)', () => {
   const READY: AppState = {
@@ -204,7 +207,7 @@ describe('a search or preview that fails (group 2)', () => {
 })
 
 describe('the preview (group 2)', () => {
-  it('choosing a result runs erasures.preview and renders every section', async () => {
+  it('choosing a result runs erasures.preview and renders every section, as counts by type', async () => {
     const s = fakeServer()
     show(s)
     await toPreview()
@@ -217,45 +220,25 @@ describe('the preview (group 2)', () => {
     expect(outside.textContent).toContain('Quentin')
     expect(outside.textContent).toContain('Mark their address as your own')
 
-    const erase = region('Will be erased')
-    for (const text of ['Contacts', 'Notes', 'Conversations', 'Call her back', 'Only us', '(no title)'])
-      expect(erase.textContent).toContain(text)
-    expect(erase.textContent).toContain('Participant entries removed: 5')
-    expect(erase.textContent).toContain('Links removed: 6')
-    expect(erase.textContent).toContain('Blocked-sender entries: 1. Their block is erased too')
-    expect(erase.textContent).toContain('Action requests that stop naming their contact: 7')
-    // Keep on erase items that may be kept, and only those.
-    expect(
-      within(erase)
-        .getAllByRole('checkbox')
-        .map((c) => c.getAttribute('aria-label')),
-    ).toEqual(['Keep: Call her back', 'Keep: Only us', 'Keep: (no title)'])
-
-    const kept = region('Kept')
-    expect(kept.textContent).toContain('Conversations with others: 3')
-    expect(kept.textContent).toContain('Logged interactions with others: 1')
-    expect(kept.textContent).toContain('Action requests naming them: 2')
-    expect(kept.textContent).toContain('Action executions naming them: 4')
-
-    const review = region('To review')
-    for (const text of ['Big deal', 'Re: lunch', 'Referenced task', 'they took part', 'linked to them'])
-      expect(review.textContent).toContain(text)
-    // Erase only where the preview marks the item erasable.
-    expect(
-      within(review)
-        .getAllByRole('checkbox')
-        .map((c) => c.getAttribute('aria-label')),
-    ).toEqual(['Erase: Re: lunch'])
-    const row = (title: string) => within(review).getByText(title).closest('li') as HTMLElement
-    expect(row('Big deal').textContent).toContain('Edit or delete it yourself')
-    expect(row('Referenced task').textContent).toContain('Another record refers to it, so it stays.')
-    expect(row('Referenced task').textContent).not.toContain('Edit or delete it yourself')
+    // D26: one line per non-zero type, the person's contacts and addresses first, then in the answer's order.
+    expect(lines('Will be erased')).toEqual(['Contacts: 1', 'Addresses: 2', 'Conversations: 2', 'Notes: 1'])
+    const kept = region('Kept, with them removed')
+    expect(kept.textContent).toContain('Kept records may still mention them.')
+    expect(lines('Kept, with them removed')).toEqual([
+      'Conversations: 3',
+      'Logged interactions: 1',
+      'Deals: 1',
+      'Tasks: 1',
+      'Action requests naming them: 2',
+      'Action executions naming them: 4',
+      'Taken out of what is kept: 5 participant entries, 6 links, 1 blocked-sender entry (the block on their address is erased too, so mail from it is captured again), 7 action requests that stop naming their contact, 2 references set to empty',
+    ])
+    noMarks()
 
     expect(region('Before you erase').textContent).toContain(D30)
     expect(region('Before you erase').textContent).toContain('D1 Time Travel')
     expect(screen.queryByRole('region', { name: 'Cannot erase yet' })).toBeNull()
     expect(screen.queryByText(/run first/)).toBeNull()
-    expect(screen.queryByText(/Only the first/)).toBeNull()
     expect(button('Erase…').disabled).toBe(false)
     // D26: no reason field, no block choice, no "allow again".
     expect(screen.queryByRole('textbox')).toBeNull()
@@ -263,28 +246,27 @@ describe('the preview (group 2)', () => {
     await noViolations()
   })
 
-  it('says when a type or the review list is cut, and when other jobs run first', async () => {
-    const base = previewFixture()
+  it('a custom object goes by its name, a type D11 does not list appears once it is not zero, and other jobs that run first are said', async () => {
+    const base = countsFixture()
     const s = fakeServer({
       preview: () =>
-        ok({
-          ...base,
-          erase: base.erase.map((l) => (l.type === 'threads' ? { ...l, truncated: true } : l)),
-          review: base.review.map((l) => (l.type === 'messages' ? { ...l, truncated: true } : l)),
-          review_truncated: true,
-          counts: { ...base.counts, erase_threads: 502, review_messages: 501, blocked_senders: 0 },
-          queued_ahead: { purges: 1, erasures: 2 },
-        }),
+        ok(
+          previewFixture({
+            counts: {
+              erase: { ...base.erase, contracts__c: 3 },
+              keep: { ...base.keep, tags: 2 },
+              cleared: { participants: 0, links: 1, blocked_senders: 0, anchored_requests: 0, references_to_null: 0 },
+            },
+            queued_ahead: { purges: 1, erasures: 2 },
+          }),
+        ),
     })
     show(s)
     await toPreview()
-    expect(region('Will be erased').textContent).toContain(
-      'Only the first 2 of 502 are listed; the others are erased too.',
-    )
-    expect(region('To review').textContent).toContain('Only the first 1 of 501 are listed; the others stay.')
-    expect(region('To review').textContent).toContain('Not every record to review is listed.')
+    expect(lines('Will be erased')).toContain('contracts__c: 3')
+    expect(lines('Kept, with them removed')).toContain('Tags: 2')
+    expect(lines('Kept, with them removed').at(-1)).toBe('Taken out of what is kept: 1 link')
     expect(screen.getByText('Waiting ahead of it: 1 mailbox removal and 2 erasures. They run first.')).toBeTruthy()
-    expect(region('Will be erased').textContent).not.toContain('Blocked-sender')
   })
 
   it('shows each blocker and disables Erase…', async () => {
@@ -329,7 +311,6 @@ describe('the preview (group 2)', () => {
             { identity_id: 'i-x', kind: 'x', value: 'quin', contact_id: null, contact_name: null },
             { identity_id: 'i-g', kind: 'github', value: 'quin', contact_id: null, contact_name: null },
           ],
-          review: [],
         }),
     })
     show(s)
@@ -343,20 +324,20 @@ describe('the preview (group 2)', () => {
     expect(region('Counted as your team').textContent).toContain(
       'None of your own addresses is in their conversations.',
     )
-    expect(region('To review').textContent).toContain('Nothing to review.')
   })
 
-  it('Preview again re-reads and the marks are reset', async () => {
-    const s = fakeServer()
+  it('Preview again re-reads and shows the new counts', async () => {
+    let n = 0
+    const base = countsFixture()
+    const s = fakeServer({
+      preview: () =>
+        ok(previewFixture(++n === 1 ? {} : { counts: { ...base, erase: { ...base.erase, notes: 4 } } })),
+    })
     show(s)
     const user = await toPreview()
-    await user.click(box('Keep: Only us'))
-    await user.click(box('Erase: Re: lunch'))
     await user.click(button('Preview again'))
     await waitFor(() => expect(s.calls('POST /meta/v1/erasures/preview')).toHaveLength(2))
-    await screen.findByRole('region', { name: 'Will be erased' })
-    expect(box('Keep: Only us').checked).toBe(false)
-    expect(box('Erase: Re: lunch').checked).toBe(false)
+    await waitFor(() => expect(lines('Will be erased')).toContain('Notes: 4'))
   })
 
   it('a preview 404 says the contact is gone and returns to search', async () => {
@@ -429,50 +410,23 @@ describe('confirm and the request body (group 3)', () => {
     expect(eraseButton().disabled).toBe(false)
   })
 
-  it('the body is the contact, the text as typed, exactly the marks and the shown preview’s counts', async () => {
+  it('the body is exactly the contact, the text as typed and the shown preview’s counts', async () => {
     const s = fakeServer()
     show(s)
     const user = await toPreview()
-    await user.click(box('Keep: Call her back'))
-    await user.click(box('Keep: Only us'))
-    await user.click(box('Keep: Only us'))
-    await user.click(box('Keep: (no title)'))
-    await user.click(box('Erase: Re: lunch'))
     await confirmErase(user, 'ADA@x.test')
     await screen.findByRole('region', { name: 'Erasure' })
-    expect(s.created()).toEqual([
-      {
-        contact_id: 'c-ada',
-        confirm: 'ADA@x.test',
-        keep: [
-          { type: 'notes', id: 'n-1' },
-          { type: 'threads', id: 't-2' },
-        ],
-        erase: [{ type: 'messages', id: 'm-1' }],
-        expected_counts: previewFixture().counts,
-      },
-    ])
+    expect(s.created()).toEqual([{ contact_id: 'c-ada', confirm: 'ADA@x.test', expected_counts: countsFixture() }])
+    expect(Object.keys(s.created()[0]!)).toEqual(['contact_id', 'confirm', 'expected_counts'])
   })
 })
 
-/** The preview after the person changed: the note is gone, T1 may no longer be kept, T2 and the message stay choosable. */
-function changed(): PreviewFixture {
-  const base = previewFixture()
-  return {
-    ...base,
-    erase: [
-      base.erase[0]!,
-      {
-        type: 'threads',
-        items: [
-          { id: 't-1', title: 'Only us', keepable: false },
-          { id: 't-2', title: null, keepable: true },
-        ],
-        truncated: false,
-      },
-    ],
-    counts: { ...base.counts, erase_notes: 0 },
-  }
+/** The preview after the person changed: a note fewer to erase, a deal more kept. */
+function changed() {
+  const base = countsFixture()
+  return previewFixture({
+    counts: { ...base, erase: { ...base.erase, notes: 0 }, keep: { ...base.keep, deals: 2 } },
+  })
 }
 
 describe('every answer of erasures.create (group 4)', () => {
@@ -480,18 +434,10 @@ describe('every answer of erasures.create (group 4)', () => {
     const s = fakeServer({ create, ...(preview ? { preview } : {}) })
     show(s)
     const user = await toPreview()
-    await user.click(box('Keep: Only us'))
-    await user.click(box('Keep: (no title)'))
-    await user.click(box('Erase: Re: lunch'))
     await confirmErase(user)
     return { s, user }
   }
   const closed = () => waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-  const checkedNames = () =>
-    screen
-      .getAllByRole('checkbox')
-      .filter((c) => (c as HTMLInputElement).checked)
-      .map((c) => c.getAttribute('aria-label'))
 
   it.each([
     ['a new record', erasureRecord('e-new')],
@@ -512,55 +458,34 @@ describe('every answer of erasures.create (group 4)', () => {
     expect(screen.queryByRole('button', { name: /^Choose/ })).toBeNull()
   })
 
-  it('409 preview_changed renders the new preview, carries the marks it still offers, drops the rest and clears the confirmation', async () => {
+  it('409 preview_changed renders the new counts and clears the typed confirmation; the next request sends them', async () => {
     let n = 0
     const { s, user } = await marked(() => {
       n++
       if (n === 1) return refusal(409, 'preview_changed', 'changed', { preview: changed() })
-      if (n === 2) return refusal(409, 'preview_changed', 'changed again', { preview: previewFixture() })
       return ok(erasureRecord('e-1'), 202)
     })
     await closed()
     expect(await screen.findByText(/Their data changed, so nothing was erased/)).toBeTruthy()
-    expect(region('Will be erased').textContent).not.toContain('Call her back')
-    // t-1 is no longer keepable (no checkbox), t-2 and the message are still offered and stay marked.
-    expect(screen.queryByRole('checkbox', { name: 'Keep: Only us' })).toBeNull()
-    expect(checkedNames()).toEqual(['Keep: (no title)', 'Erase: Re: lunch'])
+    expect(lines('Will be erased')).not.toContain('Notes: 1')
+    expect(lines('Kept, with them removed')).toContain('Deals: 2')
+    noMarks()
     // The preview was not read again: the answer carried it.
     expect(s.calls('POST /meta/v1/erasures/preview')).toHaveLength(1)
     await openDialog(user)
     expect(confirmField().value).toBe('')
+    expect(eraseButton().disabled).toBe(true)
     await typeConfirm(user, 'ada@x.test')
     await user.click(eraseButton())
     await closed()
-    expect(s.created()[1]).toMatchObject({
-      keep: [{ type: 'threads', id: 't-2' }],
-      erase: [{ type: 'messages', id: 'm-1' }],
-      expected_counts: changed().counts,
-    })
-    // A mark that was dropped does not come back when the item is offered again.
-    await screen.findByRole('checkbox', { name: 'Keep: Only us' })
-    expect(box('Keep: Only us').checked).toBe(false)
-    expect(checkedNames()).toEqual(['Keep: (no title)', 'Erase: Re: lunch'])
+    expect(s.created()[1]).toEqual({ contact_id: 'c-ada', confirm: 'ada@x.test', expected_counts: changed().counts })
   })
 
-  it('400 invalid_selection reads the preview again and drops the marks the answer names', async () => {
-    let n = 0
-    const { s, user } = await marked(() =>
-      ++n === 1
-        ? refusal(400, 'invalid_selection', 'bad entry', {
-            entries: [{ list: 'keep', type: 'threads', id: 't-1' }],
-          })
-        : ok(erasureRecord('e-1'), 202),
-    )
+  it('a 400 validation_error is an error with Retry, like any other refusal', async () => {
+    await marked(() => refusal(400, 'validation_error', 'body is not valid'))
     await closed()
-    await waitFor(() => expect(s.calls('POST /meta/v1/erasures/preview')).toHaveLength(2))
-    expect(await screen.findByText(/no longer possible, so nothing was erased/)).toBeTruthy()
-    // Only the named mark goes; the preview still offers it.
-    expect(box('Keep: Only us').checked).toBe(false)
-    expect(checkedNames()).toEqual(['Keep: (no title)', 'Erase: Re: lunch'])
-    await openDialog(user)
-    expect(confirmField().value).toBe('')
+    expect((await screen.findByRole('alert')).textContent).toContain('body is not valid')
+    expect(button('Retry')).toBeTruthy()
   })
 
   it('400 confirmation_mismatch says so at the field and changes nothing else', async () => {
@@ -573,9 +498,6 @@ describe('every answer of erasures.create (group 4)', () => {
     expect(within(dialog()).queryByRole('alert')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
     expect(s.calls('POST /meta/v1/erasures/preview')).toHaveLength(1)
-    expect((screen.getByRole('checkbox', { name: 'Keep: Only us', hidden: true }) as HTMLInputElement).checked).toBe(
-      true,
-    )
   })
 
   it.each(['contact_merged', 'archived_reference', 'identity_in_use'])(
@@ -605,7 +527,6 @@ describe('every answer of erasures.create (group 4)', () => {
       await screen.findByRole('region', { name: 'Will be erased' })
       expect(screen.queryByRole('alert')).toBeNull()
       expect(s.created()).toHaveLength(1)
-      expect(checkedNames()).toEqual(['Keep: Only us', 'Keep: (no title)', 'Erase: Re: lunch'])
     },
   )
 
@@ -691,24 +612,16 @@ describe('status and past erasures (group 5)', () => {
     expect(s.created()).toHaveLength(1)
   })
 
-  it('the past list reads the newest 50 and shows date, who, status and the kept count, nothing naming a person', async () => {
+  it('the past list reads the newest 50 and shows date, who and status, nothing naming a person', async () => {
     const s = fakeServer({
       list: () =>
         ok({
           data: [
-            erasureRecord('e-2', {
-              created_at: '2026-12-04T00:00:00.000Z',
-              status: 'done',
-              kept: [
-                { type: 'notes', id: 'n-1' },
-                { type: 'threads', id: 't-1' },
-              ],
-            }),
+            erasureRecord('e-2', { created_at: '2026-12-04T00:00:00.000Z', status: 'done' }),
             erasureRecord('e-3', {
               created_at: '2026-12-03T00:00:00.000Z',
               created_by: 'user-other',
               status: 'done',
-              erased_from_review: [{ type: 'messages', id: 'm-1' }],
             }),
           ],
           next_cursor: 'more',
@@ -721,7 +634,7 @@ describe('status and past erasures (group 5)', () => {
       within(list)
         .getAllByRole('listitem')
         .map((li) => li.textContent),
-    ).toEqual(['2026-12-04DoneYou · 2 kept', '2026-12-03DoneAnother owner · 0 kept'])
+    ).toEqual(['2026-12-04DoneYou', '2026-12-03DoneAnother owner'])
     await noViolations()
   })
 
@@ -747,5 +660,86 @@ describe('status and past erasures (group 5)', () => {
     fail = false
     await userEvent.setup().click(button('Retry'))
     expect(await screen.findByText('No erasures yet.')).toBeTruthy()
+  })
+})
+
+// [[CORE921]] group 5 (921.38): the page has one line per type whatever the counts, so a person with 2,000 conversations gets a page as short as one with two.
+describe('usability at real size (921.38)', () => {
+  /** Twelve types on each side, every count `n`. */
+  const sized = (n: number) =>
+    previewFixture({
+      counts: {
+        erase: Object.fromEntries(
+          [
+            'contacts',
+            'identities',
+            'threads',
+            'interactions',
+            'notes',
+            'tasks',
+            'a__c',
+            'b__c',
+            'c__c',
+            'd__c',
+            'e__c',
+            'f__c',
+          ].map((t) => [t, t === 'threads' ? n * 1000 : n]),
+        ),
+        keep: Object.fromEntries(
+          [
+            'threads',
+            'interactions',
+            'deals',
+            'companies',
+            'notes',
+            'tasks',
+            'action_requests',
+            'action_executions',
+            'a__c',
+            'b__c',
+            'tags',
+            'files',
+          ].map((t) => [t, t === 'threads' ? n * 750 : t === 'deals' ? n * 150 : n]),
+        ),
+        cleared: { participants: n, links: n, blocked_senders: n, anchored_requests: n, references_to_null: n },
+      },
+    })
+  const shownAt = async (n: number) => {
+    cleanup()
+    show(fakeServer({ preview: () => ok(sized(n)) }))
+    await toPreview()
+    return {
+      erased: lines('Will be erased'),
+      kept: lines('Kept, with them removed'),
+      elements: document.body.querySelectorAll('*').length,
+    }
+  }
+
+  it('2,000 conversations to erase, 1,500 kept and 300 deals take as many lines and elements as 2, 1.5 and 0.3 of them', async () => {
+    const small = await shownAt(2)
+    const large = await shownAt(2000)
+    expect(large.erased).toHaveLength(12)
+    expect(large.kept).toHaveLength(13)
+    expect([small.erased.length, small.kept.length]).toEqual([large.erased.length, large.kept.length])
+    // No element per counted record: the page is the same size.
+    expect(large.elements).toBe(small.elements)
+    // Numbers are grouped.
+    expect(large.erased).toContain('Conversations: 2,000,000')
+    expect(large.kept).toContain('Conversations: 1,500,000')
+    expect(large.kept).toContain('Deals: 300,000')
+    expect(large.erased).toContain('Notes: 2,000')
+    // Erase… is reached past the counts' lines only: the sections before it hold the same elements at any size.
+    expect(button('Erase…').disabled).toBe(false)
+    noMarks()
+  })
+
+  it('Erase stays disabled while a blocker stands, whatever the counts', async () => {
+    const s = fakeServer({
+      preview: () =>
+        ok({ ...sized(2000), blockers: { archived_references: [{ object: 'a__c', field: 'who', count: 9 }], connections: [] } }),
+    })
+    show(s)
+    await toPreview()
+    expect(button('Erase…').disabled).toBe(true)
   })
 })

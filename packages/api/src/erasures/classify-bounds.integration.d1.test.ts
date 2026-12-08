@@ -1,10 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { uuidv7 } from '@vibase/storage'
 import type { ObjectDeclaration } from '../custom/declaration.js'
-import { listByType } from './classify.js'
 import { AT, EXTEND, OBJECTS, openErasureKit, sorted, type EarlierFile, type ErasureKit } from '../test/erasure-kit.js'
 
-// [[CORE876]] group 6 (876.2, 876.6): bounded on D1 and read-only. The schema has enough custom objects that one nested compound SELECT is needed (D1 allows 5 terms each).
+// [[CORE876]] group 6 (876.2, 876.6): bounded on D1 and read-only. [[CORE921]] group 2: no titles and no cut, and fewer statements than before (25). The schema has enough custom objects that one nested compound SELECT is needed (D1 allows 5 terms each).
 const MANY: Record<string, ObjectDeclaration> = Object.fromEntries(
   Array.from({ length: 30 }, (_, i) => [
     `thing_${i}__c`,
@@ -53,6 +52,8 @@ const EARLIER = {
   extend: { ...EXTEND, tasks: { ...EXTEND.tasks, old_contact__c: { kind: 'reference', target: 'contacts' } } },
 } satisfies EarlierFile
 const THREADS = 600
+/** What the classifier sends for one schema, whatever the person holds. */
+const CLASSIFIER_STATEMENTS = 22
 const IDENTITIES = 150
 
 let kit: ErasureKit
@@ -198,7 +199,7 @@ async function seed(threads: number, identities: number) {
       ...stamped,
     })),
   )
-  // [[CORE884]]: a review list as long as the data: a thread and a logged interaction with others, and a tag and a custom record linked to the person.
+  // [[CORE884]], [[CORE921]]: kept records as many as the data: a thread and a logged interaction with others, and a tag and a custom record linked to the person.
   const outsider = await kit.identity('bob@other.test')
   const withOthers = Array.from({ length: threads }, () => ({
     thread: uuidv7(),
@@ -311,16 +312,15 @@ describe('bounded on D1', () => {
     const small = await seed(1, 1)
     const first = kit.recording()
     const one = await kit.classify(small.person, first.binding)
+    // 25 statements until [[CORE921]]: the titles' read and two reads of the review list's are gone, a message is counted by its thread.
+    expect(first.sent.length).toBe(CLASSIFIER_STATEMENTS)
     expect(one.unless_kept.threads).toHaveLength(1)
-    expect(new Set(one.review.map((r) => r.type))).toEqual(
-      new Set(['messages', 'interactions', 'tags', 'thing_1__c', 'tasks']),
-    )
+    expect(new Set(one.kept.map((r) => r.type))).toEqual(new Set(['threads', 'interactions', 'tags', 'thing_1__c', 'tasks']))
 
     const large = await seed(THREADS, IDENTITIES)
     const second = kit.recording()
     const c = await kit.classify(large.person, second.binding)
 
-    expect(first.sent.length).toBeGreaterThan(0)
     expect(second.sent.length).toBe(first.sent.length)
     expect(Math.max(...second.sent.map((s) => s.values.length))).toBeLessThanOrEqual(100)
     expect(c.person.contacts).toHaveLength(IDENTITIES)
@@ -337,36 +337,31 @@ describe('bounded on D1', () => {
       { object: 'old__c', field: 'who', count: THREADS },
       { object: 'tasks', field: 'old_contact__c', count: THREADS },
     ])
-    // Every task and every custom record that requires nothing and names the person: its nullable reference is to be set to null.
-    expect(c.references_to_null).toHaveLength(THREADS * 2)
+    // 921.7: only kept rows' references are nulled. The kept tasks (every second one) name the person; the other tasks and the projects go.
+    expect(c.references_to_null).toHaveLength(THREADS / 2)
     expect(c.always.custom_records.filter((r) => r.type === 'thing_0__c')).toHaveLength(THREADS)
     expect(c.always.custom_records.filter((r) => r.type === 'chain__c')).toHaveLength(THREADS)
     expect(c.always.custom_records).toHaveLength(THREADS * 2)
     expect(c.unless_kept.custom_records.map((r) => r.id).sort()).toEqual(sorted(large.rows.map((r) => r.project)))
-    expect(c.kept_counts).toEqual({ threads: THREADS, interactions: THREADS, action_requests: 0, action_executions: 0 })
+    expect(c.kept_counts).toEqual({ action_requests: 0, action_executions: 0 })
     expect(c.team).toHaveLength(1)
     expect(c.outside).toHaveLength(1)
-    // Every review item, each with its title: the messages and logged interactions with others, the tags and the custom records linked to the person, and the kept tasks
-    // (every second one), whose reference to the person is to be set to null.
-    expect(c.review).toHaveLength(THREADS * 4 + THREADS / 2)
-    const shape = (r: (typeof c.review)[number]) => `${r.type}:${r.title?.replace(/ \d+$/, '') ?? null}:${r.erasable}`
-    const listed = listByType(c.review).flatMap((l) => l.items)
-    expect(new Set(listed.map(shape))).toEqual(
-      new Set([
-        'messages:Shared:true',
-        'interactions:Coffee:true',
-        'tags:tag:false',
-        'thing_1__c:Kept:true',
-        // The archived table's rows name each kept task, so none is erasable (884.19).
-        'tasks:t:false',
-      ]),
+    // Every kept record, each once: the threads and logged interactions with others, the tags and the custom records linked to the person, and the kept tasks
+    // (every second one), whose reference to the person is to be set to null. Nothing is cut.
+    const byType = (type: string) => c.kept.filter((r) => r.type === type).length
+    expect(c.kept).toHaveLength(THREADS * 4 + THREADS / 2)
+    expect(['threads', 'interactions', 'tags', 'thing_1__c', 'tasks'].map(byType)).toEqual([
+      THREADS,
+      THREADS,
+      THREADS,
+      THREADS,
+      THREADS / 2,
+    ])
+    expect(Object.keys(c).sort()).toEqual(
+      ['always', 'blockers', 'kept', 'kept_counts', 'outside', 'person', 'references_to_null', 'team', 'unless_kept'].sort(),
     )
-    // 875.75: every item is judged, and titles are read for the 500 listed of each type only.
-    expect(listed).toHaveLength(500 * 4 + THREADS / 2)
-    expect(c.review.filter((r) => r.title === null)).toHaveLength(c.review.length - listed.length)
-    // Contacts, identities and the 300 tasks fit; the two required chains, threads, logged touches, notes and projects are cut.
-    expect(Object.keys(c.titles)).toHaveLength(IDENTITIES * 2 + THREADS / 2 + 500 * 6)
-    expect(c.titles[`threads:${large.rows[0]!.thread}`]).toBe('S')
+    // No statement reads a title.
+    expect(second.sent.filter((x) => x.sql.includes('ltrim('))).toEqual([])
   }, 60_000)
 })
 

@@ -317,7 +317,7 @@ describe('createApi: erasures', () => {
     await api.erasurePreview('c1')
     await api.erasure('e/1')
     await api.erasures()
-    const body = { contact_id: 'c1', confirm: ' x ', keep: [], erase: [], expected_counts: { links: 1 } }
+    const body = { contact_id: 'c1', confirm: ' x ', expected_counts: { erase: {}, keep: {}, cleared: { links: 1 } } }
     await api.createErasure(body)
     expect(urls(calls)).toEqual([
       'GET /api/v1/identities?kind=email&value=a%2Bb%40x.test',
@@ -331,10 +331,15 @@ describe('createApi: erasures', () => {
     expect(JSON.parse(calls[3]!.init.body as string)).toEqual({ contact_id: 'c1' })
     expect(JSON.parse(calls[6]!.init.body as string)).toEqual(body)
   })
-  it('a refusal carries error.preview and error.entries', async () => {
+  it('a refusal carries error.preview, and nothing else of the error past the code and message', async () => {
     const entries = [{ list: 'keep', type: 'notes', id: 'n' }]
     const { api } = rig(() => json({ error: { code: 'x', message: 'm', preview: { counts: {} }, entries } }, 409))
-    const r = await api.createErasure({ contact_id: 'c', confirm: 'a', keep: [], erase: [], expected_counts: {} })
-    expect(r).toMatchObject({ status: 409, code: 'x', message: 'm', preview: { counts: {} }, entries })
+    const r = await api.createErasure({
+      contact_id: 'c',
+      confirm: 'a',
+      expected_counts: { erase: {}, keep: {}, cleared: {} },
+    })
+    expect(r).toMatchObject({ status: 409, code: 'x', message: 'm', preview: { counts: {} } })
+    expect(r).not.toHaveProperty('entries')
   })
 })

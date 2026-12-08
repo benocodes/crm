@@ -69,51 +69,52 @@ async function refused(body: unknown, status: number, code: string) {
   return res.body.error
 }
 
-describe('the body shape (P2)', () => {
+// [[CORE921]] group 3 (921.9, 921.37): a strict {contact_id, confirm, expected_counts}; expected_counts is exactly {erase, keep, cleared}, each a map of
+// non-negative integers.
+describe('the body shape (P2, 921.9, 921.37)', () => {
   const entry = () => ({ type: 'notes', id: uuidv7() })
   it.each<[string, (body: CreateBody) => unknown]>([
-    ['a missing field', ({ keep: _keep, ...rest }) => rest],
+    ['a missing field', ({ expected_counts: _counts, ...rest }) => rest],
     ['an extra field', (body) => ({ ...body, reason: 'they asked' })],
-    ['an extra field of an entry', (body) => ({ ...body, keep: [{ ...entry(), reason: 'needed' }] })],
-    ['501 entries to keep', (body) => ({ ...body, keep: Array.from({ length: 501 }, entry) })],
-    ['501 entries to erase', (body) => ({ ...body, erase: Array.from({ length: 501 }, entry) })],
+    ['keep, even empty', (body) => ({ ...body, keep: [] })],
+    ['erase, even empty', (body) => ({ ...body, erase: [] })],
+    ['keep with an entry', (body) => ({ ...body, keep: [entry()] })],
     [
-      'an entry twice in keep',
-      (body) => {
-        const twice = entry()
-        return { ...body, keep: [twice, { ...twice, id: twice.id.toUpperCase() }] }
-      },
+      'the old flat counts',
+      (body) => ({ ...body, expected_counts: { erase_contacts: 1, links: 0, keep_threads: 0 } }),
     ],
     [
-      'an entry twice in erase',
-      (body) => {
-        const twice = entry()
-        return { ...body, erase: [twice, twice] }
-      },
+      'a fourth top-level key in the counts',
+      (body) => ({ ...body, expected_counts: { ...body.expected_counts, review: {} } }),
     ],
-    ['counts that are not numbers', (body) => ({ ...body, expected_counts: { erase_contacts: '1' } })],
+    ['counts missing a map', ({ expected_counts: { cleared: _c, ...rest }, ...body }) => ({ ...body, expected_counts: rest })],
+    [
+      'a count that is not a number',
+      (body) => ({ ...body, expected_counts: { ...body.expected_counts, erase: { ...body.expected_counts.erase, notes: '1' } } }),
+    ],
+    [
+      'a negative count',
+      (body) => ({ ...body, expected_counts: { ...body.expected_counts, keep: { ...body.expected_counts.keep, deals: -1 } } }),
+    ],
+    [
+      'a fractional count',
+      (body) => ({
+        ...body,
+        expected_counts: { ...body.expected_counts, cleared: { ...body.expected_counts.cleared, links: 0.5 } },
+      }),
+    ],
   ])('%s is 400 validation_error and writes nothing', async (_name, change) => {
     const { contact } = await pat()
     await refused(change(await api.asked(contact)), 400, 'validation_error')
   })
-
-  it('500 entries are within the shape: they are judged as a selection', async () => {
-    const { contact } = await pat()
-    await refused(
-      await api.asked(contact, { keep: Array.from({ length: 500 }, () => ({ type: 'notes', id: uuidv7() })) }),
-      400,
-      'invalid_selection',
-    )
-  })
 })
 
 describe('refusals past the shape, in order (P2), none writing', () => {
+  const NONE = { erase: {}, keep: {}, cleared: {} }
   const body = (contact: string, over: Partial<CreateBody> = {}): CreateBody => ({
     contact_id: contact,
     confirm: PAT,
-    keep: [],
-    erase: [],
-    expected_counts: {},
+    expected_counts: NONE,
     ...over,
   })
 
@@ -155,110 +156,48 @@ describe('refusals past the shape, in order (P2), none writing', () => {
     await kit.note().then((note) => kit.link(['contacts', contact], ['notes', note]))
     const error = await refused(stale, 409, 'preview_changed')
     expect(error.preview).toEqual(await api.preview(contact))
-    expect(error.preview.counts.erase_notes).toBe(1)
-  })
-
-  it.each<[string, (counts: Record<string, number>) => Record<string, number>]>([
-    ['a count missing', ({ links: _links, ...rest }) => rest],
-    ['a count too many', (counts) => ({ ...counts, extra: 0 })],
-  ])('counts compare by equality: %s is 409 preview_changed', async (_name, change) => {
-    const { contact } = await pat()
-    const asked = await api.asked(contact)
-    await refused({ ...asked, expected_counts: change(asked.expected_counts) }, 409, 'preview_changed')
-  })
-
-  it('changed counts with an entry that is not listed are 409 preview_changed', async () => {
-    const { contact } = await pat()
-    const asked = await api.asked(contact, { keep: [{ type: 'notes', id: uuidv7() }] })
-    await refused({ ...asked, expected_counts: {} }, 409, 'preview_changed')
+    expect(error.preview.counts.erase.notes).toBe(1)
   })
 })
 
-describe('the selection (P5): only what the recomputed preview lists, and may be chosen', () => {
-  async function person() {
+// [[CORE921]] group 3: any number that differs, in any of the three maps, and a type on one side only, is 409 preview_changed (921.37).
+describe('counts compared whole (D12, 921.37)', () => {
+  type Counts = CreateBody['expected_counts']
+  const set = (counts: Counts, map: keyof Counts, key: string, n: number | undefined): Counts => {
+    const changed = { ...counts[map] }
+    if (n === undefined) delete changed[key]
+    else changed[key] = n
+    return { ...counts, [map]: changed }
+  }
+  it.each<[string, (counts: Counts) => Counts]>([
+    ['a number of erase changed', (c) => set(c, 'erase', 'notes', c.erase.notes! + 1)],
+    ['a number of keep changed', (c) => set(c, 'keep', 'deals', c.keep.deals! + 1)],
+    ['a number of cleared changed', (c) => set(c, 'cleared', 'links', c.cleared.links! + 1)],
+    ['a type added to erase', (c) => set(c, 'erase', 'tags', 0)],
+    ['a type added to keep', (c) => set(c, 'keep', 'tags', 1)],
+    ['a type removed from erase', (c) => set(c, 'erase', 'notes', undefined)],
+    ['a type removed from keep', (c) => set(c, 'keep', 'deals', undefined)],
+    ['a key removed from cleared', (c) => set(c, 'cleared', 'links', undefined)],
+  ])('%s is 409 preview_changed with the new preview', async (_name, change) => {
     const { contact } = await pat()
-    const company = await kit.company('Acme')
-    const only = await kit.note()
-    await kit.link(['contacts', contact], ['notes', only])
-    const shared = await kit.note()
-    await kit.link(['contacts', contact], ['notes', shared])
-    await kit.link(['companies', company], ['notes', shared])
+    const note = await kit.note()
+    await kit.link(['contacts', contact], ['notes', note])
+    const asked = await api.asked(contact)
+    const error = await refused({ ...asked, expected_counts: change(asked.expected_counts) }, 409, 'preview_changed')
+    expect(error.preview).toEqual(await api.preview(contact))
+  })
+
+  it('the preview’s own counts sent back are 202, and the record keeps and marks nothing (921.36)', async () => {
+    const { contact } = await pat()
     const deal = await kit.deal('Renewal')
     await kit.link(['contacts', contact], ['deals', deal])
-    return { contact, only, shared, deal }
-  }
-  const offending = async (contact: string, keep: object[], erase: object[]) => {
-    const error = await refused(await api.asked(contact, { keep, erase } as never), 400, 'invalid_selection')
-    return error.entries
-  }
-
-  it('a keep of an item that is always erased, and an erase of one that may not be, name each entry and its list', async () => {
-    const p = await person()
-    const fine = { type: 'notes', id: p.only }
-    expect(
-      await offending(p.contact, [{ type: 'contacts', id: p.contact }, fine], [{ type: 'deals', id: p.deal }]),
-    ).toEqual([
-      { list: 'keep', type: 'contacts', id: p.contact },
-      { list: 'erase', type: 'deals', id: p.deal },
-    ])
-  })
-
-  it('an unknown id, a wrong type, and an item on the other list are not listed', async () => {
-    const p = await person()
-    const unknown = { type: 'notes', id: uuidv7() }
-    const wrongType = { type: 'tasks', id: p.only }
-    const reviewed = { type: 'notes', id: p.shared }
-    const erased = { type: 'notes', id: p.only }
-    expect(await offending(p.contact, [unknown, wrongType, reviewed], [erased])).toEqual([
-      { list: 'keep', ...unknown },
-      { list: 'keep', ...wrongType },
-      { list: 'keep', ...reviewed },
-      { list: 'erase', ...erased },
-    ])
-  })
-
-  it('an item past a type’s 500 cut is not listed, on either list; the 500th is', async () => {
-    const { contact } = await pat()
-    const company = await kit.company('Acme')
-    const ids = (n: number) => Array.from({ length: n }, () => uuidv7()).sort()
-    const only = ids(501)
-    const shared = ids(501)
-    const note = (id: string) => ({
-      id,
-      title: 'n',
-      content: 'text',
-      created_by: kit.e.userId,
-      created_at: AT,
-      updated_at: AT,
-    })
-    await kit.bulk('notes', [...only, ...shared].map(note))
-    const link = (a_type: string, a_id: string, b_id: string) => ({
-      id: uuidv7(),
-      a_type,
-      a_id,
-      b_type: 'notes',
-      b_id,
-      relation: 'related_to',
-      created_by: kit.e.userId,
-      created_at: AT,
-      updated_at: AT,
-    })
-    await kit.bulk('associations', [
-      ...[...only, ...shared].map((id) => link('contacts', contact, id)),
-      ...shared.map((id) => link('companies', company, id)),
-    ])
-    const past = { keep: { type: 'notes', id: only[500]! }, erase: { type: 'notes', id: shared[500]! } }
-    expect(await offending(contact, [past.keep], [past.erase])).toEqual([
-      { list: 'keep', ...past.keep },
-      { list: 'erase', ...past.erase },
-    ])
-    const res = await api.create(
-      await api.asked(contact, {
-        keep: [{ type: 'notes', id: only[499]! }],
-        erase: [{ type: 'notes', id: shared[499]! }],
-      }),
-    )
+    const asked = await api.asked(contact)
+    expect(Object.keys(asked)).toEqual(['contact_id', 'confirm', 'expected_counts'])
+    const res = await api.create(asked)
     expect(res.status, JSON.stringify(res.body)).toBe(202)
+    expect([res.body.kept, res.body.erased_from_review]).toEqual([[], []])
+    const [row] = await rows('erasures')
+    expect([row!.kept, row!.erased_from_review]).toEqual(['[]', '[]'])
   })
 })
 
@@ -302,7 +241,7 @@ describe('the confirmation (P6): one of the person’s values, ignoring ASCII ca
   })
 })
 
-/** A person with a tombstone merged into them, a live and a soft-deleted address, and a note linked only to them. */
+/** A person with a tombstone merged into them, a live and a soft-deleted address, two notes linked only to them and one also linked to a company. */
 async function full() {
   const contact = await kit.contact('Pat Person', { additional_props: '{"city":"Haifa"}' })
   const tombstone = await kit.merged(contact, 'Old Pat')
@@ -337,12 +276,7 @@ describe('what the one unit writes (D13 as amended)', () => {
       associations: await rows('associations'),
       notes: await rows('notes'),
     }
-    const res = await api.create(
-      await api.asked(p.contact, {
-        keep: [{ type: 'notes', id: p.kept }],
-        erase: [{ type: 'notes', id: p.reviewed }],
-      }),
-    )
+    const res = await api.create(await api.asked(p.contact))
     expect(res.status, JSON.stringify(res.body)).toBe(202)
 
     const contact = await byId('contacts', p.contact)
@@ -392,19 +326,17 @@ describe('what the one unit writes (D13 as amended)', () => {
     }
   })
 
-  it('queues the record: the named contact first, ids only, what the owner chose, and its erasure.created event', async () => {
+  it('queues the record: the named contact first, ids only, nothing kept or marked, and its erasure.created event', async () => {
     const p = await full()
-    const keep = [{ type: 'notes', id: p.kept }]
-    const erase = [{ type: 'notes', id: p.reviewed }]
-    const res = await api.create(await api.asked(p.contact, { keep, erase }))
+    const res = await api.create(await api.asked(p.contact))
     expect(res.status, JSON.stringify(res.body)).toBe(202)
     expect(res.body).toEqual({
       id: expect.any(String),
       contact_ids: [p.contact, p.tombstone],
       identity_ids: [p.live, p.dead].sort(),
       status: 'queued',
-      kept: keep,
-      erased_from_review: erase,
+      kept: [],
+      erased_from_review: [],
       created_by: kit.e.userId,
       created_at: expect.any(String),
       updated_at: res.body.created_at,
@@ -424,13 +356,6 @@ describe('what the one unit writes (D13 as amended)', () => {
     expect((await api.create(await api.asked(contact))).status).toBe(202)
     expect((await byId('contacts', contact)).nick__c).toBe('Patty')
     expect((await eventsOf('contact.deleted'))[0]!.before.nick__c).toBe('Patty')
-  })
-
-  it('stores the entries’ ids in lower case', async () => {
-    const p = await full()
-    const res = await api.create(await api.asked(p.contact, { keep: [{ type: 'notes', id: p.kept.toUpperCase() }] }))
-    expect(res.status, JSON.stringify(res.body)).toBe(202)
-    expect(res.body.kept).toEqual([{ type: 'notes', id: p.kept }])
   })
 
   it('is one unit: a fault after the first statement leaves nothing', async () => {
@@ -519,9 +444,7 @@ describe('one unfinished erasure per contact (P4)', () => {
     const again = await api.create({
       contact_id: p.contact.toUpperCase(),
       confirm: 'nothing',
-      keep: [{ type: 'notes', id: uuidv7() }],
-      erase: [],
-      expected_counts: {},
+      expected_counts: { erase: {}, keep: {}, cleared: {} },
     })
     expect(again.status, JSON.stringify(again.body)).toBe(202)
     expect(again.body).toEqual(first.body)

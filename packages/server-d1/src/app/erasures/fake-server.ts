@@ -14,6 +14,7 @@ export const refusal = (status: number, code: string, message: string, extra: ob
   body: { error: { code, message, ...extra } },
 })
 
+/** The record as the API serves it until [[CORE923]]: `kept` and `erased_from_review` are always empty (921.36). */
 export const erasureRecord = (id: string, over: Record<string, unknown> = {}) => ({
   id,
   contact_ids: ['c-ada'],
@@ -26,6 +27,31 @@ export const erasureRecord = (id: string, over: Record<string, unknown> = {}) =>
   updated_at: '2026-12-05T10:00:00.000Z',
   finished_at: null as string | null,
   ...over,
+})
+
+/** D11's counts maps, as the API answers them: zero-filled types first (921.6). */
+export const countsFixture = () => ({
+  erase: {
+    contacts: 1,
+    identities: 2,
+    threads: 2,
+    interactions: 0,
+    notes: 1,
+    tasks: 0,
+    contracts__c: 0,
+  },
+  keep: {
+    threads: 3,
+    interactions: 1,
+    deals: 1,
+    companies: 0,
+    notes: 0,
+    tasks: 1,
+    action_requests: 2,
+    action_executions: 4,
+    contracts__c: 0,
+  } as Record<string, number>,
+  cleared: { participants: 5, links: 6, blocked_senders: 1, anchored_requests: 7, references_to_null: 2 },
 })
 
 export const previewFixture = (over: Record<string, unknown> = {}) => ({
@@ -42,49 +68,7 @@ export const previewFixture = (over: Record<string, unknown> = {}) => ({
   outside: [
     { identity_id: 'i-q', kind: 'email', value: 'quentin@third.test', contact_id: 'c-q', contact_name: 'Quentin' },
   ],
-  erase: [
-    { type: 'contacts', items: [{ id: 'c-ada', title: 'Ada Vanish', keepable: false }], truncated: false },
-    { type: 'notes', items: [{ id: 'n-1', title: 'Call her back', keepable: true }], truncated: false },
-    {
-      type: 'threads',
-      items: [
-        { id: 't-1', title: 'Only us', keepable: true },
-        { id: 't-2', title: null, keepable: true },
-      ],
-      truncated: false,
-    },
-  ],
-  keep_counts: { threads: 3, interactions: 1, action_requests: 2, action_executions: 4 },
-  review: [
-    {
-      type: 'deals',
-      items: [{ id: 'd-1', reasons: ['linked'], erasable: false, title: 'Big deal' }],
-      truncated: false,
-    },
-    {
-      type: 'messages',
-      items: [{ id: 'm-1', reasons: ['participant'], erasable: true, title: 'Re: lunch' }],
-      truncated: false,
-    },
-    {
-      type: 'tasks',
-      items: [{ id: 'k-1', reasons: ['linked'], erasable: false, title: 'Referenced task' }],
-      truncated: false,
-    },
-  ],
-  review_truncated: false,
-  counts: {
-    erase_contacts: 1,
-    erase_notes: 1,
-    erase_threads: 2,
-    review_deals: 1,
-    review_messages: 1,
-    review_tasks: 1,
-    participants: 5,
-    links: 6,
-    blocked_senders: 1,
-    anchored_requests: 7,
-  },
+  counts: countsFixture(),
   blockers: { archived_references: [], connections: [] },
   queued_ahead: { purges: 0, erasures: 0 },
   ...over,

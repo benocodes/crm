@@ -32,7 +32,10 @@ const got = async () => {
   const c = await kit.classify(person)
   return {
     erase: { threads: sorted(c.unless_kept.threads), interactions: sorted(c.unless_kept.interactions) },
-    kept: { threads: c.kept_counts.threads, interactions: c.kept_counts.interactions },
+    kept: {
+      threads: c.kept.filter((r) => r.type === 'threads').length,
+      interactions: c.kept.filter((r) => r.type === 'interactions').length,
+    },
     c,
   }
 }
