@@ -8,8 +8,9 @@ import type { Metafile } from 'esbuild'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { buildGalleryReact, packagesIn } from './build-gallery-react'
 
-/** D10: gzipped bytes. */
-export const BUDGET = { jsBytes: 100 * 1024, cssBytes: 20 * 1024 }
+/** [[UI445]] D10: gzipped bytes. JS raised from 100 KB to 140 KB by #916 (916.11): Radix DropdownMenu in `ActionMenu` took lists.js
+ *  to 119,335 bytes; 140 KB leaves about 24 KB of headroom. The CSS budget is D10's. */
+export const BUDGET = { jsBytes: 140 * 1024, cssBytes: 20 * 1024 }
 
 /** What is wrong with a gallery bundle's contents; empty when it is as D9 requires. */
 export const contentsProblems = (metafile: Metafile): string[] => {
@@ -60,7 +61,7 @@ describe('React gallery bundle', () => {
     expect(readFileSync(join(GALLERY_SRC, 'gallery.tsx'), 'utf-8')).not.toContain('max-h-48')
   })
 
-  it('stays within the budget (100 KB gzipped JS, 20 KB gzipped CSS), for the components, composites and lists pages', () => {
+  it('stays within the budget (140 KB gzipped JS, 20 KB gzipped CSS), for the components, composites and lists pages', () => {
     const css = gz(join(out, 'gallery.css'))
     for (const bundle of ['gallery.js', 'composites.js', 'lists.js']) {
       const js = gz(join(out, bundle))
