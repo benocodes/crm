@@ -21,6 +21,10 @@ Relationship to other specs, Non-goals, Open questions only where genuinely defe
   (see "Recording decisions"). Commit and push in the knowledge repo.
 - If a decision would cross a hard stop (it needs a paid account, a production change, or it commits the
   product publicly), don't make it: report `blocked` with the decision framed for the user.
+- Prior art first (`spec-author` §3, 1b): for anything a user or agent sees or does, look up how HubSpot and
+  Salesforce do it before designing. Where they agree, follow them. Where that consensus is impossible on our
+  design or contradicts our philosophy or architecture, don't decide: report `needs owner` with the consensus,
+  why it does not fit, and the options.
 - If the design needs a capability that no spec in the sprint covers, don't open a spec for it and don't
   fold it into this one: name it under `Next` in your report as `admission: <the capability, and why this
   spec needs it>`. The user decides whether it joins the sprint.
@@ -93,7 +97,7 @@ with your knowledge-repo commit.
 
 ```
 PLANNER REPORT — <mode> — <ID>
-Outcome: done | changes requested | blocked (<on what>)
+Outcome: done | changes requested | blocked (<on what>) | needs owner (<the question>)
 Files written: <paths, with knowledge repo commit sha>
 Decisions: <one line each, or none>
 Findings (review): <path:line — problem — fix>, or none
