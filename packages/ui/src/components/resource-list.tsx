@@ -2,8 +2,11 @@
 // It renders what it is given and carries no page wording ([[UI458]] P2). Every action's accessible name is its label plus the row's title
 // (`aria-label="Sync now: ada@example.com"`, which still starts with the visible text), so two rows with the same action are told apart.
 // A button action takes an `onClick` closure over its row; a link action takes an `href`.
+// #916: `menu` puts a row's actions behind one `ActionMenu` button named `Actions: <title>`, after the visible `actions`; its items are
+// named by their labels alone (the menu is the row's).
 import type { ReactNode } from 'react'
 import { cn } from '../lib/utils'
+import { ActionMenu } from './action-menu'
 import { buttonVariants } from './ui/button'
 
 export interface ResourceRowAction {
@@ -23,6 +26,8 @@ export interface ResourceListItem {
   /** A slot beside the title, usually a `StatusBadge`. */
   status?: ReactNode
   actions?: ResourceRowAction[]
+  /** #916: actions behind one menu button, after `actions`. Absent or empty: no menu button. */
+  menu?: ResourceRowAction[]
   /** [[UI459]] D7: content under the meta lines, inside the row (a command to run, a note). Absent: nothing is rendered. */
   detail?: ReactNode
 }
@@ -74,9 +79,9 @@ export function ResourceList({
                   </div>
                 ) : null}
               </div>
-              {item.actions?.length ? (
+              {item.actions?.length || item.menu?.length ? (
                 <div className="flex flex-wrap items-center gap-2">
-                  {item.actions.map((action) => {
+                  {item.actions?.map((action) => {
                     const name = `${action.label}: ${item.title}`
                     const className = buttonVariants({
                       variant: action.destructive ? 'destructive' : 'secondary',
@@ -98,6 +103,7 @@ export function ResourceList({
                       </button>
                     )
                   })}
+                  {item.menu?.length ? <ActionMenu label={`Actions: ${item.title}`} items={item.menu} /> : null}
                 </div>
               ) : null}
             </li>

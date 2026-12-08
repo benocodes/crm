@@ -172,3 +172,44 @@ describe('what a refused Connect says (group 4: D8, 830.3)', () => {
     expect(await alert()).toBe(`Could not start connecting. Try again. ${code}`)
   })
 })
+
+// #916: each row in Your accounts and Other members' accounts keeps its actions in one menu; Reconnect alone stays on the row when needed.
+describe('row actions are in a menu (#916)', () => {
+  it.each(['owner', 'member'])(
+    '%s: each row shows one menu button, its actions are menu items, and Connect Gmail is not in a menu',
+    async (role) => {
+      const r = rig(
+        { GET: ok(configuredView()) },
+        { connections: () => [connection('amy'), { ...connection('cat'), status: 'reauth_required' }, theirs('bob')] },
+      )
+      show(r, role)
+      const mine = await yours()
+      // The rig reads every address as amy@x.test; rows sort by title then id, so the active row comes first.
+      const [active, reauth] = within(within(mine).getByRole('list', { name: 'Your connected accounts' }))
+        .getAllByRole('listitem')
+        .map((li) => within(li))
+      expect(active!.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Actions: amy@x.test'])
+      expect(reauth!.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+        'Reconnect: amy@x.test',
+        'Actions: amy@x.test',
+      ])
+      expect(within(mine).queryAllByRole('link')).toEqual([])
+      const others = within(screen.getByRole('region', { name: "Other members' accounts" }))
+      expect(others.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Actions: amy@x.test'])
+
+      const user = userEvent.setup()
+      await user.click(active!.getByRole('button', { name: 'Actions: amy@x.test' }))
+      const menu = await screen.findByRole('menu', { name: 'Actions: amy@x.test' })
+      expect(
+        within(menu)
+          .getAllByRole('menuitem')
+          .map((i) => i.textContent),
+      ).toEqual(['Settings', 'Sync now', 'Disconnect', 'Remove mailbox and mail'])
+      expect(within(menu).queryByRole('menuitem', { name: 'Connect Gmail' })).toBeNull()
+      await noViolations()
+      await user.keyboard('{Escape}')
+      await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+      expect(within(mine).getAllByRole('button', { name: 'Connect Gmail' })).toHaveLength(1)
+    },
+  )
+})

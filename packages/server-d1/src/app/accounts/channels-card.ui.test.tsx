@@ -178,7 +178,7 @@ describe('the card’s states (UI828 D3, group 1)', () => {
     expect(region.textContent).not.toContain(NONE_YET)
     expect(await addButton()).toBeNull()
     await screen.findByRole('region', { name: 'Your accounts' })
-    expect(screen.getByRole('button', { name: 'Disconnect: amy@x.test' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Actions: amy@x.test' })).toBeTruthy()
     await noViolations()
     await userEvent.setup().click(screen.getByRole('button', { name: 'Reconnect: amy@x.test' }))
     await waitFor(() => expect(r.calls.some((c) => c.url === '/meta/v1/connections/authorize')).toBe(true))
@@ -425,7 +425,8 @@ describe('Remove on the row (UI828 D5, group 4: CHN749 P4, 749.1, 749.10)', () =
     )
     show(r)
     await loadedCard()
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Disconnect: amy@x.test' }))
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Actions: amy@x.test' }))
+    await userEvent.setup().click(await screen.findByRole('menuitem', { name: 'Disconnect' }))
     list = []
     await inDialog('Disconnect')
     await screen.findByText('Disconnected amy@x.test.')
@@ -443,7 +444,8 @@ describe('Remove on the row (UI828 D5, group 4: CHN749 P4, 749.1, 749.10)', () =
     const r = rig({ GET: [ok(configuredView({ connections: 1 })), second] }, { connections: () => list })
     show(r)
     const region = await loadedCard()
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Disconnect: amy@x.test' }))
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Actions: amy@x.test' }))
+    await userEvent.setup().click(await screen.findByRole('menuitem', { name: 'Disconnect' }))
     list = []
     await inDialog('Disconnect')
     await screen.findByText('Disconnected amy@x.test.')

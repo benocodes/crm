@@ -4,7 +4,15 @@
 // An owner also gets the Channels card above the lists (`channels-card.tsx`, [[UI828]] D3).
 // Every string from the vault is rendered as text, never markup. Without `connections:read` nothing is read (D12).
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Button, ResourceList, SettingsPage, SettingsSection, StatusBadge } from '@vibase/ui/components'
+import {
+  Alert,
+  Button,
+  ResourceList,
+  type ResourceRowAction,
+  SettingsPage,
+  SettingsSection,
+  StatusBadge,
+} from '@vibase/ui/components'
 import type { Api } from '../session/api.js'
 import type { ConnectionPurgeRecord, ConnectionRecord } from '../session/types.js'
 import { ChannelsCard } from './channels-card.js'
@@ -274,7 +282,33 @@ function AccountsList({
   ) : gmail.load.kind === 'ready' ? (
     <p className="text-sm text-muted-foreground">{SET_UP_ABOVE}</p>
   ) : undefined
-  const items = (rows: AccountRowModel[]) =>
+  const action = (r: AccountRowModel, a: AccountRowModel['actions'][number]): ResourceRowAction => {
+    switch (a) {
+      case 'settings':
+        return { label: 'Settings', href: `/app/accounts?connection=${encodeURIComponent(r.id)}` }
+      case 'sync':
+        return { label: 'Sync now', onClick: () => void sync(r.id) }
+      case 'reconnect':
+        return { label: 'Reconnect', onClick: () => void connect() }
+      case 'disconnect':
+        return { label: 'Disconnect', destructive: true, onClick: () => setConfirming({ row: r }) }
+      case 'purge':
+        return { label: 'Remove mailbox and mail', destructive: true, onClick: () => setPurging(r) }
+    }
+  }
+  // #916: a connected account's actions sit in its row's menu; Reconnect, when the row needs it, stays a visible button beside it.
+  // A disconnected mailbox keeps its one action, Remove mailbox and mail, as a button: a menu of one would only add a click.
+  const rowActions = (
+    r: AccountRowModel,
+    inMenu: boolean,
+  ): { actions: ResourceRowAction[]; menu?: ResourceRowAction[] } =>
+    !inMenu
+      ? { actions: r.actions.map((a) => action(r, a)) }
+      : {
+          actions: r.actions.filter((a) => a === 'reconnect').map((a) => action(r, a)),
+          menu: r.actions.filter((a) => a !== 'reconnect').map((a) => action(r, a)),
+        }
+  const items = (rows: AccountRowModel[], inMenu = true) =>
     rows.map((r) => ({
       id: r.id,
       title: r.title,
@@ -290,20 +324,7 @@ function AccountsList({
           ) : null}
         </>
       ),
-      actions: r.actions.map((a) => {
-        switch (a) {
-          case 'settings':
-            return { label: 'Settings', href: `/app/accounts?connection=${encodeURIComponent(r.id)}` }
-          case 'sync':
-            return { label: 'Sync now', onClick: () => void sync(r.id) }
-          case 'reconnect':
-            return { label: 'Reconnect', onClick: () => void connect() }
-          case 'disconnect':
-            return { label: 'Disconnect', destructive: true, onClick: () => setConfirming({ row: r }) }
-          case 'purge':
-            return { label: 'Remove mailbox and mail', destructive: true, onClick: () => setPurging(r) }
-        }
-      }),
+      ...rowActions(r, inMenu),
     }))
   const outcome = ret
     ? describeReturn(ret, ret.kind === 'connected' ? (loaded?.addresses[ret.connectionId] ?? null) : null)
@@ -357,7 +378,7 @@ function AccountsList({
                 <SettingsSection title="Disconnected mailboxes">
                   <ResourceList
                     label="Mailboxes no longer connected"
-                    items={items(view.disconnected)}
+                    items={items(view.disconnected, false)}
                     emptyText="No disconnected mailbox"
                   />
                 </SettingsSection>

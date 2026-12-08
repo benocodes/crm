@@ -489,7 +489,7 @@ test('11c. [UI467] Connected accounts: the sidebar row opens /app/accounts with 
   await page.setViewportSize({ width: 1280, height: 720 })
 })
 
-test('11d. [UI468] a mailbox: Settings, Sync now and Disconnect on its row; Sync now says this instance cannot sync; the settings view edits and saves; Disconnect is confirmed and returns to the list; axe clean in both themes on the list, the form and the open dialog', async () => {
+test('11d. [UI468] a mailbox: Settings, Sync now and Disconnect in its row menu (#916); Sync now says this instance cannot sync; the settings view edits and saves; Disconnect is confirmed and returns to the list; axe clean in both themes on the list, the form and the open dialog', async () => {
   // The REAL connect program, in-process against the script's own local D1 (e2e/seed-connection.ts): an active connection owned by the owner, mailbox@e2e.test, labels INBOX and Label_1.
   const id = execFileSync('pnpm', ['exec', 'tsx', 'e2e/seed-connection.ts', 'mailbox@e2e.test'], {
     cwd: PKG,
@@ -503,16 +503,26 @@ test('11d. [UI468] a mailbox: Settings, Sync now and Disconnect on its row; Sync
   const yours = page.getByRole('region', { name: 'Your accounts' })
   const row = yours.getByRole('listitem').filter({ hasText: 'mailbox@e2e.test' })
   await expect(row).toContainText('Connected')
-  await expect(row.getByRole('link', { name: 'Settings: mailbox@e2e.test' })).toBeVisible()
-  await expect(row.getByRole('button', { name: 'Sync now: mailbox@e2e.test' })).toBeVisible()
-  await expect(row.getByRole('button', { name: 'Disconnect: mailbox@e2e.test' })).toBeVisible()
+  // #916: the row's actions are in its menu.
+  const actions = row.getByRole('button', { name: 'Actions: mailbox@e2e.test' })
+  await actions.click()
+  const menu = page.getByRole('menu', { name: 'Actions: mailbox@e2e.test' })
+  await expect(menu.getByRole('menuitem', { name: 'Settings' })).toBeVisible()
+  await expect(menu.getByRole('menuitem', { name: 'Sync now' })).toBeVisible()
+  await expect(menu.getByRole('menuitem', { name: 'Disconnect' })).toBeVisible()
+  await axeBoth(page, 'app-accounts-list-menu')
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(actions).toBeFocused()
   await axeBoth(page, 'app-accounts-list')
   // This Worker has no GOOGLE_CLIENT_ID: connections.sync answers 501, shown on that row.
-  await row.getByRole('button', { name: 'Sync now: mailbox@e2e.test' }).click()
+  await actions.click()
+  await menu.getByRole('menuitem', { name: 'Sync now' }).click()
   await expect(row.getByRole('status')).toContainText('Gmail is not set up on this instance')
   await axeBoth(page, 'app-accounts-sync-501')
   // Settings: the owner's form.
-  await row.getByRole('link', { name: 'Settings: mailbox@e2e.test' }).click()
+  await actions.click()
+  await menu.getByRole('menuitem', { name: 'Settings' }).click()
   await page.waitForURL((u) => u.pathname === '/app/accounts' && u.search === `?connection=${id}`)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('mailbox@e2e.test')
   await expect(page).toHaveTitle('mailbox@e2e.test · Connected accounts · Vibase')

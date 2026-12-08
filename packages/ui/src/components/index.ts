@@ -1,5 +1,6 @@
 // `@vibase/ui/components` ([[UI445]] D7): the shadcn primitives (namespace `ui`) and the Vibase composites with [[UI254]] D6's contract.
 export * as ui from './ui'
+export { ActionMenu, type ActionMenuItem, type ActionMenuProps } from './action-menu'
 export { Alert, type AlertProps, type AlertVariant } from './alert'
 export { Button, type ButtonProps, type ButtonVariant } from './button'
 export { Card, type CardProps } from './card'

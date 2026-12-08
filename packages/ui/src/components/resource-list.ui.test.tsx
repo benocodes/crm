@@ -1,7 +1,7 @@
 // [[UI458]] cycle 1, group 1 (D11): ResourceList and StatusBadge are a list a screen reader can act on.
 import axe from 'axe-core'
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen, userEvent } from '#render'
+import { render, screen, userEvent, waitFor } from '#render'
 import { ResourceList, type ResourceListItem } from './resource-list'
 import { StatusBadge } from './status-badge'
 
@@ -191,6 +191,59 @@ describe('StatusBadge', () => {
         ))}
       </>,
     )
+    await noViolations()
+  })
+})
+
+// #916: the optional `menu`, a row's actions behind one menu button (`ActionMenu`), beside the visible `actions`.
+describe('ResourceList row menu', () => {
+  const withMenu = (onSync = vi.fn(), onReconnect = vi.fn()): ResourceListItem[] => [
+    {
+      id: 'a',
+      title: 'ada@example.com',
+      actions: [{ label: 'Reconnect', onClick: onReconnect }],
+      menu: [
+        { label: 'Settings', href: '/accounts?connection=a' },
+        { label: 'Sync now', onClick: onSync },
+        { label: 'Disconnect', destructive: true, onClick: () => {} },
+      ],
+    },
+    { id: 'b', title: 'bob@example.com', actions: [{ label: 'Sync now', onClick: () => {} }] },
+  ]
+
+  it('a row with a menu shows one menu button named after the row, beside its visible actions; the menu items are not buttons on the row', () => {
+    render(<ResourceList label="Mailboxes" items={withMenu()} emptyText="None" />)
+    const [ada, bob] = screen.getAllByRole('listitem')
+    const trigger = screen.getByRole('button', { name: 'Actions: ada@example.com' })
+    expect(ada?.contains(trigger)).toBe(true)
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu')
+    expect(screen.getByRole('button', { name: 'Reconnect: ada@example.com' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^(Sync now|Disconnect): ada/ })).toBeNull()
+    expect(screen.queryByRole('link')).toBeNull()
+    expect(bob?.querySelector('[aria-haspopup]')).toBeNull()
+  })
+
+  it("the menu's items run the row's actions; a link item navigates by its href", async () => {
+    const onSync = vi.fn()
+    render(<ResourceList label="Mailboxes" items={withMenu(onSync)} emptyText="None" />)
+    await userEvent.click(screen.getByRole('button', { name: 'Actions: ada@example.com' }))
+    expect((await screen.findByRole('menuitem', { name: 'Settings' })).getAttribute('href')).toBe(
+      '/accounts?connection=a',
+    )
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Sync now' }))
+    await waitFor(() => expect(onSync).toHaveBeenCalledTimes(1))
+  })
+
+  it('has axe zero violations with a menu, closed and open', async () => {
+    render(
+      <>
+        <h1>Page</h1>
+        <ResourceList label="Mailboxes" items={withMenu()} emptyText="None" />
+      </>,
+    )
+    await noViolations()
+    await userEvent.click(screen.getByRole('button', { name: 'Actions: ada@example.com' }))
+    await screen.findByRole('menu')
     await noViolations()
   })
 })

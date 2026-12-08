@@ -108,13 +108,26 @@ const show = (api: ReturnType<typeof server>['api'], scopes: string[] = RW, role
 const rowOf = (address: string) => screen.getByText(address).closest('li') as HTMLElement
 const removeButton = (address: string) =>
   screen.getByRole('button', { name: `Remove mailbox and mail: ${address}` }) as HTMLButtonElement
+// #916: a connected row's Remove sits in its row's menu; a disconnected row keeps it as a button on the row.
+const menuOf = (address: string) => within(rowOf(address)).queryByRole('button', { name: `Actions: ${address}` })
+const menuItemsOf = async (address: string, user = userEvent.setup()) => {
+  await user.click(menuOf(address) as HTMLElement)
+  const items = (await screen.findAllByRole('menuitem')).map((i) => i.textContent)
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+  return items
+}
 const dialogOf = () => screen.findByRole('alertdialog')
 const confirmButton = () =>
   within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove' }) as HTMLButtonElement
 const field = () => within(screen.getByRole('alertdialog')).getByRole('textbox') as HTMLInputElement
 const openFor = async (address: string, user = userEvent.setup()) => {
   await screen.findByText(address)
-  await user.click(removeButton(address))
+  const menu = menuOf(address)
+  if (menu) {
+    await user.click(menu)
+    await user.click(await screen.findByRole('menuitem', { name: 'Remove mailbox and mail' }))
+  } else await user.click(removeButton(address))
   await dialogOf()
   return user
 }
@@ -492,7 +505,7 @@ describe('the row’s status (group 3)', () => {
     show(s.api)
     await screen.findByText('bob@x.test')
     expect(screen.queryByText('Removed')).toBeNull()
-    expect(removeButton('amy@x.test')).toBeTruthy()
+    expect(await menuItemsOf('amy@x.test')).toContain('Remove mailbox and mail')
     expect(removeButton('bob@x.test')).toBeTruthy()
   })
 })
