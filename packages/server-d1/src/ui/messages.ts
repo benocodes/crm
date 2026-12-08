@@ -67,6 +67,10 @@ export const MESSAGES = {
   areaOtherSentence: 'Permissions this app asked for that Vibase has no group for.',
   consentNothingOn: 'Switch something on to allow access, or choose Deny.',
   areasLabel: 'Permissions by area',
+  // [[UI913]]: per-resource switches inside an area.
+  customize: 'Customize',
+  customizeHide: 'Hide per-resource switches',
+  switchPartlyOn: 'Some on',
   // [[CORE673]] D11: what the signed-in account cannot approve.
   switchNotHeldPerson: "Your role in this workspace doesn't include this",
   switchNotHeldAgent: "This agent account hasn't been granted this",
