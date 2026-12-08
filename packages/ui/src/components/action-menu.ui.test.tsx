@@ -99,6 +99,29 @@ describe('ActionMenu', () => {
     await waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('menuitem'))
   })
 
+  it('ArrowUp on the button opens it on the last item; Home and End jump to the first and last', async () => {
+    const { trigger } = show()
+    trigger.focus()
+    await userEvent.keyboard('{ArrowUp}')
+    await screen.findByRole('menu')
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Disconnect'))
+    await userEvent.keyboard('{Home}')
+    expect(document.activeElement?.textContent).toBe('Settings')
+    await userEvent.keyboard('{End}')
+    expect(document.activeElement?.textContent).toBe('Disconnect')
+  })
+
+  it('Tab closes it without running anything', async () => {
+    const { trigger, onSync, onDisconnect } = show()
+    await userEvent.click(trigger)
+    await screen.findByRole('menu')
+    await userEvent.tab()
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(onSync).not.toHaveBeenCalled()
+    expect(onDisconnect).not.toHaveBeenCalled()
+  })
+
   it('Escape closes it without running anything and returns focus to the button', async () => {
     const { trigger, onSync, onDisconnect } = show()
     await userEvent.click(trigger)
