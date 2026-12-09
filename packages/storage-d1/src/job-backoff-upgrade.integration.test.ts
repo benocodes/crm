@@ -68,6 +68,8 @@ describe('0006 over a populated database (D22)', () => {
       seed: SEED,
       step: { name: STEP_NAME, sql: step() },
       touches: [...TABLES],
+      // The pending R2 keys of a job are not touched by this step.
+      allowEmpty: ['connection_purge_objects', 'erasure_objects'],
       backfill: {
         connection_purges: { failures: () => 0, retry_at: () => null },
         erasures: { failures: () => 0, retry_at: () => null },
@@ -82,18 +84,30 @@ describe('0006 over a populated database (D22)', () => {
         await Promise.all(
           TABLES.map(async (t) => [
             t,
-            await rows(d1, `SELECT id, status, progress, lease_until, lease_token, last_error_code, last_error_at, updated_at FROM ${t} ORDER BY id`),
+            await rows(
+              d1,
+              `SELECT id, status, progress, lease_until, lease_token, last_error_code, last_error_at, updated_at FROM ${t} ORDER BY id`,
+            ),
           ]),
         ),
       )
       await apply(d1, step())
       for (const t of TABLES) {
-        expect(await rows(d1, `SELECT id, status, progress, lease_until, lease_token, last_error_code, last_error_at, updated_at FROM ${t} ORDER BY id`), t).toEqual(was[t])
+        expect(
+          await rows(
+            d1,
+            `SELECT id, status, progress, lease_until, lease_token, last_error_code, last_error_at, updated_at FROM ${t} ORDER BY id`,
+          ),
+          t,
+        ).toEqual(was[t])
         expect(await rows(d1, `SELECT failures, retry_at FROM ${t}`), t).toEqual([
           { failures: 0, retry_at: null },
           { failures: 0, retry_at: null },
         ])
-        expect((await rows<{ name: string }>(d1, `PRAGMA table_info(${t})`)).map((c) => c.name).slice(-2), t).toEqual(['failures', 'retry_at'])
+        expect((await rows<{ name: string }>(d1, `PRAGMA table_info(${t})`)).map((c) => c.name).slice(-2), t).toEqual([
+          'failures',
+          'retry_at',
+        ])
       }
       expect(await rows(d1, 'PRAGMA foreign_key_check')).toEqual([])
       expect(await rows(d1, 'PRAGMA quick_check')).toEqual([{ quick_check: 'ok' }])

@@ -149,7 +149,10 @@ describe('one queue, oldest first (D24)', () => {
     const untouched = await w.record()
     expect(await w.run(claimOnly)).toEqual({ outcome: 'running', ...erasure(id) })
     expect(await w.record()).toEqual(untouched)
-    await e.d1!.prepare('update erasures set failures = 1, retry_at = ? where id = ?').bind(iso(w.now + 60_000), id).run()
+    await e
+      .d1!.prepare('update erasures set failures = 1, retry_at = ? where id = ?')
+      .bind(iso(w.now + 60_000), id)
+      .run()
     expect(await w.run(claimOnly)).toEqual({ outcome: 'running', ...purge() })
   })
 

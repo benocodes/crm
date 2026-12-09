@@ -176,7 +176,11 @@ describe('one run at a time (P2)', () => {
     expect(await dump(e)).toEqual(before)
     expect(engine.calls).toEqual([])
 
+    // [[CORE929]] 929.4: a lease that lapsed with its token is a failure (`lapsed`), backed off 1 min from the lease's time; the job is taken once that is over.
     w.advance(1)
+    expect(await w.run()).toEqual({ outcome: 'backoff' })
+    expect(await w.record()).toMatchObject({ failures: 1, last_error_code: 'lapsed', lease_token: null })
+    w.advance(60_000)
     let claimed: Record<string, unknown> | null = null
     engine.before = async () => {
       engine.before = null
@@ -250,7 +254,10 @@ describe('one run at a time (P2)', () => {
     w.now = failedAt + JOB_LEASE_MS - 1
     expect(await w.run()).toEqual({ outcome: 'held' })
     expect(w.store.deletes).toHaveLength(made)
+    // The kept lease lapses, and then the failure's 1 min back-off counted from it.
     w.now = failedAt + JOB_LEASE_MS
+    expect(await w.run()).toEqual({ outcome: 'backoff' })
+    w.now = failedAt + JOB_LEASE_MS + 60_000
     expect((await w.run()).outcome).toBe('done')
   })
 

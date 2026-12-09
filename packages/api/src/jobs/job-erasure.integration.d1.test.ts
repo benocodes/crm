@@ -135,7 +135,16 @@ describe('a queued erasure is driven to done', () => {
     const columns = (text: string) => [...text.match(/set (.*) where/)![1]!.matchAll(/"(\w+)" = /g)].map((m) => m[1]!)
     const seen = new Set(writes.flatMap(columns))
     expect([...seen].sort()).toEqual(
-      ['finished_at', 'lease_token', 'lease_until', 'progress', 'status', 'updated_at'].sort(),
+      [
+        'failures', // [[CORE929]]: the finish sets the back-off count back
+        'finished_at',
+        'lease_token',
+        'lease_until',
+        'progress',
+        'retry_at',
+        'status',
+        'updated_at',
+      ].sort(),
     )
     expect(writes.filter((s) => columns(s).includes('status'))).toHaveLength(1)
     // `progress` is written by the engine's chunks alone, never together with a runner column.
@@ -165,7 +174,8 @@ describe('a queued erasure is driven to done', () => {
         expect(out).toEqual({ outcome: 'failed', kind: 'erasure', job_id: id, code: 'object_store' })
         failed = true
         removed = now_
-        now += JOB_LEASE_MS
+        // Past the kept lease and its 1 min back-off.
+        now += JOB_LEASE_MS + 2 * 60_000
       }
       if (out.outcome === 'done') break
     }

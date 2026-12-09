@@ -28,7 +28,7 @@ const WIRE = [
   'status',
   'updated_at',
 ]
-const MACHINERY = ['progress', 'lease_until', 'lease_token', 'last_error_code', 'last_error_at']
+const MACHINERY = ['progress', 'lease_until', 'lease_token', 'last_error_code', 'last_error_at', 'failures', 'retry_at']
 const COUNTS = {
   messages_removed: 1,
   messages_detached: 2,

@@ -222,7 +222,7 @@ export const PURGE_REQUEST_COST = 24
 
 /**
  * One line for one run of the job runner: the job's kind, the outcome, the job's id and error code; never an address or content ([[CHN868]] 860.20,
- * [[CORE875]] D24). An answer that names no job (`idle`, `held`, `deferred`) is the purge stage's own line.
+ * [[CORE875]] D24). An answer that names no job (`idle`, `held`, `deferred`, and `backoff`: every unfinished job is waiting out a failure, [[CORE929]]) is the purge stage's own line.
  */
 function logJobRun(prefix: string, out: JobRunResult): void {
   const kind = 'kind' in out ? out.kind : 'purge'
@@ -528,7 +528,7 @@ export function composeD1Worker(
       }
 
   /**
-   * [[CHN857]] §E, 860.18: the kick, one run of the job runner (whatever job is oldest, 900.6) that a request which queued a purge registers on `waitUntil`. It shares the request's invocation, so its call
+   * [[CHN857]] §E, 860.18: the kick, one run of the job runner (whatever job is oldest and eligible, 900.6) that a request which queued a purge registers on `waitUntil`. It shares the request's invocation, so its call
    * budget is what is left after the request; its time budget is the runner's own, inside `waitUntil`'s 30 s (860.17). It never rejects.
    */
   async function purgeKick(binding: D1Binding): Promise<void> {
@@ -1078,7 +1078,7 @@ export function composeD1Worker(
     if (controlWhy === 'failed') failure ??= controlFailure
     else if (controlWhy === 'ok' && controlCounted) tickPort = webhookStore(controlCounted)
     else console.log(`[cron] ${controller.cron}: webhooks skipped, control plane: ${controlWhy}`)
-    // [[CHN868]] ([[CHN857]] §E, 860.18), [[CORE900]]: the job runner (a mailbox purge or an erasure, whichever is oldest), one run a tick. It reads no control table, so it runs whatever the
+    // [[CHN868]] ([[CHN857]] §E, 860.18), [[CORE900]]: the job runner (a mailbox purge or an erasure, whichever is oldest and not backing off after a failure, [[CORE929]]; 900.17 is superseded by D10), one run a tick. It reads no control table, so it runs whatever the
     // control condition. Its slice is at most half of what is left; the runner asks it before each step, and dispatch and the sender split the rest.
     // Its lines name a job by kind, id and code only: never an address or content (860.20).
     if (!env.BODIES) console.log(`[cron] ${controller.cron}: purge skipped, the BODIES bucket is missing`)

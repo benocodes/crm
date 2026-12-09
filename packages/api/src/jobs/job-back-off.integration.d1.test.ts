@@ -69,25 +69,34 @@ async function job(kind: Kind, createdAt: string): Promise<string> {
   if (kind === 'erasure') return queueErasureRow(e, stamp)
   if (!purgeUsed) {
     purgeUsed = true
-    await e.d1!.prepare('update connection_purges set created_at = ?, updated_at = ? where id = ?').bind(createdAt, createdAt, w.purgeId).run()
+    await e
+      .d1!.prepare('update connection_purges set created_at = ?, updated_at = ? where id = ?')
+      .bind(createdAt, createdAt, w.purgeId)
+      .run()
     return w.purgeId
   }
   await e.update('connections', OTHER, { deleted_at: SEEDED_AT })
   const [other] = await all(e, 'select account_id from connections where id = ?', OTHER)
   return w.kit.queue({ account_id: other!.account_id, connection_id: OTHER, ...stamp })
 }
-const raw = async (kind: Kind, id: string) =>
-  (await all(e, `select * from ${TABLE[kind]} where id = ?`, id))[0]!
+const raw = async (kind: Kind, id: string) => (await all(e, `select * from ${TABLE[kind]} where id = ?`, id))[0]!
 const set = (kind: Kind, id: string, columns: Record<string, string | number | null>) =>
   e
-    .d1!.prepare(`update ${TABLE[kind]} set ${Object.keys(columns).map((c) => `${c} = ?`).join(', ')} where id = ?`)
+    .d1!.prepare(
+      `update ${TABLE[kind]} set ${Object.keys(columns)
+        .map((c) => `${c} = ?`)
+        .join(', ')} where id = ?`,
+    )
     .bind(...Object.values(columns), id)
     .run()
-const backoff = (kind: Kind, id: string, failures: number, retryAt: string | null) => set(kind, id, { failures, retry_at: retryAt })
+const backoff = (kind: Kind, id: string, failures: number, retryAt: string | null) =>
+  set(kind, id, { failures, retry_at: retryAt })
 const jobs = async () => ({
   connection_purges: await all(e, 'select * from connection_purges order by id'),
   erasures: await all(e, 'select * from erasures order by id'),
 })
+/** A world with no purge: the erasures alone are the queue. */
+const noPurge = () => e.d1!.prepare('delete from connection_purges').run()
 const everything = async () => ({ ...(await dump(e)), ...(await jobs()), events: await e.events() })
 const throwIn = (kind: Kind, phase: Call) => {
   engine.before = (job, at) => {
@@ -101,30 +110,38 @@ describe('the back-off arithmetic, both kinds', () => {
     it.each([
       ['released', 'rows'],
       ['kept', 'objects'],
-    ] as const)('lease %s: 1, 2, 4, 8, 16, 32, 60, 60 min from the base, no event, updated_at unmoved', async (lease, phase) => {
-      const id = await job(kind, OLDER)
-      if (kind === 'purge') await e.update('connection_purges', id, { status: 'running' })
-      throwIn(kind, phase)
-      const atStart = await raw(kind, id)
-      const events = await e.events()
-      for (let i = 1; i <= DELAYS.length; i++) {
-        expect(await w.run(), `failure ${i}`).toEqual({ outcome: 'failed', ...named(kind, id), code: 'internal' })
-        const row = await raw(kind, id)
-        const base = lease === 'kept' ? w.now + JOB_LEASE_MS : w.now
-        expect(row, `failure ${i}`).toMatchObject({
-          failures: i,
-          retry_at: iso(base + DELAYS[i - 1]! * MIN),
-          last_error_code: 'internal',
-          last_error_at: iso(w.now),
-          updated_at: atStart.updated_at,
-          lease_token: null,
-          lease_until: lease === 'kept' ? iso(w.now + JOB_LEASE_MS) : null,
-        })
-        // Eligible again exactly at retry_at.
-        w.now = Date.parse(row.retry_at as string)
-      }
-      expect(await e.events()).toEqual(events)
-    })
+    ] as const)(
+      'lease %s: 1, 2, 4, 8, 16, 32, 60, 60 min from the base, no event, updated_at unmoved',
+      async (lease, phase) => {
+        const id = await job(kind, OLDER)
+        if (kind === 'purge') await e.update('connection_purges', id, { status: 'running' })
+        throwIn(kind, phase)
+        const atStart = await raw(kind, id)
+        // The job's own events: a purge's chunks emit those of the rows they remove, which are not the record's.
+        const own = async () =>
+          (await e.events()).filter((ev) => ev.resource_type === (kind === 'purge' ? 'connection_purge' : 'erasure'))
+        let events: Awaited<ReturnType<typeof own>> = []
+        for (let i = 1; i <= DELAYS.length; i++) {
+          expect(await w.run(), `failure ${i}`).toEqual({ outcome: 'failed', ...named(kind, id), code: 'internal' })
+          const row = await raw(kind, id)
+          const base = lease === 'kept' ? w.now + JOB_LEASE_MS : w.now
+          expect(row, `failure ${i}`).toMatchObject({
+            failures: i,
+            retry_at: iso(base + DELAYS[i - 1]! * MIN),
+            last_error_code: 'internal',
+            last_error_at: iso(w.now),
+            updated_at: atStart.updated_at,
+            lease_token: null,
+            lease_until: lease === 'kept' ? iso(w.now + JOB_LEASE_MS) : null,
+          })
+          // The first run's engine calls may write the record's own events (a purge's progress); the failures after it write none.
+          if (i === 1) events = await own()
+          // Eligible again exactly at retry_at.
+          w.now = Date.parse(row.retry_at as string)
+        }
+        expect(await own()).toEqual(events)
+      },
+    )
 
     it('a later run that completes the job leaves failures 0 and retry_at null', async () => {
       const id = await job(kind, OLDER)
@@ -176,6 +193,7 @@ describe('younger jobs pass a job in back-off, of either kind (D10, supersedes 9
     let y: string
     let retryAt: string
     beforeEach(async () => {
+      if (older === 'erasure' && younger === 'erasure') await noPurge()
       o = await job(older, OLDER)
       y = await job(younger, NEWER)
       retryAt = iso(w.now + 5 * MIN)
@@ -260,7 +278,11 @@ function before(real: D1Like, match: RegExp, nth: number, act: () => Promise<unk
       return real.batch(statements.map((s) => sqlOf.get(s)?.real ?? s))
     },
   }
-  return d1Binding(d1, { organizationId: e.organizationId, authProvider: LINK.authProvider, authOrgId: LINK.authOrgId }) as D1Binding
+  return d1Binding(d1, {
+    organizationId: e.organizationId,
+    authProvider: LINK.authProvider,
+    authOrgId: LINK.authOrgId,
+  }) as D1Binding
 }
 const JOB_WRITE = /^\s*update "(connection_purges|erasures)"/i
 
@@ -268,6 +290,7 @@ describe('a lease that lapsed unreleased is a failure with the code lapsed (929.
   const dead = (until: number) => ({ lease_token: 'dead run', lease_until: iso(until) })
 
   it('records one lapsed failure, then the claim takes the next eligible job', async () => {
+    await noPurge()
     const a = await job('erasure', OLDER)
     const b = await job('erasure', NEWER)
     await set('erasure', a, dead(w.now - 1000))
@@ -294,6 +317,7 @@ describe('a lease that lapsed unreleased is a failure with the code lapsed (929.
   })
 
   it('counts on from earlier failures: the second lapse of a job backs off 2 min', async () => {
+    await noPurge()
     const a = await job('erasure', OLDER)
     await set('erasure', a, { ...dead(w.now - 1000), failures: 1, retry_at: iso(w.now - MIN) })
     await job('erasure', NEWER)
@@ -302,6 +326,7 @@ describe('a lease that lapsed unreleased is a failure with the code lapsed (929.
   })
 
   it('every other job in back-off: the lapsed record is the only write and the answer says so', async () => {
+    await noPurge()
     const a = await job('erasure', OLDER)
     await set('erasure', a, dead(w.now - 1000))
     expect(await w.run()).toEqual({ outcome: 'backoff' })
@@ -310,6 +335,7 @@ describe('a lease that lapsed unreleased is a failure with the code lapsed (929.
   })
 
   it('a failure recorded with a kept lease is not counted again when that lease lapses', async () => {
+    await noPurge()
     const a = await job('erasure', OLDER)
     throwIn('erasure', 'objects')
     expect(await w.run()).toMatchObject({ outcome: 'failed', code: 'internal' })
@@ -319,10 +345,15 @@ describe('a lease that lapsed unreleased is a failure with the code lapsed (929.
     w.now = Date.parse(recorded.lease_until as string) + 1
     // Past the kept lease and not yet past its retry_at: nothing to run, nothing counted.
     expect(await w.run()).toEqual({ outcome: 'backoff' })
-    expect(await raw('erasure', a)).toMatchObject({ failures: 1, last_error_code: 'internal', retry_at: recorded.retry_at })
+    expect(await raw('erasure', a)).toMatchObject({
+      failures: 1,
+      last_error_code: 'internal',
+      retry_at: recorded.retry_at,
+    })
   })
 
   it('a released lease and a live lease are not lapsed', async () => {
+    await noPurge()
     const a = await job('erasure', OLDER)
     await set('erasure', a, { lease_token: null, lease_until: null, last_error_code: 'internal' })
     expect(await w.run(claimOnly)).toEqual({ outcome: 'running', ...named('erasure', a) })
@@ -337,6 +368,7 @@ describe('a lease that lapsed unreleased is a failure with the code lapsed (929.
     let a: string
     let b: string
     const setup = async (lapsed: boolean) => {
+      await noPurge()
       a = await job('erasure', OLDER)
       b = await job('erasure', NEWER)
       if (lapsed) await set('erasure', a, { ...dead(w.now - 1000), failures: 1, retry_at: iso(w.now - MIN) })
@@ -346,7 +378,11 @@ describe('a lease that lapsed unreleased is a failure with the code lapsed (929.
       ['the lapsed job’s failures changed', true, () => set('erasure', a, { failures: 2 })],
       ['the lapsed job’s retry_at changed', true, () => set('erasure', a, { retry_at: iso(w.now - 2 * MIN) })],
       ['the lapsed job’s lease time changed', true, () => set('erasure', a, { lease_until: iso(w.now - 5000) })],
-      ['the claimed job’s retry_at went from null to a time', false, () => set('erasure', a, { retry_at: iso(w.now + MIN) })],
+      [
+        'the claimed job’s retry_at went from null to a time',
+        false,
+        () => set('erasure', a, { retry_at: iso(w.now + MIN) }),
+      ],
       ['the claimed job’s failures changed', false, () => set('erasure', a, { failures: 1 })],
       ['the claimed job’s lease token changed', false, () => set('erasure', a, { lease_token: 'x' })],
     ]

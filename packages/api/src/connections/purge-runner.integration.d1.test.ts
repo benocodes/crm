@@ -316,13 +316,15 @@ describe('failures (P5): the code is recorded, nothing else changes, the next ru
     // An R2 delete of a failed objects call may still be in flight, so its lease is kept until it expires. A refusal is thrown before any call
     // to R2, and the rows phase has none: those release.
     if (phase === 'objects' && code !== 'connection_live') {
-      expect(await w.record()).toMatchObject({
-        lease_token: expect.any(String),
-        lease_until: iso(w.now + JOB_LEASE_MS),
-      })
+      // [[CORE929]] P2: the token is cleared and the time kept, so claims stay blocked until it lapses and the failure is not counted again.
+      expect(await w.record()).toMatchObject({ lease_token: null, lease_until: iso(w.now + JOB_LEASE_MS) })
       expect(await w.run(small)).toEqual({ outcome: 'held' })
-      w.expire()
-    } else expect(await w.record()).toMatchObject({ lease_token: null, lease_until: null })
+      w.advance(JOB_LEASE_MS + 2 * 60_000)
+    } else {
+      expect(await w.record()).toMatchObject({ lease_token: null, lease_until: null })
+      // The failure's back-off.
+      w.advance(2 * 60_000)
+    }
     await w.untilDone(small)
     const done = await w.record()
     expect(done.status).toBe('done')

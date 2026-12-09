@@ -191,6 +191,8 @@ describe('a purge unit stopped on a key', () => {
     } finally {
       await e.d1!.prepare('drop table fk_probe').run()
     }
+    // The failure's 1 min back-off.
+    w.advance(2 * 60_000)
     await w.untilDone()
   })
 })
