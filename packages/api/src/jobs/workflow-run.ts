@@ -41,7 +41,8 @@ export async function runJobWorkflow(
 ): Promise<JobWorkflowSummary> {
   const params = event.payload
   const limit = options.stepsPerInstance ?? JOB_STEPS_PER_INSTANCE
-  let phase: JobPhase = 'rows'
+  // 941.1: a chained instance resumes at the phase its predecessor ended in; one the dispatcher created has none and starts at the rows.
+  let phase: JobPhase = params.phase ?? 'rows'
   let steps = 0
   for (let n = 0; n < limit; n++) {
     const answer: JobStepResult = await step.do(`run-${n}`, JOB_STEP_CONFIG, async () =>
@@ -55,7 +56,7 @@ export async function runJobWorkflow(
       return { end: finished.outcome === 'done' ? 'done' : 'lease_lost', steps: steps + 1 }
     }
   }
-  const next: JobParams = { ...params, seq: params.seq + 1 }
+  const next: JobParams = { ...params, seq: params.seq + 1, phase }
   await step.do('chain', JOB_STEP_CONFIG, async () => {
     await createInstance((await resolve()).jobs, next)
     return { id: next.seq }

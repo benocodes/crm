@@ -11,13 +11,11 @@ import {
   RAIL_CRON,
   railTick,
   dispatchWebhooks,
-  PURGE_TICK_CHUNK_SIZE,
-  JOB_TICK_MAX_KEYS,
-  runNextJob,
+  dispatchJob,
   runJobWorkflow,
   type JobInstances,
   type JobParams,
-  type JobRunResult,
+  type JobDispatchResult,
   type JobWorkflowRuntime,
   type JobWorkflowSummary,
   googleRecording,
@@ -216,27 +214,29 @@ export interface D1WorkerEnv {
   FORM_LIMITER?: RateLimiter
   /** The `GmailSyncWorkflow` binding ([[CHN141]] D34). Absent: `connections.sync` answers 501, connect requests no sync, the cron skips Gmail work. */
   GMAIL_SYNC?: GmailSyncInstances
-  /** The `JobWorkflow` binding ([[CORE919]] D1, [[CORE931]] D16): one instance per purge or erasure under a lease. Nothing dispatches to it yet (931.4); absent, jobs run as before. */
+  /** The `JobWorkflow` binding ([[CORE919]] D1, [[CORE941]]): one instance per purge or erasure under a lease. The tick's job stage and the requests only dispatch to it; absent, no job runs and the tick says so. */
   JOBS?: JobInstances
 }
 
 /**
- * [[CHN870]] P5 (868.16): what a purge request has spent of its invocation before the kick starts, in D1 queries on both databases (a batch is one) plus
- * outbound calls, with room to spare; `purge-kick.test.ts` measures the dearest request against it. The kick's call budget is what `CRON_TICK_BUDGET` (the
- * same per-invocation figure the tick spends) leaves after it.
+ * [[CHN870]] P5 (868.16): what a purge or erasure request has spent of its invocation before its after-commit dispatch starts, in D1 queries on both databases (a batch is one) plus
+ * outbound calls, with room to spare; `job-dispatch-request.test.ts` measures the dearest request against it. The dispatch's call budget is `CRON_TICK_BUDGET` (the
+ * same per-invocation figure the tick spends) less this figure, at least `JOB_DISPATCH_COST`.
  */
 export const PURGE_REQUEST_COST = 24
 
+/** What the job stage of the tick may spend, and the least the dispatch of a request is given: the dispatcher's pinned cost (a claim of 2, the create, the release, [[CORE930]] 930.3). */
+export const JOB_DISPATCH_COST = 4
+
 /**
- * One line for one run of the job runner: the job's kind, the outcome, the job's id and error code; never an address or content ([[CHN868]] 860.20,
- * [[CORE875]] D24). An answer that names no job (`idle`, `held`, `deferred`, and `backoff`: every unfinished job is waiting out a failure, [[CORE929]]) is the purge stage's own line.
+ * One line for one dispatch of a job ([[CORE941]]): the job's kind, the outcome and the job's id; never an address or content ([[CHN868]] 860.20, [[CORE875]] D24). An answer that names no job (`idle`, `held`, `deferred`, and
+ * `backoff`: every unfinished job is waiting out a failure, [[CORE929]]) is the stage's own line, which says `purge`, as the lines of the stage have since [[CHN868]]; a failed create is an error line.
  */
-function logJobRun(prefix: string, out: JobRunResult): void {
+function logJobDispatch(prefix: string, out: JobDispatchResult): void {
   const kind = 'kind' in out ? out.kind : 'purge'
   const id = 'job_id' in out ? ` ${out.job_id}` : ''
-  const code = out.outcome === 'failed' ? ` (${out.code})` : ''
-  const line = `${prefix}: ${kind} ${out.outcome}${id}${code}`
-  if (out.outcome === 'failed' || out.outcome === 'lease_lost') console.error(line)
+  const line = `${prefix}: ${kind} ${out.outcome === 'started' ? 'dispatched' : out.outcome}${id}`
+  if (out.outcome === 'create_failed') console.error(line)
   else console.log(line)
 }
 
@@ -541,26 +541,27 @@ export function composeD1Worker(
       }
 
   /**
-   * [[CHN857]] §E, 860.18: the kick, one run of the job runner (whatever job is oldest and eligible, 900.6) that a request which queued a purge registers on `waitUntil`. It shares the request's invocation, so its call
-   * budget is what is left after the request; its time budget is the runner's own, inside `waitUntil`'s 30 s (860.17). It never rejects.
+   * [[CORE941]] ([[CORE919]] D3, D14, P3): the after-commit dispatch of a request that queued a purge or an erasure, registered on `waitUntil`: one `dispatchJob`, which claims the oldest eligible job and creates its Workflow
+   * instance. It shares the request's invocation, so its call budget is what is left after the request (`CRON_TICK_BUDGET` less `PURGE_REQUEST_COST`), at least `JOB_DISPATCH_COST`. It never rejects and runs no engine call.
    */
-  async function purgeKick(binding: D1Binding): Promise<void> {
-    const prefix = '[kick] connections.purge'
+  async function requestDispatch(binding: D1Binding): Promise<void> {
+    const prefix = '[dispatch] jobs'
     try {
-      const budget = new TickBudget(parseTickBudget(vars.CRON_TICK_BUDGET).limit - PURGE_REQUEST_COST)
-      const out = await runNextJob({
+      const budget = new TickBudget(
+        Math.max(JOB_DISPATCH_COST, parseTickBudget(vars.CRON_TICK_BUDGET).limit - PURGE_REQUEST_COST),
+      )
+      const out = await dispatchJob({
         binding: d1Binding(countD1(env.DB, budget), binding),
-        objects: r2ObjectStore(countCalls(env.BODIES!, ['list', 'delete'], budget)),
+        jobs: countCalls(env.JOBS!, ['create', 'get'], budget),
         ...(erasureDefinitions ? { definitions: erasureDefinitions } : {}),
         clock,
         newId,
         budget,
-        chunkSize: PURGE_TICK_CHUNK_SIZE,
-        maxKeys: JOB_TICK_MAX_KEYS,
+        log: (line) => console.error(`${prefix}: ${line}`),
       })
-      logJobRun(prefix, out)
+      logJobDispatch(prefix, out)
     } catch (err) {
-      console.error(`${prefix}: purge stage failed: ${err instanceof Error ? err.name : 'error'}`)
+      console.error(`${prefix}: dispatch failed: ${err instanceof Error ? err.name : 'error'}`)
     }
   }
 
@@ -913,8 +914,8 @@ export function composeD1Worker(
       newId: deps.newId,
       objects: env.BODIES ? r2ObjectStore(env.BODIES) : undefined,
       executions: { transports: transportsFor(binding) },
-      // Without `BODIES` a purge would only fail in its objects phase and hold the lease ([[CHN868]] 868.4): not kicked.
-      ...(env.BODIES ? { purgeKick: () => purgeKick(binding) } : {}),
+      // A dispatch is registered only with both `BODIES` and `JOBS`; otherwise the tick's skip line says why (941.5, [[CHN868]] 868.4).
+      ...(env.BODIES && env.JOBS ? { jobDispatch: () => requestDispatch(binding) } : {}),
       ...(deps.operations ? { extraOperations: deps.operations } : {}),
       ...(deps.definitions ? { definitions: deps.definitions } : {}),
       ...(deps.extend ? { extend: deps.extend } : {}),
@@ -1115,25 +1116,25 @@ export function composeD1Worker(
     if (controlWhy === 'failed') failure ??= controlFailure
     else if (controlWhy === 'ok' && controlCounted) tickPort = webhookStore(controlCounted)
     else console.log(`[cron] ${controller.cron}: webhooks skipped, control plane: ${controlWhy}`)
-    // [[CHN868]] ([[CHN857]] §E, 860.18), [[CORE900]]: the job runner (a mailbox purge or an erasure, whichever is oldest and not backing off after a failure, [[CORE929]]; 900.17 is superseded by D10), one run a tick. It reads no control table, so it runs whatever the
-    // control condition. Its slice is at most half of what is left; the runner asks it before each step, and dispatch and the sender split the rest.
-    // Its lines name a job by kind, id and code only: never an address or content (860.20).
+    // [[CORE941]] ([[CORE919]] D3): the job stage only dispatches. It claims the oldest eligible purge or erasure and creates its `JOBS` Workflow instance; no engine call runs on the tick (invariant 11). It reads no control
+    // table, so it runs whatever the control condition. Its budget is its pinned cost, `JOB_DISPATCH_COST`, and it spends only what it used; webhook dispatch and the sender split the rest ([[API7]] D24).
+    // Its lines name a job by kind, id and outcome or code only: never an address or content (860.20).
     if (!env.BODIES) console.log(`[cron] ${controller.cron}: purge skipped, the BODIES bucket is missing`)
+    else if (!env.JOBS) console.log(`[cron] ${controller.cron}: jobs skipped, the JOBS Workflow binding is missing`)
     else {
       try {
-        const out = await runNextJob({
+        const out = await dispatchJob({
           binding: found.binding,
-          objects: r2ObjectStore(countCalls(env.BODIES, ['list', 'delete'], budget)),
+          jobs: countCalls(env.JOBS, ['create', 'get'], budget),
           ...(erasureDefinitions ? { definitions: erasureDefinitions } : {}),
           clock,
           newId,
-          budget: budget.slice(Math.floor(budget.remaining() / 2)),
-          chunkSize: PURGE_TICK_CHUNK_SIZE,
-          maxKeys: JOB_TICK_MAX_KEYS,
+          budget: budget.slice(JOB_DISPATCH_COST),
+          log: (line) => console.error(`[cron] ${controller.cron}: ${line}`),
         })
-        logJobRun(`[cron] ${controller.cron}`, out)
+        logJobDispatch(`[cron] ${controller.cron}`, out)
       } catch (err) {
-        console.error(`[cron] ${controller.cron}: purge stage failed: ${err instanceof Error ? err.name : 'error'}`)
+        console.error(`[cron] ${controller.cron}: job dispatch failed: ${err instanceof Error ? err.name : 'error'}`)
         failure ??= err
       }
     }

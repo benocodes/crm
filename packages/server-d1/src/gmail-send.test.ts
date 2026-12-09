@@ -62,6 +62,8 @@ const env = (db = w.d1) => ({
   ...ck.env,
   DB: db,
   BODIES: bucket,
+  // [[CORE941]]: the job stage only dispatches, and only with the `JOBS` binding; bound, an idle tick costs the dispatcher's one claim read, as the purge stage's did.
+  JOBS: { create: async () => {}, get: async () => Promise.reject(new Error('not found')) },
   GOOGLE_CLIENT_ID: 'fake-client',
   GOOGLE_CLIENT_SECRET: 'fake-secret',
   OAUTH_STATE_SECRET: 'fake-state-secret',
@@ -263,7 +265,7 @@ it('production tick caps real Gmail work at two and the next tick serves the rem
     queries: 28,
     external: 10,
     total: 38,
-  }) // API220: 22 + the webhook sender's one claim read (no subscription here, so no write and no fetch); CORE337: + the tick's cold control gate (migration state, deployment, marker) and the dispatcher's control read; CHN868: + the idle purge stage's one claim read
+  }) // API220: 22 + the webhook sender's one claim read (no subscription here, so no write and no fetch); CORE337: + the tick's cold control gate (migration state, deployment, marker) and the dispatcher's control read; CHN868, CORE941: + the idle job stage's one claim read (its dispatch with `JOBS` bound)
   // [[CORE337]] P2: the credential reads and rotations, now control queries, are spent from the tick's budget like the rest.
   expect(spent).toBe(m.queries + external)
   expect(m.maxParameters).toBeLessThanOrEqual(100)
@@ -618,7 +620,7 @@ it('production cap includes dispatch plus immediate terminal reconciliation, wit
     queries: 28,
     external: 10,
     total: 38,
-  }) // API220: 22 + the webhook sender's one claim read (no subscription here, so no write and no fetch); CORE337: + the tick's cold control gate (migration state, deployment, marker) and the dispatcher's control read; CHN868: + the idle purge stage's one claim read
+  }) // API220: 22 + the webhook sender's one claim read (no subscription here, so no write and no fetch); CORE337: + the tick's cold control gate (migration state, deployment, marker) and the dispatcher's control read; CHN868, CORE941: + the idle job stage's one claim read (its dispatch with `JOBS` bound)
   expect(mail.sendRequests).toHaveLength(2)
   expect(starts).toBe(2)
   expect((await sql("select count(*) n from action_executions where status='done'"))[0].n).toBe(2)

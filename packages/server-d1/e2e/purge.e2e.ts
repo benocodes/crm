@@ -9,9 +9,12 @@
 //   pnpm -C packages/server-d1 build && pnpm exec wrangler dev --local --port 8787 --test-scheduled     (wait until ready, then:)
 //   E2E_INVITE_URL=<url> pnpm -C packages/server-d1 e2e:purge
 //   stop the dev server, then:  pnpm exec tsx e2e/purge-check-r2.ts      (the R2 half of the expected end state, A's and C's; it must print "R2: PASS")
+// [[CORE941]] ([[CORE919]] D3, D14): the purge no longer runs on the tick or in the request. The request that queues it dispatches it on `waitUntil` and the tick dispatches any job still queued; the job itself runs as an instance of
+// the `JOBS` Workflow (`vb-jobs`, `JobWorkflow`) that `wrangler dev --local` runs on its local Workflows engine: that is a premise, and a job that never leaves `queued` stops the run. The Worker log shows `[dispatch] jobs: purge dispatched <id>` from
+// the request and `[cron] * * * * *: purge dispatched <id>` or `held` from a tick, and no line of a purge running on the tick.
 // `--test-scheduled` (wrangler 4.168.0, `wrangler dev --help`: "Test scheduled events by visiting /__scheduled in browser") serves
-// `GET /__scheduled?cron=<expression>`, which runs the Worker's `scheduled` handler; the rail cron is `* * * * *`, sent as `cron=*+*+*+*+*`. Step 4
-// fails if the route does not answer 200 or the tick never advances the purge. `pnpm dev` is NOT enough: it has no `--test-scheduled`.
+// `GET /__scheduled?cron=<expression>`, which runs the Worker's `scheduled` handler; the rail cron is `* * * * *`, sent as `cron=*+*+*+*+*`. Steps 4 and 8 send a tick on each poll (a dispatched job is held by its lease, so a tick is harmless) and
+// fail if the route does not answer 200 or the purge never reaches done. `pnpm dev` is NOT enough: it has no `--test-scheduled`.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -145,17 +148,22 @@ test('3. a wrong confirm is refused; the address queues the purge; asking again 
   expect(first.status, JSON.stringify(first.body)).toBe(202)
   expect(['queued', 'running', 'done']).toContain(first.body.status)
   purgeId = first.body.id
-  const again = await api('connections.purge', { id: seed.a.id, body: { confirm: MAILBOX_A } })
-  expect([again.status, again.body.id], JSON.stringify(again.body)).toEqual([202, purgeId])
+  // The request dispatched the job: it may already be done (a fast local Workflow), and then there is nothing to answer with. While it is unfinished the same record answers.
+  if ((await api('connection_purges.get', { id: purgeId })).body.status !== 'done') {
+    const again = await api('connections.purge', { id: seed.a.id, body: { confirm: MAILBOX_A } })
+    expect([again.status, again.body.id], JSON.stringify(again.body)).toEqual([202, purgeId])
+  }
 })
 
-test('4. the scheduled ticks take the purge to done within 30 of them', async () => {
+test('4. the JOBS Workflow takes the purge to done; a tick on each poll only dispatches (within 30 polls)', async () => {
+  test.setTimeout(180_000)
   let record = (await api('connection_purges.get', { id: purgeId })).body
   let ticks = 0
   while (record.status !== 'done' && ticks < 30) {
     const res = await page.request.get(`${BASE}/__scheduled?cron=*+*+*+*+*`)
     expect(res.status(), 'the --test-scheduled route').toBe(200)
     ticks++
+    await page.waitForTimeout(2_000)
     record = (await api('connection_purges.get', { id: purgeId })).body
   }
   console.log(`status ${record.status} after ${ticks} tick(s): ${JSON.stringify(record.counts)}`)
@@ -309,9 +317,10 @@ test('7. Remove on C asks for the address; the row then reads Removing…, also 
   await expect(dialog).toHaveCount(0)
   await page.setViewportSize({ width: 1280, height: 720 })
   const c = rowOf('Disconnected mailboxes', MAILBOX_C)
+  // The request dispatched the job to a Workflow, which may finish before the page is read: the row reads Removing… until then and Removed after, never a button.
   const removing = async () => {
-    await expect(c.getByText('Removing…', { exact: true })).toBeVisible()
-    await expect(c.getByText(TAKES_LONG)).toBeVisible()
+    await expect(c.getByText(/^(Removing…|Removed)$/)).toBeVisible()
+    if (await c.getByText('Removing…', { exact: true }).count()) await expect(c.getByText(TAKES_LONG)).toBeVisible()
     await expect(c.getByRole('button')).toHaveCount(0)
   }
   await removing()
@@ -334,6 +343,7 @@ test('8. the ticks finish C within 30; the page shows Removed without a reload',
     const res = await page.request.get(`${BASE}/__scheduled?cron=*+*+*+*+*`)
     expect(res.status(), 'the --test-scheduled route').toBe(200)
     ticks++
+    await page.waitForTimeout(2_000)
   }
   console.log(`C done: ${await done()} after ${ticks} tick(s)`)
   expect(await done(), `not done after ${ticks} ticks`).toBe(true)

@@ -80,10 +80,51 @@ describe.each<JobKind>(['purge', 'erasure'])('runJobWorkflow, a %s', (kind) => {
       expect(shim.names).toEqual(['run-0', 'run-1', 'chain'])
       expect(jobs.created.at(-1)).toEqual({
         id: chainTo(params),
-        params: { kind, job_id: c.id, token: params.token, seq: 1 },
+        params: { kind, job_id: c.id, token: params.token, seq: 1, phase: 'rows' },
       })
       expect((await c.record()).lease_token).toBe(params.token)
       unique(shim)
+    })
+
+    // [[CORE941]] 941.1: the chain carries the phase the last run step ended in; absent (a dispatcher's instance) means `rows`.
+    describe('the chained phase (941.1)', () => {
+      it('params without a phase start at the rows: the first engine call of a dispatched instance is a rows call', async () => {
+        oneCallPerStep()
+        expect(params.phase).toBeUndefined()
+        await instance(params, { stepsPerInstance: 1 }).done
+        expect(spy.calls[0]).toEqual({ job: kind, phase: 'rows' })
+      })
+
+      it('a job driven by one-step instances reaches done, and an instance chained after an objects step makes no rows call', async () => {
+        oneCallPerStep()
+        let p = params
+        const phases: (string | undefined)[] = []
+        const firstCalls: (string | undefined)[] = []
+        for (let i = 0; i < 80; i++) {
+          spy.calls = []
+          const out = await instance(p, { stepsPerInstance: 1 }).done
+          phases.push(p.phase)
+          firstCalls.push(spy.calls[0]?.phase)
+          if (out.end === 'done') break
+          expect(out.end).toBe('chained')
+          p = jobs.created.at(-1)!.params
+          expect(p.token).toBe(params.token)
+        }
+        expect(await c.record()).toMatchObject({ status: 'done', lease_token: null })
+        // The chain ended some step in the objects phase (the kit's keys take several calls), and the instance after it began there.
+        const resumed = phases.flatMap((phase, i) => (phase === 'objects' ? [i] : []))
+        expect(resumed.length).toBeGreaterThan(0)
+        for (const i of resumed) expect(firstCalls[i], `instance ${i}`).toBe('objects')
+        expect(phases[0]).toBeUndefined()
+      })
+
+      it('the phase in the params is plain data', async () => {
+        oneCallPerStep()
+        const { shim, done } = instance(params, { stepsPerInstance: 1 })
+        await done
+        expect(JSON.parse(JSON.stringify(jobs.created.at(-1)!.params))).toEqual(jobs.created.at(-1)!.params)
+        expect(shim.names).toEqual(['run-0', 'chain'])
+      })
     })
 
     it('a dispatch during the hand-over answers held', async () => {

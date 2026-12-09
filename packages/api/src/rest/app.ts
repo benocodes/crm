@@ -126,10 +126,10 @@ export interface AppOptions {
    */
   executions?: { transports: TransportRegistry; start?: (run: () => Promise<unknown>) => void }
   /**
-   * [[CHN857]] §E: one run of the mailbox purge, which a request that queued one starts on `waitUntil` ([[CHN870]]). It never rejects. Absent: the per-minute
-   * cron is the only entry.
+   * [[CORE941]] ([[CORE919]] D3, D14): one `dispatchJob`, which a request that queued a purge or an erasure starts on `waitUntil`. It never rejects. Absent: the per-minute
+   * tick is the only entry.
    */
-  purgeKick?: () => Promise<void>
+  jobDispatch?: () => Promise<void>
   /** [[API7]] D12, D13: the webhook configuration from `parseWebhooksConfig` (the credentials key, the insecure-URL switch) and its problems (names only, logged once). Absent: unconfigured; `create` and `rotate_secret` answer `501 webhooks_not_configured`. Ignored when `registry` is given. */
   webhooks?: { runtime: WebhooksRuntime; problems?: readonly string[] }
   /** [[CORE245]] P2: the control-plane port of the invitation operations (built-in auth provider only). Absent: they answer `501 provider_not_configured`. Ignored when `registry` is given. */
@@ -187,7 +187,7 @@ async function readInput(c: Context<AppEnv>, op: Operation): Promise<OperationIn
 
 type Injected = Pick<
   AppOptions,
-  'clock' | 'newId' | 'randomBytes' | 'objects' | 'workspace' | 'executions' | 'purgeKick'
+  'clock' | 'newId' | 'randomBytes' | 'objects' | 'workspace' | 'executions' | 'jobDispatch'
 > & {
   registry: Registry
 }
@@ -225,13 +225,13 @@ function kickRunner(c: Context<AppEnv>, injected: Injected, executionId: string)
 }
 
 /**
- * The after-commit kick of the mailbox purge ([[CHN857]] §E, 860.18): one run on `waitUntil`, never awaited here. A composition without a runner, a request
- * with no execution context or a runtime that refuses change nothing the caller was told: the per-minute cron runs the purge.
+ * The after-commit dispatch of a purge or an erasure ([[CORE941]], [[CORE919]] D3, D14): one `dispatchJob` on `waitUntil`, never awaited here. A composition without
+ * the `JOBS` Workflow, a request with no execution context or a runtime that refuses change nothing the caller was told: the per-minute tick dispatches the job.
  */
-function kickPurge(c: Context<AppEnv>, injected: Injected): void {
-  if (!injected.purgeKick) return
+function startJobDispatch(c: Context<AppEnv>, injected: Injected): void {
+  if (!injected.jobDispatch) return
   try {
-    c.executionCtx.waitUntil(injected.purgeKick())
+    c.executionCtx.waitUntil(injected.jobDispatch())
   } catch {
     // The cron is the guarantee.
   }
@@ -365,7 +365,7 @@ async function executeOperation(
   if (op.after)
     value = await op.after(value, {
       kick: (executionId) => kickRunner(c, injected, executionId),
-      kickPurge: () => kickPurge(c, injected),
+      dispatchNextJob: () => startJobDispatch(c, injected),
     })
   // AGT166: the existing post-read object seam, restricted to authored send gets. Other operation arguments retain their existing behavior.
   if (
@@ -484,7 +484,7 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
     objects: options.objects,
     workspace: options.workspace,
     executions: options.executions,
-    purgeKick: options.purgeKick,
+    jobDispatch: options.jobDispatch,
     registry,
   }
   const auth = authMiddleware({

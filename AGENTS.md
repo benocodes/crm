@@ -379,8 +379,7 @@ Carried over from the predecessor product, where each cost real time. Add new on
     `@vibase/server-postgres`; the golden generator is open code in `@vibase/api` ([[CORE72]]).
 11. **The cron tick only dispatches** (user ruling, 2026-12-08). It starts work (a Workflow instance, a queue
     message, one bounded step per item); a job that can outgrow one tick is a Workflow. The tick's budget is
-    shared, so a job living on it crawls and starves the stages after it (868.13). Purge and erasure still run
-    on it until [[milestone-AP]] (#919). See `cloudflare-workflows`.
+    shared, so a job living on it crawls and starves the stages after it (868.13). See `cloudflare-workflows`.
 
 ## Knowledge hygiene
 
