@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { parse, type ParseError } from 'jsonc-parser'
 import { readRelease } from '../../../release/src/manifest.js'
+import { releaseVersion } from './folder-package.js'
 import { RESERVED_WORKER_NAME } from '../remote.js'
 import { envNameProblem } from '../setup/args.js'
 import { betterAuthVars } from '../setup/better-auth.js'
@@ -282,7 +283,12 @@ export async function preflight(args: ButtonArgs, deps: InstanceDeps): Promise<P
   const installed = await findInstalled(readSql, null, D1_WORDING)
   if (installed !== null)
     throw new InstanceRefusal(
-      buttonInstallRefusal(foundLines(installed), { worker: clone.worker, host, owners: installed.owners }),
+      buttonInstallRefusal(foundLines(installed), {
+        worker: clone.worker,
+        host,
+        owners: installed.owners,
+        version: releaseVersion(deps.packageDir),
+      }),
     )
 
   // D4 rule 2: the live Worker, from the Cloudflare API (never the instance's host).
@@ -295,7 +301,9 @@ export async function preflight(args: ButtonArgs, deps: InstanceDeps): Promise<P
   )
   const { mode, found } = liveFindings(live, manifest, record.vars)
   if (found.length > 0)
-    throw new InstanceRefusal(buttonInstallRefusal(found, { worker: clone.worker, host, owners: 0 }))
+    throw new InstanceRefusal(
+      buttonInstallRefusal(found, { worker: clone.worker, host, owners: 0, version: releaseVersion(deps.packageDir) }),
+    )
   return { record, mode, overrides }
 }
 

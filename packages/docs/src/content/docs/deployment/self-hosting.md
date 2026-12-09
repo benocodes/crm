@@ -24,30 +24,39 @@ The Cloudflare token needs these permissions:
 | Account | Workers Scripts Edit, D1 Edit, Workers R2 Storage Edit, Workers Tail Read, Account Settings Read |
 | The domain's zone | Zone Read, Workers Routes Edit |
 
-## 1. Install
+## 1. Make the instance folder
+
+An instance is a folder. Make an empty one for it and run `init` there with `npx`: nothing is installed globally.
 
 ```bash
-npm install -g @vibase/server-d1
-vibase-server --version
+mkdir my-crm && cd my-crm
+npx @vibase/server-d1 init
 ```
 
-## 2. Answer a few questions
-
-```bash
-vibase-server init
-```
-
-Init asks for:
+`init` asks for:
 
 | Question | Answer |
 | --- | --- |
-| Instance name | Lower-case letters, digits and dashes, such as `mycompany`. It names the resources and the config files. |
+| Instance name | Lower-case letters, digits and dashes, such as `mycompany`. It names the resources and the config files. The folder's name is offered when it is a valid one. |
 | Domain | The domain Vibase is served from, on your Cloudflare account, such as `crm.mycompany.com`. |
 | Owner email | The first owner. |
 | Auth provider | Press Enter for Better Auth, the built-in sign-in. |
 | Email providers | `gmail` (the default) or `none`. |
 
-It shows what it will write and asks `proceed? [Y/n]`. Then it writes `vibase.json` (and an empty `vibase.schema.json`) into the current folder, which becomes the instance folder (commit both; they hold no secret), and, outside the folder, the secrets file (`~/.config/vibase/instances/<name>.env`, mode 600) with the secrets it generated. It prints the paths. Run `init` in an empty folder of its own (a `.git` or `README.md` is fine): it also writes `.gitignore`, a `package.json` that pins this version, and the agent's entry point (`AGENTS.md` and a one-line `CLAUDE.md` that imports it), and installs. An `AGENTS.md` or `CLAUDE.md` you already have is kept as it is. The install also copies the Vibase skills that ship in the pinned version into `.agents/skills/` and `.claude/skills/` and records them in `skills-lock.json`, so they follow the pin: commit `AGENTS.md`, `CLAUDE.md`, `.agents/skills/`, `.claude/skills/` and `skills-lock.json`. A coding agent started in the folder reads `AGENTS.md`, and acts as whoever signed in with `vibase login` on that machine (by default you); to give it less, sign in with an agent's API key under another profile (see [create agents](/guides/agents/)). Run the later commands in that folder.
+It shows what it will write and asks `proceed? [Y/n]`. It writes the folder's files, then installs them with the package manager you ran it with, and prints the next command. Nothing in it touches Cloudflare yet.
+
+**What is in the folder** (commit all of it, none of it is a secret):
+
+- `vibase.json`: the instance's settings (name, host, auth provider, owner email). Setup completes it.
+- `vibase.schema.json`: the instance's [custom objects and fields](/guides/schema/), empty to begin with.
+- `package.json`: pins this exact version of `@vibase/server-d1`. The pinned copy is the one that deploys, so the folder, not the machine, decides the version. Later commands are `npx vibase-server <command>`, which runs that copy.
+- `.gitignore`, which keeps the secrets, `node_modules/` and `.wrangler/` out of git.
+- `AGENTS.md` and a one-line `CLAUDE.md` that imports it: the agent's entry point. A coding agent started in the folder reads `AGENTS.md`, and acts as whoever signed in with `vibase login` on that machine (by default you); to give it less, sign in with an agent's API key under another profile (see [create agents](/guides/agents/)). An `AGENTS.md` or `CLAUDE.md` you already have is kept as it is.
+- `.agents/skills/` and `.claude/skills/` with `skills-lock.json`: the Vibase skills that ship in the pinned version, copied in by the install so they follow the pin.
+
+**What stays on the machine:** the secrets file, `~/.config/vibase/instances/<name>.env` (mode 600), which `init` writes with the secrets it generated and an empty line for each value only you can supply. To keep the secrets with the project instead, put a `.env` in the folder (it is gitignored); when it exists, it is read instead of the machine file, never both.
+
+Commit and push the folder when you like: `init` never runs git, and says when the folder is not a repository yet. On a second machine, clone it and run `npx @vibase/server-d1 init` in the clone: it installs the pinned copy, writes the machine's secrets file (with empty Cloudflare lines to fill) and checks it can reach the instance. Run every later command in the folder.
 
 Open the secrets file and fill in the two values only you can supply:
 
@@ -58,24 +67,24 @@ CLOUDFLARE_API_TOKEN=your_cloudflare_api_token
 
 Keep this file: later commands read the secrets from it, and a regenerated `AUTH_SECRET` would sign everyone out. Back up `CREDENTIALS_KEY` too: every instance has one, and losing it makes stored credentials (connected mailboxes, webhook secrets) unreadable.
 
-## 3. Set up
+## 2. Set up
 
 ```bash
-vibase-server setup
+npx vibase-server setup
 ```
 
-Setup prints its plan and asks `proceed? [Y/n]`. Then it creates the Cloudflare resources, migrates both databases, bootstraps the workspace, deploys the Worker, sets its secrets and verifies the result. Add `--dry-run` to read the plan without changing anything. If a step fails, setup names it and stops: fix the problem and run the same command again, because setup installs a new instance or resumes an unfinished install. Existing matching configuration is kept.
+Setup prints its plan and asks `proceed? [Y/n]`. Then it creates the Cloudflare resources, migrates both databases, bootstraps the workspace, deploys the Worker, sets its secrets and verifies the result. Add `--dry-run` to read the plan without changing anything. If a step fails, setup names it and stops: fix the problem and run the same command again, because setup installs a new instance or resumes an unfinished install. Existing matching configuration is kept. When setup finishes, `vibase.json` is complete: commit and push the folder.
 
 Setup refuses, changing nothing, once there is an owner or a custom schema, and names the command for the job instead: `status` to look, `upgrade` or `redeploy --schema` to deploy, `change-host` to move to another host, `owner-reset` for a lost owner login, the owner's **Connected accounts** page (`/app/accounts`) for Gmail (on `--auth none` Gmail is set at install only), and the API or `vibase` for agents and keys.
 
 A new instance gets these resources: the Worker `vb-<name>`, the D1 databases `vb-crm-<name>` and `vb-control-<name>`, and the R2 bucket `vb-bodies-<name>`.
 
-## 4. Claim the instance
+## 3. Claim the instance
 
 The last lines of setup's output are the **owner invitation link**. It is shown once and stored nowhere, so copy it now. Open it in a browser and create the owner account. While the instance has no owner, you can also [claim it in the browser](/deployment/claim/). Then check the instance:
 
 ```bash
-vibase-server status
+npx vibase-server status
 curl https://crm.mycompany.com/health
 ```
 
@@ -99,8 +108,8 @@ Now [sign in with the CLI](/getting-started/quickstart/), then [invite your agen
 - [workers.dev and custom domains](/deployment/domains/)
 - [Google sign-in and email](/deployment/sign-in-and-email/)
 - [Recover the owner](/deployment/recover-owner/)
-- [Connect the CLI to an existing instance](/deployment/link/): lost files or a new machine
-- [Custom objects and fields](/guides/schema/), deployed with `vibase-server redeploy --schema`
+- [Attach an existing instance](/deployment/attach/): an instance that is already deployed, with no folder yet
+- [Custom objects and fields](/guides/schema/), deployed with `npx vibase-server redeploy --schema`
 - [Set up without init, or in CI](/deployment/manual-setup/)
 - [Install from a release tarball](/deployment/release-tarball/)
 - [Use Clerk instead of Better Auth](/deployment/clerk/)

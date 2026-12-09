@@ -16,6 +16,7 @@ import { ABORT_LINE, confirmProceed } from './prompt.js'
 import { readWorkerSettings } from './cf-api.js'
 import { compareSemver, parseSemver, noReleaseJson } from './gate.js'
 import { findInstanceFolder, folderSchemaRun, secretsPathFor, type InstanceFolder } from './folder.js'
+import { releaseVersion } from './folder-package.js'
 import { isFile } from './schema-file.js'
 import { loadSecrets } from './secrets.js'
 import { loadFolderConfig } from './committed-config.js'
@@ -186,6 +187,7 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
           settingsPath,
           initWritten,
           paths: { secretsFile: parsed.secretsPath },
+          version: releaseVersion(deps.packageDir),
         }),
       )
     if (live !== null && parseSemver(live) === null)

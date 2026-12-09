@@ -454,6 +454,12 @@ describe('D4, P2, P3: the refusal names what to run, and only what accepts the i
       it(`${provider}, ${finding}`, async () => {
         const { err } = await lines({ provider, ...c })
         // [[DX956]] D11: no command carries `--env`; the folder names the instance.
+        // [[DX944]] 944.13: every command line is npx (D6 refuses a global copy); the attach line is the pinned init --worker.
+        for (const l of err
+          .split('\n')
+          .filter((x) => /vibase-server|server-d1/.test(x) && /^\s+\S/.test(x) && !/^\s*(This|setup|Found)/.test(x)))
+          if (/^\s+(npx|vibase-server)\b/.test(l))
+            expect(l.trim(), l).toMatch(/^npx (vibase-server|@vibase\/server-d1@\S+ init --worker)/)
         expect(err).toContain('vibase-server status\n')
         expect(err).toContain('vibase-server upgrade\n')
         expect(err).toContain('vibase-server redeploy\n')
@@ -464,8 +470,8 @@ describe('D4, P2, P3: the refusal names what to run, and only what accepts the i
         expect(err.includes('vibase-server owner-reset')).toBe(provider === 'better-auth')
         // With no owner, owner-reset needs the address to invite.
         expect(err.includes('owner-reset --email <address>')).toBe(provider === 'better-auth' && !c.owners)
-        // A record is on this machine: nothing sends to `link`.
-        expect(err).not.toContain('vibase-server link')
+        // A record is on this machine: nothing sends to the folder flow.
+        expect(err).not.toContain('init --worker')
         expect(err).not.toContain('--change-host')
       })
 
@@ -496,15 +502,18 @@ describe('D4, P2, P3: the refusal names what to run, and only what accepts the i
       }
     })
 
-  it("init's file is no record: it says to move it aside before `link`", async () => {
+  it("init's file is no record: it says to attach the instance in an empty folder with init --worker (DX944 D10)", async () => {
     const s = world({
       settings: { env: 'demo', stage: 'init', api_host: API_HOST, auth: 'none' },
       sim: { ...migrated({ owners: 1 }), d1s: [{ uuid: UUID, name: 'vb-crm-demo' }] },
     })
     const before = files(s)
     nothingWritten(s, await run(s, []), before)
-    expect(s.w.err.join('\n')).toContain(`move ${s.w.settingsPath} aside`)
-    expect(s.w.err.join('\n')).toContain('vibase-server link --worker vb-demo --env demo')
+    const err = s.w.err.join('\n')
+    expect(err).toContain(`${s.w.settingsPath} was written by init for a new instance`)
+    expect(err).toMatch(/in an empty folder/)
+    expect(err).toMatch(/npx @vibase\/server-d1@\d[^ ]* init --worker vb-demo\n/)
+    expect(err).not.toMatch(/vibase-server link|--env/)
   })
 
   it('--secrets-file is carried onto every command, quoted for a shell', async () => {

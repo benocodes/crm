@@ -65,11 +65,11 @@ A channel identifier is an **identity**, not an extension field. An email addres
 
 ## Deploy it
 
-A schema change always ships through a redeploy. Review the plan first:
+A schema change always ships through a redeploy, run in the instance folder (an instance that is already deployed but has no folder yet: [attach it](/deployment/attach/), passing this file as `--schema`). Review the plan first:
 
 ```bash
-vibase-server redeploy --schema ./vibase.schema.json --dry-run
-vibase-server redeploy --schema ./vibase.schema.json
+npx vibase-server redeploy --schema ./vibase.schema.json --dry-run
+npx vibase-server redeploy --schema ./vibase.schema.json
 ```
 
 The plan lists what would be created, added (`add: contacts.tier__c`), indexed (`index:`) and archived, with the statements. A refusal (a changed kind or target, a field made required, a unique field that live rows already violate) exits 2 with nothing changed. A real run applies the file's tables to the database after the core migrations, uploads the Worker with the file attached and verifies it. If the apply fails the run exits 3 at the step `apply`, and a rerun plans what is left.

@@ -7,15 +7,17 @@ A prebuilt vibase Worker for Cloudflare D1: the Worker bundle, the workspace app
 Documentation: https://docs.vibase.ai.
 
 ```bash
-npm install -g @vibase/server-d1@<version>
-vibase-server init
-vibase-server setup [--dry-run]
-vibase-server status
-vibase-server upgrade [--dry-run]
-vibase-server redeploy [--dry-run] [--schema <path>]
+mkdir my-crm && cd my-crm
+npx @vibase/server-d1 init
+npx vibase-server setup [--dry-run]
+npx vibase-server status
+npx vibase-server upgrade [--dry-run]
+npx vibase-server redeploy [--dry-run] [--schema <path>]
 ```
 
-`init` with no flags asks for the instance name, API host, owner email and providers (or take them as flags). To run `init` without installing, use `npx @vibase/server-d1@<version> init`; every other command is `npx vibase-server <command>`, run inside the instance folder. The package that runs is the version that deploys: upgrading a server is running a newer pinned version (`upgrade` moves forward by version and stops, naming `redeploy`, when the instance runs the same version from a different build). `redeploy` puts this package's build on the instance whatever is live: a new build of the same version, the same build again, or an older package as a rollback. It refuses no version or schema, applies only the migrations the instance lacks and never reverses one, so a rollback runs older code on the newer schema (it prints one line saying so). `redeploy` attaches the folder's `vibase.schema.json` (`--schema <path>` takes another file for one run only); it validates the file (custom objects, and `extend` fields on contacts, companies, deals and tasks), applies its tables and columns to the database and attaches it to the Worker; the file's JSON Schema is `worker/vibase.schema.schema.json`. Until the package is on the registry, use the release's tarball by file: `npx --package ./vibase-server-d1-<version>.tgz vibase-server init --package ./vibase-server-d1-<version>.tgz` (for `init` only).
+An instance that is already deployed is attached the same way, in an empty folder: `npx @vibase/server-d1 init --worker <name> [--schema <path>]` reads the live Worker and writes the folder.
+
+`init` with no flags asks for the instance name, API host, owner email and providers (or take them as flags). Nothing is installed globally: `init` runs from `npx @vibase/server-d1@<version> init` (the version is optional) and installs the pinned copy into the folder; every other command is `npx vibase-server <command>`, run inside the instance folder. The package that runs is the version that deploys: upgrading a server is running a newer pinned version (`upgrade` moves forward by version and stops, naming `redeploy`, when the instance runs the same version from a different build). `redeploy` puts this package's build on the instance whatever is live: a new build of the same version, the same build again, or an older package as a rollback. It refuses no version or schema, applies only the migrations the instance lacks and never reverses one, so a rollback runs older code on the newer schema (it prints one line saying so). `redeploy` attaches the folder's `vibase.schema.json` (`--schema <path>` takes another file for one run only); it validates the file (custom objects, and `extend` fields on contacts, companies, deals and tasks), applies its tables and columns to the database and attaches it to the Worker; the file's JSON Schema is `worker/vibase.schema.schema.json`. Until the package is on the registry, use the release's tarball by file: `npx --package ./vibase-server-d1-<version>.tgz vibase-server init --package ./vibase-server-d1-<version>.tgz` (for `init` only).
 
 An instance is a folder: every command but `init` runs in it (or below it) and finds it by the nearest `vibase.json`, which holds the instance's settings, with `vibase.schema.json` beside it. The secrets are read from `--secrets-file`, else the folder's `.env` when it exists, else `$XDG_CONFIG_HOME/vibase/instances/<env>.env` (one file, mode 600, with `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`). A new instance starts with `vibase-server init` in an empty folder of its own, which writes `vibase.json` (the API host, the auth provider and the owner email you gave it), an empty `vibase.schema.json`, `.gitignore`, a `package.json` that pins this version (and installs it) and the machine's secrets file (generated secrets and an empty line for each value you supply), and prints the command to run next: `setup`, with no host, provider or owner flags to repeat (a flag that differs from `vibase.json` is refused). `setup`, `upgrade`, `redeploy` and `owner-reset` print their plan and ask `proceed? [Y/n]` once before the first change; `--yes` (or no terminal) skips it, and `--dry-run` reads only. `vibase-server --help` lists every flag.
 

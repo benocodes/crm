@@ -7,20 +7,26 @@ Setup normally needs a domain on your Cloudflare account. These two recipes cove
 
 ## No domain: use workers.dev
 
-Without a domain of your own, give `--workers-dev` instead of `--api-host`. The instance then lives on `<worker>.<subdomain>.workers.dev` (for `--env mycompany`, the Worker is `vb-mycompany`), and setup derives that host from your Cloudflare account's workers.dev subdomain. It works with Better Auth (the default) and with `--auth none`; it is refused with `--auth clerk`, which needs a custom domain.
+Without a domain of your own, record `--workers-dev` instead of `--api-host` when you make the instance folder, in an empty folder:
 
 ```bash
-vibase-server setup --workers-dev --owner-email owner@example.com --dry-run
+npx @vibase/server-d1 init --env mycompany --workers-dev --owner-email owner@example.com
+```
+
+Then, in that folder, give `setup` the same flag instead of `--api-host`. The instance then lives on `<worker>.<subdomain>.workers.dev` (for `--env mycompany`, the Worker is `vb-mycompany`), and setup derives that host from your Cloudflare account's workers.dev subdomain. It works with Better Auth (the default) and with `--auth none`; it is refused with `--auth clerk`, which needs a custom domain.
+
+```bash
+npx vibase-server setup --workers-dev --owner-email owner@example.com --dry-run
 ```
 
 ```bash
-vibase-server setup --workers-dev --owner-email owner@example.com
+npx vibase-server setup --workers-dev --owner-email owner@example.com
 ```
 
 The account needs a workers.dev subdomain. If it has none, setup refuses and tells you where to register one (Cloudflare dashboard, Workers & Pages). Registering is an account-wide, one-time step that only you take: either in the dashboard, or by passing `--register-workers-subdomain <name>` once. Setup never registers one without that flag, never on a `--dry-run`, and never renames an existing subdomain.
 
 ```bash
-vibase-server setup --workers-dev --register-workers-subdomain mycompany --owner-email owner@example.com
+npx vibase-server setup --workers-dev --register-workers-subdomain mycompany --owner-email owner@example.com
 ```
 
 Everything else is as in [Deploy Vibase](/deployment/self-hosting/): the same steps, the same owner invitation printed once, the same verify, now on the workers.dev host. The API token needs `Workers Scripts Read` to read the subdomain, and `Workers Scripts Edit` to register it; no zone permission is needed.
@@ -30,11 +36,11 @@ Everything else is as in [Deploy Vibase](/deployment/self-hosting/): the same st
 A workers.dev instance moves to a domain of your own with `vibase-server change-host`, which names the new host. `setup` moves no host: it installs, and refuses a host that differs from the record. Look first with `--dry-run`: it prints what the move breaks and what it would do, and changes nothing.
 
 ```bash
-vibase-server change-host --api-host crm.mycompany.com --dry-run
+npx vibase-server change-host --api-host crm.mycompany.com --dry-run
 ```
 
 ```bash
-vibase-server change-host --api-host crm.mycompany.com
+npx vibase-server change-host --api-host crm.mycompany.com
 ```
 
 It checks that the new host is on a zone in your account, keeps `workers_dev` on, adds the custom-domain route, rewrites the recorded host and `PUBLIC_BASE_URL`, deploys and verifies on the new host. The same command moves an instance between two custom domains: the old route is replaced, and because nothing deletes a DNS record or a custom domain, detach the old custom domain in the dashboard if it stays attached. The settings file changes only after the deploy succeeded, so if the deploy fails, run the same command again. A host that is already recorded is "nothing to do"; `vibase-server status` checks it. `vibase-server setup` does not move a host: it refuses one that differs from the record.

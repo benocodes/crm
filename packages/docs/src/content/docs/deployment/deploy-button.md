@@ -35,24 +35,24 @@ Open `https://<host>/app/setup` and [claim the instance](/deployment/claim/). Un
 
 Gmail is off until Vibase has a Google OAuth client. Sign in as the owner, open **Connected accounts** (`https://<host>/app/accounts`) and set it up there, then connect a mailbox. See [Gmail](/deployment/sign-in-and-email/#gmail). After the claim, Gmail is set in the app, not in the repository.
 
-## Link the CLI, then disconnect the repository
+## Attach the instance, then disconnect the repository
 
-The template repository only installs. To upgrade, add custom objects or recover the owner, link the CLI to the instance:
+The template repository only installs. To upgrade, add custom objects or recover the owner, attach the instance: make an empty folder for it and run `init --worker` there:
 
 ```bash
-npm install -g @vibase/server-d1@<version>
-vibase-server link --worker vibase --dry-run
-vibase-server link --worker vibase
+mkdir my-crm && cd my-crm
+npx @vibase/server-d1 init --worker vibase --dry-run
+npx @vibase/server-d1 init --worker vibase
 ```
 
-Use your Worker's name as the Cloudflare dashboard lists it (the template's is `vibase`, or the name of your repository copy). Then disconnect the repository (Workers & Pages > your Worker > Settings > Builds > Disconnect) and deploy from then on with `vibase-server upgrade`. See [connect the CLI to an existing instance](/deployment/link/).
+Use your Worker's name as the Cloudflare dashboard lists it (the template's is `vibase`, or the name of your repository copy). Then disconnect the repository (Workers & Pages > your Worker > Settings > Builds > Disconnect) and deploy from then on, in that folder, with `npx vibase-server upgrade`. See [attach an existing instance](/deployment/attach/).
 
 ## Later pushes
 
 A push to your copy of the template runs the same build, and the build guards the instance:
 
 - A push that changes nothing the build depends on (the same Vibase package version, the installer's variables untouched) resumes. Its deploy step is skipped because the live Worker is already this build, so a variable you edited in the dashboard that the installer does not set survives.
-- A push that changes the pinned Vibase version fails the build and deploys nothing. So does a push after one of the installer's variables (`AUTH_PROVIDER`, `PUBLIC_BASE_URL` and the rest of the set it records) was edited in the dashboard, after the CLI upgraded or changed the Worker, or after the claim. The build exits with status 2 and says that the repository only installs and how to continue: disconnect the repository, link the CLI and upgrade with `vibase-server upgrade`.
+- A push that changes the pinned Vibase version fails the build and deploys nothing. So does a push after one of the installer's variables (`AUTH_PROVIDER`, `PUBLIC_BASE_URL` and the rest of the set it records) was edited in the dashboard, after the CLI upgraded or changed the Worker, or after the claim. The build exits with status 2 and says that the repository only installs and how to continue: disconnect the repository, attach the instance and upgrade with `npx vibase-server upgrade`.
 
 ## Your own Worker settings
 

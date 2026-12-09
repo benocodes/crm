@@ -10,7 +10,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { D1Like } from '@vibase/storage-d1'
 import { runStatus, EXIT_REFUSED } from './status.js'
 import { runInit } from './init.js'
-import { runLink } from './link.js'
 import { runSetup } from './setup.js'
 import { runButtonInstall } from './button-install.js'
 import { runChangeHost } from './change-host.js'
@@ -42,9 +41,10 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
       and prints the upgrade plan. Read-only. Exit 0: the instance is at this release and its
       migrations are current; 1: not (the plan is printed); 2: refused.
 
-  vibase-server link --worker <name> [--env <name>] [--schema <path>] [--dry-run] [--yes] [--secrets-file <path>]
-      Connects this folder to a deployed instance: reads the live Worker, writes vibase.json here (never over one; --schema is copied in as vibase.schema.json) and a missing secrets file, and changes nothing on Cloudflare.
-      Needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN; --schema <path> if the instance has a custom schema. Exit 0: written, dry run or declined; 2: refused; 3: a write failed.
+  vibase-server init --worker <name> [--env <name>] [--schema <path>] [--package <spec>] [--secrets-file <path>] [--dry-run] [--yes]
+      Attaches a live instance: in an empty folder, reads the deployed Worker and writes the whole folder for it (vibase.json; --schema is copied in as vibase.schema.json, else the empty declaration; .gitignore, package.json, AGENTS.md, CLAUDE.md),
+      the machine secrets file when it is missing, then installs. Changes nothing on Cloudflare. Needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN; --schema <path> if the instance has a custom schema; --env for a Clerk instance.
+      Exit 0: written, dry run or declined; 2: refused; 3: a write or the install failed.
 
   vibase-server upgrade [--dry-run] [--yes] [--secrets-file <path>]
       Moves the instance forward to this release: migrates its databases, deploys this package's own Worker and assets, verifies /health
@@ -68,7 +68,7 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
       Runs in an instance folder (vibase-server init makes one). From nothing, or from an instance deployed from source, to a migrated, bootstrapped, deployed, verified instance, with no checkout:
       preflight, config:resources (adopts existing D1 and R2 by name), clerk, config:write (writes vibase.json and goes on), migrate,
       bootstrap, deploy, secrets, verify. The host, provider and owner email default to the folder's vibase.json (init's choices, or the instance's record) (a differing flag is refused; change-host moves a host);
-      a vibase.json written by link needs no host flag. Clerk keys, Gmail values and the Cloudflare credentials come from the secrets file; an operator key
+      a vibase.json written by init --worker needs no host flag. Clerk keys, Gmail values and the Cloudflare credentials come from the secrets file; an operator key
       is appended to it as --key-env. Refuses a live instance that is newer than
       this package. Exit 0: done, or the dry run is complete; 2: refused before the first step; 3: a step failed (it is named; no later step ran).
 
@@ -87,14 +87,14 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
       when there are several. With no owner at all it issues an owner invitation for --email instead. Needs only this instance's Cloudflare credentials.
       Better Auth instances only. --dry-run reads only and prints no link. Exit 0: done; 2: refused before any write; 3: failed after a write began (nothing was printed; run it again).
 
-  link, upgrade, redeploy, setup, change-host and owner-reset print their plan, then ask \`proceed? [Y/n]\` once before the first change; --yes (-y), or no terminal on stdin, skips it. --dry-run never asks.
+  init --worker, upgrade, redeploy, setup, change-host and owner-reset print their plan, then ask \`proceed? [Y/n]\` once before the first change; --yes (-y), or no terminal on stdin, skips it. --dry-run never asks.
 
   vibase-server --version
       Prints vibase-server/<version> (<commit>) of this package.
 
 Run init of a pinned version without installing it: npx @vibase/server-d1@<version> init ... (every other command: npx vibase-server <command>, inside the instance folder)
 
-Instance:  vibase.json in the current folder, or the nearest parent that has one (the instance folder); vibase.schema.json beside it. Every command but init, link, button-install, help and --version
+Instance:  vibase.json in the current folder, or the nearest parent that has one (the instance folder); vibase.schema.json beside it. Every command but init, button-install, help and --version
            runs only from the folder's own installed copy of this package (its package.json pins the version): npx vibase-server <command>
 Secrets:   --secrets-file, else the instance folder's .env when it exists, else $XDG_CONFIG_HOME/vibase/instances/<env>.env (~/.config when unset); one file, mode 600, with CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN (vibase-server init writes the machine file)
 `
@@ -232,7 +232,6 @@ export async function runInstance(
   const deps = (): InstanceDeps => ({ ...realDeps(io, packageDir), ...overrides })
   const commands: Record<string, (args: string[], d: InstanceDeps) => Promise<number>> = {
     init: runInit,
-    link: runLink,
     status: runStatus,
     upgrade: runUpgrade,
     redeploy: runRedeploy,

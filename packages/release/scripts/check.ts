@@ -146,7 +146,7 @@ export async function checkRelease(
       env: cleanEnv(),
       encoding: 'utf8',
     })
-    const expectedRedirect = `instance commands moved to the server package: npx @vibase/server-d1@${version} <command> …\n`
+    const expectedRedirect = `instance commands moved to the server package: in an empty folder run npx @vibase/server-d1@${version} init, then in that folder npx vibase-server <command> …\n`
     if (redirect.status !== 2 || redirect.stderr !== expectedRedirect || redirect.stdout !== '')
       throw new ReleaseRefusal(
         `the installed \`vibase instance status\` did not redirect (exit ${redirect.status}): ${redirect.stderr.trim()}`,

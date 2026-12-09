@@ -39,21 +39,22 @@ describe('instance entry', () => {
     expect(redeploy).toMatch(/`upgrade` is the normal, guarded path/)
     expect(redeploy).toContain('vibase-server redeploy [--dry-run] [--yes] [--schema <path>] [--secrets-file <path>]')
   })
-  it('OPS732: link is in the help, with its flags and two lines about it', () => {
+  it('DX944: init --worker is in the help, with its flags and a few lines about it; link is not', () => {
     const lines = INSTANCE_HELP.split('\n')
-    const at = lines.findIndex((l) => l.startsWith('  vibase-server link '))
+    const at = lines.findIndex((l) => l.startsWith('  vibase-server init --worker '))
     expect(lines[at]).toBe(
-      '  vibase-server link --worker <name> [--env <name>] [--schema <path>] [--dry-run] [--yes] [--secrets-file <path>]',
+      '  vibase-server init --worker <name> [--env <name>] [--schema <path>] [--package <spec>] [--secrets-file <path>] [--dry-run] [--yes]',
     )
     let end = at
     while (lines[end] !== '') end++
-    expect(end - at).toBe(3)
-    expect(INSTANCE_HELP).toMatch(/\blink\b[^\n]*ask `proceed\? \[Y\/n\]`/)
+    expect(end - at).toBe(4)
+    expect(INSTANCE_HELP).toMatch(/\binit --worker\b[^\n]*ask `proceed\? \[Y\/n\]`/)
+    expect(INSTANCE_HELP).not.toMatch(/vibase-server link|\blink --worker|written by link/)
   })
-  it('OPS732: link is dispatched (its own refusal, not an unknown command)', async () => {
+  it('DX944: link is gone: an unknown command, exit 2, naming it', async () => {
     const r = io()
-    expect(await runInstance(['link'], r.io, stagedPackage().dir)).toBe(2)
-    expect(r.err.join('')).toMatch(/^vibase-server link: --worker <name> is required/)
+    expect(await runInstance(['link', '--worker', 'vb-demo'], r.io, stagedPackage().dir)).toBe(2)
+    expect(r.err.join('')).toMatch(/unknown command "link"/)
   })
   it('refuses an unknown command with exit 2', async () => {
     const r = io()

@@ -1,11 +1,11 @@
-// [[DX956]] D6: every command but `init`, `link` (interim), `button-install`, `help` and `--version` runs only from the instance folder's installed copy of the package. The check
+// [[DX956]] D6: every command but `init`, `button-install`, `help` and `--version` runs only from the instance folder's installed copy of the package. The check
 // compares the running package's real path with the real path of `@vibase/server-d1` as the folder's `package.json` resolves it (never the versions alone: the same version at another path is another copy).
 import { findInstanceFolder } from './folder.js'
 import { readFolderPin, realDir, releaseVersion } from './folder-package.js'
 import { InstanceRefusal, type InstanceDeps } from './types.js'
 
-/** The commands that run outside a folder's copy: `init` and `link` create the folder, `button-install` runs in Cloudflare's build. */
-export const FOLDERLESS_COMMANDS: readonly string[] = ['init', 'link', 'button-install']
+/** The commands that run outside a folder's copy: `init` creates the folder, `button-install` runs in Cloudflare's build. */
+export const FOLDERLESS_COMMANDS: readonly string[] = ['init', 'button-install']
 
 /** Refuses (an `InstanceRefusal`) unless this process is the folder's own copy; no network call, no read of secrets. */
 export function requireFolderCopy(command: string, deps: InstanceDeps): void {

@@ -103,7 +103,10 @@ describe('D8 (2), (4), (5): the client package', () => {
   })
   it('the markers are strings only the instance entry carries, and never the redirect text', () => {
     expect(CLIENT_MARKERS).toContain('ops.init_deployment')
-    for (const m of CLIENT_MARKERS) expect('npx @vibase/server-d1@1.2.3 <command> …').not.toContain(m)
+    for (const m of CLIENT_MARKERS)
+      expect(
+        'in an empty folder run npx @vibase/server-d1@1.2.3 init, then in that folder npx vibase-server <command> …',
+      ).not.toContain(m)
   })
   it('a wrong name, version, bin or access is refused', () => {
     for (const [key, v] of [

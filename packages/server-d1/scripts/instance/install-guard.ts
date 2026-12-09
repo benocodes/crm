@@ -115,7 +115,13 @@ export interface RefusalContext {
   initWritten: boolean
   /** `--secrets-file` as this run was given it: every command named carries it. */
   paths: { secretsFile?: string }
+  /** This package's release, which the folder flow's `npx @vibase/server-d1@<version> init --worker` names. */
+  version?: string | null
 }
+
+/** [[DX944]] D10: the one way to attach a live instance: an empty folder, `init --worker`, then `npx vibase-server <command>` there. */
+const attachLine = (version: string | null | undefined, worker: string, flags: string[] = []): string =>
+  ['npx', `@vibase/server-d1@${version ?? '<version>'}`, 'init', '--worker', worker, ...flags].join(' ')
 
 /** The lists are whole, never cut short: they are the names the person has to keep. */
 export function foundLines(f: Installed): string[] {
@@ -130,14 +136,14 @@ export function foundLines(f: Installed): string[] {
 /** D4, P2: what was found, that setup only installs, and each command only where it accepts this instance. */
 export function installedRefusal(f: Installed, c: RefusalContext): string {
   const flags = [...(c.paths.secretsFile === undefined ? [] : ['--secrets-file', shellWord(c.paths.secretsFile)])]
-  const command = (...words: string[]) => ['vibase-server', ...words]
+  const command = (...words: string[]) => ['npx', 'vibase-server', ...words]
   const line = (name: string, ...rest: string[]) => [...command(name), ...rest, ...flags].join(' ')
   /** What has to happen before the commands below accept this machine's record. */
   const first: string[] = []
   if (c.record === null)
     first.push(
-      `This machine has no settings record of the instance, which the commands below read. First ${c.initWritten ? `move ${c.settingsPath} aside (init wrote it), then ` : ''}write one (add --schema <path> if the instance has a custom schema):`,
-      `  ${['vibase-server', 'link', '--worker', c.worker, '--env', c.env, ...flags].join(' ')}`,
+      `This folder holds no record of the live instance${c.initWritten ? ` (${c.settingsPath} was written by init for a new instance)` : ''}, which the commands below read. First attach the instance in an empty folder (add --schema <path> if it has a custom schema), then run the commands below there:`,
+      `  ${attachLine(c.version, c.worker, [...(c.provider === 'clerk' ? ['--env', c.env] : []), ...flags])}`,
     )
   else if (c.record.control_d1 === undefined) {
     const repair =
@@ -176,13 +182,15 @@ export interface ButtonRefusalContext {
   /** The Worker, which is also the env the instance's marker names ([[OPS732]] D4). */
   worker: string
   host: string
+  /** This package's release, which the hand-off's `npx @vibase/server-d1@<version> init --worker` names. */
+  version?: string | null
   /** Live owner memberships found: with none, `owner-reset` needs the address of an invitation. */
   owners: number
 }
 
 /**
  * [[OPS241]] D5: what the Deploy button's installer prints instead of installing. `found` is the lines of the finding (`foundLines`, or the live Worker's version and commit or its differing var names);
- * the commands are only those that accept a button instance once `link` has written its record: `link`, `upgrade`, `owner-reset`. Names only, never a value.
+ * the commands are only those that accept a button instance once `init --worker` has written its folder: `init --worker`, then `upgrade` and `owner-reset` from that folder. Names only, never a value.
  */
 export function buttonInstallRefusal(found: string[], c: ButtonRefusalContext): string {
   return [
@@ -190,12 +198,12 @@ export function buttonInstallRefusal(found: string[], c: ButtonRefusalContext): 
     ...found.map((l) => `  ${l}`),
     'To manage it from here on:',
     `  disconnect this repository: Workers & Pages > ${c.worker} > Settings > Builds > Disconnect`,
-    '  connect the vibase-server CLI to the instance:',
-    `    vibase-server link --worker ${c.worker}`,
-    "  then deploy this package's release:",
-    '    vibase-server upgrade',
+    '  attach the instance in an empty folder (the CLI writes the whole folder):',
+    `    ${attachLine(c.version, c.worker)}`,
+    "  then, in that folder, deploy this package's release:",
+    '    npx vibase-server upgrade',
     `  Gmail: the owner sets it up on https://${c.host}/app/accounts`,
-    '  recover owner access, after link:',
-    `    vibase-server owner-reset${c.owners === 0 ? ' --email <address>' : ''}`,
+    '  recover owner access, in that folder:',
+    `    npx vibase-server owner-reset${c.owners === 0 ? ' --email <address>' : ''}`,
   ].join('\n')
 }
