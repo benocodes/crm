@@ -1,5 +1,21 @@
 # @vibase/sdk
 
+## 0.5.0
+
+### Minor Changes
+
+- 43a2895: Adds `erasures.preview` (`POST /meta/v1/erasures/preview`, MCP tool `erasures_preview`): what erasing one person's data would do, by fixed rules. It shows who they are, their team and the other people in their conversations, and `counts`: how many records of each type would be erased, how many kept records they took part in or were linked to (each counted once), and the rows naming them that are cleared from what is kept. It also shows what blocks the erasure and the jobs that would run first. Nothing is listed item by item, and nothing can be chosen. It writes nothing.
+  
+  Only a workspace owner in a signed-in session may call it: agents get `403 user_required`, the `vibase` CLI and every connector `403 session_required`, other members `403 owner_required`. It cannot be proposed, and is unavailable on an instance with `--auth none`.
+- 9659e52: Adds `erasures.list` and `erasures.get` (`GET /meta/v1/erasures`, `vibase erasures list`): the records of erasures, ids only, under `contacts:read`. `schema.get` lists the `erasures` table, and the event feed and webhooks show `erasure.*` events to readers of contacts. Nothing creates an erasure yet.
+- 2d79207: `erasures.create` (`POST /meta/v1/erasures`): a workspace owner in a signed-in session erases one person. It is irreversible. The person's contacts and addresses leave every list and search at once, and the erasure runs to the end in the background (read `erasures.get`). Send exactly the contact, one of the person's addresses to confirm and the preview's `counts` as `expected_counts`. Nothing is kept or added item by item: the rules decide, and a body with any other field is refused. If anything has changed since the preview, the request is refused with the new preview.
+- 93ad2d3: Disconnecting a mailbox (`connections.delete`) is now final for capture: a page that was in flight writes nothing and the sync run ends `inactive`.
+  `connections.list` takes `state` (`connected`, the default, or `disconnected`, newest disconnected first), and a connection record has `disconnected_at`.
+  A cursor belongs to the state it came from (`400 invalid_cursor` under the other). No migration.
+- fbe5ae3: `messages.send` takes a `category`, `outreach` (the default) or `service`, on REST, MCP, the CLI and the SDK types. A send that is not `service` to an address whose email identity belongs to a contact with `do_not_contact` is now refused with `409 recipient_do_not_contact`, naming the addresses: at submission for a direct send, and at approval for a proposal, which stays pending. A reviewer may approve it with `edited_arguments` setting `category: service`.
+  
+  A send already queued when the flag is set is still delivered. An `idempotency_key` used before this release still replays. No database migration beyond `0003_do_not_contact`.
+
 ## 0.4.0
 
 ### Minor Changes
