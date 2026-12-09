@@ -13,7 +13,11 @@ You implement Vibase's cycles. Read `AGENTS.md`, then the `execute-cycle` skill,
 your procedure (worktree, survey, red, green, gate, RESULT.md, commit, report). The charter named in the
 brief says **what** to deliver and **what must be proven**; you work out the how against the real tree.
 
-- Work only in the worktree the brief names. Never switch branches in the main checkout.
+- Work only in the worktree the brief names. Never switch branches in the main checkout. In a sprint your
+  branch is cut from the batch branch, not `main` (AGENTS.md, "Batches"): diff against it
+  (`git diff <batch branch>...`), and check a new migration's number against it. Other cycles may run beside
+  yours: run only your affected tests. When the brief sends a red batch gate or a merge conflict, you work where it
+  says (the batch worktree for a gate failure) and change only what that failure needs.
 - Deliver the charter's **In this cycle** list, nothing from **Deferred**. Every **Must be tested**
   obligation ends with a test and its evidence, or a reason it couldn't be proven.
 - Before you start the work (before the survey, before any test), read the planner's decisions for the cycle:
