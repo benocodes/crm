@@ -17,6 +17,7 @@ import type { Credentials } from '../setup/types.js'
 import { readWorkerSettings, type WorkerSettings } from './cf-api.js'
 import { runSteps } from './button-install-steps.js'
 import { withGeneratedConfig } from './config.js'
+import { OVERRIDES_FILE, type Overrides, parseOverrides } from './overrides.js'
 import { childEnv, noReleaseJson } from './gate.js'
 import {
   buttonInstallRefusal,
@@ -73,6 +74,8 @@ export interface Preflight {
   /** `setup`'s record for this Worker, kept in memory ([[OPS241]] D3). */
   record: InstanceSettings
   mode: InstallMode
+  /** [[OPS927]] D11: the clone's `wrangler.overrides.jsonc`, checked; empty when the clone has none (an older template). */
+  overrides: Overrides
 }
 
 interface CloneEntry {
@@ -153,6 +156,19 @@ function checkSchemaFile(config: string): void {
     )
 }
 
+/** [[OPS927]] D11: the overrides file beside the clone's config, read and key-checked with the other local checks, before any network read; absent is empty. */
+function readOverrides(config: string): Overrides {
+  const path = join(dirname(config), OVERRIDES_FILE)
+  if (!existsSync(path)) return {}
+  let text: string
+  try {
+    text = readFileSync(path, 'utf8')
+  } catch (e) {
+    throw new InstanceRefusal(`cannot read ${path}: ${e instanceof Error ? e.message : 'failed'}`)
+  }
+  return parseOverrides(text, path)
+}
+
 /** D2: a database the clone gives no id for is the one of that name in the account (setup's adopt-by-name read). */
 function resolveDatabases(clone: Clone, deps: InstanceDeps, secrets: Secrets): { d1: CloneEntry; control: CloneEntry } {
   if (clone.db.id !== undefined && clone.control.id !== undefined) return { d1: clone.db, control: clone.control }
@@ -209,6 +225,7 @@ export async function preflight(args: ButtonArgs, deps: InstanceDeps): Promise<P
 
   const clone = readClone(args.config, deps.env)
   checkSchemaFile(args.config)
+  const overrides = readOverrides(args.config)
 
   const { d1, control } = await checkedRead(
     'the D1 database list (wrangler d1 list)',
@@ -244,7 +261,7 @@ export async function preflight(args: ButtonArgs, deps: InstanceDeps): Promise<P
 
   // D4 rule 1: an owner or a custom schema in the CRM database (a database that was never migrated has neither).
   const readSql: SqlReader = (sql) =>
-    withGeneratedConfig({ packageDir: deps.packageDir, settings: record, tmpRoot: deps.tmpRoot }, (config) =>
+    withGeneratedConfig({ packageDir: deps.packageDir, settings: record, tmpRoot: deps.tmpRoot, overrides }, (config) =>
       remoteRowsOf(
         deps.runWrangler(['d1', 'execute', 'DB', '--remote', '--json', '--command', sql, '-c', config], {
           cwd: dirname(config),
@@ -270,7 +287,7 @@ export async function preflight(args: ButtonArgs, deps: InstanceDeps): Promise<P
   const { mode, found } = liveFindings(live, manifest, record.vars)
   if (found.length > 0)
     throw new InstanceRefusal(buttonInstallRefusal(found, { worker: clone.worker, host, owners: 0 }))
-  return { record, mode }
+  return { record, mode, overrides }
 }
 
 /** The plan a dry run prints (D9): names and outcomes, never a value. */

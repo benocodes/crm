@@ -2,7 +2,7 @@
 // package. One rule function (`templateProblems`) runs on the source (pin `0.0.0`, a value no release has) and on the staged copy (pin = the release version).
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { parse } from 'jsonc-parser'
+import { type ParseError, parse } from 'jsonc-parser'
 import { ReleaseRefusal } from './errors.js'
 import { scanForbidden } from './forbidden.js'
 
@@ -12,6 +12,7 @@ export const TEMPLATE_FILES: readonly string[] = [
   'package.json',
   'vibase.schema.json',
   'wrangler.jsonc',
+  'wrangler.overrides.jsonc',
 ]
 /** The source's pin on `@vibase/server-d1`: no release has this version; staging replaces it (P2). */
 export const TEMPLATE_SOURCE_PIN = '0.0.0'
@@ -29,6 +30,8 @@ export interface TemplateRules {
   baseConfigText: string
   /** `EMPTY_SCHEMA_FILE`: the bytes `vibase.schema.json` must hold. */
   emptySchemaFile: string
+  /** [[OPS927]] D1: the keys `wrangler.overrides.jsonc` may hold: the server's `OVERRIDABLE_KEYS`, passed in (this package does not depend on the server). */
+  overridableKeys: readonly string[]
 }
 
 type Json = Record<string, any>
@@ -108,6 +111,20 @@ export function templateProblems(dir: string, rules: TemplateRules): string[] {
     if (r2[0]?.bucket_name !== NAMES.bucket) out.push(`wrangler.jsonc: BODIES bucket_name must be ${NAMES.bucket}`)
   }
 
+  const overridesText = read('wrangler.overrides.jsonc')
+  if (overridesText !== null) {
+    const errors: ParseError[] = []
+    const root = parse(overridesText, errors, { allowTrailingComma: true }) as unknown
+    if (errors.length > 0 || typeof root !== 'object' || root === null || Array.isArray(root))
+      out.push('wrangler.overrides.jsonc is not a JSONC object')
+    else
+      for (const k of Object.keys(root))
+        if (!rules.overridableKeys.includes(k))
+          out.push(
+            `wrangler.overrides.jsonc: ${k} is not an overridable key; the overridable keys are ${rules.overridableKeys.join(', ')}`,
+          )
+  }
+
   const schema = read('vibase.schema.json')
   if (schema !== null && schema !== rules.emptySchemaFile)
     out.push('vibase.schema.json must be byte-equal to the empty schema file')
@@ -116,7 +133,7 @@ export function templateProblems(dir: string, rules: TemplateRules): string[] {
 
 /**
  * D10, D11: copy the source to `outDir` (a stale copy removed first), pin `@vibase/server-d1` at `version`, and scan the result like the packages. The source is never written. A source holding a file
- * beyond the five, or a staged copy with a forbidden finding, refuses, naming it; the D10 rules themselves are held by the source test and `release:check`, not here. `wrangler.jsonc` is the template's own manifest, so that file name is not a finding here.
+ * beyond the six, or a staged copy with a forbidden finding, refuses, naming it; the D10 rules themselves are held by the source test and `release:check`, not here. `wrangler.jsonc` is the template's own manifest, so that file name is not a finding here.
  */
 export function stageTemplate(o: {
   srcDir: string

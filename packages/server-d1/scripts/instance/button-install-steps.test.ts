@@ -1,6 +1,6 @@
 // [[OPS241]] cycle 2 ([[OPS783]]): the Deploy button installer's steps and the registered command. Every case runs against the setup kit's fake wrangler and fake Cloudflare API with a real local pair of D1s behind the
 // bootstrap, so the data a bootstrap leaves is read back from the databases, and the calls the installer makes are read back from the fake wrangler's record.
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { openWorkerPair, type WorkerPair } from '../../src/test/kit.js'
@@ -609,5 +609,44 @@ describe('6. the command is registered and its log is clean', () => {
     const second = rowsOf(s).slice(STEPS.length)
     expect(second.map((r) => r.status)).toEqual(['ok', 'ok', 'ok', 'ok', 'ok'])
     expect(s.sim.bulk).toHaveLength(1)
+  })
+})
+
+describe('OPS927 C1 group 6: the clone’s wrangler.overrides.jsonc reaches the deployed config', () => {
+  const writeOverrides = (clone: { dir: string }, text: string) =>
+    writeFileSync(join(clone.dir, 'wrangler.overrides.jsonc'), text)
+  const deployConfig = (s: SetupWorld) =>
+    JSON.parse(s.w.wrangler.find((c) => c.args[0] === 'deploy')!.configText!) as Record<string, any>
+
+  it('a clone’s override replaces the default in the deployed config', async () => {
+    const s = world()
+    const clone = mkClone()
+    writeOverrides(clone, '// mine\n{ "observability": { "enabled": false }, "limits": { "cpu_ms": 40 }, }')
+    expect(await run(s, clone), s.w.all()).toBe(0)
+    const c = deployConfig(s)
+    expect(c.observability).toEqual({ enabled: false })
+    expect(c.limits).toEqual({ cpu_ms: 40 })
+  })
+  it('a clone without the file installs with the default (an older five-file template)', async () => {
+    const s = world()
+    const clone = mkClone()
+    expect(await run(s, clone), s.w.all()).toBe(0)
+    expect(deployConfig(s).observability).toEqual({ enabled: true })
+  })
+  it.each([
+    ['an off-list key', '{ "vars": { "A": "b" } }', /vars/],
+    ['an unparsable file', '{ "limits": ', /wrangler\.overrides\.jsonc/],
+  ])('%s refuses with exit 2 before any network read or write, dry run or not', async (_n, text, needle) => {
+    for (const dry of [true, false]) {
+      const s = world()
+      const clone = mkClone()
+      writeOverrides(clone, text)
+      const before = snapshot(clone.dir, s.w.config, s.w.deps.homedir, s.w.tmpRoot)
+      expect(await run(s, clone, dry ? ['--dry-run'] : [])).toBe(2)
+      expect(s.w.all()).toMatch(needle)
+      expect(s.w.wrangler).toEqual([])
+      expect(s.w.fetchUrls).toEqual([])
+      expect(snapshot(clone.dir, s.w.config, s.w.deps.homedir, s.w.tmpRoot)).toEqual(before)
+    }
   })
 })

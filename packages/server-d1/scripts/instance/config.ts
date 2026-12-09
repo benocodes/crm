@@ -6,6 +6,7 @@ import { parse } from 'jsonc-parser'
 import { RemoteRefusal, resolveTarget } from '../remote.js'
 import { isWorkersDevHost } from '../setup/host.js'
 import { jobsWorkflowName } from '../setup/names.js'
+import { type Overrides, checkOverrides } from './overrides.js'
 import { EMPTY_SCHEMA_FILE, SCHEMA_FILE_MODULE } from './schema-file.js'
 import type { InstanceSettings } from './types.js'
 
@@ -20,7 +21,9 @@ export function generateConfig(
   base: Record<string, any>,
   settings: InstanceSettings,
   paths: InstalledPaths,
+  overrides: Overrides = {},
 ): Record<string, any> {
+  const own = checkOverrides(overrides, 'the overrides')
   const { env: _env, ...top } = base
   // Each Workflow is found by its binding name, never by position ([[CORE931]]: the base config holds two).
   const found = (binding: string, class_name: string) =>
@@ -32,6 +35,8 @@ export function generateConfig(
   const jobs = found('JOBS', 'JobWorkflow')
   return {
     ...top,
+    // [[OPS927]] D4: Workers Logs on by default; an `observability` override replaces it whole (D3).
+    observability: { enabled: true },
     name: settings.worker,
     main: paths.worker,
     assets: { ...top.assets, directory: paths.assets },
@@ -74,6 +79,8 @@ export function generateConfig(
     vars: settings.vars,
     // [[CORE315]] D27: the schema file is a Text module staged beside the Worker; `--no-bundle` attaches it by this rule.
     rules: [{ type: 'Text', globs: [SCHEMA_FILE_MODULE], fallthrough: true }],
+    // [[OPS927]] D3: the user's overridable keys, last, each replacing the generated value whole.
+    ...own,
   }
 }
 
@@ -85,6 +92,8 @@ interface ConfigOptions {
   resourcesOnly?: boolean
   /** The bytes of the schema module the deploy attaches ([[CORE543]] D27); absent, the empty declaration. Staged beside the Worker in the temp directory, never into the package. */
   schemaFile?: Uint8Array
+  /** [[OPS927]] D3: the parsed overrides file; absent, empty. */
+  overrides?: Overrides
 }
 
 function writeConfig(o: ConfigOptions): { dir: string; path: string } {
@@ -94,12 +103,17 @@ function writeConfig(o: ConfigOptions): { dir: string; path: string } {
     // [[CORE543]] D27: the package's `worker.js` is copied beside the module, because wrangler attaches a Text module from the directory of the Worker and the package's own files are never modified.
     copyFileSync(join(o.packageDir, 'worker', 'worker.js'), join(dir, 'worker.js'))
     writeFileSync(join(dir, SCHEMA_FILE_MODULE), o.schemaFile ?? EMPTY_SCHEMA_FILE)
-    const config = generateConfig(base, o.settings, {
-      worker: join(dir, 'worker.js'),
-      assets: join(o.packageDir, 'assets'),
-      migrations: join(o.packageDir, 'migrations'),
-      controlMigrations: join(o.packageDir, 'control-migrations'),
-    })
+    const config = generateConfig(
+      base,
+      o.settings,
+      {
+        worker: join(dir, 'worker.js'),
+        assets: join(o.packageDir, 'assets'),
+        migrations: join(o.packageDir, 'migrations'),
+        controlMigrations: join(o.packageDir, 'control-migrations'),
+      },
+      o.overrides,
+    )
     if (o.resourcesOnly) {
       if (config.name === 'vb') throw new RemoteRefusal(`unknown env ${o.settings.env}`)
     } else resolveTarget(config, o.settings.env)

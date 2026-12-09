@@ -3,6 +3,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { parse } from 'jsonc-parser'
+import { OVERRIDABLE_KEYS } from '../../server-d1/scripts/instance/overrides.js'
 import { EMPTY_SCHEMA_FILE } from '../../server-d1/scripts/instance/schema-file.js'
 import { ReleaseRefusal } from './errors.js'
 import {
@@ -20,6 +22,7 @@ const rules = (pin = TEMPLATE_SOURCE_PIN, baseConfigText = BASE) => ({
   pin,
   baseConfigText,
   emptySchemaFile: EMPTY_SCHEMA_FILE,
+  overridableKeys: OVERRIDABLE_KEYS,
 })
 const roots: string[] = []
 const tmp = (p: string) => {
@@ -44,13 +47,14 @@ function copy(edit?: (file: string, text: string) => string): string {
 const problemsOf = (d: string, r = rules()) => templateProblems(d, r).join('\n')
 
 describe('group 1: the source holds D10, P1, P2', () => {
-  it('the source has exactly the five files and no problem', () => {
+  it('the source has exactly the six files and no problem', () => {
     expect([...TEMPLATE_FILES].sort()).toEqual([
       '.gitignore',
       'README.md',
       'package.json',
       'vibase.schema.json',
       'wrangler.jsonc',
+      'wrangler.overrides.jsonc',
     ])
     expect(readdirSync(SOURCE).sort()).toEqual([...TEMPLATE_FILES].sort())
     expect(templateProblems(SOURCE, rules())).toEqual([])
@@ -200,7 +204,7 @@ describe('group 5: the check refuses a bad staged template', () => {
     if (edit) for (const f of readdirSync(out)) writeFileSync(join(out, f), edit(f, readFileSync(join(out, f), 'utf8')))
     return out
   }
-  const r = { baseConfigText: BASE, emptySchemaFile: EMPTY_SCHEMA_FILE }
+  const r = { baseConfigText: BASE, emptySchemaFile: EMPTY_SCHEMA_FILE, overridableKeys: OVERRIDABLE_KEYS }
   it('a good staged template passes', () => {
     expect(() => assertStagedTemplate(staged(), '0.3.2', r)).not.toThrow()
   })
@@ -227,5 +231,46 @@ describe('group 5: the check refuses a bad staged template', () => {
         r,
       ),
     ).toThrow(/scripts\.deploy/)
+  })
+})
+
+describe('OPS927 C1 group 7: the overrides file in the template, one definition of the allowlist', () => {
+  const withOverrides = (text: string) => copy((f, t) => (f === 'wrangler.overrides.jsonc' ? text : t))
+  it('the source carries the file, as {} under a comment naming the four keys', () => {
+    const text = readFileSync(join(SOURCE, 'wrangler.overrides.jsonc'), 'utf8')
+    expect(parse(text)).toEqual({})
+    for (const k of OVERRIDABLE_KEYS) expect(text).toContain(k)
+  })
+  it('an unparsable overrides file is refused naming the file', () => {
+    expect(problemsOf(withOverrides('{ "limits": '))).toMatch(/wrangler\.overrides\.jsonc.*JSONC object/)
+  })
+  it('a non-object overrides file is refused naming the file', () => {
+    expect(problemsOf(withOverrides('[]'))).toMatch(/wrangler\.overrides\.jsonc.*JSONC object/)
+  })
+  it('an off-list key is refused naming the file and the key', () => {
+    expect(problemsOf(withOverrides('{ "vars": {} }'))).toMatch(/wrangler\.overrides\.jsonc.*vars/)
+  })
+  it('all four allowlisted keys are accepted', () => {
+    const text = '{ "observability": {}, "logpush": true, "tail_consumers": [], "limits": {} }'
+    expect(problemsOf(withOverrides(text))).toBe('')
+  })
+  it('the staged copy carries the file', () => {
+    const out = join(tmp('ops927-out-'), 'template')
+    stageTemplate({ srcDir: SOURCE, outDir: out, version: '0.3.2', databaseIds: [] })
+    expect(readFileSync(join(out, 'wrangler.overrides.jsonc'), 'utf8')).toBe(
+      readFileSync(join(SOURCE, 'wrangler.overrides.jsonc'), 'utf8'),
+    )
+  })
+  it('the allowlist is the rules input, not a copy: a key added to the input is accepted, one removed is refused', () => {
+    const d = withOverrides('{ "placement": {} }')
+    expect(problemsOf(d)).toMatch(/placement/)
+    expect(templateProblems(d, { ...rules(), overridableKeys: [...OVERRIDABLE_KEYS, 'placement'] })).toEqual([])
+    expect(templateProblems(withOverrides('{ "limits": {} }'), { ...rules(), overridableKeys: [] }).join('\n')).toMatch(
+      /limits/,
+    )
+  })
+  it('the four key names are defined in the server constant only (grep, classified)', () => {
+    const src = readFileSync(new URL('./template.ts', import.meta.url), 'utf8')
+    for (const k of ['logpush', 'tail_consumers', 'limits']) expect(src).not.toMatch(new RegExp(`\\b${k}\\b`))
   })
 })

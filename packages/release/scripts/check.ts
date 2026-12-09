@@ -39,6 +39,7 @@ import { CHECK_USAGE, CheckUsageError, cleanEnv, resolveCheckArgs, sh, verifyBes
 import { checkSdkTarball } from '../src/sdk-check.js'
 import { readReleaseVersion } from '../src/version.js'
 import { APP_RUN_WORKER_FIRST } from '../../server-d1/src/app/paths.js'
+import { OVERRIDABLE_KEYS } from '../../server-d1/scripts/instance/overrides.js'
 import { withGeneratedConfig } from '../../server-d1/scripts/instance/config.js'
 import { EMPTY_SCHEMA_FILE } from '../../server-d1/scripts/instance/schema-file.js'
 import { deployArgs } from '../../server-d1/scripts/instance/upgrade.js'
@@ -117,9 +118,10 @@ export async function checkRelease(
     assertStagedTemplate(templateDir, version, {
       baseConfigText: readFileSync(join(REPO, 'packages', 'server-d1', 'wrangler.jsonc'), 'utf8'),
       emptySchemaFile: EMPTY_SCHEMA_FILE,
+      overridableKeys: OVERRIDABLE_KEYS,
     })
     log(
-      `template ok: ${templateDir} holds the five files, @vibase/server-d1 pinned at ${version}, scripts.deploy is vibase-server button-install`,
+      `template ok: ${templateDir} holds the six files, @vibase/server-d1 pinned at ${version}, scripts.deploy is vibase-server button-install`,
     )
 
     // 3. the client, installed alone: nothing but @vibase/cli lands, and `vibase instance` only points at the server package.
@@ -395,6 +397,7 @@ export async function checkRelease(
       pin: version,
       baseConfigText: installedBase,
       emptySchemaFile: EMPTY_SCHEMA_FILE,
+      overridableKeys: OVERRIDABLE_KEYS,
     })
     if (bindingProblems.length > 0)
       throw new ReleaseRefusal(`the template does not match the installed base config: ${bindingProblems.join('; ')}`)
