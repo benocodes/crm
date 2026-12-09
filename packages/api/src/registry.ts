@@ -77,8 +77,8 @@ export interface ExecutionDecl {
 /** What an after-commit stage can ask of the composition: start the runner on an execution, best effort ([[AGT8]] D13, D49). */
 export interface AfterContext {
   kick(executionId: string): void
-  /** [[CHN857]] §E: start one run of the mailbox purge after the response, best effort; nothing where the composition has none. */
-  kickPurge(): void
+  /** [[CORE941]] ([[CORE919]] D3, D14): dispatch the oldest eligible job (a purge or an erasure) to the `JOBS` Workflow after the response, best effort; nothing where the composition has none. */
+  dispatchJob(): void
 }
 
 export type HttpMethod = 'get' | 'post' | 'patch' | 'delete'

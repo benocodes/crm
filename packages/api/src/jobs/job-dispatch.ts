@@ -1,6 +1,6 @@
 // [[CORE930]] ([[CORE919]] D2): the dispatcher. It claims the next purge or erasure under the existing lease (the same claim the runner makes, one unit,
 // `COST.claim`) and starts one Workflow instance for it, `job-<token>-0`, on a binding it is given. The instance works the job under that lease
-// (`runJobWorkflow`); the dispatcher itself never runs an engine call. Nothing outside tests calls it yet ([[CORE931]] wires the tick and the requests).
+// (`runJobWorkflow`); the dispatcher itself never runs an engine call. Called by the tick's job stage and by the after-commit dispatch of the two requests ([[CORE941]]).
 //
 // Outcomes: `started` (an instance exists for the claimed job, a new one or the one that was already there), `create_failed` (the lease was released by
 // one write guarded by the token it minted; a lease changed since is left alone), and the claim's own `idle`, `held`, `deferred`, `backoff` and
@@ -8,7 +8,7 @@
 import type { D1Binding } from '@vibase/storage'
 import type { ErasureDefinitions } from '../erasures/classify.js'
 import type { BudgetView } from '../webhooks/budget.js'
-import { COST, claimJob, releaseJobLease, type JobKind } from './job-runner.js'
+import { COST, claimJob, releaseJobLease, type JobKind, type JobPhase } from './job-runner.js'
 
 /** What an instance is started with: plain data, never a row, a client or a secret beyond the lease token the instance must present. */
 export interface JobParams {
@@ -16,6 +16,8 @@ export interface JobParams {
   job_id: string
   token: string
   seq: number
+  /** [[CORE941]] 941.1: where the chain's last step ended; absent (an instance the dispatcher created) means `rows`. */
+  phase?: JobPhase
 }
 /** The Workflow binding (`JOBS`), as far as the jobs need it: `create`, and `get` for the fallback of `createInstance`. */
 export interface JobInstances {

@@ -251,11 +251,11 @@ export function purgeRequestOperation(disconnect: () => TenantOperation): Tenant
         },
       })
     },
-    // After the commit: the disconnect's credential delete and watch stop, then the kick.
+    // After the commit: the disconnect's credential delete and watch stop, then the dispatch of the job.
     after: async (value, ctx) => {
       const { record, queued, cleanup } = value as Outcome
       if (cleanup !== undefined) await disconnect().after?.(cleanup, ctx)
-      if (queued) ctx.kickPurge()
+      if (queued) ctx.dispatchJob()
       return record
     },
   }

@@ -5,7 +5,7 @@
 // identities, with the delete events their own delete programs render, and inserts the queued record.
 //
 // It does NOT call `contacts.delete`: that program cascades the contact's live links, and the engine judges D5 and D8 (b) over live links, so the person's
-// links stay live until the engine's link phase. Nothing is kicked after the commit (879.1): the minute cron claims the record.
+// links stay live until the engine's link phase. After the commit the request dispatches the job to the `JOBS` Workflow on `waitUntil` ([[CORE941]], [[CORE919]] D14, superseding 879.1), only when it queued the record: a replay or a drift dispatches nothing.
 //
 // The classifier reads in several batches and cannot run inside one unit, so the person is read first, before the recompute, and the unit asserts at commit that
 // their contacts (the merge closure, as it is then) and the identities on them are exactly those, every column. On a conflict with another request, the insert
@@ -219,6 +219,12 @@ async function previewChanged(ctx: PrepareContext, definitions: ErasureDefinitio
 
 // ---- the unit -------------------------------------------------------------------------------------------
 
+/** What the unit answers: the record, and whether this request queued it (a replay did not: nothing is dispatched). */
+interface Outcome {
+  record: ErasureRecord
+  queued: boolean
+}
+
 function requestUnit(env: PreparedEnv, definitions: ErasureDefinitions, contactId: string, person: Person) {
   const at = codecs.timestamp.write(env.now)
   const id = env.newId()
@@ -244,7 +250,7 @@ function requestUnit(env: PreparedEnv, definitions: ErasureDefinitions, contactI
       .map((s) => ({ eventId: env.newId(), resourceId: s.record.id as string, before: s.record })),
   }))
   const eventId = env.newId()
-  return defineOperation<ErasureRecord>({
+  return defineOperation<Outcome>({
     name: 'erasures.create',
     mutates: true,
     reads: () => ({}),
@@ -319,18 +325,18 @@ function requestUnit(env: PreparedEnv, definitions: ErasureDefinitions, contactI
         ),
       )
       events.push(receipt(erasures, eventId, 'created', id))
-      return unit({ steps, events, decode: () => record })
+      return unit({ steps, events, decode: () => ({ record, queued: true }) })
     },
   })
 }
 
 /** The record there already is, as the operation's answer: nothing is written. */
 const existing = (record: ErasureRecord) =>
-  defineOperation<ErasureRecord>({
+  defineOperation<Outcome>({
     name: 'erasures.create',
     mutates: false,
     reads: () => ({}),
-    build: () => unit({ steps: [], events: [], decode: () => record }),
+    build: () => unit({ steps: [], events: [], decode: () => ({ record, queued: false }) }),
   })
 
 export function erasureCreateOperation(definitions: ErasureDefinitions): TenantOperation {
@@ -373,9 +379,15 @@ export function erasureCreateOperation(definitions: ErasureDefinitions): TenantO
     drifted: async (_env, input, ctx) => {
       const { contactId } = asked(input.body)
       const unfinished = await unfinishedOf(ctx, contactId)
-      if (unfinished) return unfinished
+      if (unfinished) return { record: unfinished, queued: false } satisfies Outcome
       // A contact merged away or gone in between is refused as the recompute refuses it.
       throw await previewChanged(ctx, definitions, await classifyErasure(ctx.read, contactId, definitions))
+    },
+    // After the commit ([[CORE941]], 879.1 superseded): the job is dispatched when this request queued the record, never for a replay or a drift.
+    after: async (value, ctx) => {
+      const { record, queued } = value as Outcome
+      if (queued) ctx.dispatchJob()
+      return record
     },
   }
 }
