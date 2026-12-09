@@ -18,6 +18,8 @@ import {
 } from '@vibase/api/test/purge'
 import {
   PURGE_TICK_CHUNK_SIZE,
+  type JobInstances,
+  type JobParams,
   JOB_TICK_MAX_KEYS,
   objectsCallCost,
   leaseCheck,
@@ -27,16 +29,16 @@ import {
   type ObjectStore,
   type R2BucketLike,
 } from '@vibase/api'
-import { type D1WorkerEnv } from './compose.js'
+import { JOB_DISPATCH_COST, type D1WorkerEnv } from './compose.js'
 import { countCalls, countD1 } from './count-d1.js'
 import { composeD1Worker } from './test/kit.js'
 
 // [[CHN868]] groups 1 and 2 ([[CHN857]] §E, 860.20, 860.21): the purge runner as a stage of the minute rail tick, on a real D1 with a fake R2 bucket,
 // over a populated, disconnected mailbox whose record the purge kit queued; and what each of its steps costs against the tick's budget.
 
-/** What each stage call was handed and what it spent of it. */
+/** What each dispatch of the tick's job stage was handed and what it spent of it. */
 const stage = vi.hoisted(() => ({
-  calls: [] as { slice: number; spent: number }[],
+  calls: [] as { budget: number; spent: number }[],
   dispatchThrows: false,
   forced: null as null | { outcome: 'deferred' },
 }))
@@ -48,23 +50,52 @@ vi.mock('@vibase/api', async (importOriginal) => {
       if (stage.dispatchThrows) throw new Error('dispatch is broken')
       return real.dispatchWebhooks(options)
     },
-    runNextJob: async (options: Parameters<typeof real.runNextJob>[0]) => {
-      // `deferred` needs a rail sweep that all but spends the tick, so it is answered here; the runner's own side of it is `purge-budget`'s.
+    dispatchJob: async (options: Parameters<typeof real.dispatchJob>[0]) => {
+      // `deferred` needs a rail sweep that all but spends the tick, so it is answered here; the dispatcher's own side of it is `job-dispatch`'s.
       if (stage.forced) return stage.forced
-      const slice = options.budget?.remaining() ?? Number.POSITIVE_INFINITY
-      const out = await real.runNextJob(options)
-      stage.calls.push({ slice, spent: slice - (options.budget?.remaining() ?? 0) })
+      const budget = options.budget?.remaining() ?? Number.POSITIVE_INFINITY
+      const out = await real.dispatchJob(options)
+      stage.calls.push({ budget, spent: budget - (options.budget?.remaining() ?? 0) })
       return out
     },
   }
 })
 
-/** The slice the stage gets at `CRON_TICK_BUDGET` 50 after a rail sweep with nothing to do: half of what that left. */
+/** The slice the tick's job stage hands the runner on the step side: what the pre-switch tick gave it at `CRON_TICK_BUDGET` 50 (half of what an idle rail sweep left). The runner-driven cost suites below still size against it until #942 deletes them. */
 const IDLE_SLICE = 21
 const CRON = '* * * * *'
 const KEY = Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => i + 1)).toString('base64')
 
+/** The `JOBS` binding as far as the jobs use it; Miniflare accepts a duplicate id, so the binding is a fake. */
+function fakeJobs(over: Partial<JobInstances> = {}) {
+  const created: { id: string; params: JobParams }[] = []
+  const out: JobInstances & { created: typeof created } = {
+    created,
+    create: async (o) => void created.push(o),
+    get: async () => {
+      throw new Error('not found')
+    },
+    ...over,
+  }
+  return out
+}
+/** The bucket calls an engine makes; the tick's job stage makes none. */
+let engineLog: string[]
+const spyOn = (b: FakeR2Bucket): FakeR2Bucket =>
+  new Proxy(b, {
+    get(target, prop) {
+      const value = Reflect.get(target, prop)
+      if ((prop === 'list' || prop === 'delete') && typeof value === 'function')
+        return (...a: unknown[]) => {
+          engineLog.push(String(prop))
+          return (value as (...x: unknown[]) => unknown).apply(target, a)
+        }
+      return value
+    },
+  })
+
 let e: Engine
+let jobs: ReturnType<typeof fakeJobs>
 let w: RunnerWorld
 let bucket: FakeR2Bucket
 let now: number
@@ -84,6 +115,8 @@ beforeEach(async () => {
   stage.calls = []
   stage.dispatchThrows = false
   stage.forced = null
+  jobs = fakeJobs()
+  engineLog = []
   fetches = []
   w = await runnerWorld(e)
   await writeControlMarker(openControlDb(e.control!), e.organizationId)
@@ -104,7 +137,8 @@ const worker = (over: Partial<D1WorkerEnv> & { CRON_TICK_BUDGET?: string } = {})
     {
       DB: e.d1!,
       CONTROL_DB: e.control!,
-      BODIES: bucket,
+      BODIES: spyOn(bucket),
+      JOBS: jobs,
       AUTH_PROVIDER: '',
       CREDENTIALS_KEY: KEY,
       ...over,
@@ -125,7 +159,7 @@ async function tick(over: Parameters<typeof worker>[0] = {}) {
   await worker(over).scheduled({ cron: CRON })
   return lines
 }
-const purgeLines = () => lines.filter((l) => /\bpurge\b/i.test(l))
+const purgeLines = () => lines.filter((l) => /\b(purge|jobs|job)\b/i.test(l))
 const record = async () => (await all(e, 'select * from connection_purges where id = ?', w.purgeId))[0]!
 const line = (rest: string) => `[cron] ${CRON}: purge ${rest}`
 /** No line of the tick carries a mailbox address or content. */
@@ -161,46 +195,91 @@ const broken = async () => {
   throw new Error('D1 is unavailable')
 }
 
-describe('the purge stage on the tick (P1, P3)', () => {
-  it('successive ticks take a queued purge to done: rows and objects gone, one line each naming the outcome', async () => {
-    const mailboxObjects = () => [...bucket.objects.keys()].length
-    const objectsBefore = mailboxObjects()
-    const outcomes: string[] = []
-    for (let i = 0; i < 60 && (await record()).status !== 'done'; i++) {
-      await tick()
-      expect(purgeLines(), lines.join('\n')).toHaveLength(1)
-      outcomes.push(purgeLines()[0]!)
-      noContent()
-    }
-    expect((await record()).status).toBe('done')
-    expect(outcomes.length).toBeGreaterThan(1)
-    expect(outcomes.slice(0, -1)).toEqual(outcomes.slice(0, -1).map(() => line(`running ${w.purgeId}`)))
-    expect(outcomes.at(-1)).toBe(line(`done ${w.purgeId}`))
-    const counts = JSON.parse((await record()).counts as string)
-    expect(counts.messages_removed).toBe(6)
-    expect(counts.objects_deleted).toBeGreaterThan(0)
-    expect(mailboxObjects()).toBe(objectsBefore - counts.objects_deleted)
-    expect(await all(e, 'select * from connection_purge_objects')).toEqual([])
-    expect(await all(e, "select id from messages where external_id = 'm1@purge.test'")).toEqual([])
+describe('the job stage on the tick only dispatches (CORE941 D3, P1)', () => {
+  /** Every call the engine could make on the bucket; the tick makes none. */
+  const engineCalls = () => engineLog.length
+  it('dispatches a queued purge: one JOBS.create of job-<token>-0 with the claimed lease, and no engine call on the tick', async () => {
+    const before = await dump(e)
+    const objectsBefore = bucket.objects.size
     await tick()
-    expect(purgeLines()).toEqual([line('idle')])
+    expect(jobs.created).toHaveLength(1)
+    const { id, params } = jobs.created[0]!
+    expect(params).toEqual({ kind: 'purge', job_id: w.purgeId, token: params.token, seq: 0 })
+    expect(id).toBe(`job-${params.token}-0`)
+    expect(purgeLines()).toEqual([line(`dispatched ${w.purgeId}`)])
+    expect(lines.join('\n')).not.toContain(params.token)
+    noContent()
+    // The lease is taken for the instance; nothing is deleted, listed or removed by the tick.
+    expect(await record()).toMatchObject({ lease_token: params.token })
+    expect(engineCalls()).toBe(0)
+    expect((await dump(e)).messages).toEqual(before.messages)
+    expect(bucket.objects.size).toBe(objectsBefore)
+  })
+
+  it('the next tick finds the lease held and creates no second instance', async () => {
+    await tick()
+    await tick()
+    expect(purgeLines()).toEqual([line('held')])
+    expect(jobs.created).toHaveLength(1)
+  })
+
+  it('is handed its pinned cost, not a half-slice, and spends only what it used', async () => {
+    await tick()
+    expect(stage.calls).toEqual([{ budget: JOB_DISPATCH_COST, spent: 3 }])
+  })
+
+  it('without the JOBS binding nothing runs: one line says so, no engine call, the record untouched', async () => {
+    const before = await dump(e)
+    await tick({ JOBS: undefined })
+    expect(purgeLines()).toEqual([`[cron] ${CRON}: jobs skipped, the JOBS Workflow binding is missing`])
+    expect(stage.calls).toEqual([])
+    expect(jobs.created).toEqual([])
+    expect(engineCalls()).toBe(0)
+    expect((await dump(e)).connection_purges).toEqual(before.connection_purges)
+    expect((await dump(e)).messages).toEqual(before.messages)
+  })
+
+  it('with no bodies bucket nothing is dispatched, and today’s line says so', async () => {
+    const before = await dump(e)
+    await tick({ BODIES: undefined })
+    expect(purgeLines()).toEqual([line('skipped, the BODIES bucket is missing')])
+    expect(stage.calls).toEqual([])
+    expect(jobs.created).toEqual([])
+    expect((await dump(e)).connection_purges).toEqual(before.connection_purges)
   })
 
   it('a throw of the stage leaves dispatch and the sender run, and the tick rethrows it', async () => {
     const DB = onBatch(e.d1!, /from "connection_purges"/, 1, broken)
     await expect(tick({ DB })).rejects.toThrow('D1 is unavailable')
     expect(purgeLines()).toHaveLength(1)
-    expect(purgeLines()[0]).toMatch(/^\[cron\] \* \* \* \* \*: purge stage failed: \w+$/)
+    expect(purgeLines()[0]).toMatch(/^\[cron\] \* \* \* \* \*: job dispatch failed: \w+$/)
     expect(lines.some((l) => l.includes('webhooks dispatched'))).toBe(true)
     expect(lines.some((l) => l.includes('webhooks sent'))).toBe(true)
   })
 
-  it('a dispatch throw leaves the stage run', async () => {
+  it('a webhook dispatch throw leaves the stage run', async () => {
     stage.dispatchThrows = true
     await expect(tick()).rejects.toThrow('dispatch is broken')
     expect(lines.join('\n')).toContain('webhook dispatch failed')
-    expect(purgeLines()).toEqual([line(`running ${w.purgeId}`)])
-    expect((await record()).status).toBe('running')
+    expect(purgeLines()).toEqual([line(`dispatched ${w.purgeId}`)])
+    expect(jobs.created).toHaveLength(1)
+  })
+
+  it('a failed create is an error line with the code, the lease is given up and the tick does not throw', async () => {
+    jobs = fakeJobs({
+      create: async () => {
+        throw Object.assign(new Error('orgs/x for pat@y.test'), { code: 'workflows_down' })
+      },
+    })
+    const errors = vi.mocked(console.error)
+    await tick()
+    expect(purgeLines()).toEqual([
+      `[cron] ${CRON}: job dispatch: the instance was not created (workflows_down)`,
+      line(`create_failed ${w.purgeId}`),
+    ])
+    expect(errors.mock.calls.map((c) => String(c[0]))).toContain(line(`create_failed ${w.purgeId}`))
+    noContent()
+    expect(await record()).toMatchObject({ lease_token: null })
   })
 
   it('a throw before the stage does not stop it', async () => {
@@ -208,13 +287,13 @@ describe('the purge stage on the tick (P1, P3)', () => {
     const DB = onBatch(e.d1!, /from "action_requests"/, 1, broken)
     await expect(tick({ DB })).rejects.toThrow()
     expect(lines.some((l) => l.startsWith(`[cron] ${CRON}: failed:`))).toBe(true)
-    expect(purgeLines()).toEqual([line(`running ${w.purgeId}`)])
+    expect(purgeLines()).toEqual([line(`dispatched ${w.purgeId}`)])
   })
 
   it('the stage runs whatever the control-plane condition', async () => {
     await tick({ CONTROL_DB: undefined })
     expect(lines.some((l) => l.includes('webhooks skipped'))).toBe(true)
-    expect(purgeLines()).toEqual([line(`running ${w.purgeId}`)])
+    expect(purgeLines()).toEqual([line(`dispatched ${w.purgeId}`)])
   })
 
   it('the stage stays behind the tick gates', async () => {
@@ -223,27 +302,20 @@ describe('the purge stage on the tick (P1, P3)', () => {
       await tick()
       expect(purgeLines()).toEqual([])
       expect((await record()).status).toBe('queued')
+      expect(jobs.created).toEqual([])
     } finally {
       await recordMigrations(e.d1!, [MIGRATIONS.at(-1)!.name])
     }
-  })
-
-  it('with no bodies bucket the runner is not called, and one line says so', async () => {
-    const before = await dump(e)
-    await tick({ BODIES: undefined })
-    expect(purgeLines()).toEqual([line('skipped, the BODIES bucket is missing')])
-    expect(stage.calls).toEqual([])
-    expect((await dump(e)).connection_purges).toEqual(before.connection_purges)
-    expect((await dump(e)).messages).toEqual(before.messages)
   })
 
   it('an idle tick says so', async () => {
     await e.d1!.prepare('delete from connection_purges').run()
     await tick()
     expect(purgeLines()).toEqual([line('idle')])
+    expect(jobs.created).toEqual([])
   })
 
-  it('a run with no room to claim says it is deferred', async () => {
+  it('a dispatch with no room to claim says it is deferred', async () => {
     stage.forced = { outcome: 'deferred' }
     await tick()
     expect(purgeLines()).toEqual([line('deferred')])
@@ -257,30 +329,13 @@ describe('the purge stage on the tick (P1, P3)', () => {
     })
     await tick()
     expect(purgeLines()).toEqual([line('held')])
-  })
-
-  it('a failed purge names its id and code, as an error line', async () => {
-    // A live connection of the account: the engine refuses.
-    await e.d1!.prepare('update connections set deleted_at = null where id = ?').bind(CONN1).run()
-    const errors = vi.mocked(console.error)
-    await tick()
-    expect(purgeLines()).toEqual([line(`failed ${w.purgeId} (connection_live)`)])
-    expect(errors.mock.calls.map((c) => String(c[0]))).toContain(line(`failed ${w.purgeId} (connection_live)`))
-    noContent()
-  })
-
-  it('a lost lease names its id, as an error line', async () => {
-    // The second batch that writes the record is the renewal after the claim: the token is replaced just before it.
-    const DB = onBatch(e.d1!, /^\s*update "connection_purges" set "(lease_until|status)"/, 2, async () => {
-      await e.update('connection_purges', w.purgeId, { lease_token: 'taken over' })
-    })
-    const errors = vi.mocked(console.error)
-    await tick({ DB })
-    expect(purgeLines()).toEqual([line(`lease_lost ${w.purgeId}`)])
-    expect(errors.mock.calls.map((c) => String(c[0]))).toContain(line(`lease_lost ${w.purgeId}`))
-    noContent()
+    expect(jobs.created).toEqual([])
   })
 })
+
+// Withdrawn with the switch (CORE941 P5): "successive ticks take a queued purge to done", "a failed purge names its id and code", "a lost lease names its id". A job no longer runs on the tick.
+// Counterparts: the Workflow runs it to `done` (`job-workflow.integration.d1.test.ts`, `compose-jobs.test.ts`, `smoke:worker`), a failure is recorded and answered as data by the step
+// (`job-step-failures.integration.d1.test.ts`: `connection_live`), and a lost lease ends the instance (`job-step.integration.d1.test.ts`).
 
 describe('what the stage costs at CRON_TICK_BUDGET 50 (P2)', () => {
   /** Counts D1 queries (a `batch()` is one) and R2 calls, as the tick does. */
@@ -320,10 +375,10 @@ describe('what the stage costs at CRON_TICK_BUDGET 50 (P2)', () => {
     for (;;) if ((await runPurge(e.binding as never, w.purgeId, { clock, maxChunks: 1 })).phase === 'rows_done') break
   }
 
-  it('the idle stage costs one query, out of a slice of half what the idle rail sweep left', async () => {
+  it('the idle stage costs one query, out of its pinned budget', async () => {
     await e.d1!.prepare('delete from connection_purges').run()
     await tick()
-    expect(stage.calls).toEqual([{ slice: IDLE_SLICE, spent: 1 }])
+    expect(stage.calls).toEqual([{ budget: JOB_DISPATCH_COST, spent: 1 }])
   })
 
   // [[CORE929]] group 5: the claim with D10's eligibility and D9's `lapsed` record is still the runner's `COST.claim` of 2 (its reads are one batch, its
@@ -438,15 +493,18 @@ describe('what the stage costs at CRON_TICK_BUDGET 50 (P2)', () => {
 
   it('a whole tick, the stage included, stays within its 50', async () => {
     const used: number[] = []
-    for (let i = 0; i < 60 && (await record()).status !== 'done'; i++) {
+    // The tick that dispatches, then ticks that find the lease held (the instance does the work, off the tick).
+    for (let i = 0; i < 3; i++) {
       const total = new TickBudget(1_000_000)
       await tick({
         DB: countD1(e.d1!, total),
         CONTROL_DB: countD1(e.control!, total),
         BODIES: countCalls(bucket as R2BucketLike, ['list', 'delete'], total),
+        JOBS: countCalls(jobs, ['create', 'get'], total),
       })
       used.push(total.used)
     }
+    expect(jobs.created).toHaveLength(1)
     expect(Math.max(...used)).toBeLessThanOrEqual(50)
   })
 })

@@ -365,7 +365,7 @@ async function executeOperation(
   if (op.after)
     value = await op.after(value, {
       kick: (executionId) => kickRunner(c, injected, executionId),
-      dispatchJob: () => startJobDispatch(c, injected),
+      dispatchNextJob: () => startJobDispatch(c, injected),
     })
   // AGT166: the existing post-read object seam, restricted to authored send gets. Other operation arguments retain their existing behavior.
   if (

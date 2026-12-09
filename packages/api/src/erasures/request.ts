@@ -386,7 +386,7 @@ export function erasureCreateOperation(definitions: ErasureDefinitions): TenantO
     // After the commit ([[CORE941]], 879.1 superseded): the job is dispatched when this request queued the record, never for a replay or a drift.
     after: async (value, ctx) => {
       const { record, queued } = value as Outcome
-      if (queued) ctx.dispatchJob()
+      if (queued) ctx.dispatchNextJob()
       return record
     },
   }

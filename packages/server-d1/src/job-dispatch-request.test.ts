@@ -4,7 +4,13 @@ import { d1Binding, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
 import { TickBudget, type JobInstances, type JobParams, type dispatchJob } from '@vibase/api'
 import { seedGmailConnection } from '@vibase/api/test/gmail-sync'
 import { fakeR2Bucket } from '@vibase/api/test/objects'
-import { JOB_DISPATCH_COST, PURGE_REQUEST_COST, composeD1Worker, credentialStoreFor, type D1WorkerEnv } from './compose.js'
+import {
+  JOB_DISPATCH_COST,
+  PURGE_REQUEST_COST,
+  composeD1Worker,
+  credentialStoreFor,
+  type D1WorkerEnv,
+} from './compose.js'
 import { countD1 } from './count-d1.js'
 import { readDeployment } from './init-deployment.js'
 import { AUTH_BASE, AUTH_SECRET } from './test/auth-kit.js'
@@ -361,7 +367,11 @@ describe('the dispatch of a request that queued an erasure (D14, 879.1 supersede
       new Request(`${AUTH_BASE}/meta/v1/erasures`, {
         method: 'POST',
         headers: { authorization: `Bearer ${await owner.session()}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ contact_id: who.contactId, confirm: who.email, expected_counts: { erase: {}, keep: {}, cleared: {} } }),
+        body: JSON.stringify({
+          contact_id: who.contactId,
+          confirm: who.email,
+          expected_counts: { erase: {}, keep: {}, cleared: {} },
+        }),
       }),
       { waitUntil: (p) => void dispatched.calls.push({ options: p, before: -1 }) },
     )
@@ -371,7 +381,11 @@ describe('the dispatch of a request that queued an erasure (D14, 879.1 supersede
       new Request(`${AUTH_BASE}/meta/v1/erasures`, {
         method: 'POST',
         headers: { authorization: `Bearer ${await owner.session()}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ contact_id: uuidv7(), confirm: 'x@y.test', expected_counts: { erase: {}, keep: {}, cleared: {} } }),
+        body: JSON.stringify({
+          contact_id: uuidv7(),
+          confirm: 'x@y.test',
+          expected_counts: { erase: {}, keep: {}, cleared: {} },
+        }),
       }),
       { waitUntil: (p) => void dispatched.calls.push({ options: p, before: -1 }) },
     )

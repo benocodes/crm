@@ -78,7 +78,7 @@ export interface ExecutionDecl {
 export interface AfterContext {
   kick(executionId: string): void
   /** [[CORE941]] ([[CORE919]] D3, D14): dispatch the oldest eligible job (a purge or an erasure) to the `JOBS` Workflow after the response, best effort; nothing where the composition has none. */
-  dispatchJob(): void
+  dispatchNextJob(): void
 }
 
 export type HttpMethod = 'get' | 'post' | 'patch' | 'delete'

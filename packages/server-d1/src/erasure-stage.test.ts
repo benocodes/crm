@@ -5,7 +5,6 @@ import { createMigrationTracker, recordMigrations } from '@vibase/storage-d1/tes
 import { MIGRATIONS } from '@vibase/storage-d1'
 import {
   EXTEND,
-  PAT,
   dumpAll,
   fileBlobKey,
   heavyPerson,
@@ -18,6 +17,8 @@ import { fakeR2Bucket, type FakeR2Bucket } from '@vibase/api/test/objects'
 import {
   JOB_TICK_MAX_KEYS,
   TickBudget,
+  type JobInstances,
+  type JobParams,
   objectsCallCost,
   leaseCheck,
   r2ObjectStore,
@@ -25,7 +26,7 @@ import {
   type ObjectStore,
   type R2BucketLike,
 } from '@vibase/api'
-import { type D1WorkerEnv } from './compose.js'
+import { JOB_DISPATCH_COST, type D1WorkerEnv } from './compose.js'
 import { countCalls, countD1 } from './count-d1.js'
 import { readSchemaFile } from './schema-file-module.js'
 import { composeD1Worker } from './test/kit.js'
@@ -34,16 +35,16 @@ import { composeD1Worker } from './test/kit.js'
 // the heaviest person the engine has (records of every kind, so links dangle and the unlinked phase runs); what its calls cost against the tick's
 // budget; and what an invalid attached schema file does.
 
-/** What each stage call was handed and what it spent of it. */
-const stage = vi.hoisted(() => ({ calls: [] as { slice: number; spent: number }[] }))
+/** What each dispatch of the job stage was handed and what it spent of it. */
+const stage = vi.hoisted(() => ({ calls: [] as { budget: number; spent: number }[] }))
 vi.mock('@vibase/api', async (importOriginal) => {
   const real = await importOriginal<typeof import('@vibase/api')>()
   return {
     ...real,
-    runNextJob: async (options: Parameters<typeof real.runNextJob>[0]) => {
-      const slice = options.budget?.remaining() ?? Number.POSITIVE_INFINITY
-      const out = await real.runNextJob(options)
-      stage.calls.push({ slice, spent: slice - (options.budget?.remaining() ?? 0) })
+    dispatchJob: async (options: Parameters<typeof real.dispatchJob>[0]) => {
+      const budget = options.budget?.remaining() ?? Number.POSITIVE_INFINITY
+      const out = await real.dispatchJob(options)
+      stage.calls.push({ budget, spent: budget - (options.budget?.remaining() ?? 0) })
       return out
     },
   }
@@ -54,6 +55,19 @@ const IDLE_SLICE = 21
 const CRON = '* * * * *'
 const KEY = Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => i + 1)).toString('base64')
 
+/** The `JOBS` binding as far as the jobs use it; Miniflare accepts a duplicate id, so the binding is a fake. */
+function fakeJobs() {
+  const created: { id: string; params: JobParams }[] = []
+  const out: JobInstances & { created: typeof created } = {
+    created,
+    create: async (o) => void created.push(o),
+    get: async () => {
+      throw new Error('not found')
+    },
+  }
+  return out
+}
+let jobs: ReturnType<typeof fakeJobs>
 let kit: ErasureKit
 let id: string
 let bucket: FakeR2Bucket
@@ -71,6 +85,7 @@ beforeAll(async () => {
 afterAll(() => kit.close())
 beforeEach(async () => {
   stage.calls = []
+  jobs = fakeJobs()
   await kit.reset()
   await writeControlMarker(openControlDb(kit.e.control!), kit.e.organizationId)
   id = await heavyPerson(kit)
@@ -93,6 +108,7 @@ const worker = (over: Partial<D1WorkerEnv> = {}, deps: Parameters<typeof compose
       DB: kit.e.d1!,
       CONTROL_DB: kit.e.control!,
       BODIES: bucket,
+      JOBS: jobs,
       AUTH_PROVIDER: '',
       CREDENTIALS_KEY: KEY,
       ...over,
@@ -122,37 +138,22 @@ const noContent = () => {
   }
 }
 
-describe('the job stage on the tick', () => {
-  it('takes a queued erasure to done, one line a tick naming the kind, each run within its slice', async () => {
-    const outcomes: string[] = []
-    for (let i = 0; i < 400 && (await record()).status !== 'done'; i++) {
-      await tick()
-      expect(jobLines(), lines.join('\n')).toHaveLength(1)
-      outcomes.push(jobLines()[0]!)
-      noContent()
-    }
-    expect((await record()).status).toBe('done')
-    expect(outcomes.length).toBeGreaterThan(5)
-    expect(outcomes.slice(0, -1)).toEqual(outcomes.slice(0, -1).map(() => line(`running ${id}`)))
-    expect(outcomes.at(-1)).toBe(line(`done ${id}`))
-    for (const call of stage.calls) expect(call.spent).toBeLessThanOrEqual(call.slice)
-    expect(await kit.all('select * from erasure_objects')).toEqual([])
-    expect(await kit.all('select * from contacts where name = ?', 'Pat Person')).toEqual([])
-  }, 240_000)
-
-  it('a failing object store is logged with the id and class, never the message', async () => {
-    const broken = new Proxy(bucket, {
-      get: (target, prop) =>
-        prop === 'delete'
-          ? async () => {
-              throw new Error(`delete of orgs/x/ for ${PAT} failed`)
-            }
-          : Reflect.get(target, prop),
-    })
-    for (let i = 0; i < 400 && !jobLines().some((l) => l.includes('failed')); i++) await tick({ BODIES: broken })
-    expect(jobLines()).toEqual([line(`failed ${id} (object_store)`)])
+describe('the job stage on the tick only dispatches an erasure (CORE941 D3)', () => {
+  it('dispatches a queued erasure: one JOBS.create of job-<token>-0 with its lease, one line naming the kind, no engine call', async () => {
+    const before = await dumpAll(kit, ['erasure_objects', 'contacts', 'messages'] as const)
+    await tick()
+    expect(jobs.created).toHaveLength(1)
+    const { id: instance, params } = jobs.created[0]!
+    expect(params).toEqual({ kind: 'erasure', job_id: id, token: params.token, seq: 0 })
+    expect(instance).toBe(`job-${params.token}-0`)
+    expect(jobLines()).toEqual([line(`dispatched ${id}`)])
+    expect(lines.join('\n')).not.toContain(params.token)
     noContent()
-  }, 240_000)
+    expect(await record()).toMatchObject({ lease_token: params.token })
+    // Nothing of the person is removed by the tick.
+    expect(await dumpAll(kit, ['erasure_objects', 'contacts', 'messages'] as const)).toEqual(before)
+    expect(stage.calls).toEqual([{ budget: JOB_DISPATCH_COST, spent: 3 }])
+  })
 
   it('with an invalid attached schema file no erasure is claimed and nothing is written', async () => {
     const schemaFile = readSchemaFile('{ not json')
@@ -161,10 +162,15 @@ describe('the job stage on the tick', () => {
     const before = await dumpAll(kit, tables)
     await tick({}, { schemaFile, definitions: undefined, extend: undefined })
     expect(jobLines()).toEqual([line(`no_definitions ${id}`)])
+    expect(jobs.created).toEqual([])
     expect(vi.mocked(console.error).mock.calls).toEqual([])
     expect(await dumpAll(kit, tables)).toEqual(before)
   })
 })
+
+// Withdrawn with the switch (CORE941 P5): "takes a queued erasure to done, one line a tick, each run within its slice" and "a failing object store is logged with the id and class". A job no longer
+// runs on the tick. Counterparts: `job-erasure.integration.d1.test.ts` (an erasure run to done by the dispatcher and the step, within a step's cost) and `job-step-failures.integration.d1.test.ts`
+// (an objects call's failure recorded as data under the lease, the lease kept) and `job-failures`/`job-delete-lease` (the `object_store` code, never the message; these drive `runNextJob` and move with #942).
 
 describe('what an erasure costs the stage at CRON_TICK_BUDGET 50 (893.28)', () => {
   /** Counts D1 queries (a `batch()` is one) and R2 calls, as the tick does, and records the SQL of each batch. */
@@ -323,9 +329,4 @@ describe('what an erasure costs the stage at CRON_TICK_BUDGET 50 (893.28)', () =
     },
     240_000,
   )
-
-  it('the stage hands the runner its slice of the idle tick', async () => {
-    await tick()
-    expect(stage.calls[0]!.slice).toBe(IDLE_SLICE)
-  })
 })

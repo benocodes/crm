@@ -137,7 +137,7 @@ describe.each(['purge', 'erasure'] as const)('the composed runJobWorkflow, a %s 
         newId: () => uuidv7(new Date(tick.t)),
       },
     )
-  /** The dispatcher's claim, as #941's tick will make it: the lease taken and the instance started on the fake binding. */
+  /** The dispatcher's claim, as the tick makes it ([[CORE941]]): the lease taken and the instance started on the fake binding. */
   async function claim(jobs: ReturnType<typeof fakeJobs>) {
     // The runtime the dispatcher needs is the one the composed worker resolves; the claim goes through the real `dispatchJob` on the same database.
     const { d1Binding } = await import('@vibase/storage-d1')
@@ -169,7 +169,7 @@ describe.each(['purge', 'erasure'] as const)('the composed runJobWorkflow, a %s 
       if (out.end !== 'chained') break
       const next = jobs.created.at(-1)!
       expect(next.id).toBe(`job-${params.token}-${p.seq + 1}`)
-      expect(next.params).toEqual({ ...p, seq: p.seq + 1 })
+      expect(next.params).toEqual({ ...p, seq: p.seq + 1, phase: expect.stringMatching(/^(rows|objects)$/) })
       // The lease is still the chain's between instances.
       expect(await c.record()).toMatchObject({ lease_token: params.token })
       p = next.params
@@ -195,7 +195,8 @@ describe.each(['purge', 'erasure'] as const)('the composed runJobWorkflow, a %s 
     expect(out).toEqual({ end: 'chained', steps: 2 })
     expect(shim.names).toEqual(['run-0', 'chain'])
     expect(jobs.created.map((x) => x.id)).toEqual([`job-${params.token}-0`, `job-${params.token}-1`])
-    expect(jobs.created[1]!.params).toEqual({ ...params, seq: 1 })
+    // [[CORE941]] 941.1: the chain carries the phase the instance's last step ended in.
+    expect(jobs.created[1]!.params).toEqual({ ...params, seq: 1, phase: expect.stringMatching(/^(rows|objects)$/) })
     expect(await c.record()).toMatchObject({ lease_token: params.token })
   }, 240_000)
 

@@ -255,7 +255,7 @@ export function purgeRequestOperation(disconnect: () => TenantOperation): Tenant
     after: async (value, ctx) => {
       const { record, queued, cleanup } = value as Outcome
       if (cleanup !== undefined) await disconnect().after?.(cleanup, ctx)
-      if (queued) ctx.dispatchJob()
+      if (queued) ctx.dispatchNextJob()
       return record
     },
   }

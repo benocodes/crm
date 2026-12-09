@@ -3,8 +3,9 @@ import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-// [[CHN868]], [[CHN870]] (860.18, P6): who may run a purge. Outside tests, `runNextJob` is called from exactly two sites, the purge stage of
-// `railScheduled` and the kick a purge request registers on `waitUntil` (`purgeKick`), and the runner stays the engine's only caller.
+// [[CHN868]], [[CHN870]] (860.18, P6), [[CORE941]] P4 ([[CORE919]] D3): who may run and who may dispatch a purge or an erasure. Outside tests, `dispatchJob` is called from exactly two sites, the job stage of `railScheduled`
+// and the after-commit dispatch a purge or erasure request registers on `waitUntil` (`requestDispatch`); `runNextJob` is called by no production module (it stays, with its suites, until #942); and the engines are
+// reached only through the shared lease loop (`job-runner.ts`, which the step and the runner both drive).
 const PACKAGES = fileURLToPath(new URL('../../../', import.meta.url))
 const ENGINE = 'api/src/connections/purge-engine.ts'
 const RUNNER = 'api/src/jobs/job-runner.ts'
@@ -64,41 +65,22 @@ describe('the callers of the purge runner', () => {
     expect(callsIn(ENTRY)).toBe(0)
   })
 
-  it('only the runner, the entry and the Worker composition name runNextJob', () => {
-    expect(matching(NAME_RUNNER).sort()).toEqual([ENTRY, RUNNER, COMPOSE].sort())
+  it('only the runner and the entry name runNextJob, and no production module calls it (P4)', () => {
+    expect(matching(NAME_RUNNER).sort()).toEqual([ENTRY, RUNNER].sort())
+    expect(production().filter((f) => f !== RUNNER && callsIn(f) > 0)).toEqual([])
   })
 
-  it('it is called twice outside its own module: by the kick and by the purge stage of railScheduled', () => {
-    const called = production().filter((f) => f !== RUNNER && callsIn(f) > 0)
-    expect(called).toEqual([COMPOSE])
-    expect(callsIn(COMPOSE)).toBe(2)
-    const source = code(COMPOSE)
-    const calls = [...source.matchAll(CALL_RUNNER)].map((m) => m.index)
-    /** The body of a function of the composition: from its declaration to the next one at the same depth. */
-    const bodyOf = (name: string) => {
-      const start = source.indexOf(`async function ${name}(`)
-      expect(start, name).toBeGreaterThan(0)
-      const end = source.indexOf('\n  }\n', start)
-      expect(end, name).toBeGreaterThan(start)
-      return [start, end] as const
-    }
-    for (const [name, at] of [
-      ['purgeKick', calls[0]!],
-      ['railScheduled', calls[1]!],
-    ] as const) {
-      const [start, end] = bodyOf(name)
-      expect(at, name).toBeGreaterThan(start)
-      expect(at, name).toBeLessThan(end)
-    }
-  })
-
-  it('the kick is only ever handed to waitUntil, never awaited by a handler', () => {
-    // Its declaration and the one closure handed to the app as `purgeKick`.
-    expect(code(COMPOSE).match(/\bpurgeKick\(/g)).toHaveLength(2)
-    expect(code(COMPOSE)).toContain('purgeKick: () => purgeKick(binding)')
+  it('the request hook is only ever handed to waitUntil, never awaited by a handler, and only the two requests call it', () => {
+    // Its declaration and the one closure handed to the app as `jobDispatch`.
+    expect(code(COMPOSE).match(/\brequestDispatch\(/g)).toHaveLength(2)
+    expect(code(COMPOSE)).toContain('jobDispatch: () => requestDispatch(binding)')
     const app = code('api/src/rest/app.ts')
-    expect(app.match(/\binjected\.purgeKick\b/g)).toHaveLength(2)
-    expect(app).toContain('c.executionCtx.waitUntil(injected.purgeKick())')
+    expect(app.match(/\binjected\.jobDispatch\b/g)).toHaveLength(2)
+    expect(app).toContain('c.executionCtx.waitUntil(injected.jobDispatch())')
+    // `ctx.dispatchNextJob()` is the operations' way in: the purge request and the erasure request, after their commit, nothing else.
+    expect(production().filter((f) => /\bctx\.dispatchNextJob\s*\(/.test(code(f))).sort()).toEqual(
+      ['api/src/connections/purge-request.ts', 'api/src/erasures/request.ts'].sort(),
+    )
   })
 
   it('and the runner is the only caller of the engine', () => {
@@ -125,9 +107,8 @@ describe('the callers of the purge runner', () => {
   })
 })
 
-// [[CORE930]] P4, [[CORE931]] P4 ([[CORE919]] D3): the dispatcher and the orchestrator are built and the orchestrator reaches the Worker's `JobWorkflow`, but nothing dispatches: no production
-// module calls `dispatchJob`, and the tick's job stage, `purgeKick` and `runNextJob` are the pins above, unchanged. #941 wires the tick and the requests and deletes the dispatcher half of this describe (it is meant to break there).
-describe('the dispatcher is dormant, the orchestrator is reached only by the Worker class (CORE930 P4, CORE931 P4)', () => {
+// [[CORE930]] P4, [[CORE931]] P4, [[CORE941]] P4: the dispatcher is called from the composition's two sites alone (this cycle deleted the dormancy case that was meant to break here); the orchestrator is reached only by the Worker class.
+describe('the dispatcher and the orchestrator (CORE941 P4)', () => {
   const DISPATCH = 'api/src/jobs/job-dispatch.ts'
   const STEP = 'api/src/jobs/job-step.ts'
   const WORKFLOW = 'api/src/jobs/workflow-run.ts'
@@ -140,9 +121,27 @@ describe('the dispatcher is dormant, the orchestrator is reached only by the Wor
       .filter((f) => f !== own)
       .filter((f) => new RegExp(`\\b${name}\\s*\\(`).test(code(f)))
       .sort()
-  it('dispatchJob is named by its module and the entry alone, and called by nothing', () => {
-    expect(named('dispatchJob')).toEqual([DISPATCH, ENTRY].sort())
-    expect(callers('dispatchJob', DISPATCH)).toEqual([])
+  it('dispatchJob is named by its module, the entry and the composition, and called only from the composition: the job stage of railScheduled and requestDispatch', () => {
+    expect(named('dispatchJob')).toEqual([DISPATCH, ENTRY, COMPOSE].sort())
+    expect(callers('dispatchJob', DISPATCH)).toEqual([COMPOSE])
+    const source = code(COMPOSE)
+    const calls = [...source.matchAll(/\bdispatchJob\s*\(/g)].map((m) => m.index)
+    expect(calls).toHaveLength(2)
+    const bodyOf = (name: string) => {
+      const start = source.indexOf(`async function ${name}(`)
+      expect(start, name).toBeGreaterThan(0)
+      const end = source.indexOf('\n  }\n', start)
+      expect(end, name).toBeGreaterThan(start)
+      return [start, end] as const
+    }
+    for (const [name, at] of [
+      ['requestDispatch', calls[0]!],
+      ['railScheduled', calls[1]!],
+    ] as const) {
+      const [start, end] = bodyOf(name)
+      expect(at, name).toBeGreaterThan(start)
+      expect(at, name).toBeLessThan(end)
+    }
   })
   it('runJobWorkflow is named by its module, the entry, the composition and the Worker class; only the composition calls the orchestrator and only the class calls the composition', () => {
     expect(named('runJobWorkflow')).toEqual([WORKFLOW, ENTRY, COMPOSE, KLASS].sort())
