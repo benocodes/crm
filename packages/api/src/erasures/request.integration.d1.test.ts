@@ -355,6 +355,8 @@ describe('what the one unit writes (D13 as amended)', () => {
     const D19 = ['contact_ids', 'created_at', 'created_by', 'finished_at', 'id', 'identity_ids', 'status', 'updated_at']
     expect(Object.keys(res.body).sort()).toEqual(D19)
     expect(Object.keys(created[0]!.after).sort()).toEqual(D19)
+    // [[CORE932]] 932.1: the derived `failure` is never in an event, nor in what the create answers
+    expect(Object.keys(created[0]!.after)).not.toContain('failure')
     const said = JSON.stringify([res.body, created])
     for (const private_ of ['Pat', 'person.test', 'Haifa']) expect(said).not.toContain(private_)
   })

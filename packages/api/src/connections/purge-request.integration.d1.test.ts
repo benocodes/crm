@@ -160,6 +160,8 @@ describe('the request unit (D20, D18)', () => {
     expect(events[0]!.after).toBeNull()
     expect(events[1]!.before).toBeNull()
     expect(events[1]!.after).toMatchObject({ id: res.body.id, status: 'queued', mailbox: MAILBOX })
+    // [[CORE932]] 932.1: the derived `failure` is never in an event
+    expect(Object.keys(events[1]!.after as object)).not.toContain('failure')
     expect(await controlCredentials(e)).toEqual([])
     // The disconnect is what lets the engine run: no live connection of the account is left.
     expect(await runner()).toEqual({ outcome: 'done', kind: 'purge', job_id: res.body.id })
