@@ -26,6 +26,7 @@ export const sections = [
       { label: 'Create agents and manage permissions', slug: 'guides/agents' },
       { label: 'Command line', slug: 'guides/cli' },
       { label: 'MCP and REST', slug: 'guides/mcp-and-rest' },
+      { label: 'Skills', slug: 'guides/skills' },
     ],
   },
   {

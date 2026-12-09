@@ -9,3 +9,14 @@ https://:project.pages.dev/*
   X-Robots-Tag: noindex
 /llms.txt
   Content-Type: text/plain; charset=utf-8
+
+# Agent Skills discovery (RFC v0.2.0): fetched by agents and the skills CLI, so open to any origin; not for search.
+/.well-known/agent-skills/*
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=300
+  X-Robots-Tag: noindex
+# SKILL.md files take text/markdown from the /*.md rule above (Pages joins a header set by two rules with a comma).
+/.well-known/agent-skills/index.json
+  Content-Type: application/json
+/.well-known/agent-skills/*.tar.gz
+  Content-Type: application/gzip

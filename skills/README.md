@@ -4,9 +4,14 @@ Skills for people and agents who **use** a Vibase instance, in the [Agent Skills
 format. Install them with the [`skills` CLI](https://github.com/vercel-labs/skills):
 
 ```bash
-npx skills add benocodes/crm                 # pick from the list
+npx skills add docs.vibase.ai                # from the docs site: pick from the list
+npx skills add 'https://docs.vibase.ai#@vibase-crm'   # one skill
+npx skills add benocodes/crm                 # from the repository
 npx skills add benocodes/crm --skill vibase-crm
 ```
+
+The docs build publishes this folder at `https://docs.vibase.ai/.well-known/agent-skills/index.json` (the Agent Skills
+discovery format; `packages/docs/src/agent-skills.ts`), so a merge here is live on the site: nothing is copied.
 
 Each skill is `skills/<name>/SKILL.md`; detail that is not always needed goes in the skill's `references/` folder.
 `scripts/skills.test.ts` checks every skill against the spec and the rules below, in the gate. Check discovery with
