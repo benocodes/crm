@@ -12,6 +12,7 @@ import { preflight } from '../setup/steps.js'
 import type { Credentials, SetupOptions } from '../setup/types.js'
 import { dnsHint } from '../setup/verify-better-auth.js'
 import { readWorkerSettings } from './cf-api.js'
+import { loadFolderConfig, syncCommitted } from './committed-config.js'
 import { withGeneratedConfig } from './config.js'
 import { childEnv, databasesCurrent, runGate, sameCommit, type GateOutcome } from './gate.js'
 import { ABORT_LINE, confirmProceed } from './prompt.js'
@@ -148,11 +149,14 @@ export async function runChangeHost(argv: string[], deps: InstanceDeps): Promise
   let closing: string[] = []
   /** The folder's `vibase.json` was rewritten ([[DX956]] D2). */
   let recorded = false
+  let committedLines: string[] = []
   try {
     const flags = parse(argv)
     // The settings refusals are every command's: an init-written file, or a record with no control database, names `setup`.
     const folder = findInstanceFolder(deps)
     const record = loadSettings(folder.settingsPath)
+    // [[OPS927]] D5, D7: the overrides and the edit check come before any network call (the gate below checks again).
+    const folderConfig = loadFolderConfig(folder.dir, deps.packageDir, record, true)
     const args: Args = {
       env: record.env,
       host: flags.host,
@@ -247,7 +251,13 @@ export async function runChangeHost(argv: string[], deps: InstanceDeps): Promise
       hint: `${args.settingsPath} is unchanged, still on ${record.api_host}: run ${again} again`,
     }
     const d = withGeneratedConfig(
-      { packageDir: deps.packageDir, settings: moved, tmpRoot: deps.tmpRoot, schemaFile: schema?.bytes },
+      {
+        packageDir: deps.packageDir,
+        settings: moved,
+        tmpRoot: deps.tmpRoot,
+        schemaFile: schema?.bytes,
+        overrides: folderConfig.overrides,
+      },
       (configPath) =>
         deps.runWrangler(deployArgs(manifest.version, manifest.commit, configPath), {
           cwd: dirname(configPath),
@@ -259,6 +269,8 @@ export async function runChangeHost(argv: string[], deps: InstanceDeps): Promise
         `wrangler deploy failed (exit ${d.status ?? 'none'}): ${(d.stderr.trim() || d.stdout.trim()).slice(-400)}`,
       )
     say(`deploy: ${manifest.version} uploaded`)
+    // [[OPS927]] D6: after the deploy succeeded, with the moved host's routes.
+    committedLines = syncCommitted(folder.dir, deps.packageDir, moved, folderConfig.overrides)
     closing = [...manual, `It can take a few minutes for DNS to propagate before ${url} is reachable.`]
 
     // P1: the record changes only now, after the deploy succeeded.
@@ -282,6 +294,7 @@ export async function runChangeHost(argv: string[], deps: InstanceDeps): Promise
     if (checked.status === 'fail') throw new Error(checked.detail)
     say(row(checked))
     say(`changed the host of ${args.env} to ${args.host}`)
+    for (const l of committedLines) say(l)
     for (const l of closing) say(l)
     // [[DX956]] D2: the folder's `vibase.json` was rewritten; the last line says so.
     say(COMMIT_LINE)
@@ -295,6 +308,7 @@ export async function runChangeHost(argv: string[], deps: InstanceDeps): Promise
     deps.err(
       `vibase-server change-host: ${began.step} failed: ${redact(e instanceof Error ? e.message : 'failed')} (${began.hint})`,
     )
+    for (const l of committedLines) say(l)
     for (const l of closing) say(l)
     if (recorded) say(COMMIT_LINE)
     return EXIT_FAILED

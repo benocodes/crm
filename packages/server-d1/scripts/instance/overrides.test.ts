@@ -120,7 +120,8 @@ describe('5. no deploy path bypasses the generated config', () => {
   const sources = readdirSync(__dirname).filter((f) => f.endsWith('.ts') && !f.includes('.test.') && !f.includes('kit'))
   it('only config.ts writes a wrangler config; every other module gets one from withGeneratedConfig', () => {
     for (const f of sources) {
-      if (f === 'config.ts') continue
+      // [[OPS927]] D6: `committed-config.ts` writes the folder's committed `wrangler.jsonc`, which is not a deploy input (deploys keep the per-run config).
+      if (f === 'config.ts' || f === 'committed-config.ts') continue
       const text = readFileSync(join(__dirname, f), 'utf8')
       expect(text, f).not.toMatch(/writeFileSync\([^)]*wrangler\.jsonc/)
       expect(text, f).not.toMatch(/JSON\.stringify\(config/)

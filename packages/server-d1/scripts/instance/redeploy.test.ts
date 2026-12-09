@@ -671,7 +671,13 @@ describe('OPS736 group 2: the notice matrix', () => {
         const at = w.out.findIndex((l) => SUCCESS[mode].test(l))
         expect(at).toBeGreaterThan(-1)
         // [[DX956]] D2: the repo_notice removal rewrote the folder's vibase.json, so the last line says to commit it.
-        expect(w.out.slice(at + 1)).toEqual([NOTICE, COMMIT_LINE])
+        // [[OPS927]] D6: the committed files this first run wrote are said beside it.
+        expect(w.out.slice(at + 1)).toEqual([
+          NOTICE,
+          'wrangler.overrides.jsonc is new: commit it',
+          'wrangler.jsonc was generated: commit it',
+          COMMIT_LINE,
+        ])
         const { repo_notice: _r, ...rest } = settings as Record<string, unknown>
         const after = JSON.parse(textOfSettings(w)) as Record<string, unknown>
         expect(after).toEqual(rest)
@@ -731,7 +737,8 @@ describe('OPS736 group 3: once, and a removal that fails', () => {
       expect(code, w.all()).toBe(0)
       expect(w.err).toEqual([])
       expect(notices(w)).toEqual([NOTICE])
-      const notes = w.out.slice(w.out.indexOf(NOTICE) + 1)
+      // [[OPS927]] D6: the folder is read-only here too, so the committed files' own note is not this group's.
+      const notes = w.out.slice(w.out.indexOf(NOTICE) + 1).filter((l) => !l.includes('wrangler.jsonc'))
       expect(notes).toHaveLength(1)
       expect(notes[0]).toMatch(/^note: /)
       expect(notes[0]).toContain(w.settingsPath)

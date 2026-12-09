@@ -52,3 +52,11 @@ export function parseOverrides(text: string, from: string): Overrides {
   if (errors.length > 0) throw new InstanceRefusal(`cannot read ${from}: it is not a JSONC object`)
   return checkOverrides(root, from)
 }
+
+/** [[OPS927]] D5: the text a command creates the overrides file with; the release template's `wrangler.overrides.jsonc` holds the same text (a test pins it). */
+export const OVERRIDES_TEMPLATE_TEXT = `// Your own Worker settings. Vibase generates the rest of the Worker's configuration and keeps it current on every deploy;
+// the keys below are the ones you own, and a value here replaces Vibase's whole. Any other key is refused.
+// Overridable keys: observability, logpush, tail_consumers, limits.
+// See "Your own Worker settings" in the Deploy button page of the Vibase docs.
+{}
+`

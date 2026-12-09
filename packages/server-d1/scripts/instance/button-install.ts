@@ -16,6 +16,7 @@ import { jobsWorkflowName, workflowName } from '../setup/names.js'
 import type { Credentials } from '../setup/types.js'
 import { readWorkerSettings, type WorkerSettings } from './cf-api.js'
 import { runSteps } from './button-install-steps.js'
+import { generatedFileProblem } from './committed-config.js'
 import { withGeneratedConfig } from './config.js'
 import { OVERRIDES_FILE, type Overrides, parseOverrides } from './overrides.js'
 import { childEnv, noReleaseJson } from './gate.js'
@@ -139,6 +140,13 @@ function readClone(path: string, env: Record<string, string | undefined>): Clone
   return { worker, db, control, bucket }
 }
 
+/** [[OPS927]] D11: a clone config carrying the generated header must still match its checksum; the button's manifest (no header) is not judged. A missing file is `readClone`'s refusal. */
+function checkGeneratedConfig(config: string): void {
+  if (!existsSync(config)) return
+  const problem = generatedFileProblem(readFileSync(config, 'utf8'), config)
+  if (problem !== null) throw new InstanceRefusal(problem)
+}
+
 /** D2: the schema file beside the config must be the empty declaration (no network): custom-schema templates are not supported yet (241.10). A missing file is empty. */
 function checkSchemaFile(config: string): void {
   const path = join(dirname(config), SCHEMA_FILE)
@@ -223,6 +231,8 @@ export async function preflight(args: ButtonArgs, deps: InstanceDeps): Promise<P
   const secrets = loadSecrets('', deps.env)
   const creds: Credentials = { accountId: secrets.CLOUDFLARE_ACCOUNT_ID, apiToken: secrets.CLOUDFLARE_API_TOKEN }
 
+  // [[OPS927]] D11: a config with the generated header is judged first, before the clone is read and before any network read.
+  checkGeneratedConfig(args.config)
   const clone = readClone(args.config, deps.env)
   checkSchemaFile(args.config)
   const overrides = readOverrides(args.config)

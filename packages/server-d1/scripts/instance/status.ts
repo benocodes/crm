@@ -10,6 +10,7 @@ import {
   runGate,
   sameVersionDifferentBuild,
 } from './gate.js'
+import { committedStateLine } from './committed-config.js'
 import { folderSchemaRun } from './folder.js'
 import { readFolderPin, SERVER_PACKAGE } from './folder-package.js'
 import { folderSchemaFileLine, liveSchemaFileLine } from './schema-file.js'
@@ -38,7 +39,7 @@ export async function runStatus(argv: string[], deps: InstanceDeps): Promise<num
           : `${e instanceof Error ? e.message : 'bad arguments'}; usage: vibase-server status [--secrets-file <path>]`,
       )
     }
-    const g = await runGate({ secretsPath: values['secrets-file'], sweepCounts: true }, deps)
+    const g = await runGate({ secretsPath: values['secrets-file'], sweepCounts: true, committed: 'report' }, deps)
     const expected = g.manifest.migrations.map((m) => m.name)
     const migrations = statusOf(g.applied, expected)
     deps.out(`package: vibase-server/${g.manifest.version} (${g.manifest.commit})`)
@@ -55,6 +56,7 @@ export async function runStatus(argv: string[], deps: InstanceDeps): Promise<num
     )
     deps.out(liveSchemaFileLine(g.live.schemaFile))
     deps.out(folderSchemaFileLine(folderSchemaRun(g.folder)))
+    deps.out(committedStateLine(g.folderConfig.state))
     for (const n of g.notes) deps.out(`note: ${n}`)
     for (const l of diffLines(g)) deps.out(l)
     const sameVersion = g.live.version === g.manifest.version

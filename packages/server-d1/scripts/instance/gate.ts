@@ -6,7 +6,9 @@ import { readRelease, type ReleaseManifest } from '../../../release/src/manifest
 import { formatMigrationDiff, parseTrackerOutput } from '../remote.js'
 import { readSweepCounts, sweepCountLines, type SweepCounts } from '../sweep-counts.js'
 import { withGeneratedConfig } from './config.js'
+import { loadFolderConfig, type FolderConfig } from './committed-config.js'
 import { findInstanceFolder, secretsPathFor, type InstanceFolder } from './folder.js'
+import type { Overrides } from './overrides.js'
 import { loadSecrets, type Secrets } from './secrets.js'
 import { loadSettings } from './settings.js'
 import { liveSchemaFileOf, type LiveSchemaFile } from './schema-file.js'
@@ -19,10 +21,14 @@ export interface GateOptions {
   mode?: 'upgrade' | 'redeploy'
   /** `status` ([[CORE289]] P6): also read the repair sweep's pending counts (a control database only). */
   sweepCounts?: boolean
+  /** [[OPS927]] D7: `status` reports an edited `wrangler.jsonc`; every other command refuses it (before any network call). */
+  committed?: 'report'
 }
 export interface GateOutcome {
   manifest: ReleaseManifest
   settings: InstanceSettings
+  /** [[OPS927]] D5, D7: the folder's overrides (every generated config of the run carries them) and the committed file's state. */
+  folderConfig: FolderConfig
   /** [[DX956]] D1: the instance folder the settings were found in. */
   folder: InstanceFolder
   settingsPath: string
@@ -136,8 +142,9 @@ const readTrackers = (
   secrets: Secrets,
   deps: InstanceDeps,
   withCounts = false,
+  overrides: Overrides = {},
 ): { control: string[] | null; crm: string[] | null; sweep?: SweepCounts | null } =>
-  withGeneratedConfig({ packageDir: deps.packageDir, settings, tmpRoot: deps.tmpRoot }, (configPath) => {
+  withGeneratedConfig({ packageDir: deps.packageDir, settings, tmpRoot: deps.tmpRoot, overrides }, (configPath) => {
     const control = readTrackerAt(configPath, secrets, deps, 'CONTROL_DB')
     const crm = readTrackerAt(configPath, secrets, deps, 'DB')
     // [[CORE289]] P6: two read-only SELECTs through the same generated config; a failed read is `unavailable`, never a refusal.
@@ -168,11 +175,13 @@ export async function runGate(o: GateOptions, deps: InstanceDeps): Promise<GateO
   const settings = loadSettings(settingsPath)
   const secretsPath = secretsPathFor(folder, settings.env, o.secretsPath, deps)
   const secrets = loadSecrets(secretsPath, deps.env)
+  // [[OPS927]] D5, D7: the folder's overrides and the committed file's edit check, before any network call or child process.
+  const folderConfig = loadFolderConfig(folder.dir, deps.packageDir, settings, o.committed !== 'report')
 
   // (c) the live instance answers.
   const live = await readHealth(`https://${settings.api_host}/health`, deps)
 
-  const trackers = readTrackers(settings, secrets, deps, o.sweepCounts === true)
+  const trackers = readTrackers(settings, secrets, deps, o.sweepCounts === true, folderConfig.overrides)
   const applied = trackers.crm
   const known = manifest.migrations.map((m) => m.name)
   const controlKnown = (manifest.control_migrations ?? []).map((m) => m.name)
@@ -214,6 +223,7 @@ export async function runGate(o: GateOptions, deps: InstanceDeps): Promise<GateO
   return {
     manifest,
     settings,
+    folderConfig,
     folder,
     settingsPath,
     live,

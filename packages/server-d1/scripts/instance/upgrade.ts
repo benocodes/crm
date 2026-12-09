@@ -11,6 +11,7 @@ import { parseSecretList } from '../setup/commands.js'
 import { backupLine, keptInFile, NEVER_REPLACED, newInstanceKey } from '../setup/instance-keys.js'
 import { appendSecrets, keyPlanLines, planInstanceKeys, type DueKey } from './upgrade-keys.js'
 import { keylessChecks } from '../smoke-checks.js'
+import { syncCommitted } from './committed-config.js'
 import { withGeneratedConfig, withGeneratedConfigAsync } from './config.js'
 import {
   childEnv,
@@ -127,6 +128,7 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
   const USAGE = usageOf(mode)
   const redeploy = mode === 'redeploy'
   let began = false
+  let committedLines: string[] = []
   let step: string = mode
   let redact = (t: string): string => t
   try {
@@ -179,11 +181,13 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
     const schemaFileLines = (live: LiveSchemaFile): string[] => [schemaFileLine(live, schemaFileRun)]
     // [[CHN750]] P2: the Worker's secret names are read while the plan is made, so the plan names every key it will put, and a key due on a current build is work to do.
     const readDueKeys = (): DueKey[] => {
-      const r = withGeneratedConfig({ packageDir: deps.packageDir, settings, tmpRoot: deps.tmpRoot }, (configPath) =>
-        deps.runWrangler(secretListArgs(configPath), {
-          cwd: dirname(configPath),
-          env: childEnv(deps, g.secrets),
-        }),
+      const r = withGeneratedConfig(
+        { packageDir: deps.packageDir, settings, tmpRoot: deps.tmpRoot, overrides: g.folderConfig.overrides },
+        (configPath) =>
+          deps.runWrangler(secretListArgs(configPath), {
+            cwd: dirname(configPath),
+            env: childEnv(deps, g.secrets),
+          }),
       )
       if (r.status !== 0)
         throw new InstanceRefusal(
@@ -234,7 +238,7 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
     let remote: RemotePlan | null = null
     if (schemaFileRun !== null && !keysOnly) {
       remote = await withGeneratedConfigAsync(
-        { packageDir: deps.packageDir, settings, tmpRoot: deps.tmpRoot },
+        { packageDir: deps.packageDir, settings, tmpRoot: deps.tmpRoot, overrides: g.folderConfig.overrides },
         (configPath) =>
           planRemote(schemaFileRun!.objects, schemaFileRun!.extend, (sql) => {
             const r = deps.runWrangler(
@@ -307,14 +311,23 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
       deps.out(`instance keys: put ${put.join(', ')}`)
     }
     if (keysOnly) {
-      withGeneratedConfig({ packageDir: deps.packageDir, settings, tmpRoot: deps.tmpRoot }, putInstanceKeys)
+      withGeneratedConfig(
+        { packageDir: deps.packageDir, settings, tmpRoot: deps.tmpRoot, overrides: g.folderConfig.overrides },
+        putInstanceKeys,
+      )
       deps.out(
         `upgraded ${settings.env}: the instance keys are on the Worker, ${manifest.version} was already deployed`,
       )
       return EXIT_DONE
     }
     withGeneratedConfig(
-      { packageDir: deps.packageDir, settings, tmpRoot: deps.tmpRoot, schemaFile: schemaFileRun?.bytes },
+      {
+        packageDir: deps.packageDir,
+        settings,
+        tmpRoot: deps.tmpRoot,
+        schemaFile: schemaFileRun?.bytes,
+        overrides: g.folderConfig.overrides,
+      },
       (configPath) => {
         // Control first, then CRM ([[OPS275]] D14): each is applied, then its tracker must hold every shipped migration before the next step.
         // `redeploy` ([[OPS487]] D2) touches only a database with something pending, and accepts `ahead` (unknown migrations are left as they are).
@@ -365,6 +378,8 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
           throw new StepFailure('deploy', `wrangler deploy failed (exit ${d.status ?? 'none'}): ${tail(d)}`)
         deps.out(`deploy: ${manifest.version} uploaded`)
         putInstanceKeys(configPath)
+        // [[OPS927]] D6: the committed file is written after the last deploy succeeded, never before it.
+        committedLines = syncCommitted(g.folder.dir, deps.packageDir, settings, g.folderConfig.overrides)
       },
     )
 
@@ -410,6 +425,8 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
     // [[OPS732]] D10: only here, after deploy, verify and smoke: until then a connected repository may be the only working way to deploy.
     if (settings.repo_notice === true && showRepoNotice(settings.worker, g.settingsPath, deps, redact)) rewritten = true
     // [[DX956]] D2: the folder's `vibase.json` was rewritten; the owner commits it.
+    // [[OPS927]] D6: the committed file's lines sit beside `vibase.json`'s, before it.
+    for (const l of committedLines) deps.out(l)
     if (rewritten) deps.out(COMMIT_LINE)
     return EXIT_DONE
   } catch (e) {
@@ -422,6 +439,8 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
     deps.err(
       `vibase-server ${mode}: ${e instanceof StepFailure ? e.step : step} failed: ${detail} (the instance may be partly ${redeploy ? 'deployed' : 'upgraded'}: run \`vibase-server status\` to see where it is, then run ${mode} again)`,
     )
+    // [[OPS927]] D6: a file the deploy wrote is announced even when a later step failed.
+    for (const l of committedLines) deps.out(l)
     return EXIT_FAILED
   }
 }

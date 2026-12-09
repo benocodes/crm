@@ -18,9 +18,10 @@ import { compareSemver, parseSemver, noReleaseJson } from './gate.js'
 import { findInstanceFolder, folderSchemaRun, secretsPathFor, type InstanceFolder } from './folder.js'
 import { isFile } from './schema-file.js'
 import { loadSecrets } from './secrets.js'
+import { loadFolderConfig } from './committed-config.js'
 import { COMMIT_LINE, loadAnySettings } from './settings.js'
 import { checkSetupFlags, parseInstanceSetupArgs, type InstanceFile } from './setup-args.js'
-import { installedState, STEPS, type SetupCtx } from './setup-steps.js'
+import { committedLinesOf, installedState, STEPS, type SetupCtx } from './setup-steps.js'
 import { installedRefusal } from './install-guard.js'
 import { InstanceRefusal, isRefusal, type InitSettings, type InstanceDeps } from './types.js'
 
@@ -87,6 +88,13 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
     redactSecrets = secrets.redact
     const settingsPath = folder.settingsPath
     const schemaRun = folderSchemaRun(folder)
+    // [[OPS927]] D5, D7: the overrides (an off-list key is named as such), then the edit check, before any network call or child process. A first run has an init-shape record and cannot diff a file that is there.
+    const folderConfig = loadFolderConfig(
+      folder.dir,
+      deps.packageDir,
+      onDisk.kind === 'full' ? onDisk.settings : null,
+      true,
+    )
     const folderSchema = isFile(schemaRun) ? schemaRun!.path : undefined
     // [[OPS501]] D3: a file init wrote is no record: the run is a new instance's, and `config:write` adopts the file.
     const existing = onDisk.kind === 'full' ? onDisk.settings : null
@@ -151,6 +159,8 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
       creds,
       settingsPath,
       ...(folderSchema === undefined ? {} : { folderSchemaPath: folderSchema }),
+      folderDir: folder.dir,
+      overrides: folderConfig.overrides,
       initWritten,
       secretsPath,
       existing,
@@ -298,6 +308,8 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
     return EXIT_FAILED
   }
   say(opts.dryRun ? 'setup: dry run complete, nothing was changed' : 'setup: done')
+  // [[OPS927]] D6: the committed file once the full record exists and the deploy succeeded; before the vibase.json line, which stays last.
+  for (const l of committedLinesOf(ctx, results)) say(l)
   // [[DX956]] D2: `config:write` rewrote the folder's `vibase.json`. Said before the closing block, which stays the last output of a run ([[GH442]] item 5).
   if (writtenRecord()) say(COMMIT_LINE)
   claim()
