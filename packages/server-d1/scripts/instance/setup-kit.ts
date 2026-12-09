@@ -35,10 +35,11 @@ export function runSetup(argv: string[], deps: InstanceDeps): Promise<number> {
   return runSetupInFolder(seedInit(argv, deps.cwd), deps)
 }
 
-/** Writes the init-shape `vibase.json` the flags describe into `cwd` when it has none, and returns the argv without `--env`. */
+/** Writes the init-shape `vibase.json` the flags describe into `cwd` when it has none, and returns the argv without `--env` (also when the file already exists: a second run repeats the flags). */
 export function seedInit(argv: string[], cwd: string): string[] {
   const file = join(cwd, 'vibase.json')
-  if (existsSync(file)) return argv
+  const withoutEnv = (): string[] => argv.flatMap((a, i) => (a === '--env' || argv[i - 1] === '--env' ? [] : [a]))
+  if (existsSync(file)) return withoutEnv()
   const flag = (name: string): string | undefined => {
     const i = argv.indexOf(`--${name}`)
     return i >= 0 ? argv[i + 1] : undefined
@@ -50,7 +51,7 @@ export function seedInit(argv: string[], cwd: string): string[] {
   const owner = flag('owner-email') ? { owner_email: flag('owner-email') } : {}
   if (apiHost !== undefined) writeFileSync(file, initSettingsText({ env, api_host: apiHost, auth, ...owner }))
   else if (workersDev) writeFileSync(file, initSettingsText({ env, workers_dev: true, auth, ...owner }))
-  return argv.flatMap((a, i) => (a === '--env' || argv[i - 1] === '--env' ? [] : [a]))
+  return withoutEnv()
 }
 
 export const ALL_MIGRATIONS = ['0001_a.sql', '0002_b.sql']
