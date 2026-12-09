@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { publishLines, releaseVersion } from './prepare-release-lib.mjs'
+import { publishLines, releaseVersion, templateLines } from './prepare-release-lib.mjs'
 
 const dryRun = process.argv.includes('--dry-run')
 const outRoot = process.env.VIBASE_RELEASES_DIR ?? join(homedir(), 'code', 'vibase-releases')
@@ -141,3 +141,5 @@ run('shasum', ['-a', '256', '-c', 'SHA256SUMS'], { cwd: dest })
 console.log(`\nVerified. Publish from ${dest}:`)
 for (const line of publishLines(version)) console.log(`  ${line}`)
 console.log('then publish the draft GitHub Release.')
+console.log()
+for (const line of templateLines(version)) console.log(line)
