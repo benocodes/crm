@@ -75,7 +75,7 @@ export function clientProblems(dir: string, version: string): string[] {
 }
 
 /** What is wrong with a `@vibase/server-d1` directory ([[OPS210]] D3, D8 (2), (3), (4), (9)); empty means it is exactly the server. */
-export function serverProblems(dir: string, version: string): string[] {
+export function serverProblems(dir: string, version: string, skills: readonly string[] = []): string[] {
   const manifest = readJson(join(dir, 'release.json')) as ReleaseManifest | null
   const migrations = new Set([
     ...(manifest?.migrations ?? []).map((m) => `migrations/${m.name}`),
@@ -87,9 +87,14 @@ export function serverProblems(dir: string, version: string): string[] {
       SERVER_FIXED.includes(f) ||
       f.startsWith('assets/assets/ui/') ||
       f.startsWith('assets/assets/app/') ||
+      /^skills\/[^/]+\/./.test(f) || // [[DX958]] D3: only inside a skill's folder; `skills/README.md` or any other loose file is extra
       migrations.has(f),
-    [...SERVER_FIXED, ...SERVER_UI_ASSETS, ...SERVER_APP_ASSETS],
+    [...SERVER_FIXED, ...SERVER_UI_ASSETS, ...SERVER_APP_ASSETS, ...skills.map((n) => `skills/${n}/SKILL.md`)],
   )
+  // [[DX958]] D3: a folder under skills/ without its SKILL.md is not a skill `skills sync` would find.
+  const have = listFiles(dir)
+  for (const n of new Set(have.filter((f) => f.startsWith('skills/')).map((f) => f.split('/')[1]!)))
+    if (!have.includes(`skills/${n}/SKILL.md`)) out.push(`skills/${n}/SKILL.md is missing (the folder has other files)`)
   // [[CORE543]] P7: a deploy stages the schema file as a Text module `vibase.schema.json` beside the Worker, so the built Worker must import exactly that name (a hashed name is wrangler's default for a bundled build).
   const worker = existsSync(join(dir, 'worker', 'worker.js'))
     ? readFileSync(join(dir, 'worker', 'worker.js'), 'utf8')
@@ -162,8 +167,8 @@ const refuse = (what: string, problems: string[]): void => {
 }
 export const assertClientLayout = (dir: string, version: string): void =>
   refuse('the client package (@vibase/cli) is not as D3 lists it', clientProblems(dir, version))
-export const assertServerLayout = (dir: string, version: string): void =>
-  refuse('the server package (@vibase/server-d1) is not as D3 lists it', serverProblems(dir, version))
+export const assertServerLayout = (dir: string, version: string, skills: readonly string[] = []): void =>
+  refuse('the server package (@vibase/server-d1) is not as D3 lists it', serverProblems(dir, version, skills))
 
 /** The commit a release names is a full sha, with `-dirty` only for an `--allow-dirty` build ([[OPS210]] D4). */
 export function assertCommit(commit: string): void {

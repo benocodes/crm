@@ -37,6 +37,7 @@ import { assertStagedTemplate, stagedTemplateDir, templateProblems } from '../sr
 import { readMigrationState, type D1Like } from '@vibase/storage-d1'
 import { CHECK_USAGE, CheckUsageError, cleanEnv, resolveCheckArgs, sh, verifyBesideSums } from '../src/check-lib.js'
 import { checkSdkTarball } from '../src/sdk-check.js'
+import { listSkillNames } from '../src/stage.js'
 import { readReleaseVersion } from '../src/version.js'
 import { APP_RUN_WORKER_FIRST } from '../../server-d1/src/app/paths.js'
 import { OVERRIDABLE_KEYS } from '../../server-d1/scripts/instance/overrides.js'
@@ -103,7 +104,7 @@ export async function checkRelease(
     sh('tar', ['-xzf', serverTarball, '-C', serverExtract], root)
     const serverPkg = join(serverExtract, 'package')
     assertNoForbidden(serverPkg, { databaseIds })
-    assertServerLayout(serverPkg, version)
+    assertServerLayout(serverPkg, version, listSkillNames(join(REPO, 'skills')))
     const manifest = JSON.parse(readFileSync(join(serverPkg, 'release.json'), 'utf8')) as ReleaseManifest
     assertCommit(manifest.commit)
     log(
@@ -159,7 +160,7 @@ export async function checkRelease(
     npmInstall(install, serverTarball)
     const installed = join(install, 'node_modules', '@vibase', 'server-d1')
     assertNoForbidden(installed, { databaseIds })
-    assertServerLayout(installed, version)
+    assertServerLayout(installed, version, listSkillNames(join(REPO, 'skills')))
     const serverBin = join(install, 'node_modules', '.bin', 'vibase-server')
     const serverVersion = sh(serverBin, ['--version'], install).trim()
     if (serverVersion !== `vibase-server/${manifest.version} (${manifest.commit})`)

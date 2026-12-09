@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
   cacheDirPath,
@@ -283,7 +284,7 @@ async function login(args: string[], deps: Deps): Promise<number> {
         'profile_server_mismatch',
       )
   }
-  if (!values['api-key']) return deviceLogin(server, name, values.scope, deps)
+  if (!values['api-key']) return deviceLogin(server, name, values.scope, deps, folder?.path)
   const cfg = loadConfig(path)
   if (deps.stdinIsTTY) throw usage(`stdin is a terminal. ${SECRET_ARG}`)
   const key = (await deps.readStdin()).trim()
@@ -298,7 +299,14 @@ async function login(args: string[], deps: Deps): Promise<number> {
 const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v !== ''
 
 /** Device login ([[API6]] D11, D19): every refusal comes before the device request, and nothing is stored until the grant succeeds. */
-async function deviceLogin(server: string, name: string, scopeFlag: string | undefined, deps: Deps): Promise<number> {
+/** `folderFile`: the `vibase.json` the server came from, when it came from one ([[DX958]] D2). */
+async function deviceLogin(
+  server: string,
+  name: string,
+  scopeFlag: string | undefined,
+  deps: Deps,
+  folderFile?: string,
+): Promise<number> {
   const path = configPath(deps)
   loadConfig(path) // a malformed or world-readable config is refused before the user is asked to approve anything
   const wkUrl = `${server}/.well-known/vibase`
@@ -398,7 +406,10 @@ async function deviceLogin(server: string, name: string, scopeFlag: string | und
   )
     await deps.stderr.write(
       [
-        `Warning: this login holds the owner's permissions on ${server}, so anything that uses this CLI profile acts as the owner. Give an agent its own identity instead:`,
+        // [[DX958]] D2: in an instance folder the first line says where the owner's power applies; the routes below are unchanged.
+        folderFile === undefined
+          ? `Warning: this login holds the owner's permissions on ${server}, so anything that uses this CLI profile acts as the owner. Give an agent its own identity instead:`
+          : `Warning: this login holds the owner's permissions on ${server}. Commands run in ${dirname(folderFile)}, an agent's included, act as the owner. To let an agent do less, give it its own identity:`,
         '  An agent that can use a browser: vibase agents create, then vibase invitations create --agent-id <id> --email <agent-email>. The agent opens the link in a browser, then runs `vibase login` as itself.',
         `  A headless agent: vibase agents create, vibase api-keys create --agent-id <id>, then vibase login --api-key --server ${server}.`,
         'Keep the agent in its own profile (--profile <name>), and grant its scopes with vibase agents update <agent-id>.',

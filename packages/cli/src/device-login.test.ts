@@ -1,4 +1,5 @@
-import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { wellKnown } from './test/fixtures.js'
 import { fakeIssuer, network, type FakeIssuerOptions } from './test/fake-issuer.js'
@@ -175,6 +176,57 @@ describe('device login: the owner-login warning', () => {
     ['an owner whose consent left no :write scope', meOf('user', 'owner', ['contacts:read', 'tasks:read'])],
   ])('no warning for %s', async (_n, me) => {
     expect(await run(me)).not.toContain("owner's permissions")
+  })
+})
+
+// [[DX958]] D2: inside an instance folder, with the server from the folder, the warning's first line names the folder; the rest, stdout and the exit code are as shipped.
+describe('device login: the owner-login warning in an instance folder', () => {
+  const OWNER = {
+    principal: { id: 'p1', kind: 'user' },
+    user: { id: 'p1' },
+    active_organization: { id: 'o1', role: 'owner', scopes: ['contacts:write'] },
+  }
+  const FIRST_SHIPPED = `Warning: this login holds the owner's permissions on ${SERVER}, so anything that uses this CLI profile acts as the owner. Give an agent its own identity instead:`
+  const inFolder = (w: World) => {
+    const dir = join(w.r.dir, 'folder')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'vibase.json'), JSON.stringify({ api_host: 'vibase.test', env: 'work' }))
+    return dir
+  }
+  const go = async (argv: string[], cwd?: string, env?: Record<string, string>) => {
+    const w = world()
+    w.me = OWNER
+    const dir = inFolder(w)
+    const res = await w.r.run(argv, { cwd: cwd === 'folder' ? dir : undefined, env })
+    return { res, dir }
+  }
+  it('no --server in the folder: the first line names the folder and the server, the other lines are the shipped ones', async () => {
+    const outside = await go(['login', '--server', SERVER])
+    const inside = await go(['login'], 'folder')
+    const lines = inside.res.stderr.split('\n')
+    const i = lines.findIndex((l) => l.startsWith('Warning:'))
+    expect(lines[i]).toBe(
+      `Warning: this login holds the owner's permissions on ${SERVER}. Commands run in ${inside.dir}, an agent's included, act as the owner. To let an agent do less, give it its own identity:`,
+    )
+    const base = outside.res.stderr.split('\n')
+    expect(lines.slice(i + 1)).toEqual(base.slice(base.findIndex((l) => l.startsWith('Warning:')) + 1))
+    expect(inside.res.code).toBe(outside.res.code)
+    expect(inside.res.stdout).toBe(outside.res.stdout)
+  })
+  it('--server or VIBASE_SERVER in the folder, and outside any folder: today’s text, byte for byte', async () => {
+    const a = await go(['login', '--server', SERVER], 'folder')
+    const b = await go(['login'], 'folder', { VIBASE_SERVER: SERVER })
+    const c = await go(['login', '--server', SERVER])
+    for (const x of [a, b, c]) {
+      expect(x.res.stderr).toContain(`${FIRST_SHIPPED}\n`)
+      expect(x.res.stderr).not.toContain('Commands run in')
+    }
+    expect(a.res.stderr).toBe(c.res.stderr)
+    expect(b.res.stderr.slice(b.res.stderr.indexOf('Warning:'))).toBe(
+      c.res.stderr.slice(c.res.stderr.indexOf('Warning:')),
+    )
+    expect(new Set([a.res.stdout, b.res.stdout, c.res.stdout]).size).toBe(1)
+    expect([a.res.code, b.res.code, c.res.code]).toEqual([0, 0, 0])
   })
 })
 

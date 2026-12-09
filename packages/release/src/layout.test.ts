@@ -175,6 +175,33 @@ describe('D8 (2), (3), (4), (9): the server package', () => {
     put(dir, 'assets/assets/appx/y.js', 'x')
     expect(() => assertServerLayout(dir, s.version)).toThrow(/assets\/appx\/y\.js/)
   })
+  it("DX958 D3: a staged package missing one skill's SKILL.md is refused naming it; a complete one passes; a stray file under skills/ is refused", () => {
+    const SKILLS = ['alpha', 'beta']
+    const ok = server()
+    expect(serverProblems(ok.dir, ok.s.version, SKILLS)).toEqual([])
+    expect(() => assertServerLayout(ok.dir, ok.s.version, SKILLS)).not.toThrow()
+    for (const n of SKILLS) {
+      const { dir, s } = server()
+      unlinkSync(join(dir, 'skills', n, 'SKILL.md'))
+      expect(() => assertServerLayout(dir, s.version, SKILLS), n).toThrow(new RegExp(`skills/${n}/SKILL\\.md.*missing`))
+    }
+    // a skill the repository has and the package lacks entirely
+    const gone = server()
+    rmSync(join(gone.dir, 'skills', 'beta'), { recursive: true })
+    expect(() => assertServerLayout(gone.dir, gone.s.version, SKILLS)).toThrow(/skills\/beta\/SKILL\.md.*missing/)
+    // a loose file outside any skill folder, and the README the build does not copy
+    for (const f of ['skills/README.md', 'skills/notes.txt']) {
+      const { dir, s } = server()
+      put(dir, f, 'x')
+      expect(() => assertServerLayout(dir, s.version, SKILLS), f).toThrow(
+        new RegExp(`${f.replace(/[.]/g, '\\.')}.*extra`),
+      )
+    }
+    // a skill folder holding only a reference file is not a skill
+    const half = server()
+    put(half.dir, 'skills/gamma/notes.md', 'x')
+    expect(() => assertServerLayout(half.dir, half.s.version, SKILLS)).toThrow(/skills\/gamma\/SKILL\.md.*missing/)
+  })
   it('a base config without the nodejs_compat flag is refused by name (CORE243 D2: a deploy with node: imports and no flag fails only remotely)', () => {
     for (const flags of [undefined, [], ['some_other_flag']]) {
       const { dir, s } = server()

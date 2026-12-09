@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -8,6 +8,7 @@ import { listFiles } from './manifest.js'
 import {
   clientPackageJson,
   deriveBaseConfig,
+  listSkillNames,
   readRuntimeDependencies,
   readWranglerVersion,
   serverPackageJson,
@@ -48,6 +49,34 @@ describe('UI460 D6: the workspace app ships in the server package', () => {
   })
 })
 
+describe('DX958 D3: the public skills ship in the server package', () => {
+  it('skills/<name>/ holds each skill folder with a SKILL.md, every file byte-equal to the source, and no skills/README.md', () => {
+    const s = sources()
+    const outDir = mkdtempSync(join(tmpdir(), 'dx958-out-'))
+    dirs.push(s.root, outDir)
+    stageServer({ ...s, outDir })
+    const staged = listFiles(outDir).filter((f) => f.startsWith('skills/'))
+    expect(staged).toEqual(['skills/alpha/SKILL.md', 'skills/alpha/references/more.md', 'skills/beta/SKILL.md'])
+    for (const f of staged)
+      expect(readFileSync(join(outDir, f))).toEqual(readFileSync(join(s.skillsDir, f.slice('skills/'.length))))
+    expect(existsSync(join(outDir, 'skills', 'README.md'))).toBe(false)
+  })
+  it('a folder without a SKILL.md is not a skill and is not copied', () => {
+    const s = sources()
+    const outDir = mkdtempSync(join(tmpdir(), 'dx958-out-'))
+    dirs.push(s.root, outDir)
+    mkdirSync(join(s.skillsDir, 'notes'))
+    writeFileSync(join(s.skillsDir, 'notes', 'x.md'), 'x')
+    stageServer({ ...s, outDir })
+    expect(listFiles(outDir).some((f) => f.startsWith('skills/notes'))).toBe(false)
+    expect(listSkillNames(s.skillsDir)).toEqual(['alpha', 'beta'])
+  })
+  it('the real repository skills are the ones listed (every skills/<name>/SKILL.md of the repo)', () => {
+    const names = listSkillNames(new URL('../../../skills', import.meta.url).pathname)
+    expect(names).toEqual(expect.arrayContaining(['vibase-crm', 'vibase-connect', 'vibase-build-app']))
+  })
+})
+
 describe('UI476 D10: the connect page is not in the server package', () => {
   it('stage writes no assets/connect/ (only ui/ and app/ under assets/)', () => {
     const s = sources()
@@ -81,6 +110,9 @@ describe('D3 layout', () => {
       'migrations/0002_b.sql',
       'package.json',
       'release.json',
+      'skills/alpha/SKILL.md',
+      'skills/alpha/references/more.md',
+      'skills/beta/SKILL.md',
       'worker/vibase.schema.schema.json',
       'worker/worker.js',
       'wrangler.base.jsonc',

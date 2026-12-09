@@ -6,9 +6,14 @@ import validatePackageName from 'validate-npm-package-name'
 import { readRelease } from '../../../release/src/manifest.js'
 import { createFileExclusive, SETTINGS_FILE } from './settings.js'
 import { PNPM_BUILT_DEPENDENCIES } from './package-manager.js'
+import { writeAgentFiles } from './agent-files.js'
 
 export const SERVER_PACKAGE = '@vibase/server-d1'
 export const PACKAGE_JSON = 'package.json'
+/** [[DX958]] D4: the `skills` CLI the folder's `prepare` runs, at an exact version (npm 2026-12-09; bumped like any dependency). */
+export const SKILLS_VERSION = '1.10.1'
+/** [[DX958]] D4, 958.19: every install copies the skills the pinned server package ships into the folder: `.agents/skills/` (Codex and the other `.agents` agents) and `.claude/skills/` (Claude Code), and writes `skills-lock.json`. */
+export const SKILLS_PREPARE = 'skills sync -a claude-code -a codex --copy -y'
 /** What the folder keeps out of git: the owner's secrets, the installed packages, wrangler's local state. */
 export const GITIGNORE_LINES = ['.env', 'node_modules/', '.wrangler/']
 
@@ -24,7 +29,9 @@ export function packageJsonText(o: { name: string; pin: string; pnpm: boolean })
       name: o.name,
       private: true,
       engines: { node: '>=22' },
+      scripts: { prepare: SKILLS_PREPARE },
       dependencies: { [SERVER_PACKAGE]: o.pin },
+      devDependencies: { skills: SKILLS_VERSION },
       ...(o.pnpm ? { pnpm: { onlyBuiltDependencies: PNPM_BUILT_DEPENDENCIES } } : {}),
     },
     null,
@@ -82,7 +89,7 @@ export function resolveFolderPackage(folderDir: string): string | null {
 
 export const releaseVersion = (packageDir: string): string | null => readRelease(packageDir)?.version ?? null
 
-/** Writes `package.json` and `.gitignore` of a new folder; returns what undoes the writes (a failed run leaves no half-made folder). */
+/** Writes `package.json`, `.gitignore` and the agent files ([[DX958]] D5) of a new folder; returns what undoes the writes (a failed run leaves no half-made folder). */
 export function writeFolderBasics(dir: string, o: { name: string; pin: string; pnpm: boolean }): () => void {
   const undo: (() => void)[] = []
   const undoAll = () => undo.reverse().forEach((u) => u())
@@ -98,6 +105,7 @@ export function writeFolderBasics(dir: string, o: { name: string; pin: string; p
     const pkgPath = join(dir, PACKAGE_JSON)
     createFileExclusive(pkgPath, packageJsonText(o))
     undo.push(() => rmSync(pkgPath, { force: true }))
+    undo.push(writeAgentFiles(dir))
   } catch (e) {
     undoAll()
     throw e

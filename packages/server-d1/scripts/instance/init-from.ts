@@ -5,6 +5,7 @@ import { envNameProblem } from '../setup/args.js'
 import { FOLDER_SCHEMA_FILE } from './folder.js'
 import { EMPTY_SCHEMA_FILE, loadSchemaFile } from './schema-file.js'
 import { createFileExclusive, instancesDir, parseAnySettings, SETTINGS_FILE } from './settings.js'
+import { agentFilesToWrite } from './agent-files.js'
 import { folderPackageName, writeFolderBasics, PACKAGE_JSON } from './folder-package.js'
 import { EXIT_DONE, installFolder, nextLines, pinFor } from './init-install.js'
 import { getPkgManager } from './package-manager.js'
@@ -58,7 +59,9 @@ export async function moveInto(
   const pin = pinFor(deps, v.package)
   const dir = deps.cwd
   const pm = getPkgManager(deps.env.npm_config_user_agent, dir, 'agent')
-  for (const f of [SETTINGS_FILE, FOLDER_SCHEMA_FILE, PACKAGE_JSON]) deps.out(`init: will write ${join(dir, f)}`)
+  const agentFiles = agentFilesToWrite(dir)
+  for (const f of [SETTINGS_FILE, FOLDER_SCHEMA_FILE, PACKAGE_JSON, ...agentFiles])
+    deps.out(`init: will write ${join(dir, f)}`)
   deps.out(`init: will remove ${rec.source} (the settings move into the folder; ${fromEnv}.env stays)`)
   deps.out(`init: will install with ${pm}`)
   if (!(await confirmProceed(deps, v.yes === true))) {
@@ -78,7 +81,8 @@ export async function moveInto(
   }
   // Last of the writes: the old file goes only once the folder holds everything it carried.
   rmSync(rec.source)
-  for (const f of [SETTINGS_FILE, FOLDER_SCHEMA_FILE, '.gitignore', PACKAGE_JSON]) deps.out(`wrote ${join(dir, f)}`)
+  for (const f of [SETTINGS_FILE, FOLDER_SCHEMA_FILE, '.gitignore', PACKAGE_JSON, ...agentFiles])
+    deps.out(`wrote ${join(dir, f)}`)
   deps.out(`removed ${rec.source}; ${fromEnv}.env stays where it is`)
   deps.out(`${SETTINGS_FILE} is new here: commit it`)
   const failed = installFolder(deps, dir, pm)

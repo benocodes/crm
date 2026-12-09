@@ -3,6 +3,7 @@
 // `--from <env>` moves an instance this machine manages into the folder; in a Vibase folder (a clone) it sets up this machine. Local only: nothing here touches Cloudflare, Google or Clerk, and it never runs git.
 import * as fs from 'node:fs'
 import { basename, join } from 'node:path'
+import { agentFilesToWrite } from './agent-files.js'
 import { folderConflicts } from './empty-folder.js'
 import { FOLDER_SCHEMA_FILE } from './folder.js'
 import { folderPackageName, isVibaseFolder, writeFolderBasics, PACKAGE_JSON } from './folder-package.js'
@@ -334,6 +335,9 @@ async function init(argv: string[], deps: InstanceDeps): Promise<number> {
   deps.out(`init: will write ${settingsPath}`)
   deps.out(`init: will write ${schemaPath} (the empty declaration)`)
   deps.out(`init: will write ${join(dir, '.gitignore')} (or add its missing lines) and ${join(dir, PACKAGE_JSON)}`)
+  // [[DX958]] D5: a file of the person's of either name stays, and is neither planned nor reported as written.
+  const agentFiles = agentFilesToWrite(dir).map((f) => join(dir, f))
+  for (const f of agentFiles) deps.out(`init: will write ${f}`)
   deps.out(`init: will install with ${pm}`)
   deps.out(
     `  env ${env}, api host ${apiHost ?? '(workers.dev, derived at setup)'}, owner email ${ownerEmail ?? '(none)'}, auth ${auth}, email ${mail.gmail ? 'gmail' : 'none'}`,
@@ -368,7 +372,8 @@ async function init(argv: string[], deps: InstanceDeps): Promise<number> {
 
   const generated = [...(auth === 'better-auth' ? ['AUTH_SECRET'] : []), 'CREDENTIALS_KEY', 'OAUTH_STATE_SECRET']
   deps.out(`wrote ${path} (mode 600)`)
-  for (const f of [settingsPath, schemaPath, join(dir, '.gitignore'), join(dir, PACKAGE_JSON)]) deps.out(`wrote ${f}`)
+  for (const f of [settingsPath, schemaPath, join(dir, '.gitignore'), join(dir, PACKAGE_JSON), ...agentFiles])
+    deps.out(`wrote ${f}`)
   deps.out(`${SETTINGS_FILE} is new: commit it`)
   deps.out(
     `generated: ${generated.join(', ')} (back it up: losing CREDENTIALS_KEY makes stored credentials unreadable)`,

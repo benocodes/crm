@@ -50,6 +50,13 @@ export function sources(): Omit<StageInput, 'outDir'> & { root: string } {
   writeFileSync(join(root, 'app-assets', 'index.html'), '<html></html>')
   writeFileSync(join(root, 'app-assets', 'app.js'), 'a')
   writeFileSync(join(root, 'app-assets', 'app.css'), 'b')
+  // [[DX958]] D3: the repository's skills folder: two skills (one with a reference file) and the README the package must not carry.
+  mkdirSync(join(root, 'skills', 'alpha', 'references'), { recursive: true })
+  mkdirSync(join(root, 'skills', 'beta'), { recursive: true })
+  writeFileSync(join(root, 'skills', 'alpha', 'SKILL.md'), '---\nname: alpha\ndescription: a\n---\n# alpha\n')
+  writeFileSync(join(root, 'skills', 'alpha', 'references', 'more.md'), 'more\n')
+  writeFileSync(join(root, 'skills', 'beta', 'SKILL.md'), '---\nname: beta\ndescription: b\n---\n# beta\n')
+  writeFileSync(join(root, 'skills', 'README.md'), '# skills\n')
   const mig = [
     ['0001_a.sql', 'create table a(id integer);\n'],
     ['0002_b.sql', 'create table b(id integer);\n'],
@@ -75,6 +82,7 @@ export function sources(): Omit<StageInput, 'outDir'> & { root: string } {
     schemaFileJson: join(root, 'vibase.schema.schema.json'),
     assetsUiDir: join(root, 'ui-assets'),
     assetsAppDir: join(root, 'app-assets'),
+    skillsDir: join(root, 'skills'),
     migrationsDir: join(root, 'migrations'),
     controlMigrationsDir: join(root, 'control-migrations'),
     baseConfigText: BASE_SOURCE,

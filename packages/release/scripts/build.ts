@@ -27,6 +27,7 @@ import {
   readWranglerVersion,
   stageClient,
   stageSdk,
+  listSkillNames,
   stageServer,
 } from '../src/stage.js'
 
@@ -100,6 +101,7 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
       schemaFileJson: join(SERVER_D1, 'vibase.schema.schema.json'),
       assetsUiDir: join(assets, 'assets', 'ui'),
       assetsAppDir: join(assets, 'assets', 'app'),
+      skillsDir: join(REPO, 'skills'),
       migrationsDir,
       controlMigrationsDir,
       baseConfigText: sourceConfig,
@@ -129,7 +131,7 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
     const databaseIds = envDatabaseIds(sourceConfig)
     for (const dir of [clientDir, serverDir, sdkDir]) assertNoForbidden(dir, { databaseIds })
     assertClientLayout(clientDir, version)
-    assertServerLayout(serverDir, version)
+    assertServerLayout(serverDir, version, listSkillNames(common.skillsDir))
     assertSdkLayout(sdkDir, version)
     console.log(`sdk: ${listFiles(sdkDir).length} files staged, scanned for forbidden content, layout asserted`)
     assertCommit(manifest.commit)

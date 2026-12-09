@@ -40,7 +40,14 @@ describe('6. init --from (D10)', () => {
     expect(readFileSync(m.w.schemaPath)).toEqual(Buffer.from(SCHEMA))
     expect(existsSync(m.source)).toBe(false)
     expect(existsSync(m.secrets)).toBe(true)
-    expect(listing(m.w.folder)).toEqual(['.gitignore', 'package.json', 'vibase.json', 'vibase.schema.json'])
+    expect(listing(m.w.folder)).toEqual([
+      '.gitignore',
+      'AGENTS.md',
+      'CLAUDE.md',
+      'package.json',
+      'vibase.json',
+      'vibase.schema.json',
+    ])
     expect(m.w.spawned).toEqual([{ command: 'npm', args: ['install'], cwd: m.w.folder }])
     noNetwork(m.w)
     expect(m.w.out.join('\n')).toContain('vibase.json is new here: commit it')
@@ -136,7 +143,14 @@ describe('6. init --from (D10)', () => {
     m.w.deps.spawn = () => ({ status: 1 })
     expect(await move(m.w)).toBe(3)
     expect(existsSync(m.source)).toBe(false)
-    expect(listing(m.w.folder)).toEqual(['.gitignore', 'package.json', 'vibase.json', 'vibase.schema.json'])
+    expect(listing(m.w.folder)).toEqual([
+      '.gitignore',
+      'AGENTS.md',
+      'CLAUDE.md',
+      'package.json',
+      'vibase.json',
+      'vibase.schema.json',
+    ])
     expect(statSync(m.secrets).isFile()).toBe(true)
   })
 })

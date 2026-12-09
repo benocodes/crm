@@ -97,10 +97,18 @@ describe('2. a new instance’s files (D8)', () => {
       return { status: 0 }
     }
     expect(await runInit(ARGS, w.deps), w.all()).toBe(0)
-    expect(order).toEqual(['.gitignore', 'package.json', 'vibase.json', 'vibase.schema.json'])
+    expect(order).toEqual(['.gitignore', 'AGENTS.md', 'CLAUDE.md', 'package.json', 'vibase.json', 'vibase.schema.json'])
     expect(statSync(w.secretsPath).mode & 0o777).toBe(0o600)
     const wrote = w.out.filter((l) => l.startsWith('wrote ')).map((l) => basename(l.replace(' (mode 600)', '')))
-    expect(wrote).toEqual(['demo.env', 'vibase.json', 'vibase.schema.json', '.gitignore', 'package.json'])
+    expect(wrote).toEqual([
+      'demo.env',
+      'vibase.json',
+      'vibase.schema.json',
+      '.gitignore',
+      'package.json',
+      'AGENTS.md',
+      'CLAUDE.md',
+    ])
     expect(w.spawned).toHaveLength(1)
     expect(w.out.slice(-3)).toEqual([
       'next:',
@@ -118,7 +126,9 @@ describe('2. a new instance’s files (D8)', () => {
       name: 'my-crm',
       private: true,
       engines: { node: '>=22' },
+      scripts: { prepare: 'skills sync -a claude-code -a codex --copy -y' },
       dependencies: { '@vibase/server-d1': releaseVersion(w) },
+      devDependencies: { skills: '1.10.1' },
     })
     expect(pkg.dependencies['@vibase/server-d1']).toMatch(/^\d+\.\d+\.\d+/)
   })
@@ -135,7 +145,14 @@ describe('2. a new instance’s files (D8)', () => {
   it('a failed install leaves the written files and says to run init again (exit 3)', async () => {
     const w = mk({ spawn: () => ({ status: 1 }) })
     expect(await runInit(ARGS, w.deps)).toBe(3)
-    expect(listing(w.folder)).toEqual(['.gitignore', 'package.json', 'vibase.json', 'vibase.schema.json'])
+    expect(listing(w.folder)).toEqual([
+      '.gitignore',
+      'AGENTS.md',
+      'CLAUDE.md',
+      'package.json',
+      'vibase.json',
+      'vibase.schema.json',
+    ])
     expect(existsSync(w.secretsPath)).toBe(true)
     expect(w.err.join('\n')).toMatch(/install failed .*run init again/)
   })
@@ -220,12 +237,14 @@ describe('3. the package manager and the pin (D5)', () => {
     expect(await runInit([...ARGS, '--package', ''], w.deps)).toBe(2)
     expect(listing(w.folder)).toEqual([])
   })
-  it('packageJsonText is the five-key file, and only pnpm adds its section', () => {
+  it('packageJsonText is the seven-key file, and only pnpm adds its section', () => {
     expect(JSON.parse(packageJsonText({ name: 'a', pin: '1.2.3', pnpm: false }))).toEqual({
       name: 'a',
       private: true,
       engines: { node: '>=22' },
+      scripts: { prepare: 'skills sync -a claude-code -a codex --copy -y' },
       dependencies: { '@vibase/server-d1': '1.2.3' },
+      devDependencies: { skills: '1.10.1' },
     })
     expect(JSON.parse(packageJsonText({ name: 'a', pin: '1.2.3', pnpm: true })).pnpm.onlyBuiltDependencies).toEqual([
       'esbuild',

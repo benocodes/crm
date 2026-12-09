@@ -492,7 +492,14 @@ describe('init writes the settings file (OPS501 D1, D2)', () => {
   it('[[DX956]] D1, D4 (interim): vibase.json and an empty vibase.schema.json go into the current folder, nothing into instances/, and init then setup reads them', async () => {
     const w = mk()
     expect(await run(w, [...GOOD.env, ...GOOD.host, ...GOOD.email, '--auth', 'better-auth', '--yes']), w.all()).toBe(0)
-    expect(readdirSync(w.folder).sort()).toEqual(['.gitignore', 'package.json', 'vibase.json', 'vibase.schema.json'])
+    expect(readdirSync(w.folder).sort()).toEqual([
+      '.gitignore',
+      'AGENTS.md',
+      'CLAUDE.md',
+      'package.json',
+      'vibase.json',
+      'vibase.schema.json',
+    ])
     expect(readFileSync(w.schemaPath, 'utf8')).toBe('{"version":1,"define":{}}\n')
     expect(readdirSync(join(w.config, 'vibase', 'instances'))).toEqual(['demo.env'])
     expect(w.out).toContain(`wrote ${w.settingsPath}`)

@@ -1,5 +1,5 @@
 // The staged package directory: the cycle-1 layout of [[OPS210]] D3, with its `package.json` and `release.json`.
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'jsonc-parser'
 import { ReleaseRefusal } from './errors.js'
@@ -27,6 +27,8 @@ export interface StageInput {
   assetsUiDir: string
   /** The built `assets/app/` directory of the workspace app ([[UI460]] D6): `index.html`, `app.js`, `app.css`, copied to `assets/assets/app/`. */
   assetsAppDir: string
+  /** The repository's `skills/` directory ([[DX958]] D3): each `<name>/` holding a `SKILL.md` is copied whole to `skills/<name>/` of the server package; `skills/README.md` is not. */
+  skillsDir: string
   migrationsDir: string
   /** The control-plane database's compiled migrations ([[CORE259]] D4), shipped as `control-migrations/` ([[OPS260]] D14). */
   controlMigrationsDir: string
@@ -146,6 +148,14 @@ export function deriveBaseConfig(
   }
 }
 
+/** [[DX958]] D3: the names of the public skills in `skillsDir`: its folders that hold a `SKILL.md`, sorted. */
+export function listSkillNames(skillsDir: string): string[] {
+  return readdirSync(skillsDir, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && existsSync(join(skillsDir, e.name, 'SKILL.md')))
+    .map((e) => e.name)
+    .sort()
+}
+
 const copyInto = (dest: string, src: string) => {
   mkdirSync(join(dest, '..'), { recursive: true })
   copyFileSync(src, dest)
@@ -169,6 +179,10 @@ export function stageServer(i: StageInput): ReleaseManifest {
   for (const f of readdirSync(i.assetsUiDir)) copyInto(join(out, 'assets', 'assets', 'ui', f), join(i.assetsUiDir, f))
   for (const f of readdirSync(i.assetsAppDir))
     copyInto(join(out, 'assets', 'assets', 'app', f), join(i.assetsAppDir, f))
+  // [[DX958]] D3: the public skills, whole, at the path `skills sync` discovers in an installed package.
+  for (const name of listSkillNames(i.skillsDir))
+    for (const f of listFiles(join(i.skillsDir, name)))
+      copyInto(join(out, 'skills', name, f), join(i.skillsDir, name, f))
   for (const f of readdirSync(i.migrationsDir).filter((n) => n.endsWith('.sql')))
     copyInto(join(out, 'migrations', f), join(i.migrationsDir, f))
   for (const f of readdirSync(i.controlMigrationsDir).filter((n) => n.endsWith('.sql')))
