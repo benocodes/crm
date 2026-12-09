@@ -360,6 +360,23 @@ describe('purge over real responses', () => {
     expect(one.status).toBe(200)
     expect(one.body).toMatchObject(record)
 
+    // [[CORE932]] D12: the machinery columns as the job's failure writes them (the writer is proven in the api package); the page's row says so, from get and list.
+    await w.d1
+      .prepare(
+        "update connection_purges set failures = 1, last_error_code = 'drift', last_error_at = ?, retry_at = ? where id = ?",
+      )
+      .bind('2026-12-05T10:00:00.000Z', '2026-12-05T10:01:00.000Z', r.body!.id)
+      .run()
+    expect((await api.connectionPurge(r.body!.id)).body!.failure).toEqual({
+      code: 'drift',
+      at: '2026-12-05T10:00:00.000Z',
+      attempts: 1,
+      retry_at: '2026-12-05T10:01:00.000Z',
+    })
+    const failing = await rows('owner')
+    expect(failing.view.disconnected[0]).toMatchObject({ status: { text: 'Removing…' } })
+    expect(failing.view.disconnected[0]!.meta).toContain('The last attempt failed. Vibase retries automatically.')
+
     // A finished record, as the runner leaves it: the page reads the counts from get and list.
     const counts = {
       messages_removed: 2,

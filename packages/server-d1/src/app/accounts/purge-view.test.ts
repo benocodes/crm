@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { buildAccountsView, confirmsAddress, type ConnectionLike, type PurgeLike } from './view-model.js'
+import {
+  buildAccountsView,
+  confirmsAddress,
+  PURGE_TAKES_LONG,
+  type ConnectionLike,
+  type PurgeLike,
+} from './view-model.js'
 
 // [[CHN861]] group 1 (D22; 861.2 to 861.4): who sees "Remove mailbox and mail", what Disconnected mailboxes holds, and how a purge record sets a row.
 const NOW = new Date('2026-12-04T12:00:00.000Z')
@@ -268,5 +274,46 @@ describe("the typed address (861.5, the server's rule 870.3)", () => {
 
   it('folds only A to Z: the Kelvin sign is not a k', () => {
     expect(confirmsAddress('K@x.test', 'k@x.test')).toBe(false)
+  })
+})
+
+// [[CORE932]] group 5 (D12): a purge row whose record has a `failure` says so under Removing…; no other row does.
+describe('a purge that keeps failing (932 D12)', () => {
+  const RETRYING = 'The last attempt failed. Vibase retries automatically.'
+  const FAILURE = {
+    code: 'object_store',
+    at: '2026-12-04T10:00:00.000Z',
+    attempts: 2,
+    retry_at: '2026-12-04T10:02:00.000Z',
+  } as const
+  const row = (purges: PurgeLike[]) => everyRow(view([conn('c1', { disconnected_at: DISCONNECTED })], { purges }))[0]!
+
+  it.each([
+    ['queued', 'queued'],
+    ['running', 'running'],
+  ] as const)(
+    'a %s record with a failure: Removing… with the hint, then the line, and the record is still polled',
+    (_n, status) => {
+      const r = row([purge({ status, failure: FAILURE })])
+      expect(r.status).toEqual({ text: 'Removing…', tone: 'warning' })
+      expect(r.meta.slice(-2)).toEqual([PURGE_TAKES_LONG, RETRYING])
+      expect(r.pollPurgeId).toBe('p1')
+      expect(JSON.stringify(r)).not.toContain('object_store')
+    },
+  )
+
+  it.each([
+    ['no failure key', purge()],
+    ['a null failure', purge({ failure: null })],
+    ['a running record, null failure', purge({ status: 'running', failure: null })],
+  ])('%s: no line', (_n, record) => {
+    expect(row([record]).meta.at(-1)).toBe(PURGE_TAKES_LONG)
+    expect(row([record]).meta).not.toContain(RETRYING)
+  })
+
+  it('a done record never shows the line, whatever it carries', () => {
+    const r = row([done('2026-12-04T11:00:00.000Z', { failure: FAILURE })])
+    expect(r.status.text).toBe('Removed')
+    expect(r.meta.join('\n')).not.toContain(RETRYING)
   })
 })

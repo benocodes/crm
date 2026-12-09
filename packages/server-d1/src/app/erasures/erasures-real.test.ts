@@ -112,13 +112,49 @@ describe('erasures over real responses', () => {
     const created = await api.createErasure(requestBody(preview, 'PENELOPE@ELSEWHERE.TEST'))
     expect(created.status).toBe(202)
     const got = await api.erasure(created.body!.id)
-    expect(got.body).toEqual(created.body)
+    // [[CORE932]]: a read carries `failure` (null while nothing failed); the 202 answer does not
+    expect(got.body).toEqual({ ...created.body, failure: null })
     const listed = await api.erasures()
     expect(listed.status).toBe(200)
     const me = (await api.me()).body!
     expect(buildPastRows(listed.body!, me.user!.id, (iso) => iso.slice(0, 10))).toEqual([
-      { id: created.body!.id, date: created.body!.created_at.slice(0, 10), status: 'Queued', by: 'You' },
+      {
+        id: created.body!.id,
+        date: created.body!.created_at.slice(0, 10),
+        status: 'Queued',
+        by: 'You',
+        retrying: false,
+      },
     ])
+  })
+
+  it('a failing record reads its failure through the real Worker into the page’s rows; a done one reads none ([[CORE932]] D12)', async () => {
+    const api = callerApi('owner')
+    const preview = (await api.erasurePreview(contactId)).body!
+    const created = (await api.createErasure(requestBody(preview, 'penelope@elsewhere.test'))).body!
+    // The machinery columns as the job's failure writes them (the writer itself is proven in the api package).
+    await w.d1
+      .prepare(
+        "update erasures set failures = 2, last_error_code = 'object_store', last_error_at = ?, retry_at = ? where id = ?",
+      )
+      .bind('2026-12-05T10:00:00.000Z', '2026-12-05T10:02:00.000Z', created.id)
+      .run()
+    const failing = (await api.erasure(created.id)).body!
+    expect(failing.failure).toEqual({
+      code: 'object_store',
+      at: '2026-12-05T10:00:00.000Z',
+      attempts: 2,
+      retry_at: '2026-12-05T10:02:00.000Z',
+    })
+    const me = (await api.me()).body!
+    const rowsOf = async () => buildPastRows((await api.erasures()).body!, me.user!.id, (iso) => iso.slice(0, 10))
+    expect((await rowsOf())[0]).toMatchObject({ status: 'Queued', retrying: true })
+    await w.d1
+      .prepare("update erasures set status = 'done', finished_at = ? where id = ?")
+      .bind('2026-12-05T10:05:00.000Z', created.id)
+      .run()
+    expect((await api.erasure(created.id)).body!.failure).toBeNull()
+    expect((await rowsOf())[0]).toMatchObject({ status: 'Done', retrying: false })
   })
 
   it('a member is refused on the preview and the request', async () => {

@@ -609,6 +609,60 @@ describe('status and past erasures (group 5)', () => {
     expect(gets(s)).toBe(3)
   })
 
+  const RETRYING = 'The last attempt failed. Vibase retries automatically.'
+  const FAILURE = {
+    code: 'object_store',
+    at: '2026-12-05T10:00:00.000Z',
+    attempts: 3,
+    retry_at: '2026-12-05T10:04:00.000Z',
+  }
+
+  it('the followed erasure shows the line under its status on a poll, without a reload, and not once done ([[CORE932]] D12)', async () => {
+    let record: Record<string, unknown> = {}
+    const { s } = await queued(() => ok(erasureRecord('e-1', record)))
+    expect(status()).not.toContain(RETRYING)
+    record = { failure: FAILURE }
+    await advance(2000)
+    await waitFor(() => expect(status()).toContain(RETRYING))
+    expect(status()).toContain('Queued')
+    // the past row of the same record says it too
+    expect(within(region('Past erasures')).getByRole('listitem').textContent).toContain(RETRYING)
+    record = { failure: null }
+    await advance(4000)
+    await waitFor(() => expect(status()).not.toContain(RETRYING))
+    record = { status: 'done', finished_at: '2026-12-05T10:05:00.000Z', failure: FAILURE }
+    await advance(8000)
+    await waitFor(() => expect(status()).toContain('Done'))
+    expect(status()).not.toContain(RETRYING)
+    expect(within(region('Past erasures')).getByRole('listitem').textContent).not.toContain(RETRYING)
+    expect(gets(s)).toBeGreaterThan(2)
+    // no new action: the buttons are the ones it had
+    expect(
+      within(region('Erasure'))
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Erase another person'])
+  })
+
+  it('past rows: a queued record with a failure shows the line; a done one and a queued one without do not', async () => {
+    const s = fakeServer({
+      list: () =>
+        ok({
+          data: [
+            erasureRecord('e-2', { created_at: '2026-12-04T00:00:00.000Z', failure: FAILURE }),
+            erasureRecord('e-3', { created_at: '2026-12-03T00:00:00.000Z', failure: null }),
+            erasureRecord('e-4', { created_at: '2026-12-02T00:00:00.000Z', status: 'done', failure: FAILURE }),
+            erasureRecord('e-5', { created_at: '2026-12-01T00:00:00.000Z' }),
+          ],
+          next_cursor: null,
+        }),
+    })
+    show(s)
+    const list = await screen.findByRole('list', { name: 'Past erasures' })
+    const rows = within(list).getAllByRole('listitem')
+    expect(rows.map((r) => r.textContent!.includes(RETRYING))).toEqual([true, false, false, false])
+  })
+
   it('Erase another person goes back to an empty search, and the next preview opens no dialog by itself', async () => {
     const { s, user } = await queued(() => ok(erasureRecord('e-1')))
     await user.click(button('Erase another person'))

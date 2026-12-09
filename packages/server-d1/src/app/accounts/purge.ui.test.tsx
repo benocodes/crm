@@ -58,6 +58,13 @@ const COUNTS = {
 }
 const donePurge = (account: string, finished_at = '2026-12-04T09:30:00.000Z') =>
   purge(account, { status: 'done', counts: COUNTS, finished_at })
+const RETRYING = 'The last attempt failed. Vibase retries automatically.'
+const FAILURE = {
+  code: 'object_store',
+  at: '2026-12-04T10:00:00.000Z',
+  attempts: 2,
+  retry_at: '2026-12-04T10:02:00.000Z',
+}
 const REMOVED_LINE = 'Deleted 3 messages, 3 threads and 1 attachment.'
 
 /** A mutable server: `purgeConnection` disconnects the row and queues the record, as the real one does. */
@@ -483,6 +490,46 @@ describe('the row’s status (group 3)', () => {
     expect(await screen.findByText('Removing…')).toBeTruthy()
     await advance(2000)
     expect(s.api.connectionPurge).toHaveBeenCalledExactlyOnceWith('p-amy')
+  })
+
+  it('on load: a failing record shows the line under Removing…; one without a failure does not', async () => {
+    setup()
+    const s = server({
+      gone: [conn('amy', { disconnected_at: DISCONNECTED }), conn('bob', { disconnected_at: DISCONNECTED })],
+      purges: [
+        purge('amy', { status: 'running', failure: FAILURE }),
+        purge('bob', { status: 'running', failure: null }),
+      ],
+    })
+    show(s.api)
+    await screen.findAllByText('Removing…')
+    expect(within(rowOf('amy@x.test')).getByText(RETRYING)).toBeTruthy()
+    expect(within(rowOf('amy@x.test')).getByText(LONG)).toBeTruthy()
+    expect(within(rowOf('bob@x.test')).queryByText(RETRYING)).toBeNull()
+  })
+
+  it('the line appears and goes on a poll, without a reload, and is not on Removed', async () => {
+    const user = setup()
+    const s = server({ live: [conn('amy')] })
+    show(s.api)
+    await submit(user)
+    await screen.findByText('Removing…')
+    expect(screen.queryByText(RETRYING)).toBeNull()
+    s.set(purge('amy', { status: 'running', failure: FAILURE }))
+    await advance(2000)
+    expect(await screen.findByText(RETRYING)).toBeTruthy()
+    expect(screen.getByText('Removing…')).toBeTruthy()
+    s.set(purge('amy', { status: 'running', failure: null }))
+    await advance(4000)
+    await waitFor(() => expect(screen.queryByText(RETRYING)).toBeNull())
+    s.set(purge('amy', { status: 'running', failure: FAILURE }))
+    await advance(8000)
+    expect(await screen.findByText(RETRYING)).toBeTruthy()
+    s.set({ ...donePurge('amy'), failure: FAILURE } as never)
+    await advance(16000)
+    expect(await screen.findByText('Removed')).toBeTruthy()
+    expect(screen.queryByText(RETRYING)).toBeNull()
+    expect(s.api.connections).toHaveBeenCalledTimes(2)
   })
 
   it('on load: done after the disconnect is Removed with no action and no poll', async () => {
