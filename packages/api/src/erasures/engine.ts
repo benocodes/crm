@@ -48,6 +48,7 @@ import type { ObjectStore } from '../objects/store.js'
 import { associations } from '../associations/definition.js'
 import {
   deleteRecordedObjects,
+  type DeleteCheck,
   detachRequests,
   fingerprinted,
   fingerprintOf,
@@ -1442,10 +1443,10 @@ function pendingKeys(erasureId: string, limit: number): PreparedOperation<Pendin
   })
 }
 
-/** R2 has confirmed: the row goes. No event (D18). */
-function forgetKey(erasureId: string, key: string): PreparedOperation<void> {
+/** R2 has confirmed every delete of the call ([[CORE928]] D7): all its rows go, in one unit. No event (D18). */
+function forgetKeys(erasureId: string, keys: readonly string[]): PreparedOperation<void> {
   return defineOperation<void>({
-    name: 'erasure.forget_object',
+    name: 'erasure.forget_objects',
     mutates: true,
     reads: () => ({}),
     build: (_found, qc) =>
@@ -1455,7 +1456,7 @@ function forgetKey(erasureId: string, key: string): PreparedOperation<void> {
             qc.db
               .deleteFrom('erasure_objects')
               .where('erasure_objects.erasure_id', '=', erasureId)
-              .where('erasure_objects.key', '=', key),
+              .where(memberOf(qc, 'erasure_objects', 'key', keys)),
           ),
         ],
         events: [],
@@ -1467,7 +1468,9 @@ function forgetKey(erasureId: string, key: string): PreparedOperation<void> {
 /**
  * Deletes the R2 objects of erasure `erasureId`, at most `maxKeys` recorded keys a call. DESTRUCTIVE: a delete cannot be recalled. Only the job runner
  * may call it, holding the lease that allows one run of a job at a time (860.17): capture's guard assumes no delete of an earlier run is still in
- * flight once a key's row is gone. A row goes only after R2's delete resolved; a failure is thrown with its row left, for the next call.
+ * flight once a key's row is gone. Every object found goes in one R2 call per 1,000 (`check` answered before each) and the rows go in one unit after the
+ * last resolved ([[CORE928]] D7); a failure is thrown with every row of the call left, for the next call. A refused check answers `lease_lost`: nothing
+ * more is sent and nothing is forgotten.
  *
  * Refuses (`ErasureRefused`) an unknown or finished erasure. While rows are left to remove it deletes nothing and answers their phase; `done` means no key
  * of the erasure is left. It writes no status and no event.
@@ -1477,8 +1480,8 @@ export async function runErasureObjects(
   erasureId: string,
   definitions: ErasureDefinitions,
   objects: ObjectStore,
-  options: { maxKeys?: number } = {},
-): Promise<{ phase: ErasurePhase | 'objects' | 'done' }> {
+  options: { maxKeys?: number; check: DeleteCheck },
+): Promise<{ phase: ErasurePhase | 'objects' | 'done' | 'lease_lost' }> {
   const identity = { kind: 'internal', organizationId: binding.organizationId } as const
   const read = async <T>(operation: PreparedOperation<T>) => (await execute(binding, identity, operation)).value
   // `next` answers `rows_done` for a finished erasure, so that is asked first.
@@ -1487,9 +1490,18 @@ export async function runErasureObjects(
   if (erasure.status === 'done') throw new ErasureRefused('done')
   const { phase } = await next(read, erasureId, definitions, 1)
   if (phase !== 'rows_done') return { phase }
-  for (const pending of await read(pendingKeys(erasureId, options.maxKeys ?? ERASURE_OBJECT_KEYS))) {
-    await deleteRecordedObjects(objects, pending)
-    await execute(binding, identity, forgetKey(erasureId, pending.key))
+  const keys = await read(pendingKeys(erasureId, options.maxKeys ?? ERASURE_OBJECT_KEYS))
+  if (keys.length > 0) {
+    const out = await deleteRecordedObjects(objects, keys, options.check)
+    if (out.lost) return { phase: 'lease_lost' }
+    await execute(
+      binding,
+      identity,
+      forgetKeys(
+        erasureId,
+        keys.map((k) => k.key),
+      ),
+    )
   }
   const left = await read(pendingKeys(erasureId, 1))
   return { phase: left.length > 0 ? 'objects' : 'done' }

@@ -3,7 +3,7 @@ import type { D1Binding } from '@vibase/storage'
 import { r2ObjectStore } from '../objects/store.js'
 import { erase, openEngineKit, queueErasure, world } from '../test/erasure-engine-kit.js'
 import type { ErasureKit } from '../test/erasure-kit.js'
-import { fakeR2Bucket } from '../test/objects.js'
+import { allowDeletes, fakeR2Bucket } from '../test/objects.js'
 import { runErasureObjects } from './engine.js'
 import { countsOf } from './preview.js'
 
@@ -70,7 +70,12 @@ describe('the preview and the run agree (923.5)', () => {
     const id = await queueErasure(kit, w.contact)
     expect(await erase(kit, id)).toEqual({ phase: 'rows_done' })
     const store = r2ObjectStore(fakeR2Bucket())
-    expect(await runErasureObjects(kit.e.binding as D1Binding, id, kit.definitions, store, { maxKeys: 1000 })).toEqual({
+    expect(
+      await runErasureObjects(kit.e.binding as D1Binding, id, kit.definitions, store, {
+        maxKeys: 1000,
+        check: allowDeletes,
+      }),
+    ).toEqual({
       phase: 'done',
     })
 

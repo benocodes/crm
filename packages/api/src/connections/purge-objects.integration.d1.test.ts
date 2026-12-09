@@ -3,7 +3,7 @@ import { UnitDriftError, type D1Binding } from '@vibase/storage'
 import { fileBlobKey } from '../messaging/r2-keys.js'
 import { r2ObjectStore, type ObjectStore } from '../objects/store.js'
 import { openD1Engine, type Engine } from '../test/engines.js'
-import { fakeR2Bucket, type FakeR2Bucket } from '../test/objects.js'
+import { allowDeletes, fakeR2Bucket, type FakeR2Bucket } from '../test/objects.js'
 import {
   CONN2,
   POPULATED_PROGRESS,
@@ -56,7 +56,7 @@ beforeEach(async () => {
 })
 
 const run = (objects: ObjectStore, options: { maxKeys?: number } = {}, id = purgeId) =>
-  runPurgeObjects(e.binding as D1Binding, id, objects, options)
+  runPurgeObjects(e.binding as D1Binding, id, objects, { check: allowDeletes, ...options })
 const rows = async () =>
   (await all(e, 'select "key", kind from connection_purge_objects order by "key"')) as { key: string; kind: string }[]
 const stored = () => [...bucket.objects.keys()].sort()

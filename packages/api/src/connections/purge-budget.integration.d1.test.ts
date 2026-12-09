@@ -5,7 +5,7 @@ import { LINK, openD1Engine, type Engine } from '../test/engines.js'
 import { dump } from '../test/purge-kit.js'
 import { runnerWorld, type RunnerWorld } from '../test/purge-runner-kit.js'
 import { runPurge } from './purge-engine.js'
-import type { JobRunOptions } from '../jobs/job-runner.js'
+import { objectsCallCost, type JobRunOptions } from '../jobs/job-runner.js'
 
 // [[CHN868]] group 2 (P2, 860.21): the runner asks its budget view before each engine call and lease renewal, against that step's worst case. A step
 // that does not fit starts nothing, ends the run as `running` with the lease released (`deferred` before the claim), and a later run resumes.
@@ -31,7 +31,7 @@ vi.mock('./purge-engine.js', async (importOriginal) => {
 const KEYS = 2
 const CLAIM = 2 + 1
 const ROWS = 1 + 4 + 1
-const OBJECTS = 1 + (3 + 4 * KEYS) + 2
+const OBJECTS = 1 + objectsCallCost('purge', KEYS) + 2
 const FINISH = 2
 
 let e: Engine

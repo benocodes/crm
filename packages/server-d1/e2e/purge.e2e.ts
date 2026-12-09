@@ -219,7 +219,15 @@ test('5. A is listed only as disconnected, what only it brought is gone with its
 // [[CHN861]] ([[CHN857]] D22): the accounts page, in the owner's signed-in browser.
 const region = (name: string) => page.getByRole('region', { name })
 const rowOf = (section: string, address: string) => region(section).getByRole('listitem').filter({ hasText: address })
-const removeButton = (row: Locator) => row.getByRole('button', { name: /^Remove mailbox and mail: / })
+// #916/#918: a connected row's actions are in its `Actions: <address>` menu; Remove mailbox and mail is an item of it.
+const removeItem = async (address: string) => {
+  await rowOf('Your accounts', address)
+    .getByRole('button', { name: `Actions: ${address}` })
+    .click()
+  return page
+    .getByRole('menu', { name: `Actions: ${address}` })
+    .getByRole('menuitem', { name: 'Remove mailbox and mail' })
+}
 const axeBoth = async (name: string) => {
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme })
@@ -277,12 +285,14 @@ test('6. the accounts page: A is under Disconnected mailboxes as Removed; B and 
   await expect(a.getByText('Removed', { exact: true })).toBeVisible()
   await expect(a.getByText(A_REMOVED)).toBeVisible()
   await expect(a.getByRole('button')).toHaveCount(0)
-  for (const address of [MAILBOX_B, MAILBOX_C])
-    await expect(removeButton(rowOf('Your accounts', address))).toBeVisible()
+  for (const address of [MAILBOX_B, MAILBOX_C]) {
+    await expect(await removeItem(address)).toBeVisible()
+    await page.keyboard.press('Escape')
+  }
 })
 
 test('7. Remove on C asks for the address; the row then reads Removing…, also after a reload (with step 9 at 375 px while the dialog is open)', async () => {
-  await removeButton(rowOf('Your accounts', MAILBOX_C)).click()
+  await (await removeItem(MAILBOX_C)).click()
   const dialog = page.getByRole('alertdialog', { name: `Remove ${MAILBOX_C} and its mail?` })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()

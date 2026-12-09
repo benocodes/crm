@@ -19,9 +19,12 @@ import {
 import {
   PURGE_TICK_CHUNK_SIZE,
   JOB_TICK_MAX_KEYS,
+  objectsCallCost,
+  leaseCheck,
   TickBudget,
   r2ObjectStore,
   runNextJob,
+  type ObjectStore,
   type R2BucketLike,
 } from '@vibase/api'
 import { type D1WorkerEnv } from './compose.js'
@@ -298,6 +301,24 @@ describe('what the stage costs at CRON_TICK_BUDGET 50 (P2)', () => {
   }
   const clock = () => new Date(w.now)
   const RENEW = 1
+  /**
+   * The worst objects call: exactly JOB_TICK_MAX_KEYS prefix keys (a blob is one derived key and needs no list), each holding an object, so one call
+   * takes them all and ends the job.
+   */
+  const worstObjects = async () => {
+    await e.d1!.prepare('delete from connection_purge_objects').run()
+    for (let i = 0; i < JOB_TICK_MAX_KEYS; i++) {
+      await bucket.put(`extra/p${i}/v1/body.md`, 'x')
+      await e
+        .d1!.prepare('insert into connection_purge_objects (purge_id, "key", kind) values (?, ?, \'message_prefix\')')
+        .bind(w.purgeId, `extra/p${i}`)
+        .run()
+    }
+  }
+  /** The rows phase, to its end, on the uncounted engine. */
+  const rowsPhase = async () => {
+    for (;;) if ((await runPurge(e.binding as never, w.purgeId, { clock, maxChunks: 1 })).phase === 'rows_done') break
+  }
 
   it('the idle stage costs one query, out of a slice of half what the idle rail sweep left', async () => {
     await e.d1!.prepare('delete from connection_purges').run()
@@ -319,16 +340,27 @@ describe('what the stage costs at CRON_TICK_BUDGET 50 (P2)', () => {
       if (out.value.phase === 'rows_done') break
     }
     const rowsRead = await m.cost(() => runPurge(m.binding, w.purgeId, { clock, maxChunks: 1 }))
+    await worstObjects()
+    // The check really reads D1, through the counted binding: one query per delete call (CORE928 review).
+    await e
+      .d1!.prepare('update connection_purges set lease_token = ?, lease_until = ? where id = ?')
+      .bind('t', new Date(w.now + 20 * 60_000).toISOString(), w.purgeId)
+      .run()
+    const check = leaseCheck(m.binding, { kind: 'purge', id: w.purgeId, token: 't' }, clock)
     const objects: number[] = []
     for (;;) {
-      const out = await m.cost(() => runPurgeObjects(m.binding, w.purgeId, m.objects, { maxKeys: JOB_TICK_MAX_KEYS }))
+      const out = await m.cost(() =>
+        runPurgeObjects(m.binding, w.purgeId, m.objects, { maxKeys: JOB_TICK_MAX_KEYS, check }),
+      )
       objects.push(out.cost)
       if (out.value.phase === 'done') break
     }
-    // The worst: a chunk reads, writes and asks what is next; a call takes its whole number of message prefixes, each a list, a delete and a unit.
+    // The worst: a chunk reads, writes and asks what is next; a call lists each of its message prefixes and then makes one lease check, one delete call
+    // and one forget unit for all of them (CORE928): the runner's model is the measured call, a query for query.
     expect(Math.max(...rows)).toBe(4)
     expect(rowsRead.cost).toBe(1)
-    expect(Math.max(...objects)).toBe(3 + 4 * JOB_TICK_MAX_KEYS)
+    expect(objects[0]).toBe(objectsCallCost('purge', JOB_TICK_MAX_KEYS))
+    expect(Math.max(...objects)).toBe(objectsCallCost('purge', JOB_TICK_MAX_KEYS))
     expect(Math.max(...rows) + RENEW).toBeLessThanOrEqual(IDLE_SLICE)
     expect(Math.max(...objects) + RENEW).toBeLessThanOrEqual(IDLE_SLICE)
     // And a run that starts on the objects phase still reaches its call: claim, renewal, the rows-done read, renewal, the call, and the done write.
@@ -341,6 +373,9 @@ describe('what the stage costs at CRON_TICK_BUDGET 50 (P2)', () => {
   ])('no run spends more than %s, whatever it does', async (_name, limit) => {
     const m = meter()
     const outcomes: string[] = []
+    let widest = 0
+    await rowsPhase()
+    await worstObjects()
     for (let i = 0; i < 12; i++) {
       const budget = new TickBudget(limit)
       const binding = d1Binding(countD1(countD1(e.d1!, budget), m.budget), {
@@ -348,7 +383,16 @@ describe('what the stage costs at CRON_TICK_BUDGET 50 (P2)', () => {
         authProvider: e.authProvider,
         authOrgId: e.authOrgId,
       })
-      const objects = r2ObjectStore(countCalls(bucket as R2BucketLike, ['list', 'delete'], budget))
+      const store = r2ObjectStore(countCalls(bucket as R2BucketLike, ['list', 'delete'], budget))
+      let listed = 0
+      const objects: ObjectStore = {
+        ...store,
+        list: async (prefix) => {
+          const found = await store.list(prefix)
+          if (found.length > 0) listed++
+          return found
+        },
+      }
       now += 60_000
       const out = await runNextJob({
         binding,
@@ -360,8 +404,13 @@ describe('what the stage costs at CRON_TICK_BUDGET 50 (P2)', () => {
       })
       expect(budget.used, `run ${i}: ${out.outcome}`).toBeLessThanOrEqual(limit)
       outcomes.push(out.outcome)
+      widest = Math.max(widest, listed)
       if (out.outcome === 'done') break
     }
+    // At the full slice a run reached an objects call over JOB_TICK_MAX_KEYS prefix keys that all held objects: the model is what bounds it.
+    if (limit === IDLE_SLICE) expect(widest).toBe(JOB_TICK_MAX_KEYS)
+    // ... and its run ends in the done write within the same slice: a model that undercounts the call defers that write to a second run.
+    if (limit === IDLE_SLICE) expect(outcomes).toEqual(['done'])
     expect(outcomes.at(-1)).toBe(limit === IDLE_SLICE ? 'done' : 'running')
     expect(outcomes).not.toContain('failed')
   })

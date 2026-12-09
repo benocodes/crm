@@ -95,6 +95,8 @@ export * from './connections/callback.js'
 export {
   PURGE_TICK_CHUNK_SIZE,
   JOB_TICK_MAX_KEYS,
+  objectsCallCost,
+  leaseCheck,
   runNextJob,
   type JobRunResult,
 } from './jobs/job-runner.js'

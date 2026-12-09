@@ -4,7 +4,7 @@ import { fileBlobKey } from '../messaging/r2-keys.js'
 import { r2ObjectStore, type ObjectStore } from '../objects/store.js'
 import type { ErasureKit } from '../test/erasure-kit.js'
 import { RUN_AT, dumpAll, erase, openEngineKit, world, type World } from '../test/erasure-engine-kit.js'
-import { fakeR2Bucket, type FakeR2Bucket } from '../test/objects.js'
+import { allowDeletes, fakeR2Bucket, type FakeR2Bucket } from '../test/objects.js'
 import { ErasureRefused, runErasureObjects } from './engine.js'
 
 // [[CORE879]] group 1 ([[CORE875]] D16, D24): the objects phase of an erasure. The store is the R2 adapter over a fake bucket that lists two keys a
@@ -48,7 +48,10 @@ beforeEach(async () => {
 })
 
 const run = (objects: ObjectStore, options: { maxKeys?: number } = {}, erasureId = id) =>
-  runErasureObjects(kit.e.binding as D1Binding, erasureId, kit.definitions, objects, options)
+  runErasureObjects(kit.e.binding as D1Binding, erasureId, kit.definitions, objects, {
+    check: allowDeletes,
+    ...options,
+  })
 const store = () => r2ObjectStore(bucket)
 const rows = async () =>
   (await kit.all('select "key", kind from erasure_objects order by "key"')).map((r) => r.key as string)
