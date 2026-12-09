@@ -29,6 +29,8 @@ const sha256 = (bytes: Buffer) => `sha256:${createHash('sha256').update(bytes).d
 function listFiles(dir: string, prefix = ''): string[] {
   const out: string[] = []
   for (const entry of readdirSync(join(dir, prefix), { withFileTypes: true })) {
+    // Dotfiles (`.DS_Store`, editor files) are not part of a skill and would turn it into an archive.
+    if (entry.name.startsWith('.')) continue
     const rel = prefix ? `${prefix}/${entry.name}` : entry.name
     if (entry.isDirectory()) out.push(...listFiles(dir, rel))
     else if (entry.isFile()) out.push(rel)

@@ -15,9 +15,8 @@ https://:project.pages.dev/*
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=300
   X-Robots-Tag: noindex
+# SKILL.md files take text/markdown from the /*.md rule above (Pages joins a header set by two rules with a comma).
 /.well-known/agent-skills/index.json
   Content-Type: application/json
-/.well-known/agent-skills/*/SKILL.md
-  Content-Type: text/markdown; charset=utf-8
 /.well-known/agent-skills/*.tar.gz
   Content-Type: application/gzip
