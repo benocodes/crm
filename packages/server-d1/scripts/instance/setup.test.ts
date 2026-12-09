@@ -1,15 +1,6 @@
 // `vibase-server setup` ([[OPS232]] P1-P6): every case runs against the kit's fake wrangler runner and fake fetch, a simulated account, and a real
 // local D1 behind the bootstrap step. Nothing here spawns a tool, reaches Cloudflare or Clerk, or reads a .env.
-import {
-  appendFileSync,
-  cpSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'jsonc-parser'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -26,11 +17,12 @@ import {
   CLERK_SECRETS_TEXT,
   NONE_ARGS,
   isWrite,
+  runSetup,
+  seedInit,
   setupWorld,
   type SetupWorld,
   type SetupWorldOptions,
 } from './setup-kit.js'
-import { runSetup } from './setup.js'
 import { CONTROL_ALL, CONTROL_UUID, cleanup, mkTmp, packageLine, TOKEN, UUID, noControlSettings } from './test-kit.js'
 import { loadSettings } from './settings.js'
 import { deployArgs } from './upgrade.js'
@@ -84,26 +76,28 @@ const surface = (s: SetupWorld) =>
   ].join('\n')
 
 describe('arguments (P1)', () => {
-  it("takes setup:remote's flags with --secrets-file and --settings, and no --clerk-env-file", () => {
-    const o = parseInstanceSetupArgs([
-      '--env',
-      'demo',
+  it("takes setup:remote's flags with --secrets-file, no --settings and no --env (the folder's vibase.json names the instance), and no --clerk-env-file", () => {
+    const flags = [
       '--auth',
       'clerk',
       '--api-host',
       API_HOST,
       '--owner-email',
       'o@x.invalid',
-      '--settings',
-      '/s/demo.json',
       '--secrets-file',
       '/s/demo.env',
       '--only',
       'migrate,deploy',
       '--rotate-secrets',
       '--no-dcr',
-    ])
-    expect(o.settingsPath).toBe('/s/demo.json')
+    ]
+    const file = {
+      kind: 'init',
+      init: { env: 'demo', stage: 'init', api_host: API_HOST, auth: 'clerk' },
+      where: '/s/vibase.json',
+    } as const
+    const parse = (argv: string[]) => parseInstanceSetupArgs(argv, 'demo', file)
+    const o = parse(flags)
     expect(o.secretsPath).toBe('/s/demo.env')
     expect(o.opts).toMatchObject({
       env: 'demo',
@@ -116,9 +110,16 @@ describe('arguments (P1)', () => {
       rotateSecrets: true,
       noDcr: true,
     })
-    expect(() => parseInstanceSetupArgs([...NONE_ARGS, '--clerk-env-file', '.env.demo'])).toThrow(/clerk-env-file/)
-    expect(() => parseInstanceSetupArgs(['--api-host', API_HOST, '--auth', 'none'])).toThrow(/--env/)
-    expect(() => parseInstanceSetupArgs([...NONE_ARGS, '--no-dcr'])).toThrow(/--auth clerk/)
+    expect(() => parse([...flags, '--clerk-env-file', '.env.demo'])).toThrow(/clerk-env-file/)
+    expect(() => parse([...flags, '--env', 'demo'])).toThrow(/Unknown option '--env'/)
+    expect(() => parse([...flags, '--settings', '/s/demo.json'])).toThrow(/Unknown option '--settings'/)
+    expect(() =>
+      parseInstanceSetupArgs([...NONE_ARGS, '--no-dcr'], 'demo', {
+        kind: 'init',
+        init: { env: 'demo', stage: 'init', api_host: API_HOST, auth: 'none' },
+        where: '/s/vibase.json',
+      }),
+    ).toThrow(/--auth clerk/)
   })
 })
 
@@ -159,9 +160,8 @@ describe('fresh install, release mode', () => {
     expect(deploy.args).toEqual(deployArgs('0.1.0', 'abc1234', deploy.configPath!))
     expect(s.sim.d1s).toHaveLength(2)
     expect(s.sim.opened).toHaveLength(1)
-    const settings = loadSettings(s.w.settingsPath, 'demo')
+    const settings = loadSettings(s.w.settingsPath)
     expect(settings).toEqual({
-      version: 1,
       env: 'demo',
       worker: 'vb-demo',
       api_host: API_HOST,
@@ -205,11 +205,15 @@ describe('fresh install, release mode', () => {
     expect(s.w.out.length).toBeGreaterThan(out)
   })
 
-  it('creates the settings directory when it does not exist (--settings)', async () => {
+  it('rewrites the init-shape vibase.json of the folder with the full record (atomically: no temp file is left beside it)', async () => {
     const s = world({})
-    const path = join(mkTmp(), 'nested', 'new', 'demo.json')
-    expect(await run(s, [...NONE_ARGS, '--settings', path])).toBe(0)
-    expect(loadSettings(path, 'demo').d1.id).toBe(s.sim.d1s[0]!.uuid)
+    expect(await run(s, NONE_ARGS)).toBe(0)
+    expect(loadSettings(s.w.settingsPath).d1.id).toBe(s.sim.d1s[0]!.uuid)
+    expect(readdirSync(s.w.folder).filter((n) => n.endsWith('.tmp'))).toEqual([])
+    expect(readdirSync(join(s.w.config, 'vibase', 'instances')).filter((n) => n.endsWith('.json'))).toEqual([])
+    // [[DX956]] D2: config:write rewrote the folder's file and says so, the commit line before the closing block (which stays last).
+    expect(s.w.out.filter((l) => l === 'vibase.json changed: commit it')).toHaveLength(1)
+    expect(s.w.out.indexOf('vibase.json changed: commit it')).toBeGreaterThan(s.w.out.indexOf('setup: done'))
   })
 })
 
@@ -239,7 +243,7 @@ describe('adoption and the settings file', () => {
     expect(s.rows().find((r) => r.step === 'bootstrap')).toMatchObject({ status: 'ok' })
     expect(s.rows().find((r) => r.step === 'bootstrap')!.detail).toMatch(/marker none:demo present/)
     expect(s.rows().find((r) => r.step === 'config:resources')!.status).toBe('ok')
-    expect(loadSettings(s.w.settingsPath, 'demo').d1).toEqual({ name: 'vault-demo', id: UUID })
+    expect(loadSettings(s.w.settingsPath).d1).toEqual({ name: 'vault-demo', id: UUID })
     expect(s.w.out.join('\n')).toMatch(/not a release version/)
   })
 
@@ -282,7 +286,7 @@ describe('adoption and the settings file', () => {
     })
     expect(await run(clerk, [...CLERK_ARGS, ...ADOPT])).toBe(0)
     expect(pick(configsOf(clerk).at(-1)!)).toEqual(pick(fx.clerk))
-    expect(loadSettings(clerk.w.settingsPath, 'demo').vars).toEqual(fx.clerk.vars)
+    expect(loadSettings(clerk.w.settingsPath).vars).toEqual(fx.clerk.vars)
   })
 
   it('a settings file whose host differs from --api-host is refused before any step (OPS723 D7: a move is `vibase-server change-host`), names the host and that command, and stays unchanged', async () => {
@@ -297,7 +301,7 @@ describe('adoption and the settings file', () => {
     const before = s.settings()
     expect(await run(s)).toBe(2)
     expect(s.w.err.join('\n')).toMatch(/other\.demo\.invalid/)
-    expect(s.w.err.join('\n')).toContain(`vibase-server change-host --env demo --api-host ${API_HOST}`)
+    expect(s.w.err.join('\n')).toContain(`vibase-server change-host --api-host ${API_HOST}`)
     expect(s.w.err.join('\n')).not.toContain('--change-host')
     expect(s.rows().map((r) => r.step)).not.toContain('migrate')
     expect(s.settings()).toBe(before)
@@ -423,19 +427,25 @@ describe('refusals and failures (the matrix)', () => {
     const out: string[] = []
     const err: string[] = []
     const code = await runInstance(
-      ['setup', ...NONE_ARGS],
+      ['setup', ...seedInit(NONE_ARGS, s.w.folder)],
       {
         stdout: (t) => void out.push(t),
         stderr: (t) => void err.push(t),
         env: { XDG_CONFIG_HOME: s.w.config, PATH: process.env.PATH, HOME: s.w.deps.homedir },
       },
       pkgDir,
-      { fetch: s.w.deps.fetch, now: s.w.deps.now, sleep: s.w.deps.sleep },
+      {
+        cwd: s.w.folder,
+        fetch: s.w.deps.fetch,
+        now: s.w.deps.now,
+        sleep: s.w.deps.sleep,
+        folderPackageDir: () => pkgDir,
+      },
     )
     expect(code).toBe(2)
     expect(err.join('')).toMatch(/vibase-server setup: .*wrangler/)
     expect(err.join('')).toContain(pkgDir)
-    expect(existsSync(s.w.settingsPath)).toBe(false)
+    expect(s.settings()).toBeNull()
   })
   it('a live instance that is a newer semver than the package', async () => {
     const s = world({ sim: { deployed: { version: '9.9.9', commit: 'f'.repeat(7) } } })
@@ -638,7 +648,7 @@ describe('secrets and side effects', () => {
 describe('the instance entry', () => {
   it('lists setup in the help', async () => {
     const { INSTANCE_HELP } = await import('./main.js')
-    expect(INSTANCE_HELP).toContain('vibase-server setup --env <name> [--api-host <host> | --workers-dev]')
+    expect(INSTANCE_HELP).toContain('vibase-server setup [--api-host <host> | --workers-dev]')
     expect(INSTANCE_HELP).toMatch(/--secrets-file/)
     expect(INSTANCE_HELP).toMatch(
       /Exit 0: done, or the dry run is complete; 2: refused before the first step; 3: a step failed/,
@@ -649,9 +659,10 @@ describe('the instance entry', () => {
     const err: string[] = []
     const s = world({})
     const code = await runInstance(
-      ['setup', ...NONE_ARGS],
+      ['setup', ...seedInit(NONE_ARGS, s.w.folder)],
       { stdout: () => {}, stderr: (t) => void err.push(t), env: { XDG_CONFIG_HOME: xdg, PATH: process.env.PATH } },
       s.w.pkg.dir,
+      { cwd: s.w.folder, folderPackageDir: () => s.w.pkg.dir },
     )
     expect(code).toBe(2)
     expect(err.join('')).toContain(join(xdg, 'vibase', 'instances', 'demo.env'))

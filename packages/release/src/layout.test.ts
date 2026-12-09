@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parse } from 'jsonc-parser'
-import { sources } from './fixtures.js'
+import { RUNTIME_DEPENDENCIES, sources } from './fixtures.js'
 import {
   CLIENT_MARKERS,
   assertClientLayout,
@@ -175,6 +175,33 @@ describe('D8 (2), (3), (4), (9): the server package', () => {
     put(dir, 'assets/assets/appx/y.js', 'x')
     expect(() => assertServerLayout(dir, s.version)).toThrow(/assets\/appx\/y\.js/)
   })
+  it("DX958 D3: a staged package missing one skill's SKILL.md is refused naming it; a complete one passes; a stray file under skills/ is refused", () => {
+    const SKILLS = ['alpha', 'beta']
+    const ok = server()
+    expect(serverProblems(ok.dir, ok.s.version, SKILLS)).toEqual([])
+    expect(() => assertServerLayout(ok.dir, ok.s.version, SKILLS)).not.toThrow()
+    for (const n of SKILLS) {
+      const { dir, s } = server()
+      unlinkSync(join(dir, 'skills', n, 'SKILL.md'))
+      expect(() => assertServerLayout(dir, s.version, SKILLS), n).toThrow(new RegExp(`skills/${n}/SKILL\\.md.*missing`))
+    }
+    // a skill the repository has and the package lacks entirely
+    const gone = server()
+    rmSync(join(gone.dir, 'skills', 'beta'), { recursive: true })
+    expect(() => assertServerLayout(gone.dir, gone.s.version, SKILLS)).toThrow(/skills\/beta\/SKILL\.md.*missing/)
+    // a loose file outside any skill folder, and the README the build does not copy
+    for (const f of ['skills/README.md', 'skills/notes.txt']) {
+      const { dir, s } = server()
+      put(dir, f, 'x')
+      expect(() => assertServerLayout(dir, s.version, SKILLS), f).toThrow(
+        new RegExp(`${f.replace(/[.]/g, '\\.')}.*extra`),
+      )
+    }
+    // a skill folder holding only a reference file is not a skill
+    const half = server()
+    put(half.dir, 'skills/gamma/notes.md', 'x')
+    expect(() => assertServerLayout(half.dir, half.s.version, SKILLS)).toThrow(/skills\/gamma\/SKILL\.md.*missing/)
+  })
   it('a base config without the nodejs_compat flag is refused by name (CORE243 D2: a deploy with node: imports and no flag fails only remotely)', () => {
     for (const flags of [undefined, [], ['some_other_flag']]) {
       const { dir, s } = server()
@@ -231,8 +258,17 @@ describe('D8 (2), (3), (4), (9): the server package', () => {
     })
     expect(() => assertServerLayout(dir, s.version)).toThrow(/@vibase\/server-d1/)
   })
-  it('dependencies other than one exact wrangler equal to release.json are refused', () => {
-    for (const deps of [{ wrangler: '^4.149.0' }, { wrangler: '4.149.0', left: '1.0.0' }, { wrangler: '4.0.0' }, {}]) {
+  it('dependencies other than wrangler (equal to release.json) and the two runtime dependencies, each exact, are refused (DX961)', () => {
+    const ok = { wrangler: '4.149.0', ...RUNTIME_DEPENDENCIES }
+    for (const deps of [
+      { ...ok, wrangler: '^4.149.0' },
+      { ...ok, left: '1.0.0' },
+      { ...ok, wrangler: '4.0.0' },
+      { ...ok, 'cross-spawn': '^7.0.6' },
+      { wrangler: '4.149.0' },
+      { 'cross-spawn': '7.0.6', wrangler: '4.149.0' },
+      {},
+    ]) {
       const { dir, s } = server()
       editJson(join(dir, 'package.json'), (o) => {
         o.dependencies = deps

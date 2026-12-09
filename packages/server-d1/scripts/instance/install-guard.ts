@@ -15,11 +15,11 @@ export interface Installed {
   objects: string[]
   /** `<table>.<field>__c` columns of the built-ins. */
   fields: string[]
-  /** The schema file the settings record names. */
+  /** The instance folder's `vibase.schema.json`, when it declares objects or fields ([[DX956]] D4). */
   schemaPath?: string
 }
 
-export type GuardRecord = Pick<InstanceSettings, 'control_d1' | 'schema'>
+export type GuardRecord = Pick<InstanceSettings, 'control_d1'>
 
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : 'failed')
 /** What D1 says of a database that was never migrated: there is no owner in it. */
@@ -79,12 +79,13 @@ async function countOwners(readSql: SqlReader): Promise<number> {
 
 /**
  * What makes this install finished, or `null` when it is not (D1). `readSql` reads the CRM database; `null`: there is none yet. `record` is the full settings record, `null` when there is none.
- * A record with no `control_d1` never finished its install, so its owner does not count (D5); the schema counts for every record. Throws the cannot-check refusal.
+ * A record with no `control_d1` never finished its install, so its owner does not count (D5); `schemaPath` (the folder's file, when it declares something) counts for every record. Throws the cannot-check refusal.
  */
 export async function findInstalled(
   readSql: SqlReader | null,
   record: GuardRecord | null,
   wording: CheckWording = SETUP_WORDING,
+  schemaPath?: string,
 ): Promise<Installed | null> {
   const unfinishedRecord = record !== null && record.control_d1 === undefined
   const owners =
@@ -99,7 +100,6 @@ export async function findInstalled(
   const fields = Object.entries(live?.builtins ?? {}).flatMap(([table, t]) =>
     t.columns.filter((c) => c.name.endsWith('__c')).map((c) => `${table}.${c.name}`),
   )
-  const schemaPath = record?.schema
   if (owners === 0 && objects.length === 0 && fields.length === 0 && schemaPath === undefined) return null
   return { owners, objects, fields, ...(schemaPath === undefined ? {} : { schemaPath }) }
 }
@@ -113,8 +113,8 @@ export interface RefusalContext {
   settingsPath: string
   /** The settings file on disk is `init`'s, which is no record. */
   initWritten: boolean
-  /** `--settings` and `--secrets-file` as this run was given them: every command named carries them. */
-  paths: { settings?: string; secretsFile?: string }
+  /** `--secrets-file` as this run was given it: every command named carries it. */
+  paths: { secretsFile?: string }
 }
 
 /** The lists are whole, never cut short: they are the names the person has to keep. */
@@ -123,19 +123,15 @@ export function foundLines(f: Installed): string[] {
     ...(f.owners > 0 ? [`an owner (${f.owners} live owner membership${f.owners === 1 ? '' : 's'})`] : []),
     ...(f.objects.length > 0 ? [`custom objects: ${f.objects.join(', ')}`] : []),
     ...(f.fields.length > 0 ? [`custom fields: ${f.fields.join(', ')}`] : []),
-    ...(f.schemaPath === undefined ? [] : [`a recorded schema file: ${f.schemaPath}`]),
+    ...(f.schemaPath === undefined ? [] : [`a schema file in the instance folder: ${f.schemaPath}`]),
   ]
 }
 
 /** D4, P2: what was found, that setup only installs, and each command only where it accepts this instance. */
 export function installedRefusal(f: Installed, c: RefusalContext): string {
-  const flags = [
-    ...(c.paths.settings === undefined ? [] : ['--settings', shellWord(c.paths.settings)]),
-    ...(c.paths.secretsFile === undefined ? [] : ['--secrets-file', shellWord(c.paths.secretsFile)]),
-  ]
-  const command = (...words: string[]) => ['vibase-server', ...words, '--env', c.env]
+  const flags = [...(c.paths.secretsFile === undefined ? [] : ['--secrets-file', shellWord(c.paths.secretsFile)])]
+  const command = (...words: string[]) => ['vibase-server', ...words]
   const line = (name: string, ...rest: string[]) => [...command(name), ...rest, ...flags].join(' ')
-  const schemaPath = f.schemaPath === undefined ? '<path>' : shellWord(f.schemaPath)
   /** What has to happen before the commands below accept this machine's record. */
   const first: string[] = []
   if (c.record === null)
@@ -146,7 +142,7 @@ export function installedRefusal(f: Installed, c: RefusalContext): string {
   else if (c.record.control_d1 === undefined) {
     const repair =
       f.schemaPath !== undefined && f.objects.length === 0 && f.fields.length === 0
-        ? `: remove "schema" from ${c.settingsPath}, run setup again, then run the redeploy --schema line below`
+        ? `: setup adds it, but refuses while ${f.schemaPath} declares custom objects or fields: empty its define, run setup again, then restore the file and run the redeploy line below`
         : ''
     first.push(
       `${c.settingsPath} records no control_d1, which the commands below need and only setup adds, with no custom schema${repair}.`,
@@ -161,8 +157,8 @@ export function installedRefusal(f: Installed, c: RefusalContext): string {
     `    ${line('status')}`,
     "  deploy this package's release:",
     `    ${line('upgrade')}`,
-    '  deploy with a schema file:',
-    `    ${line('redeploy', '--schema', schemaPath)}`,
+    "  deploy with the folder's schema file (vibase.schema.json):",
+    `    ${line('redeploy')}`,
     ...(c.provider === 'clerk'
       ? []
       : ['  move to another host:', `    ${line('change-host', '--api-host', '<host>')}`]),
@@ -197,9 +193,9 @@ export function buttonInstallRefusal(found: string[], c: ButtonRefusalContext): 
     '  connect the vibase-server CLI to the instance:',
     `    vibase-server link --worker ${c.worker}`,
     "  then deploy this package's release:",
-    `    vibase-server upgrade --env ${c.worker}`,
+    '    vibase-server upgrade',
     `  Gmail: the owner sets it up on https://${c.host}/app/accounts`,
     '  recover owner access, after link:',
-    `    vibase-server owner-reset --env ${c.worker}${c.owners === 0 ? ' --email <address>' : ''}`,
+    `    vibase-server owner-reset${c.owners === 0 ? ' --email <address>' : ''}`,
   ].join('\n')
 }

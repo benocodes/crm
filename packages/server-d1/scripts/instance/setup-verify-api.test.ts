@@ -7,13 +7,13 @@ import { seedMembership, seedPrincipal } from '@vibase/storage-d1/test/seed'
 import { openWorkerPair, type WorkerPair } from '../../src/test/kit.js'
 import { INSTANCE_KEY_NAMES } from '../setup/instance-keys.js'
 import { ALL_MIGRATIONS, API_HOST, setupWorld, type Sim, type SetupWorld, type SetupWorldOptions } from './setup-kit.js'
-import { runSetup } from './setup.js'
+import { runSetup } from './setup-kit.js'
 import { managedSecretNames, type SetupCtx } from './setup-steps.js'
 import { CONTROL_ALL, CONTROL_UUID, PKG_COMMIT, SECRETS_TEXT, UUID, cleanup, controlSettings } from './test-kit.js'
 
 const BASE = `https://${API_HOST}`
 const OWNER = 'owner@example.com'
-const ARGS = ['--env', 'demo', '--api-host', API_HOST, '--owner-email', OWNER]
+const ARGS = ['--api-host', API_HOST, '--owner-email', OWNER]
 const BA_VARS = { AUTH_PROVIDER: 'better-auth', PUBLIC_BASE_URL: BASE, CORS_ALLOWED_ORIGINS: '' }
 const GOOGLE = 'AUTH_GOOGLE_CLIENT_ID=gid-1.apps.googleusercontent.com\nAUTH_GOOGLE_CLIENT_SECRET=gsecret-0123456789\n'
 const GMAIL = `GOOGLE_CLIENT_ID=gid.apps.googleusercontent.com\nGOOGLE_CLIENT_SECRET=gsecret-0123456789\nOAUTH_STATE_SECRET=state-0123456789\nCREDENTIALS_KEY=${Buffer.alloc(32, 7).toString('base64')}\n`
@@ -394,7 +394,7 @@ describe('D5: the closing block', () => {
     expect(out.slice(-3)).toEqual([
       '',
       'No owner invitation was issued in this run: an owner exists.',
-      'To recover access: vibase-server owner-reset --env demo',
+      'To recover access: vibase-server owner-reset',
     ])
     expect(out.indexOf('setup: done')).toBeLessThan(out.length - 3)
     expect(out.join('\n')).not.toContain('=== Claim')
@@ -411,7 +411,7 @@ describe('D5: the closing block', () => {
     expect(s.w.out.slice(-3)).toEqual([
       '',
       `No owner invitation was issued in this run: an owner invitation for ${OWNER} is pending (expires ${inv!.expires_at}).`,
-      `A new link: vibase-server owner-reset --env demo --email ${OWNER}`,
+      `A new link: vibase-server owner-reset --email ${OWNER}`,
     ])
   })
 
@@ -427,7 +427,7 @@ describe('D5: the closing block', () => {
     ownerAfter.sim.failDeploy = true
     reset(ownerAfter)
     expect(await run(ownerAfter)).toBe(3)
-    expect(ownerAfter.w.out.at(-1)).toBe('To recover access: vibase-server owner-reset --env demo')
+    expect(ownerAfter.w.out.at(-1)).toBe('To recover access: vibase-server owner-reset')
     const before = world({ sim: { failApply: true } })
     expect(await run(before)).toBe(3)
     expect(before.w.out.join('\n')).not.toMatch(/Claim your instance|No owner invitation/)
@@ -446,7 +446,7 @@ describe('D5: the closing block', () => {
 
   it('none prints no owner block', async () => {
     const s = world()
-    expect(await run(s, ['--env', 'demo', '--api-host', API_HOST, '--auth', 'none']), s.w.all()).toBe(0)
+    expect(await run(s, ['--api-host', API_HOST, '--auth', 'none']), s.w.all()).toBe(0)
     expect(s.w.out.join('\n')).not.toMatch(/Claim your instance|No owner invitation/)
   })
 

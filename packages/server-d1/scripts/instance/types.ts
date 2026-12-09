@@ -5,7 +5,6 @@ import type { D1Like } from '@vibase/storage-d1'
 export class InstanceRefusal extends Error {}
 
 export interface InstanceSettings {
-  version: 1
   env: string
   worker: string
   api_host: string
@@ -23,18 +22,18 @@ export interface InstanceSettings {
   crons?: string[]
   /** [[OPS501]] D4: the address of the owner invitation, written once when `config:write` creates the record; never added to an existing one. */
   owner_email?: string
-  /** [[CORE543]] P3: the absolute path of the schema file `redeploy --schema` recorded; later `redeploy` and `upgrade` runs attach it. */
-  schema?: string
   /** [[OPS732]] D10: set by `link`; the first `upgrade` or `redeploy` that passes prints the disconnect notice and removes it. `false` means no notice. */
   repo_notice?: boolean
 }
 
 /** [[OPS501]] D1: the file `vibase-server init` writes, marked `stage: "init"`; setup's `config:write` replaces it with the full record. */
 export interface InitSettings {
-  version: 1
   env: string
   stage: 'init'
-  api_host: string
+  /** Absent with `workers_dev`: that host is derived from the account's workers.dev subdomain at setup. */
+  api_host?: string
+  /** [[DX956]] D2 (extension): `init --workers-dev` records the choice, which `api_host` cannot ([[OPS308]]: a workers.dev host is derived, never typed). */
+  workers_dev?: true
   auth: 'better-auth' | 'clerk' | 'none'
   owner_email?: string
 }
@@ -69,6 +68,12 @@ export interface InstanceDeps {
     control?: D1Like
     dispose(): Promise<void>
   }>
+  /** [[DX956]] D1: the folder the command runs in; the instance folder is the nearest `vibase.json` at or above it. Injected so a test never changes the process's own. */
+  cwd: string
+  /** [[DX956]] D5, D9: runs a program with the terminal attached (the package manager's install, the folder copy's hand-over) and returns its exit status. Injected: a test never installs anything. */
+  spawn(command: string, args: string[], opts: { cwd: string }): { status: number | null }
+  /** [[DX956]] D6: the real directory of the `@vibase/server-d1` the folder's `package.json` resolves, `null` when it is not installed. */
+  folderPackageDir(folderDir: string): string | null
   /** The process environment (XDG_CONFIG_HOME, CLOUDFLARE_*, PATH, HOME). */
   env: Record<string, string | undefined>
   homedir: string

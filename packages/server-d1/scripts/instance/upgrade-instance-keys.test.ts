@@ -119,7 +119,7 @@ const secretsText = (w: World) => readFileSync(w.secretsPath, 'utf8')
 async function run(mode: Mode, s: Sim, o: { text?: string; extra?: string[]; world?: WorldOptions } = {}) {
   const w = worldFor(s, { secretsText: o.text ?? SECRETS_TEXT, ...o.world })
   const before = secretsText(w)
-  const code = await runners[mode](['--env', 'demo', ...(o.extra ?? [])], w.deps)
+  const code = await runners[mode]([...(o.extra ?? [])], w.deps)
   noLeak(w, s)
   return { w, s, code, before }
 }
@@ -276,7 +276,7 @@ for (const mode of ['upgrade', 'redeploy'] as const) {
       it(`a key to generate and an unwritable secrets file${extra.length ? ' (--dry-run)' : ''}: exit 2, nothing remote`, async () => {
         const w = worldFor(sim({ crm: ['0001_a.sql'] }), { secretsMode: 0o400 })
         const before = secretsText(w)
-        expect(await runners[mode](['--env', 'demo', ...extra], w.deps), w.all()).toBe(2)
+        expect(await runners[mode]([...extra], w.deps), w.all()).toBe(2)
         expect(w.err.join('\n')).toContain(w.secretsPath)
         expect(w.err.join('\n')).toMatch(/cannot be written/)
         refused(w, before)
@@ -285,7 +285,7 @@ for (const mode of ['upgrade', 'redeploy'] as const) {
     it('an unwritable file is no obstacle when every lacked key comes from it', async () => {
       const s = sim()
       const w = worldFor(s, { secretsText: SECRETS_TEXT + held(CK, OSS), secretsMode: 0o400 })
-      expect(await runners[mode](['--env', 'demo'], w.deps), w.all()).toBe(0)
+      expect(await runners[mode]([], w.deps), w.all()).toBe(0)
       expect(s.bulk).toEqual([{ [OSS]: HELD[OSS], [CK]: HELD[CK] }])
     })
 
@@ -319,7 +319,7 @@ for (const mode of ['upgrade', 'redeploy'] as const) {
       noLeak(w, s)
       const after = secretsText(w)
       s.failBulk = false
-      expect(await runners[mode](['--env', 'demo'], w.deps), w.all()).toBe(0)
+      expect(await runners[mode]([], w.deps), w.all()).toBe(0)
       expect(s.bulk).toEqual([{ [OSS]: kept[OSS], [CK]: kept[CK] }])
       expect(secretsText(w)).toBe(after)
       noLeak(w, s)
@@ -352,7 +352,7 @@ for (const mode of ['upgrade', 'redeploy'] as const) {
         return runWrangler(args, o)
       }
       const before = secretsText(w)
-      expect(await runners[mode](['--env', 'demo'], w.deps), w.all()).toBe(3)
+      expect(await runners[mode]([], w.deps), w.all()).toBe(3)
       expect(w.err.join('\n')).toMatch(/could not be written to .+; nothing was put/)
       expect(s.bulk).toEqual([])
       expect(s.atPut).toEqual([])
@@ -416,7 +416,7 @@ describe('the secrets file may be absent when the process environment supplies t
       secretsMode: null,
       processEnv: { CLOUDFLARE_ACCOUNT_ID: 'e2e-acct-0000', CLOUDFLARE_API_TOKEN: 'e2e-token-SECRET-0000' },
     })
-    expect(await runUpgrade(['--env', 'demo'], w.deps), w.all()).toBe(0)
+    expect(await runUpgrade([], w.deps), w.all()).toBe(0)
     expect(statSync(w.secretsPath).mode & 0o777).toBe(0o600)
     expect(parseEnv(secretsText(w))[CK]).toBe(s.bulk[0]![CK])
     noLeak(w, s)
@@ -430,7 +430,7 @@ describe('a symlinked secrets file stays a link, and its target gets the lines',
     const target = join(mkdtempSync(join(dirname(w.secretsPath), 'real-')), 'kept.env')
     renameSync(w.secretsPath, target)
     symlinkSync(target, w.secretsPath)
-    expect(await runUpgrade(['--env', 'demo'], w.deps), w.all()).toBe(0)
+    expect(await runUpgrade([], w.deps), w.all()).toBe(0)
     expect(lstatSync(w.secretsPath).isSymbolicLink()).toBe(true)
     expect(parseEnv(readFileSync(target, 'utf8'))[CK]).toBe(s.bulk[0]![CK])
   })

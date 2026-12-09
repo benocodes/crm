@@ -34,6 +34,8 @@ vibase me get                                    # who you are and what you may 
 - Put command words before flags. `--data '<json>'`, `--data @file.json` or `--data -` sends a body. `--all` follows pagination.
 - Output is JSON (one record per line for lists). Exit codes: `0` ok, `1` API or network failure, `2` usage or config error.
 - `--profile <name>` keeps identities apart.
+- Inside an instance folder (one holding `vibase.json`), `--server` is not needed: `vibase` talks to the folder's `api_host`
+  under the machine's login for it, and `vibase login` there signs in to that instance.
 
 ## Do not borrow the owner's login
 

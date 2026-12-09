@@ -15,7 +15,9 @@ Only an owner can create agents, give them a credential or change their scopes.
 | A headless agent, script or service that cannot open a browser | An **API-key agent**: `vibase login --api-key` | The agent, then a key |
 | A client such as Claude or Cursor connected over MCP | A **delegated agent**, created when someone consents | What the person approves when consenting, and only what their own role holds; an owner can narrow it, never widen it |
 
-Do not hand an agent your own login. A device login by an owner holds the owner's full authority, and the CLI says so after login.
+Do not hand an agent your own login for work outside your instance folder. A device login by an owner holds the owner's full authority, and the CLI says so after login.
+
+Inside your instance folder it is different: the `AGENTS.md` that `init` wrote tells a coding agent to use `vibase` there (the Vibase skills are beside it in `.agents/skills/` and `.claude/skills/`), and it acts as whoever signed in with `vibase login` on that machine, you by default, so what it does is attributed to you. To let it do less, give it an API-key agent: `vibase login --api-key --profile <name>` in the folder with the agent's key, then run its commands with `--profile <name>` (or `VIBASE_PROFILE`). The warning after an owner's login says which folder is meant.
 
 ## Create an agent account
 
@@ -45,6 +47,8 @@ You create the agent first, with the scopes it needs, then give it a credential.
    vibase --profile agent login --server https://crm.mycompany.com
    ```
 
+   Inside the instance's folder (the one holding `vibase.json`), `--server` is not needed: `vibase --profile agent login` signs in to the folder's instance.
+
 ## Create an API-key agent
 
 For a headless agent that cannot use a browser, so it never claims an invitation. Create the agent, then a key for it.
@@ -54,7 +58,7 @@ vibase agents create --data '{"name":"nightly-sync","scopes":["contacts:read"]}'
 vibase api-keys create --agent-id <agent-id>
 ```
 
-The key is shown once: store it in a secret manager and pass it to the agent on stdin (`printf '%s' "$KEY" | vibase login --api-key --server <url>`). `vibase api-keys revoke <key-id>` stops that key; `vibase api-keys list` shows the keys that exist.
+The key is shown once: store it in a secret manager and pass it to the agent on stdin (`printf '%s' "$KEY" | vibase login --api-key --server <url>`). Inside the instance's folder, leave out `--server`. `vibase api-keys revoke <key-id>` stops that key; `vibase api-keys list` shows the keys that exist.
 
 ## Grant and change scopes
 

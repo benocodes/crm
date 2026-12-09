@@ -2,11 +2,11 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { openWorkerPair, type WorkerPair } from '../../src/test/kit.js'
 import { ALL_MIGRATIONS, API_HOST, setupWorld, type SetupWorld, type SetupWorldOptions } from './setup-kit.js'
-import { runSetup } from './setup.js'
+import { runSetup } from './setup-kit.js'
 import { CONTROL_ALL, CONTROL_UUID, SECRETS_TEXT, UUID, cleanup, controlSettings } from './test-kit.js'
 
 const BASE = `https://${API_HOST}`
-const ARGS = ['--env', 'demo', '--api-host', API_HOST, '--owner-email', 'owner@example.com']
+const ARGS = ['--api-host', API_HOST, '--owner-email', 'owner@example.com']
 const TRUSTED = 'https://app.example.com'
 
 let pair: WorkerPair

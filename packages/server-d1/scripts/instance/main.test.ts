@@ -19,9 +19,15 @@ describe('instance entry', () => {
       expect(await runInstance(argv, r.io, stagedPackage().dir)).toBe(0)
       expect(r.out.join('')).toBe(INSTANCE_HELP)
     }
-    expect(INSTANCE_HELP).toMatch(/vibase-server status --env/)
-    expect(INSTANCE_HELP).toMatch(/vibase-server upgrade --env <name> \[--dry-run\]/)
-    expect(INSTANCE_HELP).toMatch(/vibase-server redeploy --env <name> \[--dry-run\]/)
+    expect(INSTANCE_HELP).toMatch(/vibase-server status \[--secrets-file/)
+    expect(INSTANCE_HELP).toMatch(/vibase-server upgrade \[--dry-run\]/)
+    expect(INSTANCE_HELP).toMatch(/vibase-server redeploy \[--dry-run\]/)
+    // [[DX956]] D11: none of the six takes --env or --settings; the help names the folder.
+    for (const c of ['status', 'upgrade', 'redeploy', 'setup', 'change-host', 'owner-reset'])
+      expect(INSTANCE_HELP.split('\n').filter((l) => l.startsWith(`  vibase-server ${c} `))[0], c).not.toMatch(
+        /--env|--settings/,
+      )
+    expect(INSTANCE_HELP).toMatch(/instance folder/)
     expect(INSTANCE_HELP).not.toMatch(/--rollback/)
     expect(INSTANCE_HELP).not.toMatch(/wrangler rollback/)
     expect(INSTANCE_HELP).toMatch(/newer schema/)
@@ -31,15 +37,13 @@ describe('instance entry', () => {
     )
     expect(redeploy).toMatch(/Advanced/)
     expect(redeploy).toMatch(/`upgrade` is the normal, guarded path/)
-    expect(redeploy).toContain(
-      'vibase-server redeploy --env <name> [--dry-run] [--yes] [--schema <path>] [--settings <path>] [--secrets-file <path>]',
-    )
+    expect(redeploy).toContain('vibase-server redeploy [--dry-run] [--yes] [--schema <path>] [--secrets-file <path>]')
   })
   it('OPS732: link is in the help, with its flags and two lines about it', () => {
     const lines = INSTANCE_HELP.split('\n')
     const at = lines.findIndex((l) => l.startsWith('  vibase-server link '))
     expect(lines[at]).toBe(
-      '  vibase-server link --worker <name> [--env <name>] [--schema <path>] [--dry-run] [--yes] [--settings <path>] [--secrets-file <path>]',
+      '  vibase-server link --worker <name> [--env <name>] [--schema <path>] [--dry-run] [--yes] [--secrets-file <path>]',
     )
     let end = at
     while (lines[end] !== '') end++
@@ -77,20 +81,18 @@ describe('instance entry', () => {
   it('OPS240 D21: the help names the program vibase-server and no longer mentions `vibase instance`', () => {
     expect(INSTANCE_HELP).toMatch(/^vibase-server: /)
     expect(INSTANCE_HELP).not.toMatch(/vibase instance/)
-    expect(INSTANCE_HELP).toContain('vibase-server setup --env <name> [--api-host <host> | --workers-dev]')
+    expect(INSTANCE_HELP).toContain('vibase-server setup [--api-host <host> | --workers-dev]')
   })
-  it('status with no settings file (real deps) refuses naming the default path, before any network call', async () => {
-    const xdg = mkTmp()
-    const r = io({ XDG_CONFIG_HOME: xdg, PATH: process.env.PATH })
-    expect(await runInstance(['status', '--env', 'demo'], r.io, stagedPackage().dir)).toBe(2)
-    expect(r.err.join('')).toContain(join(xdg, 'vibase', 'instances', 'demo.json'))
-  })
-  it('upgrade with no settings file (real deps) refuses naming the default path, before any network call', async () => {
-    const xdg = mkTmp()
-    const r = io({ XDG_CONFIG_HOME: xdg, PATH: process.env.PATH })
-    expect(await runInstance(['upgrade', '--env', 'demo'], r.io, stagedPackage().dir)).toBe(2)
-    expect(r.err.join('')).toContain(join(xdg, 'vibase', 'instances', 'demo.json'))
-  })
+  it.each(['status', 'upgrade'])(
+    '%s outside an instance folder (real deps) refuses naming the lookup, before any network call',
+    async (command) => {
+      const xdg = mkTmp()
+      const r = io({ XDG_CONFIG_HOME: xdg, PATH: process.env.PATH })
+      // The folder is injected: the process's own working directory is never changed.
+      expect(await runInstance([command], r.io, stagedPackage().dir, { cwd: mkTmp() })).toBe(2)
+      expect(r.err.join('')).toContain('no vibase.json in this folder or above')
+    },
+  )
   it('a package whose wrangler cannot be resolved refuses (exit 2) naming the package, never an internal error', async () => {
     for (const command of ['status', 'upgrade']) {
       const w = makeWorld({
@@ -106,7 +108,11 @@ describe('instance entry', () => {
         JSON.stringify({ name: 'wrangler', version: '0.0.0' }),
       )
       const r = io({ XDG_CONFIG_HOME: w.config, PATH: process.env.PATH, HOME: w.deps.homedir })
-      const code = await runInstance([command, '--env', 'demo'], r.io, pkgDir, { fetch: w.deps.fetch })
+      const code = await runInstance([command], r.io, pkgDir, {
+        fetch: w.deps.fetch,
+        cwd: w.folder,
+        folderPackageDir: () => pkgDir,
+      })
       expect(code).toBe(2)
       expect(r.err.join('')).toContain(`vibase-server ${command}: `)
       expect(r.err.join('')).toContain(pkgDir)

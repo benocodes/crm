@@ -1,29 +1,36 @@
 // The compatibility gate ([[OPS210]] D14, [[OPS231]]): read-only. It verifies the installed package, reads the settings and secrets, asks the live
 // instance's `/health` and reads wrangler's migration tracker, and refuses or reports. It never runs a write command.
 import { dnsRefusal, isDnsFailure } from './reach.js'
-import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readRelease, type ReleaseManifest } from '../../../release/src/manifest.js'
 import { formatMigrationDiff, parseTrackerOutput } from '../remote.js'
 import { readSweepCounts, sweepCountLines, type SweepCounts } from '../sweep-counts.js'
 import { withGeneratedConfig } from './config.js'
-import { defaultSecretsPath, loadSecrets, type Secrets } from './secrets.js'
-import { defaultSettingsPath, loadSettings } from './settings.js'
+import { loadFolderConfig, type FolderConfig } from './committed-config.js'
+import { findInstanceFolder, secretsPathFor, type InstanceFolder } from './folder.js'
+import type { Overrides } from './overrides.js'
+import { loadSecrets, type Secrets } from './secrets.js'
+import { loadSettings } from './settings.js'
 import { liveSchemaFileOf, type LiveSchemaFile } from './schema-file.js'
 import { InstanceRefusal, type InstanceDeps, type InstanceSettings } from './types.js'
 
 export interface GateOptions {
-  envName: string
-  settingsPath?: string
+  /** `--secrets-file` ([[DX956]] D3); the folder's `.env` or the machine's file otherwise. */
   secretsPath?: string
   /** `redeploy` ([[OPS487]] D1) skips (d) and (e) and every version comparison; `upgrade` and `status` (the default) run them. The only place the mode is read. */
   mode?: 'upgrade' | 'redeploy'
   /** `status` ([[CORE289]] P6): also read the repair sweep's pending counts (a control database only). */
   sweepCounts?: boolean
+  /** [[OPS927]] D7: `status` reports an edited `wrangler.jsonc`; every other command refuses it (before any network call). */
+  committed?: 'report'
 }
 export interface GateOutcome {
   manifest: ReleaseManifest
   settings: InstanceSettings
+  /** [[OPS927]] D5, D7: the folder's overrides (every generated config of the run carries them) and the committed file's state. */
+  folderConfig: FolderConfig
+  /** [[DX956]] D1: the instance folder the settings were found in. */
+  folder: InstanceFolder
   settingsPath: string
   live: { version: string; commit: string | null; schemaFile: LiveSchemaFile }
   /** `null`: no tracker table. */
@@ -135,8 +142,9 @@ const readTrackers = (
   secrets: Secrets,
   deps: InstanceDeps,
   withCounts = false,
+  overrides: Overrides = {},
 ): { control: string[] | null; crm: string[] | null; sweep?: SweepCounts | null } =>
-  withGeneratedConfig({ packageDir: deps.packageDir, settings, tmpRoot: deps.tmpRoot }, (configPath) => {
+  withGeneratedConfig({ packageDir: deps.packageDir, settings, tmpRoot: deps.tmpRoot, overrides }, (configPath) => {
     const control = readTrackerAt(configPath, secrets, deps, 'CONTROL_DB')
     const crm = readTrackerAt(configPath, secrets, deps, 'DB')
     // [[CORE289]] P6: two read-only SELECTs through the same generated config; a failed read is `unavailable`, never a refusal.
@@ -162,15 +170,18 @@ export async function runGate(o: GateOptions, deps: InstanceDeps): Promise<GateO
   if (manifest === null) throw new InstanceRefusal(noReleaseJson(deps.packageDir))
 
   // (b) settings and secrets.
-  const settingsPath = o.settingsPath ?? defaultSettingsPath(deps.env, deps.homedir, o.envName)
-  const settings = loadSettings(settingsPath, o.envName)
-  const secretsPath = o.secretsPath ?? defaultSecretsPath(deps.env, deps.homedir, o.envName)
-  const secrets = loadSecrets(secretsPath, deps.env, o.envName)
+  const folder = findInstanceFolder(deps)
+  const settingsPath = folder.settingsPath
+  const settings = loadSettings(settingsPath)
+  const secretsPath = secretsPathFor(folder, settings.env, o.secretsPath, deps)
+  const secrets = loadSecrets(secretsPath, deps.env)
+  // [[OPS927]] D5, D7: the folder's overrides and the committed file's edit check, before any network call or child process.
+  const folderConfig = loadFolderConfig(folder.dir, deps.packageDir, settings, o.committed !== 'report')
 
   // (c) the live instance answers.
   const live = await readHealth(`https://${settings.api_host}/health`, deps)
 
-  const trackers = readTrackers(settings, secrets, deps, o.sweepCounts === true)
+  const trackers = readTrackers(settings, secrets, deps, o.sweepCounts === true, folderConfig.overrides)
   const applied = trackers.crm
   const known = manifest.migrations.map((m) => m.name)
   const controlKnown = (manifest.control_migrations ?? []).map((m) => m.name)
@@ -197,7 +208,7 @@ export async function runGate(o: GateOptions, deps: InstanceDeps): Promise<GateO
       notes.push(`live version "${live.version}" is not a release version (a source deploy?): continuing`)
     else if (parseSemver(manifest.version) !== null && compareSemver(live.version, manifest.version) > 0) {
       throw new InstanceRefusal(
-        `the instance runs ${live.version} and this package is ${manifest.version}: the instance is newer, install a newer release, or run \`vibase-server redeploy --env ${settings.env}\` to deploy this older build over it`,
+        `the instance runs ${live.version} and this package is ${manifest.version}: the instance is newer, install a newer release, or run \`vibase-server redeploy\` to deploy this older build over it`,
       )
     }
   }
@@ -212,6 +223,8 @@ export async function runGate(o: GateOptions, deps: InstanceDeps): Promise<GateO
   return {
     manifest,
     settings,
+    folderConfig,
+    folder,
     settingsPath,
     live,
     applied,
@@ -241,7 +254,7 @@ export const sameVersionDifferentBuild = (g: GateOutcome): boolean =>
 /** The two lines of D4's stop and D7's report. */
 export const differentBuildLines = (g: GateOutcome): [string, string] => [
   `same version, different build: live ${g.live.commit ?? 'unknown'}, package ${g.manifest.commit}`,
-  `run vibase-server redeploy --env ${g.settings.env} to deploy this build`,
+  `run vibase-server redeploy to deploy this build`,
 ]
 /** [[OPS487]] D3: printed once by `redeploy`'s plan when either tracker holds migrations the package lacks. */
 export const ROLLBACK_NOTE = 'note: rolling back code; the database schema is newer than this build and is not reversed'

@@ -21,6 +21,12 @@ export const BASE_SOURCE = `{
   "env": { "prod": { "name": "vb-prod", "d1_databases": [{ "binding": "DB", "database_name": "p", "database_id": "11111111-2222-3333-4444-555555555555" }] } }
 }`
 
+/** The runtime dependencies of the fixture package ([[DX961]]), as `readRuntimeDependencies` would read them. */
+export const RUNTIME_DEPENDENCIES: Record<string, string> = {
+  'cross-spawn': '7.0.6',
+  'validate-npm-package-name': '7.0.2',
+}
+
 export function sources(): Omit<StageInput, 'outDir'> & { root: string } {
   const root = mkdtempSync(join(tmpdir(), 'ops210-src-'))
   mkdirSync(join(root, 'migrations'), { recursive: true })
@@ -44,6 +50,13 @@ export function sources(): Omit<StageInput, 'outDir'> & { root: string } {
   writeFileSync(join(root, 'app-assets', 'index.html'), '<html></html>')
   writeFileSync(join(root, 'app-assets', 'app.js'), 'a')
   writeFileSync(join(root, 'app-assets', 'app.css'), 'b')
+  // [[DX958]] D3: the repository's skills folder: two skills (one with a reference file) and the README the package must not carry.
+  mkdirSync(join(root, 'skills', 'alpha', 'references'), { recursive: true })
+  mkdirSync(join(root, 'skills', 'beta'), { recursive: true })
+  writeFileSync(join(root, 'skills', 'alpha', 'SKILL.md'), '---\nname: alpha\ndescription: a\n---\n# alpha\n')
+  writeFileSync(join(root, 'skills', 'alpha', 'references', 'more.md'), 'more\n')
+  writeFileSync(join(root, 'skills', 'beta', 'SKILL.md'), '---\nname: beta\ndescription: b\n---\n# beta\n')
+  writeFileSync(join(root, 'skills', 'README.md'), '# skills\n')
   const mig = [
     ['0001_a.sql', 'create table a(id integer);\n'],
     ['0002_b.sql', 'create table b(id integer);\n'],
@@ -60,6 +73,7 @@ export function sources(): Omit<StageInput, 'outDir'> & { root: string } {
     commit: 'abc1234',
     builtAt: '2026-11-13T00:00:00.000Z',
     wranglerVersion: '4.149.0',
+    runtimeDependencies: RUNTIME_DEPENDENCIES,
     compatibilityDate: '2026-07-30',
     node: '>=22',
     cliJs: join(root, 'vibase.js'),
@@ -68,6 +82,7 @@ export function sources(): Omit<StageInput, 'outDir'> & { root: string } {
     schemaFileJson: join(root, 'vibase.schema.schema.json'),
     assetsUiDir: join(root, 'ui-assets'),
     assetsAppDir: join(root, 'app-assets'),
+    skillsDir: join(root, 'skills'),
     migrationsDir: join(root, 'migrations'),
     controlMigrationsDir: join(root, 'control-migrations'),
     baseConfigText: BASE_SOURCE,

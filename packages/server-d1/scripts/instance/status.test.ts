@@ -32,7 +32,7 @@ const healthRes = (version: string) => () =>
   new Response(JSON.stringify({ ...HEALTH, version }), { status: 200, headers: { 'content-type': 'application/json' } })
 const status = async (o: WorldOptions & { version?: string; argv?: string[] } = {}) => {
   const w = makeWorld({ health: healthRes(o.version ?? '0.1.0'), ...o })
-  return { w, code: await runStatus(o.argv ?? ['--env', 'demo'], w.deps) }
+  return { w, code: await runStatus(o.argv ?? [], w.deps) }
 }
 /** The fake runner saw only the tracker read: `d1 execute ... --command select ...`, no write command, no `--env`. */
 const onlyTrackerReads = (w: World) => {
@@ -111,24 +111,22 @@ describe('D15 status', () => {
     expect(code).toBe(2)
   })
 
-  it('--env is required; --rollback is not accepted (it was replaced by redeploy, OPS487 D6); no call is made', async () => {
-    for (const argv of [[], ['--env', 'demo', '--rollback']]) {
+  it('--rollback is not accepted (it was replaced by redeploy, OPS487 D6); neither are --env and --settings (DX956 D11); no call is made', async () => {
+    for (const argv of [['--rollback'], ['--env', 'demo'], ['--settings', '/x/vibase.json']]) {
       const { w, code } = await status({ argv })
       expect(code).toBe(2)
-      expect(w.err.join('\n')).toMatch(/--env|--rollback/)
+      expect(w.err.join('\n')).toMatch(/--env|--settings|--rollback/)
       expect(w.fetchUrls).toEqual([])
       expect(w.wrangler).toEqual([])
     }
   })
 
-  it('--settings and --secrets-file read those files', async () => {
+  it('--secrets-file reads that file', async () => {
     const w = makeWorld({ health: healthRes('0.1.0') })
     // the default location is moved away: only the flags can find the files
     const moved = { ...w.deps, env: { ...w.deps.env, XDG_CONFIG_HOME: '/nonexistent' } }
-    expect(await runStatus(['--env', 'demo'], moved)).toBe(2)
-    expect(
-      await runStatus(['--env', 'demo', '--settings', w.settingsPath, '--secrets-file', w.secretsPath], moved),
-    ).toBe(0)
+    expect(await runStatus([], moved)).toBe(2)
+    expect(await runStatus(['--secrets-file', w.secretsPath], moved)).toBe(0)
   })
 })
 
@@ -256,5 +254,32 @@ describe('CORE289 sweep counts', () => {
     expect(code).toBe(0)
     expect(w.out).toContain('[control] sweep: counts unavailable')
     expect((await run({ fail: true, behind: true })).code).toBe(1)
+  })
+})
+
+describe('DX961: the folder’s pinned version beside the live one', () => {
+  const withPin = (pin: string | null) => async (o: { version: string }) => {
+    const w = makeWorld({ health: healthRes(o.version) })
+    if (pin !== null)
+      writeFileSync(join(w.folder, 'package.json'), JSON.stringify({ dependencies: { '@vibase/server-d1': pin } }))
+    const code = await runStatus([], w.deps)
+    return { w, code }
+  }
+  it('prints the pin and the live version, also when they differ', async () => {
+    for (const [pin, live] of [
+      ['0.1.0', '0.1.0'],
+      ['0.4.2', '0.1.0'],
+      ['/abs/vibase-server-d1-0.6.0.tgz', '0.0.9'],
+    ] as const) {
+      const { w } = await withPin(pin)({ version: live })
+      const out = w.out.join('\n')
+      expect(out, `${pin} / ${live}`).toContain(`pinned: @vibase/server-d1 ${pin} in ${w.folder}/package.json`)
+      expect(out, `${pin} / ${live}`).toContain(`live: version ${live}`)
+    }
+  })
+  it('a folder with no package.json (or no such dependency) says none, and still runs', async () => {
+    const { w, code } = await withPin(null)({ version: '0.1.0' })
+    expect(code).toBe(0)
+    expect(w.out.join('\n')).toContain(`pinned: none (${w.folder}/package.json has no @vibase/server-d1 dependency)`)
   })
 })

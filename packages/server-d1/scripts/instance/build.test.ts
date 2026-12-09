@@ -3,16 +3,18 @@ import { cpSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildInstance } from './build.js'
-import { cleanup, mkTmp, stagedPackage } from './test-kit.js'
+import { cleanup, linkRuntimeDependencies, mkTmp, stagedPackage } from './test-kit.js'
 
 afterEach(cleanup)
 describe('D12 the instance bundle', () => {
   it('runs as a standalone ESM file outside the repo: help prints and an unknown command exits 2 (no dynamic-require failure)', async () => {
-    const out = join(mkTmp(), 'server.js')
+    const dir = mkTmp()
+    const out = join(dir, 'server.js')
+    linkRuntimeDependencies(dir)
     await buildInstance({ outfile: out })
     // The bundle is a program now (OPS240 D21): it parses its own argv.
     const run = (cmd: string) => spawnSync('node', [out, cmd], { encoding: 'utf8', cwd: mkTmp() })
-    expect(run('help').stdout).toMatch(/vibase-server status --env/)
+    expect(run('help').stdout).toMatch(/vibase-server status \[--secrets-file/)
     // an unknown command exits 2; loading the bundle already ran every module's top level, jsonc-parser's included
     expect(run('nope').status).toBe(2)
   })
@@ -23,6 +25,7 @@ describe('OPS240 D21 the server program as bundled (cli/server.js in a package d
     const pkg = stagedPackage()
     const file = join(pkg.dir, 'cli', 'server.js')
     mkdirSync(join(pkg.dir, 'cli'), { recursive: true })
+    linkRuntimeDependencies(pkg.dir)
     await buildInstance({ outfile: file })
     return {
       pkg,
@@ -44,7 +47,7 @@ describe('OPS240 D21 the server program as bundled (cli/server.js in a package d
     const { file } = await installed()
     const help = spawnSync('node', [file, '--help'], { encoding: 'utf8', cwd: mkTmp() })
     expect(help.status).toBe(0)
-    for (const c of ['status', 'upgrade', 'setup']) expect(help.stdout).toContain(`vibase-server ${c} --env`)
+    for (const c of ['status', 'upgrade', 'setup']) expect(help.stdout).toContain(`vibase-server ${c} [`)
     const bad = spawnSync('node', [file, 'bogus'], { encoding: 'utf8', cwd: mkTmp() })
     expect(bad.status).toBe(2)
     expect(bad.stderr).toMatch(/unknown command "bogus"/)

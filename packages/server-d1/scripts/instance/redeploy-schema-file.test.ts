@@ -1,10 +1,11 @@
 // [[CORE543]] groups 1, 2 and 4 at the command: `redeploy --schema` and `upgrade` over the fake wrangler on a real SQLite (schema-file-kit). Remote apply (D30, P2), the place and the staging (D26, D27, P3, P7),
 // and the digest guard matrix (D29, P1, P4).
-import { readFileSync, readdirSync } from 'node:fs'
-import { isAbsolute, relative } from 'node:path'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { relative } from 'node:path'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { applySchemaFile } from '../../../api/src/custom/apply.js'
 import { parseSchemaFile } from '../../../api/src/custom/schema-file.js'
+import { COMMIT_LINE } from './settings.js'
 import { runStatus } from './status.js'
 import { runRedeploy, runUpgrade } from './upgrade.js'
 import { cleanup, captureHealthBody, validSettings, type World, type WorldOptions } from './test-kit.js'
@@ -46,7 +47,7 @@ async function go(
 ): Promise<{ w: World; code: number }> {
   const w = extWorld(s, HEALTH, o)
   const run = mode === 'redeploy' ? runRedeploy : runUpgrade
-  return { w, code: await run(['--env', 'demo', ...argv], w.deps) }
+  return { w, code: await run([...argv], w.deps) }
 }
 
 describe('group 1: remote apply (D30, P2)', () => {
@@ -143,12 +144,7 @@ describe('group 2: the place and the staging (D26, D27, P3, P7)', () => {
     const w = extWorld(s, HEALTH)
     const before = readFileSync(w.settingsPath, 'utf8')
     const code = await runRedeploy(
-      [
-        '--env',
-        'demo',
-        '--schema',
-        extFile('bad.json', '{"version":1,"define":{},"extend":{"messages":{"fields":{}}}}'),
-      ],
+      ['--schema', extFile('bad.json', '{"version":1,"define":{},"extend":{"messages":{"fields":{}}}}')],
       w.deps,
     )
     expect(code).toBe(2)
@@ -165,8 +161,6 @@ describe('group 2: the place and the staging (D26, D27, P3, P7)', () => {
       const before = readFileSync(w.settingsPath, 'utf8')
       const code = await runRedeploy(
         [
-          '--env',
-          'demo',
           '--schema',
           extFile(
             'reserved.json',
@@ -182,40 +176,54 @@ describe('group 2: the place and the staging (D26, D27, P3, P7)', () => {
       expect(readFileSync(w.settingsPath, 'utf8')).toBe(before)
     },
   )
-  it('a real run records the absolute path; a later run without the flag stages the recorded file, byte-equal', async () => {
+  it("--schema deploys the given file for this run only: vibase.json is byte-identical, nothing is recorded, and the success says the folder's file differs (DX956 D4)", async () => {
     const s = extSim()
     const p = extFile('a.json', ext.a())
     const first = await go('redeploy', s, ['--schema', relative(process.cwd(), p), '--yes'])
-    expect(first.code).toBe(0)
-    expect(isAbsolute(settingsOf(first.w).schema)).toBe(true)
-    expect(settingsOf(first.w).schema).toBe(p)
+    expect(first.code, first.w.all()).toBe(0)
+    expect(readFileSync(first.w.settingsPath, 'utf8')).toBe(JSON.stringify(validSettings()))
+    expect(settingsOf(first.w).schema).toBeUndefined()
     expect(s.staged!.module).toBe(readFileSync(p, 'utf8'))
     expect(s.staged!.moduleBytes!.equals(readFileSync(p))).toBe(true)
-    // The same settings, run again with no flag.
+    expect(first.w.out.join('\n')).toMatch(
+      /was deployed for this run only; vibase\.schema\.json in the instance folder differs \(it is missing\)/,
+    )
+    expect(first.w.out.join('\n')).not.toContain(COMMIT_LINE)
+    // The folder's own file (here the same content: nothing differs, nothing is said), run again with no flag.
     const s2 = extSim({ live: healthOfModule(readFileSync(p, 'utf8')) })
-    const second = await go('redeploy', s2, ['--yes'], { settings: validSettings({ schema: p }) })
+    const second = await go('redeploy', s2, ['--yes'], { folderSchema: readFileSync(p, 'utf8') })
     expect(second.code).toBe(0)
     expect(s2.staged!.module).toBe(readFileSync(p, 'utf8'))
     expect(second.w.out.join('\n')).toContain(digestOf(ext.a()))
-  })
-  it('a recorded file that is missing or invalid is exit 2 naming the path, before any write', async () => {
-    const missing = await go('redeploy', extSim(), ['--yes'], {
-      settings: validSettings({ schema: '/nonexistent/ext.json' }),
+    expect(second.w.out.join('\n')).not.toContain('differs')
+    // --schema with another file than the folder's: the differs line, and the folder's file is not touched.
+    const third = await go('redeploy', extSim(), ['--schema', extFile('b.json', ext.b()), '--yes'], {
+      folderSchema: readFileSync(p, 'utf8'),
     })
-    expect(missing.code).toBe(2)
-    expect(missing.w.err.join('\n')).toContain('/nonexistent/ext.json')
-    expect(writes(missing.w)).toEqual([])
-    const bad = extFile('bad.json', '{nope')
-    const invalid = await go('upgrade', extSim(), ['--yes'], { settings: validSettings({ schema: bad }) })
+    expect(third.code, third.w.all()).toBe(0)
+    expect(third.w.out.join('\n')).toMatch(/vibase\.schema\.json in the instance folder differs and was not changed/)
+    expect(readFileSync(third.w.schemaPath, 'utf8')).toBe(readFileSync(p, 'utf8'))
+  })
+  it('a folder file that is invalid is exit 2 naming its path, before any write; a missing one is the empty declaration', async () => {
+    const invalid = await go('redeploy', extSim(), ['--yes'], { folderSchema: '{nope' })
     expect(invalid.code).toBe(2)
-    expect(invalid.w.err.join('\n')).toContain(bad)
+    expect(invalid.w.err.join('\n')).toContain(invalid.w.schemaPath)
     expect(writes(invalid.w)).toEqual([])
+    const bad = await go('upgrade', extSim(), ['--yes'], { folderSchema: '{nope' })
+    expect(bad.code).toBe(2)
+    expect(bad.w.err.join('\n')).toContain(bad.w.schemaPath)
+    expect(writes(bad.w)).toEqual([])
+    const s = extSim()
+    const missing = await go('upgrade', s, ['--yes'])
+    expect(missing.code, missing.w.all()).toBe(0)
+    expect(existsSync(missing.w.schemaPath)).toBe(false)
+    expect(s.staged!.module).toBe('{"version":1,"define":{}}\n')
   })
   it('the staged directory holds worker.js and the module (the default with no file), the config has the Text rule, and the package is untouched', async () => {
     const s = extSim()
     const w = extWorld(s, HEALTH)
     const before = treeHash(w.pkg.dir)
-    expect(await runRedeploy(['--env', 'demo', '--yes'], w.deps)).toBe(0)
+    expect(await runRedeploy(['--yes'], w.deps)).toBe(0)
     expect(s.staged!.files).toEqual(expect.arrayContaining(['worker.js', 'vibase.schema.json', 'wrangler.jsonc']))
     expect(s.staged!.module).toBe('{"version":1,"define":{}}\n')
     expect(s.staged!.config!.main).toMatch(/worker\.js$/)
@@ -229,7 +237,7 @@ describe('group 2: the place and the staging (D26, D27, P3, P7)', () => {
     const s2 = extSim()
     const w2 = extWorld(s2, HEALTH)
     const before2 = treeHash(w2.pkg.dir)
-    expect(await runRedeploy(['--env', 'demo', '--schema', p, '--yes'], w2.deps)).toBe(0)
+    expect(await runRedeploy(['--schema', p, '--yes'], w2.deps)).toBe(0)
     expect(s2.staged!.module).toBe(readFileSync(p, 'utf8'))
     expect(treeHash(w2.pkg.dir)).toBe(before2)
   })
@@ -240,13 +248,13 @@ describe('group 2: the place and the staging (D26, D27, P3, P7)', () => {
     expect(w.fetchCalls).toEqual([])
     expect(w.wrangler).toEqual([])
   })
-  it('upgrade has no --schema flag; it uses the recorded path', async () => {
+  it("upgrade has no --schema flag; it uses the folder's file", async () => {
     const refused = await go('upgrade', extSim(), ['--schema', '/x.json'])
     expect(refused.code).toBe(2)
     expect(refused.w.err.join('\n')).toMatch(/usage: vibase-server upgrade/)
     const p = extFile('a.json', ext.a())
     const s = extSim()
-    const used = await go('upgrade', s, ['--yes'], { settings: validSettings({ schema: p }) })
+    const used = await go('upgrade', s, ['--yes'], { folderSchema: readFileSync(p, 'utf8') })
     expect(used.code).toBe(0)
     expect(s.staged!.module).toBe(readFileSync(p, 'utf8'))
   })
@@ -254,8 +262,8 @@ describe('group 2: the place and the staging (D26, D27, P3, P7)', () => {
     const s = extSim({ live: { digest: 'd'.repeat(64), objects: ['x__c'] } })
     const w = extWorld(s, HEALTH)
     const before = readFileSync(w.settingsPath, 'utf8')
-    // The recorded file is gone: refusal. (The guard case is in the matrix.)
-    expect(await runRedeploy(['--env', 'demo', '--schema', '/nonexistent/e.json', '--yes'], w.deps)).toBe(2)
+    // The given file is missing: refusal. (The guard case is in the matrix.)
+    expect(await runRedeploy(['--schema', '/nonexistent/e.json', '--yes'], w.deps)).toBe(2)
     expect(readFileSync(w.settingsPath, 'utf8')).toBe(before)
   })
 })
@@ -296,7 +304,7 @@ describe('group 4: the digest guard matrix (D29, P1, P4)', () => {
           expect(s.staged).not.toBeNull()
         }
       })
-  it('upgrade refuses live digest A with no recorded file, naming `redeploy --schema`; a recorded file passes', async () => {
+  it('upgrade refuses live digest A with no file in the folder, naming `redeploy --schema`; a folder file passes', async () => {
     const live = { digest: A, objects: ['milestones__c', 'projects__c'] }
     const s = extSim({ live })
     const { w, code } = await go('upgrade', s, ['--yes'])
@@ -304,7 +312,7 @@ describe('group 4: the digest guard matrix (D29, P1, P4)', () => {
     expect(w.err.join('\n')).toContain('redeploy --schema')
     expect(writes(w)).toEqual([])
     const p = extFile('a.json', ext.a())
-    const ok = await go('upgrade', extSim({ live }), ['--yes'], { settings: validSettings({ schema: p }) })
+    const ok = await go('upgrade', extSim({ live }), ['--yes'], { folderSchema: readFileSync(p, 'utf8') })
     expect(ok.code).toBe(0)
   })
   it('the plan prints both digests, live and run, for redeploy and upgrade', async () => {
@@ -314,17 +322,17 @@ describe('group 4: the digest guard matrix (D29, P1, P4)', () => {
     const r = await go('redeploy', extSim({ live }), ['--schema', p, '--dry-run'])
     expect(r.w.out.join('\n')).toContain(A)
     expect(r.w.out.join('\n')).toContain(B)
-    const u = await go('upgrade', extSim({ live }), ['--dry-run'], { settings: validSettings({ schema: p }) })
+    const u = await go('upgrade', extSim({ live }), ['--dry-run'], { folderSchema: readFileSync(p, 'utf8') })
     expect(u.w.out.join('\n')).toContain(A)
     expect(u.w.out.join('\n')).toContain(B)
   })
   it('status prints the live digest and its objects', async () => {
     const live = { digest: A, objects: ['milestones__c', 'projects__c'] }
     const w = extWorld(extSim({ live }), HEALTH)
-    await runStatus(['--env', 'demo'], w.deps)
+    await runStatus([], w.deps)
     expect(w.out.join('\n')).toMatch(new RegExp(`schema: ${A}.*projects__c`))
     const none = extWorld(extSim({ live: null }), HEALTH)
-    await runStatus(['--env', 'demo'], none.deps)
+    await runStatus([], none.deps)
     expect(none.out.join('\n')).toMatch(/schema: none/)
   })
   it('verify passes only the matching cell: a Worker that shows another digest, or an error, ends the run at verify (exit 3)', async () => {
@@ -404,13 +412,13 @@ describe('group 3 (CORE561): remote apply of extend (P4, D30)', () => {
     expect(COLS(s)).not.toContain('tier__c')
     expect(settingsOf(w).schema).toBeUndefined()
   })
-  it('a later run with no flag uses the recorded file and plans nothing', async () => {
+  it('a later run with no flag uses the folder file and plans nothing', async () => {
     const s = extSim()
     const p = extFile('x.json', ext.x())
     expect((await go('redeploy', s, ['--schema', p, '--yes'])).code).toBe(0)
     const s2 = extSim({ live: healthOfModule(readFileSync(p, 'utf8')) })
     await applyX(s2)
-    const again = await go('redeploy', s2, ['--yes'], { settings: validSettings({ schema: p }) })
+    const again = await go('redeploy', s2, ['--yes'], { folderSchema: readFileSync(p, 'utf8') })
     expect(again.code).toBe(0)
     expect(s2.fileRuns).toEqual([])
     expect(again.w.out.join('\n')).toMatch(/add: none/)
@@ -443,18 +451,18 @@ describe('group 4 (CORE561): the extend-only file is a file (P3)', () => {
     const { code } = await go('redeploy', extSim({ live }), ['--schema', extFile('nf.json', ext.noFields()), '--yes'])
     expect(code).toBe(0)
   })
-  it('upgrade refuses it with no recorded file; a recorded one passes', async () => {
+  it('upgrade refuses it with no folder file; a folder file passes', async () => {
     const { w, code } = await go('upgrade', extSim({ live }), ['--yes'])
     expect(code).toBe(2)
     expect(w.err.join('\n')).toContain('redeploy --schema')
     const p = extFile('x.json', ext.x())
     const s = extSim({ live })
     await applySchemaFile(sqliteD1(s.db), {}, parseSchemaFile(JSON.stringify(ext.x())).extend)
-    expect((await go('upgrade', s, ['--yes'], { settings: validSettings({ schema: p }) })).code).toBe(0)
+    expect((await go('upgrade', s, ['--yes'], { folderSchema: readFileSync(p, 'utf8') })).code).toBe(0)
   })
   it('status and the plan line name the fields', async () => {
     const w = extWorld(extSim({ live }), HEALTH)
-    await runStatus(['--env', 'demo'], w.deps)
+    await runStatus([], w.deps)
     expect(w.out.join('\n')).toMatch(new RegExp(`schema: ${X}.*contacts\\.tier__c`))
     const r = await go('redeploy', extSim({ live }), ['--schema', extFile('y.json', ext.y()), '--dry-run'])
     const out = r.w.out.join('\n')
@@ -478,13 +486,14 @@ describe('group 4 (CORE561): the extend-only file is a file (P3)', () => {
 })
 
 describe('OPS736 group 3: redeploy --schema on a linked file', () => {
-  it('ends with the path recorded and repo_notice gone, the notice printed once', async () => {
+  it('ends with repo_notice gone, nothing recorded and the commit line last, the notice printed once', async () => {
     const p = extFile('a.json', ext.a())
     const { w, code } = await go('redeploy', extSim(), ['--schema', p, '--yes'], {
       settings: validSettings({ repo_notice: true }),
     })
     expect(code, w.all()).toBe(0)
     expect(w.out.filter((l) => /disconnect it now/.test(l))).toHaveLength(1)
-    expect(settingsOf(w)).toEqual(validSettings({ schema: p }))
+    expect(settingsOf(w)).toEqual(validSettings())
+    expect(w.out.at(-1)).toBe(COMMIT_LINE)
   })
 })

@@ -1,6 +1,6 @@
 ---
 title: Custom objects and fields
-description: Declare your own objects and add fields to contacts, companies, deals and tasks in one JSON file, deploy it with redeploy, and know where the file's path is recorded.
+description: Declare your own objects and add fields to contacts, companies, deals and tasks in one JSON file, deploy it with redeploy, and where the file lives.
 ---
 
 An instance can carry more than the built-in tables. One JSON file, the **schema file**, declares your own **custom objects** (their own tables, such as `projects__c`) and **extension fields** (your own columns on contacts, companies, deals and tasks). The Worker serves them on create, update, get, list (as filters), the MCP tools and the OpenAPI document, like any built-in field.
@@ -68,37 +68,28 @@ A channel identifier is an **identity**, not an extension field. An email addres
 A schema change always ships through a redeploy. Review the plan first:
 
 ```bash
-vibase-server redeploy --env mycompany --schema ./vibase.schema.json --dry-run
-vibase-server redeploy --env mycompany --schema ./vibase.schema.json
+vibase-server redeploy --schema ./vibase.schema.json --dry-run
+vibase-server redeploy --schema ./vibase.schema.json
 ```
 
 The plan lists what would be created, added (`add: contacts.tier__c`), indexed (`index:`) and archived, with the statements. A refusal (a changed kind or target, a field made required, a unique field that live rows already violate) exits 2 with nothing changed. A real run applies the file's tables to the database after the core migrations, uploads the Worker with the file attached and verifies it. If the apply fails the run exits 3 at the step `apply`, and a rerun plans what is left.
 
-Use `redeploy`, not `upgrade`, when the version number has not changed. `upgrade` has no `--schema` flag.
+Use `redeploy`, not `upgrade`, when the version number has not changed. `upgrade` has no `--schema` flag: it attaches the folder's file.
 
 A field removed from the file **archives** its column: the column stays, the field is no longer served, and nothing is dropped.
 
-## Where the file's path is remembered
+## Where the file lives
 
-The command line does not look for the file in the current directory. You pass `--schema <path>` once.
+The file is `vibase.schema.json` in the instance folder, beside `vibase.json`. `redeploy`, `upgrade`, `status` and `change-host` read it from there: the instance folder is the nearest `vibase.json` in the folder you run the command in or above it. Keep the file in version control with the rest of the folder.
 
-- **On a real run** (not a dry run), the CLI records the file's **absolute path** in the instance's settings file, `~/.config/vibase/instances/<env>.json`, under `schema`.
-- **Later `redeploy` and `upgrade` runs** with no flag read that path and attach the same file again.
-- **You can edit the settings file by hand.** The `schema` value must be an absolute path (no `./` and no `~`), or the CLI refuses the settings file. A path written by hand is read but not rewritten.
-- **A run with no file** is refused (exit 2) while the live Worker carries one, so a redeploy never drops your objects by accident. Pass `--schema <path>`, or a file with an empty `define` and no `extend` (`{"version":1,"define":{}}`) to drop them on purpose; the tables are kept and reported as archived, never deleted.
-
-If you forget where the file is:
-
-- `vibase-server status --env <env>` prints the live file's SHA-256 digest and its object names, but **not** its path.
-- The path is in the settings file under `schema`.
-- The live Worker does not hand the file back, so keep it in version control with the rest of your instance's configuration.
-
-The settings file lives in your home folder, not in your project. A second machine or a CI job has no recorded path, so pass `--schema` there.
+- **No `--schema` flag is needed.** `redeploy` and `upgrade` attach the folder's file. A missing file reads as the empty declaration.
+- **`redeploy --schema <path>`** attaches another file for that one run only and records nothing. Its success message says the folder's file differs: update it, or the next run applies the folder's file again.
+- **A run with no file** is refused (exit 2) while the live Worker carries one, so a redeploy never drops your objects by accident. Put the file in the folder, or a file with an empty `define` and no `extend` (`{"version":1,"define":{}}`) to drop them on purpose; the tables are kept and reported as archived, never deleted.
+- `vibase-server status` prints the live file's SHA-256 digest and its object names, and what the folder's file holds. The live Worker does not hand the file back, so the folder's copy is the one to keep.
 
 `/health.schema` reports the attached file's digest and object names, and the extension fields as `fields` (sorted `<object>.<name>__c`). A Worker that cannot load its file answers every route but `/health` with `503 schema_invalid`.
 
 ## Not available yet
 
 - **A typed notation.** The file is JSON by design: there are no `defineObject` or `extendObject` calls, and nothing is executed. A helper that emits this same JSON is a possible addition.
-- **Finding the file in the project folder.** The CLI does not look for `vibase.schema.json` in your project folder; it takes the file only through `--schema` or the recorded path.
 - **More identity kinds**, such as direct-message ids or other platforms. The kinds are fixed; a schema file cannot declare one.

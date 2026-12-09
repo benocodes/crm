@@ -1,17 +1,22 @@
 import { readFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
   cacheDirPath,
   configPath,
+  folderProfileRefusal,
+  isProfileName,
   loadConfig,
   profileName,
   resolveConnection,
   saveConfig,
+  selectFolderProfile,
   serverOrigin,
   type Config,
 } from './config.js'
 import { deriveCommands, kebab } from './derive.js'
 import { discover } from './discovery.js'
+import { readFolderInstance } from './instance-file.js'
 import { genTypes } from './gen-types.js'
 import { CliError, usage } from './errors.js'
 import { commandHelp, resourceHelp, topHelp } from './help.js'
@@ -128,7 +133,7 @@ async function main(argv: string[], deps: Deps): Promise<number> {
   // Help and unknown commands need the instance but no credential; running one needs both.
   let conn: ReturnType<typeof resolveConnection>
   try {
-    conn = resolveConnection(cfg, g, deps.env, { needKey: false })
+    conn = resolveConnection(cfg, g, deps.env, { needKey: false, cwd: deps.cwd })
   } catch (e) {
     if (wantsHelp && words.length === 0 && e instanceof CliError && e.code === 'no_server') {
       await deps.stdout.write(topHelp(undefined))
@@ -164,7 +169,7 @@ async function main(argv: string[], deps: Deps): Promise<number> {
         `${conn.server} has no events.list operation, which \`events tail\` reads: this instance does not serve the event feed`,
       )
     const credential: Credential = async () => {
-      const withKey = resolveConnection(cfg, g, deps.env, { needKey: true })
+      const withKey = resolveConnection(cfg, g, deps.env, { needKey: true, cwd: deps.cwd })
       if (!withKey.oauth) return { server: withKey.server, key: withKey.key! }
       const fresh = await ensureFresh(deps, withKey.profile, withKey.oauth)
       return {
@@ -227,7 +232,7 @@ async function main(argv: string[], deps: Deps): Promise<number> {
     if (!cmd) throw e
     inv = await parseInvocation(cmd, rest, io)
   }
-  const withKey = resolveConnection(cfg, g, deps.env, { needKey: true })
+  const withKey = resolveConnection(cfg, g, deps.env, { needKey: true, cwd: deps.cwd })
   if (!withKey.oauth) return execute(cmd, inv, { server: withKey.server, key: withKey.key! }, deps)
   // An OAuth grant: refreshed ahead of expiry, and once more when the server answers 401 (D20).
   const fresh = await ensureFresh(deps, withKey.profile, withKey.oauth)
@@ -260,11 +265,26 @@ async function login(args: string[], deps: Deps): Promise<number> {
   }
   if (values['api-key'] && values.scope !== undefined) throw usage('--scope applies to device login, not to --api-key')
   const rawServer = values.server ?? (deps.env.VIBASE_SERVER || undefined)
-  if (!rawServer) throw usage('login needs --server <url> (or VIBASE_SERVER)')
-  const server = serverOrigin(rawServer)
-  const name = profileName(values.profile ?? (deps.env.VIBASE_PROFILE || undefined) ?? 'default')
+  // [[DX957]] D5: with no --server and no VIBASE_SERVER, inside an instance folder, the folder's instance.
+  const folder = rawServer ? undefined : readFolderInstance(deps.cwd ?? process.cwd())
+  if (!rawServer && !folder) throw usage('login needs --server <url> (or VIBASE_SERVER)')
+  const server = serverOrigin(rawServer ?? folder!.server)
+  const name = profileName(
+    values.profile ??
+      (deps.env.VIBASE_PROFILE || undefined) ??
+      (folder?.env !== undefined && isProfileName(folder.env) ? folder.env : 'default'),
+  )
   const path = configPath(deps)
-  if (!values['api-key']) return deviceLogin(server, name, values.scope, deps)
+  if (folder) {
+    const cur = loadConfig(path)
+    const held = Object.hasOwn(cur.profiles, name) ? cur.profiles[name] : undefined
+    if (held && serverOrigin(held.server) !== server)
+      throw usage(
+        `profile "${name}" already signs in to ${held.server}, and ${folder.path} names ${server}: pass --profile <name> for another profile`,
+        'profile_server_mismatch',
+      )
+  }
+  if (!values['api-key']) return deviceLogin(server, name, values.scope, deps, folder?.path)
   const cfg = loadConfig(path)
   if (deps.stdinIsTTY) throw usage(`stdin is a terminal. ${SECRET_ARG}`)
   const key = (await deps.readStdin()).trim()
@@ -279,7 +299,14 @@ async function login(args: string[], deps: Deps): Promise<number> {
 const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v !== ''
 
 /** Device login ([[API6]] D11, D19): every refusal comes before the device request, and nothing is stored until the grant succeeds. */
-async function deviceLogin(server: string, name: string, scopeFlag: string | undefined, deps: Deps): Promise<number> {
+/** `folderFile`: the `vibase.json` the server came from, when it came from one ([[DX958]] D2). */
+async function deviceLogin(
+  server: string,
+  name: string,
+  scopeFlag: string | undefined,
+  deps: Deps,
+  folderFile?: string,
+): Promise<number> {
   const path = configPath(deps)
   loadConfig(path) // a malformed or world-readable config is refused before the user is asked to approve anything
   const wkUrl = `${server}/.well-known/vibase`
@@ -379,7 +406,10 @@ async function deviceLogin(server: string, name: string, scopeFlag: string | und
   )
     await deps.stderr.write(
       [
-        `Warning: this login holds the owner's permissions on ${server}, so anything that uses this CLI profile acts as the owner. Give an agent its own identity instead:`,
+        // [[DX958]] D2: in an instance folder the first line says where the owner's power applies; the routes below are unchanged.
+        folderFile === undefined
+          ? `Warning: this login holds the owner's permissions on ${server}, so anything that uses this CLI profile acts as the owner. Give an agent its own identity instead:`
+          : `Warning: this login holds the owner's permissions on ${server}. Commands run in ${dirname(folderFile)}, an agent's included, act as the owner. To let an agent do less, give it its own identity:`,
         '  An agent that can use a browser: vibase agents create, then vibase invitations create --agent-id <id> --email <agent-email>. The agent opens the link in a browser, then runs `vibase login` as itself.',
         `  A headless agent: vibase agents create, vibase api-keys create --agent-id <id>, then vibase login --api-key --server ${server}.`,
         'Keep the agent in its own profile (--profile <name>), and grant its scopes with vibase agents update <agent-id>.',
@@ -399,7 +429,16 @@ async function logout(args: string[], deps: Deps): Promise<number> {
   }
   const path = configPath(deps)
   const cfg = loadConfig(path)
-  const name = profileName(profile ?? (deps.env.VIBASE_PROFILE || undefined) ?? cfg.default_profile ?? 'default')
+  const explicit = profile ?? (deps.env.VIBASE_PROFILE || undefined)
+  // [[DX957]] D5: in an instance folder, the profile D3 selects for it, not the machine default.
+  const folder = explicit === undefined ? readFolderInstance(deps.cwd ?? process.cwd()) : undefined
+  let chosen = explicit
+  if (folder) {
+    const sel = selectFolderProfile(cfg, folder)
+    if (!sel.name) throw folderProfileRefusal(folder, sel.server, sel.matches)
+    chosen = sel.name
+  }
+  const name = profileName(chosen ?? cfg.default_profile ?? 'default')
   if (!Object.hasOwn(cfg.profiles, name)) throw usage(`no profile named "${name}"`, 'no_profile')
   if (cfg.profiles[name]!.kind === 'oauth') return oauthLogout(name, deps)
   delete cfg.profiles[name]

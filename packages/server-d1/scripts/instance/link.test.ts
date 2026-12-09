@@ -73,7 +73,6 @@ const written = (w: LinkWorld, path = w.defaultSettings) =>
   JSON.parse(readFileSync(path, 'utf8')) as Record<string, any>
 
 const EXPECTED_RECORD = {
-  version: 1,
   env: 'demo',
   worker: 'vb-demo',
   api_host: 'api.demo.invalid',
@@ -109,12 +108,12 @@ describe('the record (D3)', () => {
     const w = world()
     expect(await link(w), w.all()).toBe(0)
     const text = readFileSync(w.defaultSettings, 'utf8')
-    expect(parseSettings(text, 'demo', w.defaultSettings)).toEqual(EXPECTED_RECORD)
-    expect(loadSettings(w.defaultSettings, 'demo')).toEqual(EXPECTED_RECORD)
+    expect(parseSettings(text, w.defaultSettings)).toEqual(EXPECTED_RECORD)
+    expect(loadSettings(w.defaultSettings)).toEqual(EXPECTED_RECORD)
     w.out.length = 0
-    expect(await runStatus(['--env', 'demo'], w.deps), w.all()).toBe(0)
+    expect(await runStatus([], w.deps), w.all()).toBe(0)
     expect(w.out.join('\n')).toContain('worker vb-demo')
-    expect(await runRedeploy(['--env', 'demo', '--dry-run'], w.deps), w.all()).toBe(0)
+    expect(await runRedeploy(['--dry-run'], w.deps), w.all()).toBe(0)
     expect(readFileSync(w.defaultSettings, 'utf8')).toBe(text)
   })
 
@@ -204,10 +203,11 @@ describe('the env (D4)', () => {
       }
     },
   )
-  it('clerk: --env names the env; the default paths follow it', async () => {
+  it("clerk: --env names the env; the default secrets path follows it, and vibase.json is the current folder's", async () => {
     const w = world({ crmMarker: marker('clerk', 'https://clerk.example.com') })
     expect(await link(w, ['--worker', 'vb-demo', '--env', 'acme']), w.all()).toBe(0)
-    expect(written(w, join(w.instances, 'acme.json')).env).toBe('acme')
+    expect(written(w).env).toBe('acme')
+    expect(existsSync(join(w.instances, 'acme.json'))).toBe(false)
     expect(existsSync(join(w.instances, 'acme.env'))).toBe(true)
     expect(w.out.join('\n')).toContain('env: acme (from --env')
   })
@@ -253,22 +253,27 @@ const REFUSALS: Refusal[] = [
   {
     name: 'D1: a full record exists at the default path',
     arrange: (w) => put(w.defaultSettings, JSON.stringify(validSettings()), 0o644),
-    err: [/demo\.json already exists/, /move it aside or pass --settings/],
+    err: [/vibase\.json already exists/, /run it in a folder without a vibase\.json/],
   },
   {
     name: 'D1: an init-written settings file exists',
     arrange: (w) =>
       put(w.defaultSettings, initSettingsText({ env: 'demo', api_host: 'api.demo.invalid', auth: 'better-auth' })),
-    err: [/demo\.json already exists/],
+    err: [/vibase\.json already exists/],
   },
   {
-    name: 'D1: the --settings path exists',
-    arrange: () => {
-      const p = join(mkTmp(), 'mine.json')
-      writeFileSync(p, 'anything')
-      return ['--settings', p]
+    name: 'D4: --schema names a file and a different vibase.schema.json is already in the folder',
+    arrange: (w) => {
+      put(join(w.folder, 'vibase.schema.json'), '{"version":1,"define":{}}\n')
+      return ['--schema', schemaFile(DECLARED)]
     },
-    err: [/mine\.json already exists/],
+    sim: () => ({ healthOver: liveDigest() }),
+    err: [/vibase\.schema\.json already exists with other content/],
+  },
+  {
+    name: "--settings is gone (the instance file is the folder's vibase.json)",
+    arrange: () => ['--settings', '/x/vibase.json'],
+    err: [/Unknown option '--settings'/],
   },
   { name: 'D1: --worker vb is reserved', worker: 'vb', err: [/--worker vb is reserved/] },
   { name: 'D1: a worker that is not a script name', worker: 'a/b', err: [/--worker a\/b is not a Worker name/] },
@@ -521,15 +526,13 @@ describe('refusals: exit 2, nothing written, under a real run and --dry-run', ()
   it.each(rows)('$name ($mode)', async (c) => {
     const w = world(c.sim?.() ?? {}, { terminal: true, answers: ['y'], ...(c.world?.() ?? {}) })
     const added = c.arrange?.(w) ?? []
-    const before = snapshot(w.config)
-    const settingsArg = added.indexOf('--settings')
+    const before = snapshot(w.config, w.folder)
     const argv = ['--worker', ...(c.worker ?? 'vb-demo').split(' '), ...added, ...c.extra]
     expect(await link(w, argv), w.all()).toBe(2)
     for (const re of c.err) expect(w.err.join('\n')).toMatch(re)
     expect(w.err.join('\n')).toMatch(/^vibase-server link: /)
     expect(w.asked).toEqual([])
-    expect(snapshot(w.config)).toEqual(before)
-    if (settingsArg >= 0) expect(readFileSync(added[settingsArg + 1]!, 'utf8')).toBe('anything')
+    expect(snapshot(w.config, w.folder)).toEqual(before)
   })
 
   it('arguments: --worker is required and an unknown flag is refused, before any read', async () => {
@@ -541,11 +544,10 @@ describe('refusals: exit 2, nothing written, under a real run and --dry-run', ()
     }
   })
   it('an existing settings file at a path known from the flags is refused before any read', async () => {
-    for (const flags of [['--env', 'demo'], ['--settings']]) {
+    for (const flags of [['--env', 'demo'], []]) {
       const w = world()
       put(w.defaultSettings, 'kept')
-      const argv = flags[0] === '--settings' ? ['--settings', w.defaultSettings] : flags
-      expect(await link(w, ['--worker', 'vb-demo', ...argv])).toBe(2)
+      expect(await link(w, ['--worker', 'vb-demo', ...flags])).toBe(2)
       expect(w.fetchUrls).toEqual([])
       expect(w.wrangler).toEqual([])
     }
@@ -565,20 +567,22 @@ describe('the schema, accepted cells (D6)', () => {
     expect(written(w)).not.toHaveProperty('schema')
     expect(w.out.join('\n')).toContain('schema: none')
   })
-  it('live none and a file that declares nothing', async () => {
+  it('live none and a file that declares nothing: copied into the folder as vibase.schema.json (DX956 D4)', async () => {
     const w = world()
     const p = schemaFile(EMPTY)
     expect(await link(w, ['--worker', 'vb-demo', '--schema', p]), w.all()).toBe(0)
-    expect(written(w).schema).toBe(p)
+    expect(written(w)).not.toHaveProperty('schema')
+    expect(readFileSync(w.schemaPath, 'utf8')).toBe(readFileSync(p, 'utf8'))
   })
-  it('a live digest and the byte-equal file: recorded as an absolute path, also when passed relative', async () => {
+  it('a live digest and the byte-equal file: copied byte for byte into the folder, also when passed relative', async () => {
     const w = world({ healthOver: liveDigest() })
     const p = schemaFile(DECLARED)
     const rel = relative(process.cwd(), p)
     expect(rel.startsWith('/')).toBe(false)
     expect(await link(w, ['--worker', 'vb-demo', '--schema', rel]), w.all()).toBe(0)
-    expect(written(w).schema).toBe(p)
-    expect(loadSettings(w.defaultSettings, 'demo').schema).toBe(p)
+    expect(written(w)).not.toHaveProperty('schema')
+    expect(readFileSync(w.schemaPath).equals(readFileSync(p))).toBe(true)
+    expect(loadSettings(w.defaultSettings)).not.toHaveProperty('schema')
     expect(w.out.join('\n')).toContain(`schema: ${sha256(DECLARED)}`)
   })
   it('a live file the Worker could not load and no --schema: nothing recorded, and the note says what must follow', async () => {
@@ -674,7 +678,7 @@ describe('the question and the writes (D1)', () => {
     const w = world({}, { terminal: true, answers: ['n'] })
     expect(await link(w), w.all()).toBe(0)
     expect(w.asked).toHaveLength(1)
-    expect(snapshot(w.config)).toEqual({})
+    expect(snapshot(w.config, w.folder)).toEqual({})
     expect(w.out.join('\n')).toContain('aborted: nothing was changed')
     expect(w.out.join('\n')).not.toContain('next:')
   })
@@ -710,11 +714,12 @@ describe('the question and the writes (D1)', () => {
   })
   it('the settings write fails after the secrets file: exit 3 naming it', async () => {
     const w = world()
+    // vibase.json is written into the current folder: a folder that is not one makes the write fail.
     const blocker = join(mkTmp(), 'a-file')
     writeFileSync(blocker, '')
-    const p = join(blocker, 'x.json')
-    expect(await link(w, ['--worker', 'vb-demo', '--settings', p]), w.all()).toBe(3)
-    expect(w.err.join('\n')).toContain(`could not write ${p}`)
+    const broken = { ...w, deps: { ...w.deps, cwd: join(blocker, 'folder') } } as LinkWorld
+    expect(await link(broken), w.all()).toBe(3)
+    expect(w.err.join('\n')).toContain(`could not write ${join(blocker, 'folder', 'vibase.json')}`)
     expect(w.out.join('\n')).toContain(`wrote ${w.defaultSecrets}`)
   })
   it.each([
@@ -762,8 +767,8 @@ describe('the output (D5, D11)', () => {
       `wrote ${w.defaultSecrets} (mode 600)`,
       `wrote ${w.defaultSettings}`,
       'next:',
-      '  vibase-server status --env demo',
-      '  vibase-server upgrade --env demo',
+      '  vibase-server status',
+      '  vibase-server upgrade',
     ]
     // migrations come from the captured health body of a real Worker: its counts are its own.
     const m = HEALTH.migrations as { status: string; applied: number; expected: number }
@@ -778,14 +783,12 @@ describe('the output (D5, D11)', () => {
     expect(out).not.toMatch(/disconnect/i)
     expect(out).not.toContain('https://api.demo.invalid\n  PUBLIC')
   })
-  it('the next steps carry the paths that are not the defaults', async () => {
+  it('the next steps carry the secrets path when it is not the default', async () => {
     const w = world()
     const dir = mkTmp()
-    const argv = ['--worker', 'vb-demo', '--settings', join(dir, 's.json'), '--secrets-file', join(dir, 's.env')]
+    const argv = ['--worker', 'vb-demo', '--secrets-file', join(dir, 's.env')]
     expect(await link(w, argv), w.all()).toBe(0)
-    expect(w.out.join('\n')).toContain(
-      `vibase-server status --env demo --settings ${join(dir, 's.json')} --secrets-file ${join(dir, 's.env')}`,
-    )
+    expect(w.out.join('\n')).toContain(`vibase-server status --secrets-file ${join(dir, 's.env')}`)
   })
   it('a live Worker newer than the package is written, with the note', async () => {
     const w = world({ healthOver: { version: '9.9.9' } })

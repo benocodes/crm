@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { openWorkerPair, type WorkerPair } from '../../src/test/kit.js'
 import { discoveryAnswer } from '../setup/test/better-auth-answers.js'
 import { ALL_MIGRATIONS, API_HOST, setupWorld, type SetupWorld, type SetupWorldOptions } from './setup-kit.js'
-import { runSetup } from './setup.js'
+import { runSetup } from './setup-kit.js'
 import { runStatus } from './status.js'
 import { runUpgrade } from './upgrade.js'
 import {
@@ -26,9 +26,9 @@ const OWNER = 'owner@example.com'
 const BASE = `https://${API_HOST}`
 const WD_HOST = 'vb-demo.team.workers.dev'
 const WD_BASE = `https://${WD_HOST}`
-const NEW = ['--env', 'demo', '--owner-email', OWNER]
+const NEW = ['--owner-email', OWNER]
 const WD = [...NEW, '--workers-dev']
-const MOVE = `vibase-server change-host --env demo --api-host ${API_HOST}`
+const MOVE = `vibase-server change-host --api-host ${API_HOST}`
 const BA = (base: string) => ({ AUTH_PROVIDER: 'better-auth', PUBLIC_BASE_URL: base, CORS_ALLOWED_ORIGINS: '' })
 const RECORD_WD = controlSettings({ worker: 'vb-demo', api_host: WD_HOST, workers_dev: true, vars: BA(WD_BASE) })
 const RECORD_CUSTOM = controlSettings({ vars: BA(BASE) })
@@ -94,8 +94,8 @@ async function expectRefused(s: SetupWorld, argv: string[], needles: string[], o
 
 describe('1. host flag rules (D12, P4, P6): the matrix', () => {
   it.each([
-    ['neither --api-host nor --workers-dev', NEW, ['--api-host', '--workers-dev']],
-    ['both flags', [...NEW, '--api-host', API_HOST, '--workers-dev'], ['exactly one']],
+    // [[DX956]]: the host is chosen at init; the folder's vibase.json holds it, and a flag that differs from it is refused.
+    ['both flags', [...NEW, '--api-host', API_HOST, '--workers-dev'], ['--workers-dev', 'api_host']],
     [
       'an --api-host under workers.dev',
       [...NEW, '--api-host', 'vb-demo.team.workers.dev'],
@@ -124,7 +124,7 @@ describe('1. host flag rules (D12, P4, P6): the matrix', () => {
     await expectRefused(
       s,
       [...NEW, '--api-host', 'api2.demo.invalid'],
-      ['vibase-server change-host --env demo --api-host api2.demo.invalid'],
+      ['vibase-server change-host --api-host api2.demo.invalid'],
     )
     expect(s.w.err.join('\n')).not.toContain('--change-host')
   })
@@ -133,7 +133,7 @@ describe('1. host flag rules (D12, P4, P6): the matrix', () => {
   })
   it.each([
     ['better-auth', WD],
-    ['none', ['--env', 'demo', '--auth', 'none', '--workers-dev']],
+    ['none', ['--auth', 'none', '--workers-dev']],
   ])('--workers-dev with %s is accepted and derives <worker>.<subdomain>.workers.dev', async (_n, argv) => {
     const s = world()
     expect(await run(s, [...argv, '--dry-run']), s.w.all()).toBe(0)
@@ -236,9 +236,7 @@ describe('2. the subdomain read, registration and preflight (D12, P3)', () => {
     expect(said).toContain("the account's workers.dev subdomain changed from old to team")
     expect(said).toContain('vibase-server does not follow a renamed subdomain')
     expect(said).toContain("rename the account's workers.dev subdomain back to old in the Cloudflare dashboard")
-    expect(said).toContain(
-      'or move to a custom domain with vibase-server change-host --env demo --api-host <custom host>',
-    )
+    expect(said).toContain('or move to a custom domain with vibase-server change-host --api-host <custom host>')
     expect(said).not.toContain('--change-host')
     expect(s.settings()).toBe(before)
     expect(s.writes()).toEqual([])
@@ -273,7 +271,7 @@ describe('3. the record, the generated config, status and upgrade (D12)', () => 
   })
   it('none: workers_dev true and no PUBLIC_BASE_URL', async () => {
     const s = world()
-    expect(await run(s, ['--env', 'demo', '--auth', 'none', '--workers-dev']), s.w.all()).toBe(0)
+    expect(await run(s, ['--auth', 'none', '--workers-dev']), s.w.all()).toBe(0)
     expect(settings(s).workers_dev).toBe(true)
     expect(settings(s).vars.PUBLIC_BASE_URL).toBeUndefined()
   })
@@ -292,7 +290,7 @@ describe('3. the record, the generated config, status and upgrade (D12)', () => 
       settings: validSettings({ worker: 'vb-demo', api_host: WD_HOST, workers_dev: true }),
       health: () => new Response(JSON.stringify({ ...HEALTH, version: '0.1.0' }), { status: 200 }),
     })
-    await runStatus(['--env', 'demo'], w.deps)
+    await runStatus([], w.deps)
     expect(w.out.join('\n')).toContain(`at ${WD_BASE}`)
     expect(w.fetchUrls.every((u) => u.startsWith(`${WD_BASE}/`))).toBe(true)
   })
@@ -302,7 +300,7 @@ describe('3. the record, the generated config, status and upgrade (D12)', () => 
       settings: validSettings({ worker: 'vb-demo', api_host: WD_HOST, workers_dev: true }),
       health: () => new Response(JSON.stringify({ ...HEALTH, version: '0.0.1' }), { status: 200 }),
     })
-    await runUpgrade(['--env', 'demo', '--dry-run'], w.deps)
+    await runUpgrade(['--dry-run'], w.deps)
     expect(w.out.join('\n')).toContain(WD_BASE)
     expect(w.fetchUrls.length).toBeGreaterThan(0)
     expect(w.fetchUrls.every((u) => u.startsWith(`${WD_BASE}/`))).toBe(true)
@@ -379,11 +377,14 @@ describe('5. setup does not move a host (OPS723 D7)', () => {
     ['a recorded instance given --workers-dev', () => recordedWorld(RECORD_CUSTOM), WD],
   ] as [string, () => SetupWorld, string[]][])(
     '--change-host on %s is refused (exit 2) before any call, naming change-host',
-    async (_n, make, argv) => {
+    async (n, make, argv) => {
       await expectRefused(
         make(),
         [...argv, '--change-host'],
-        ['--change-host', 'vibase-server change-host --env demo --api-host <host>'],
+        // A new instance is the init-written file: nothing is deployed to move.
+        n === 'a new instance'
+          ? ['--change-host', 'was written by init']
+          : ['--change-host', 'vibase-server change-host --api-host <host>'],
       )
     },
   )

@@ -1,8 +1,10 @@
 // [[OPS723]] cycle 1: `vibase-server change-host` (D6, D8; planner P1 to P3). Everything runs against the instance kit's simulated Cloudflare account (fake wrangler and fetch) with a real settings and
 // secrets file: no network, no account. The command opens no D1 (it never bootstraps), so no local database is needed.
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { runChangeHost } from './change-host.js'
+import { COMMIT_LINE } from './settings.js'
 import { ALL_MIGRATIONS, API_HOST, isWrite, setupWorld, type SetupWorld, type SetupWorldOptions } from './setup-kit.js'
 import { EMPTY_SCHEMA_FILE } from './schema-file.js'
 import { ext, extFile, healthOfModule, sha256, type HealthExt } from './schema-file-kit.js'
@@ -27,7 +29,7 @@ const BA = (base: string) => ({
   PUBLIC_BASE_URL: base,
   CORS_ALLOWED_ORIGINS: 'https://app.demo.invalid',
 })
-const ARGS = ['--env', 'demo', '--api-host', NEW]
+const ARGS = ['--api-host', NEW]
 const CONSEQUENCES = ['sign in again', 'vibase login', 'reconnect MCP']
 const GOOGLE = 'AUTH_GOOGLE_CLIENT_ID=gid-1.apps.googleusercontent.com\nAUTH_GOOGLE_CLIENT_SECRET=gsecret-0123456789\n'
 const SIGN_IN_URI = `${NEW_BASE}/auth/callback/google`
@@ -162,7 +164,10 @@ describe('1. the move, end to end', () => {
     expect(before).toContain(SIGN_IN_URI)
     expect(s.w.asked[0]!.wrangler).toBeLessThan(s.w.wrangler.length)
     expect(before).not.toContain(DNS_LINE)
-    expect(s.w.out.at(-1)).toBe(DNS_LINE)
+    // [[DX956]] D2: the record was rewritten, so the commit line is the last line, after the DNS line.
+    expect(s.w.out.at(-2)).toBe(DNS_LINE)
+    expect(s.w.out.at(-1)).toBe(COMMIT_LINE)
+    expect(readdirSync(join(s.w.config, 'vibase', 'instances')).filter((n) => n.endsWith('.json'))).toEqual([])
   })
 
   it.each([
@@ -211,7 +216,9 @@ describe('1. the move, end to end', () => {
     expect(deployConfig(s).routes).toEqual([{ pattern: NEW, custom_domain: true }])
     expect(healthReads(s)[0]).toBe(`https://${WD_HOST}/health`)
     expect(out(s)).not.toContain('may still be attached')
-    expect(s.w.out.at(-1)).toBe(DNS_LINE)
+    // [[DX956]] D2: the record was rewritten, so the commit line is the last line, after the DNS line.
+    expect(s.w.out.at(-2)).toBe(DNS_LINE)
+    expect(s.w.out.at(-1)).toBe(COMMIT_LINE)
   })
 
   it.each([[[]], [['--dry-run']]])(
@@ -219,9 +226,9 @@ describe('1. the move, end to end', () => {
     async (extra) => {
       const s = instance()
       const before = s.settings()
-      expect(await run(s, ['--env', 'demo', '--api-host', OLD, ...extra]), s.w.all()).toBe(0)
+      expect(await run(s, ['--api-host', OLD, ...extra]), s.w.all()).toBe(0)
       expect(out(s)).toMatch(/plan: nothing to do/)
-      expect(out(s)).toContain('vibase-server status --env demo')
+      expect(out(s)).toContain('vibase-server status')
       expect(s.w.fetchUrls).toEqual([])
       expect(s.w.wrangler).toEqual([])
       expect(s.settings()).toBe(before)
@@ -250,24 +257,33 @@ describe('1. the move, end to end', () => {
     expect(deploys(yes)).toHaveLength(1)
   })
 
-  it('--settings and --secrets-file name the files used', async () => {
+  it('--secrets-file names the secrets used; --env and --settings are refused (DX956 D11)', async () => {
     const s = instance({ sim: { ba: {} } })
-    const other = `${s.w.settingsPath}.moved.json`
-    writeFileSync(other, s.settings()!)
-    // With nothing at the default path, the fake account reads the Worker's vars from the generated config, as it does for any `--settings` run.
-    rmSync(s.w.settingsPath)
-    expect(await run(s, [...ARGS, '--settings', other, '--secrets-file', s.w.secretsPath]), s.w.all()).toBe(0)
-    expect(JSON.parse(readFileSync(other, 'utf8')).api_host).toBe(NEW)
-    expect(s.settings()).toBeNull()
+    const other = `${s.w.secretsPath}.moved`
+    writeFileSync(other, readFileSync(s.w.secretsPath, 'utf8'), { mode: 0o600 })
+    rmSync(s.w.secretsPath)
+    expect(await run(s, [...ARGS, '--secrets-file', other]), s.w.all()).toBe(0)
+    expect(settings(s).api_host).toBe(NEW)
+    for (const flag of [
+      ['--env', 'demo'],
+      ['--settings', s.w.settingsPath],
+    ]) {
+      const t = instance()
+      const before = t.settings()
+      expect(await run(t, [...ARGS, ...flag]), flag.join(' ')).toBe(2)
+      expect(t.w.err.join('\n')).toContain(`Unknown option '${flag[0]}'`)
+      expect(t.settings()).toBe(before)
+      expect(t.w.wrangler).toEqual([])
+    }
   })
 
   it('the command is registered: runInstance dispatches it and the help lists it', async () => {
     const s = instance()
     const lines: string[] = []
     const io = { stdout: (t: string) => void lines.push(t), stderr: (t: string) => void lines.push(t), env: {} }
-    expect(await runInstance(['change-host', '--env', 'demo'], io, s.w.pkg.dir, s.w.deps)).toBe(2)
+    expect(await runInstance(['change-host'], io, s.w.pkg.dir, s.w.deps)).toBe(2)
     expect(s.w.err.join('\n')).toContain('--api-host')
-    expect(INSTANCE_HELP).toContain('vibase-server change-host --env <name> --api-host <host> [--dry-run] [--yes]')
+    expect(INSTANCE_HELP).toContain('vibase-server change-host --api-host <host> [--dry-run] [--yes]')
   })
 })
 
@@ -279,51 +295,46 @@ describe('2. refusals, nothing written', () => {
     const pkg = m()
     return { sim: { deployed: { version: pkg.version, commit: pkg.commit, ...over } } }
   }
-  const NEXT_DEPLOY = ['vibase-server upgrade --env demo', 'redeploy']
-  const NEXT_SCHEMA = ['vibase-server redeploy --env demo --schema <path>']
-  const AGAIN = ['vibase-server change-host --env demo --api-host']
+  const NEXT_DEPLOY = ['vibase-server upgrade', 'redeploy']
+  const NEXT_SCHEMA = ['vibase-server redeploy']
+  const AGAIN = ['vibase-server change-host --api-host']
 
   /** name, world, argv, needles (the reason and the next command). */
   const CASES: [string, () => Options, string[], string[]][] = [
     // D6: the arguments and the record.
     [
-      'no --env',
+      '--env (gone: the folder names the instance)',
       () => ({}),
-      ['--api-host', NEW],
-      ['--env', 'vibase-server change-host --env <name> --api-host <host>'],
+      ['--env', 'demo', '--api-host', NEW],
+      ["Unknown option '--env'"],
     ],
-    [
-      'no --api-host',
-      () => ({}),
-      ['--env', 'demo'],
-      ['--api-host', 'vibase-server change-host --env <name> --api-host <host>'],
-    ],
-    ['a malformed host', () => ({}), ['--env', 'demo', '--api-host', 'https://x.invalid/'], ['bare host', ...AGAIN]],
-    ['a workers.dev target', () => ({}), ['--env', 'demo', '--api-host', WD_HOST], ['workers.dev', ...AGAIN]],
-    ['--workers-dev (no move back)', () => ({}), ['--env', 'demo', '--workers-dev'], ['not offered', ...AGAIN]],
+    ['no --api-host', () => ({}), [], ['--api-host', 'vibase-server change-host --api-host <host>']],
+    ['a malformed host', () => ({}), ['--api-host', 'https://x.invalid/'], ['bare host', ...AGAIN]],
+    ['a workers.dev target', () => ({}), ['--api-host', WD_HOST], ['workers.dev', ...AGAIN]],
+    ['--workers-dev (no move back)', () => ({}), ['--workers-dev'], ['not offered', ...AGAIN]],
     [
       'a Clerk record',
       () => ({ settings: RECORD({ vars: { AUTH_PROVIDER: 'clerk' } }) }),
       ARGS,
-      ['Clerk', 'vibase-server status --env demo'],
+      ['Clerk', 'vibase-server status'],
     ],
     [
       'a Clerk record given its recorded host',
       () => ({ settings: RECORD({ vars: { AUTH_PROVIDER: 'clerk' } }) }),
-      ['--env', 'demo', '--api-host', OLD],
-      ['Clerk', 'vibase-server status --env demo'],
+      ['--api-host', OLD],
+      ['Clerk', 'vibase-server status'],
     ],
     [
       'an init-written settings file',
-      () => ({ settings: { version: 1, env: 'demo', stage: 'init', api_host: OLD, auth: 'better-auth' } }),
+      () => ({ settings: { env: 'demo', stage: 'init', api_host: OLD, auth: 'better-auth' } }),
       ARGS,
-      ['not set up yet', 'vibase-server setup --env demo'],
+      ['not set up yet', 'vibase-server setup'],
     ],
     [
       'a record with no control_d1',
       () => ({ settings: noControlSettings({ vars: BA(OLD_BASE) }) }),
       ARGS,
-      ['control_d1 is missing', 'vibase-server setup --env demo'],
+      ['control_d1 is missing', 'vibase-server setup'],
     ],
     ['a host on no zone of the account', () => ({ sim: { zones: [] } }), ARGS, ['no zone', ...AGAIN]],
     // D8: the build gate.
@@ -334,12 +345,7 @@ describe('2. refusals, nothing written', () => {
       ARGS,
       ['9999999aaaa', ...NEXT_DEPLOY],
     ],
-    [
-      'a live Worker newer than the package',
-      () => deployedAs({ version: '99.0.0' }),
-      ARGS,
-      ['99.0.0', 'redeploy --env demo'],
-    ],
+    ['a live Worker newer than the package', () => deployedAs({ version: '99.0.0' }), ARGS, ['99.0.0', 'redeploy']],
     ['CRM migrations pending', () => ({ sim: { applied: ['0001_a.sql'] } }), ARGS, ['migrations', ...NEXT_DEPLOY]],
     [
       'control migrations pending',
@@ -348,36 +354,36 @@ describe('2. refusals, nothing written', () => {
       ['migrations', ...NEXT_DEPLOY],
     ],
     // D8: the schema gate.
-    ['a live schema with no recorded file', () => ({ live: LIVE }), ARGS, [DIGEST, ...NEXT_SCHEMA]],
+    ['a live schema with no schema file in the folder', () => ({ live: LIVE }), ARGS, [DIGEST, ...NEXT_SCHEMA]],
     [
-      'a recorded file whose digest differs',
-      () => ({ live: LIVE, settings: RECORD({ schema: extFile('other.json', ext.a()) }) }),
+      'a folder file whose digest differs',
+      () => ({ live: LIVE, folderSchema: ext.a() }),
       ARGS,
       [DIGEST, ...NEXT_SCHEMA],
     ],
     [
-      'a recorded file while the live Worker has none',
-      () => ({ settings: RECORD({ schema: extFile('a.json', ext.a()) }) }),
+      'a folder file while the live Worker has none',
+      () => ({ folderSchema: ext.a() }),
       ARGS,
       ['schema: live none', ...NEXT_SCHEMA],
     ],
     [
-      'a live schema file the Worker could not load (its digest the recorded file’s)',
+      'a live schema file the Worker could not load (its digest the folder file’s)',
       () => {
         const path = extFile('bad.json', ext.a())
         return {
           live: { digest: sha256(readFileSync(path)), error: 'schema_invalid' },
-          settings: RECORD({ schema: path }),
+          folderSchema: readFileSync(path, 'utf8'),
         }
       },
       ARGS,
       ['schema_invalid', ...NEXT_SCHEMA],
     ],
     [
-      'a recorded schema file that cannot be read',
-      () => ({ live: LIVE, settings: RECORD({ schema: '/nonexistent/vibase.schema.json' }) }),
+      'a schema file in the folder that cannot be read',
+      () => ({ live: LIVE, folderSchema: '{nope' }),
       ARGS,
-      ['/nonexistent/vibase.schema.json', ...NEXT_SCHEMA],
+      ['vibase.schema.json', ...NEXT_SCHEMA],
     ],
   ]
 
@@ -395,10 +401,11 @@ describe('2. refusals, nothing written', () => {
     })
   })
 
-  it('no settings file at all: exit 2', async () => {
+  it('no vibase.json in the folder or above: exit 2, naming the lookup', async () => {
     const s = instance()
-    expect(await run(s, ['--env', 'other', '--api-host', NEW])).toBe(2)
-    expect(s.w.err.join('\n')).toContain('no settings file')
+    rmSync(s.w.settingsPath)
+    expect(await run(s, ARGS)).toBe(2)
+    expect(s.w.err.join('\n')).toContain('no vibase.json in this folder or above')
     expect(s.w.wrangler).toEqual([])
   })
   it('an unknown flag is refused with the usage', async () => {
@@ -425,12 +432,12 @@ describe("3. the schema rule is upgrade's, not setup's (D8)", () => {
     expect(s.w.wrangler.filter((c) => c.args.includes('apply'))).toEqual([])
   }
 
-  it('a matching recorded file goes with the deploy, and /health must show its digest', async () => {
+  it('a matching folder file goes with the deploy, and /health must show its digest', async () => {
     const r = recorded()
-    const s = instance({ live: r.live, settings: RECORD({ schema: r.path }) })
+    const s = instance({ live: r.live, folderSchema: r.bytes })
     expect(await run(s), s.w.all()).toBe(0)
     expect(deploys(s)[0]!.staged!.module).toBe(r.bytes)
-    expect(settings(s).schema).toBe(r.path)
+    expect(settings(s)).not.toHaveProperty('schema')
     expect(out(s)).toContain(`schema: live ${sha256(r.bytes)}`)
     expectOnlyReads(s)
   })
@@ -450,12 +457,12 @@ describe("3. the schema rule is upgrade's, not setup's (D8)", () => {
     ['migrations behind', { migrations: { status: 'behind' } }],
   ])('a post-deploy /health with %s is exit 3, naming verify and status', async (_n, afterDeploy) => {
     const r = recorded()
-    const s = instance({ live: r.live, settings: RECORD({ schema: r.path }), afterDeploy })
+    const s = instance({ live: r.live, folderSchema: r.bytes, afterDeploy })
     expect(await run(s), s.w.all()).toBe(3)
     const err = s.w.err.join('\n')
     expect(err).toContain('verify failed')
     expect(err).toContain(`${NEW_BASE}/health`)
-    expect(err).toContain('vibase-server status --env demo')
+    expect(err).toContain('vibase-server status')
     expect(s.rows().map((x) => x.step)).not.toContain('verify')
     expect(settings(s).api_host).toBe(NEW)
   })
@@ -468,7 +475,7 @@ describe('4. partial states (P1)', () => {
     expect(await run(s), s.w.all()).toBe(3)
     expect(s.settings()).toBe(before)
     expect(s.w.err.join('\n')).toContain('deploy failed')
-    expect(s.w.err.join('\n')).toContain(`vibase-server change-host --env demo --api-host ${NEW}`)
+    expect(s.w.err.join('\n')).toContain(`vibase-server change-host --api-host ${NEW}`)
     expect(s.w.err.join('\n')).not.toContain('e2e-token-SECRET')
     reset(s)
     s.sim.failDeploy = false
@@ -483,8 +490,10 @@ describe('4. partial states (P1)', () => {
     expect(settings(s).api_host).toBe(NEW)
     const err = s.w.err.join('\n')
     expect(err).toContain(`custom domain ${NEW} is not attached`)
-    expect(err).toContain('vibase-server status --env demo')
-    expect(s.w.out.at(-1)).toBe(DNS_LINE)
+    expect(err).toContain('vibase-server status')
+    // [[DX956]] D2: the record was rewritten, so the commit line is the last line, after the DNS line.
+    expect(s.w.out.at(-2)).toBe(DNS_LINE)
+    expect(s.w.out.at(-1)).toBe(COMMIT_LINE)
     expect(out(s)).toContain('may still be attached')
     reset(s)
     expect(await run(s), s.w.all()).toBe(0)

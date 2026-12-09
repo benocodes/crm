@@ -13,6 +13,7 @@ import {
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { usage } from './errors.js'
+import { type FolderInstance, readFolderInstance } from './instance-file.js'
 import type { Deps } from './types.js'
 
 /** A connection by API key ([[API6]] D10). */
@@ -154,15 +155,55 @@ export function saveConfig(path: string, cfg: Config): void {
   }
 }
 
+export const isProfileName = (n: string | undefined): n is string => n !== undefined && PROFILE_NAME.test(n)
+const sameServer = (p: Profile, server: string) => {
+  try {
+    return serverOrigin(p.server) === server
+  } catch {
+    return false
+  }
+}
+
 /**
- * Settings precedence ([[API6]] D10): flags, then `VIBASE_SERVER` / `VIBASE_API_KEY` / `VIBASE_PROFILE`, then the profile.
+ * [[DX957]] D3: the machine profile for the folder's server: the one named the file's `env`, else the default, else the only
+ * match. `name` is undefined when none is chosen; `matches` lists every profile of that server.
+ */
+export function selectFolderProfile(
+  cfg: Config,
+  folder: FolderInstance,
+): { server: string; name?: string; matches: string[] } {
+  const server = serverOrigin(folder.server)
+  const matches = Object.keys(cfg.profiles).filter((n) => sameServer(cfg.profiles[n]!, server))
+  const def = cfg.default_profile ?? 'default'
+  const name = isProfileName(folder.env) && matches.includes(folder.env) ? folder.env : undefined
+  if (name) return { server, name, matches }
+  if (matches.includes(def)) return { server, name: def, matches }
+  return { server, name: matches.length === 1 ? matches[0] : undefined, matches }
+}
+
+/** The refusal for a folder whose instance has no single profile: ambiguous or none (exit 2), naming the file. */
+export function folderProfileRefusal(folder: FolderInstance, server: string, matches: string[]) {
+  return matches.length > 1
+    ? usage(
+        `${folder.path} names ${server}, and these profiles sign in to it: ${matches.join(', ')}: pass --profile <name> or set VIBASE_PROFILE`,
+        'ambiguous_profile',
+      )
+    : usage(
+        `no credential for ${server} (named by ${folder.path}): run \`vibase login\` in this folder (or \`--api-key\`), or set VIBASE_API_KEY`,
+        'no_credential',
+      )
+}
+
+/**
+ * Settings precedence ([[API6]] D10, [[DX957]] D2): `--server`, `VIBASE_SERVER`, an explicit profile (`--profile`, `VIBASE_PROFILE`),
+ * the instance folder's `vibase.json` (read only when none of those decided), then the default profile.
  * A key stored in a profile belongs to that profile's server and is not used for another one.
  */
 export function resolveConnection(
   cfg: Config,
   flags: { server?: string; profile?: string },
   env: Record<string, string | undefined>,
-  opts: { needKey: boolean },
+  opts: { needKey: boolean; cwd?: string },
 ): {
   server: string
   key?: string
@@ -170,6 +211,21 @@ export function resolveConnection(
   oauth?: OAuthProfile
 } {
   const explicit = flags.profile ?? (env.VIBASE_PROFILE || undefined)
+  const decided = flags.server ?? (env.VIBASE_SERVER || undefined) ?? explicit
+  const folder = decided === undefined ? readFolderInstance(opts.cwd ?? process.cwd()) : undefined
+  if (folder) {
+    const sel = selectFolderProfile(cfg, folder)
+    const envKey = env.VIBASE_API_KEY || undefined
+    const name = sel.name ?? (isProfileName(folder.env) ? folder.env : (cfg.default_profile ?? 'default'))
+    if (envKey) return { server: sel.server, key: envKey, profile: name }
+    if (!sel.name) {
+      if (opts.needKey) throw folderProfileRefusal(folder, sel.server, sel.matches)
+      return { server: sel.server, profile: name }
+    }
+    const got = credentialOf(sel.server, name, cfg.profiles[sel.name]!)
+    if (opts.needKey && !got.key) throw folderProfileRefusal(folder, sel.server, [])
+    return got
+  }
   const name = profileName(explicit ?? cfg.default_profile ?? 'default')
   const profile = Object.hasOwn(cfg.profiles, name) ? cfg.profiles[name] : undefined
   if (flags.profile !== undefined && !profile)
@@ -196,4 +252,15 @@ export function resolveConnection(
       'no_credential',
     )
   return { server, key, profile: name, oauth }
+}
+
+function credentialOf(
+  server: string,
+  name: string,
+  profile: Profile,
+): { server: string; key?: string; profile: string; oauth?: OAuthProfile } {
+  if (profile.kind === 'api_key') return { server, key: profile.api_key, profile: name }
+  return profile.access_token !== ''
+    ? { server, key: profile.access_token, profile: name, oauth: profile }
+    : { server, profile: name }
 }

@@ -141,7 +141,7 @@ describe('the card’s states (UI828 D3, group 1)', () => {
     show(rig({ GET: ok(keysMissingView()) }))
     const region = await loadedCard()
     const alert = within(region).getByRole('alert')
-    for (const text of ['CREDENTIALS_KEY', 'OAUTH_STATE_SECRET', 'vibase-server upgrade --env <env>'])
+    for (const text of ['CREDENTIALS_KEY', 'OAUTH_STATE_SECRET', 'vibase-server upgrade'])
       expect(alert.textContent).toContain(text)
     expect(rows(region)).toBeNull()
     expect(region.textContent).not.toContain(NONE_YET)
@@ -396,7 +396,7 @@ describe('Remove on the row (UI828 D5, group 4: CHN749 P4, 749.1, 749.10)', () =
 
   it.each([
     ['set_by_deployment', deploymentView(), 'Set by the deployment'],
-    ['instance_keys_missing', keysMissingView(), 'vibase-server upgrade --env <env>'],
+    ['instance_keys_missing', keysMissingView(), 'vibase-server upgrade'],
   ])('409 %s: the server’s words in the card, and the view is read again', async (code, next, text) => {
     const r = rig({ GET: [ok(configuredView()), ok(next)], DELETE: refusal(409, code) })
     show(r)

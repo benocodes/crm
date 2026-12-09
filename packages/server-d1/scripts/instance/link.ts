@@ -1,7 +1,8 @@
-// `vibase-server link --worker <name>` ([[OPS732]] D1 to D7, D11): reads a live Vibase Worker and writes the two local files every other command reads, the settings file and, when it is missing,
-// the secrets file. It changes nothing remote: Cloudflare API GETs, one `/health` GET and the two deployment-marker SELECTs through the package's own wrangler on a generated config.
+// `vibase-server link --worker <name>` ([[OPS732]] D1 to D7, D11): reads a live Vibase Worker and writes what every other command reads: `vibase.json` (and the `--schema` file as `vibase.schema.json`) in the current folder ([[DX956]] interim, until `init --worker`) and, when it is missing,
+// the machine's secrets file. It changes nothing remote: Cloudflare API GETs, one `/health` GET and the two deployment-marker SELECTs through the package's own wrangler on a generated config.
 // Exit 0: written, dry run complete, or declined; 2: refused, nothing written; 3: a write began and failed.
 import { lstatSync, readFileSync } from 'node:fs'
+import { FOLDER_SCHEMA_FILE } from './folder.js'
 import { dirname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { parse } from 'jsonc-parser'
@@ -37,7 +38,7 @@ import {
 } from './schema-file.js'
 import { shellWord } from './shell-word.js'
 import { defaultSecretsPath, loadSecrets, type Secrets } from './secrets.js'
-import { createFileExclusive, defaultSettingsPath, parseSettings } from './settings.js'
+import { createFileExclusive, parseSettings, SETTINGS_FILE } from './settings.js'
 import { InstanceRefusal, isRefusal, type InstanceDeps, type InstanceSettings } from './types.js'
 
 const EXIT_DONE = 0
@@ -45,7 +46,7 @@ const EXIT_REFUSED = 2
 const EXIT_FAILED = 3
 
 const USAGE =
-  'usage: vibase-server link --worker <name> [--env <name>] [--schema <path>] [--dry-run] [--yes] [--settings <path>] [--secrets-file <path>]'
+  'usage: vibase-server link --worker <name> [--env <name>] [--schema <path>] [--dry-run] [--yes] [--secrets-file <path>]'
 const WORKER_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
 const SCRIPTS = 'Account / Workers Scripts / Edit'
 const D1 = 'Account / D1 / Edit'
@@ -57,7 +58,6 @@ interface Flags {
   worker: string
   env?: string
   schema?: string
-  settings?: string
   secretsFile?: string
   dryRun: boolean
   yes: boolean
@@ -74,7 +74,6 @@ function parseFlags(argv: string[]): Flags {
         worker: { type: 'string' },
         env: { type: 'string' },
         schema: { type: 'string' },
-        settings: { type: 'string' },
         'secrets-file': { type: 'string' },
         'dry-run': { type: 'boolean' },
         yes: { type: 'boolean', short: 'y' },
@@ -96,7 +95,6 @@ function parseFlags(argv: string[]): Flags {
     worker,
     env,
     schema: str('schema'),
-    settings: str('settings'),
     secretsFile: str('secrets-file'),
     dryRun: v['dry-run'] === true,
     yes: v.yes === true,
@@ -117,7 +115,22 @@ function present(path: string): boolean {
 function refuseExistingSettings(path: string): void {
   if (present(path))
     throw new InstanceRefusal(
-      `${path} already exists, and link never overwrites a settings file: move it aside or pass --settings <path>`,
+      `${path} already exists, and link never overwrites a settings file: run it in a folder without a ${SETTINGS_FILE}, or move the file aside`,
+    )
+}
+
+/** [[DX956]] D4 (interim): `--schema` is copied into the folder as `vibase.schema.json`; a different file already there is never overwritten. */
+function refuseDifferentSchemaFile(path: string, bytes: Buffer): void {
+  if (!present(path)) return
+  let same = false
+  try {
+    same = readFileSync(path).equals(bytes)
+  } catch {
+    same = false
+  }
+  if (!same)
+    throw new InstanceRefusal(
+      `${path} already exists with other content, and link never overwrites it: move it aside, or drop --schema to keep it`,
     )
 }
 
@@ -223,7 +236,6 @@ async function readWorker(worker: string, creds: Credentials, secrets: Secrets, 
   const crons = await cf(SCRIPTS, secrets, () => readSchedules(creds, worker, f))
   return {
     record: {
-      version: 1,
       worker,
       api_host,
       ...(workersDev ? { workers_dev: true } : {}),
@@ -241,12 +253,10 @@ async function readWorker(worker: string, creds: Credentials, secrets: Secrets, 
 }
 
 /** The record in the order `setup` writes it. */
-const recordOf = (env: string, { version, ...rest }: Found['record'], schema?: string): InstanceSettings => ({
-  version,
+const recordOf = (env: string, rest: Found['record']): InstanceSettings => ({
   env,
   ...rest,
   jobs_workflow: rest.jobs_workflow ?? { name: jobsWorkflowName(env) },
-  ...(schema === undefined ? {} : { schema }),
 })
 
 /** D3 "Markers", D5: the two deployment markers, read through a config generated from the candidate record. */
@@ -401,12 +411,14 @@ async function link(argv: string[], deps: InstanceDeps): Promise<number> {
   const flags = parseFlags(argv)
   const manifest = readRelease(deps.packageDir)
   if (manifest === null) throw new InstanceRefusal(noReleaseJson(deps.packageDir))
-  const settingsAt = (env: string) => flags.settings ?? defaultSettingsPath(deps.env, deps.homedir, env)
+  // [[DX956]] interim: the current folder only (no walking up); `init --worker` replaces this in the next cycle.
+  const settingsPath = join(deps.cwd, SETTINGS_FILE)
+  const schemaPath = join(deps.cwd, FOLDER_SCHEMA_FILE)
   const secretsAt = (env: string) => flags.secretsFile ?? defaultSecretsPath(deps.env, deps.homedir, env)
   // Refused before any read when the flags already name the file; otherwise once the marker names the env.
-  if (flags.settings !== undefined) refuseExistingSettings(flags.settings)
-  else if (flags.env !== undefined) refuseExistingSettings(settingsAt(flags.env))
+  refuseExistingSettings(settingsPath)
   const schema = flags.schema === undefined ? null : loadSchemaFile(flags.schema)
+  if (schema !== null) refuseDifferentSchemaFile(schemaPath, schema.bytes)
   const knownSecrets = flags.secretsFile ?? (flags.env === undefined ? undefined : secretsAt(flags.env))
   let secrets = loadCredentials(knownSecrets, deps)
   const creds: Credentials = { accountId: secrets.CLOUDFLARE_ACCOUNT_ID, apiToken: secrets.CLOUDFLARE_API_TOKEN }
@@ -415,20 +427,18 @@ async function link(argv: string[], deps: InstanceDeps): Promise<number> {
   // The env is not known yet; the generated config only uses it in its refusals.
   const marker = readMarkers(recordOf(flags.env ?? flags.worker, found.record), secrets, deps)
   const { env, found: how } = resolveEnv(marker, flags.env)
-  const settingsPath = settingsAt(env)
-  refuseExistingSettings(settingsPath)
   const secretsPath = secretsAt(env)
   const keepSecrets = present(secretsPath)
   // A default secrets file found only now is held to the same rules (mode 600); the environment still comes first.
-  if (keepSecrets) secrets = loadSecrets(secretsPath, deps.env, env)
+  if (keepSecrets) secrets = loadSecrets(secretsPath, deps.env)
 
   const health = await readLiveHealth(found.record.api_host, deps)
   const schemaNote = checkSchema(health.schemaFile, schema)
   // [[OPS732]] D10: the instance may be one a connected Git repository deploys; the first deploy that passes says so, once.
-  const record = { ...recordOf(env, found.record, schema?.path), repo_notice: true }
+  const record = { ...recordOf(env, found.record), repo_notice: true }
   const text = `${JSON.stringify(record, null, 2)}\n`
   // What the other commands will load: a value they would refuse is refused now, before anything is written.
-  parseSettings(text, env, settingsPath)
+  parseSettings(text, settingsPath)
 
   const names = (n: string[]) => (n.length === 0 ? 'none' : n.join(', '))
   deps.out(`worker: ${record.worker}`)
@@ -453,17 +463,15 @@ async function link(argv: string[], deps: InstanceDeps): Promise<number> {
     'repo_notice: recorded; the first upgrade or redeploy that passes prints a one-time note about a connected Git repository',
   )
   deps.out(`will write ${settingsPath}`)
+  if (schema !== null) deps.out(`will write ${schemaPath} (a copy of ${schema.path})`)
   deps.out(
     keepSecrets
       ? `secrets file: ${secretsPath} exists and is left as it is`
       : `will write ${secretsPath} (mode 600): CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN`,
   )
   const nextSteps = () => {
-    const paths = [
-      ...(flags.settings === undefined ? [] : ['--settings', shellWord(flags.settings)]),
-      ...(flags.secretsFile === undefined ? [] : ['--secrets-file', shellWord(flags.secretsFile)]),
-    ]
-    const command = (name: string) => `  ${['vibase-server', name, '--env', env, ...paths].join(' ')}`
+    const paths = [...(flags.secretsFile === undefined ? [] : ['--secrets-file', shellWord(flags.secretsFile)])]
+    const command = (name: string) => `  ${['vibase-server', name, ...paths].join(' ')}`
     deps.out('next:')
     deps.out(command('status'))
     deps.out(`${command('upgrade')}   (or redeploy, to deploy this package's build whatever is live)`)
@@ -481,6 +489,10 @@ async function link(argv: string[], deps: InstanceDeps): Promise<number> {
   if (!keepSecrets) {
     writing(secretsPath, secrets, () => createSecretsFile(secretsPath, secretsText(env, secrets), undefined, 'link'))
     deps.out(`wrote ${secretsPath} (mode 600)`)
+  }
+  if (schema !== null && !present(schemaPath)) {
+    writing(schemaPath, secrets, () => createFileExclusive(schemaPath, schema.bytes.toString('utf8')))
+    deps.out(`wrote ${schemaPath}`)
   }
   writing(settingsPath, secrets, () => createFileExclusive(settingsPath, text))
   deps.out(`wrote ${settingsPath}`)

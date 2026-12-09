@@ -46,12 +46,12 @@ vibase-server link --worker vb-mycompany
 
 It prints the host, the databases, the bucket, the variable and secret names, the live version and the files it would write, then asks `proceed? [Y/n]` (`--yes` skips the question). It writes:
 
-- the settings file, `~/.config/vibase/instances/<name>.json` (`$XDG_CONFIG_HOME` replaces `~/.config` when set). It never overwrites one: move an old file aside, or pass `--settings <path>`.
+- `vibase.json` in the current folder (and `--schema <path>` is copied in as `vibase.schema.json`). It never overwrites one: run it in a folder that has none.
 - the secrets file, `<name>.env` beside it, mode 600, only when there is none. It holds the two Cloudflare values and nothing else. An existing secrets file is left as it is.
 
 The instance's name (`<name>`) comes from the instance itself. A [Clerk](/deployment/clerk/) instance does not record it, so pass `--env <name>` there.
 
-If you still have the secrets file, you do not need to export the two values: name the file with `--secrets-file <path>`, or, when it is at its usual path, give the instance's name with `--env <name>`. A value set in the environment takes precedence over the file.
+If you still have the secrets file, you do not need to export the two values: name the file with `--secrets-file <path>`, or, when it is at its usual path, give the instance's name with `--env <name>` (`link` and `init` are the two commands that still take it). A value set in the environment takes precedence over the file.
 
 `link` cannot read the values of the Worker's secrets and changes none of them. Upgrading does not need them on your machine.
 
@@ -72,8 +72,8 @@ A refusal writes nothing and says why. For example: the Worker is not a Vibase W
 ## Next
 
 ```bash
-vibase-server status --env mycompany
-vibase-server upgrade --env mycompany
+vibase-server status
+vibase-server upgrade
 ```
 
 See [upgrade, redeploy and roll back](/deployment/upgrade/). To get an owner back in, see [recover the owner](/deployment/recover-owner/).

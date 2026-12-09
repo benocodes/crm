@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { run } from '../cli.js'
@@ -28,6 +28,9 @@ export function rig(opts: {
   stdinTTY?: boolean
 }) {
   const dir = mkdtempSync(join(tmpdir(), 'vibase-cli-'))
+  // [[DX957]] D1: an empty working directory by default, so a `vibase.json` above the developer's checkout cannot change a suite.
+  const emptyCwd = join(dir, 'cwd')
+  mkdirSync(emptyCwd)
   const seen: Seen[] = []
   // Like the real fetch: a 3xx is an error under redirect 'error', and is followed (headers kept, as a hostile server would hope) otherwise.
   const fetchImpl = (async (input: any, init?: any) => {
@@ -88,7 +91,7 @@ export function rig(opts: {
       homedir: dir,
       version: '0.0.0-test',
       signal: over.signal,
-      ...(over.cwd ? { cwd: over.cwd } : {}),
+      cwd: over.cwd ?? emptyCwd,
     }
     const code = await run(argv, deps)
     const bytes = Buffer.concat(out.map((c) => (typeof c === 'string' ? Buffer.from(c) : Buffer.from(c))))

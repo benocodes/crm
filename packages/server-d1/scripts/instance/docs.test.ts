@@ -1,9 +1,11 @@
 // [[OPS237]] D20, P4: the two pages of the docs site tell the truth about the programs. Every `vibase-server` line names a subcommand and only flags the shipped
 // parsers accept (asked of the parsers themselves, one flag at a time, not a hand list); every `vibase` line names a real client command (the commands derived
 // from the API's own OpenAPI documents, plus the hand commands of the client's help); the tarball names are D2's; the repo-script path is under "From source".
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { createApp, openApiPath, SURFACES } from '@vibase/api'
 import { deriveCommands, RESERVED_FLAGS, mergeDocuments } from '../../../cli/src/derive.js'
 import { GLOBAL_FLAGS, HAND_COMMANDS } from '../../../cli/src/help.js'
@@ -11,7 +13,7 @@ import { runInstance } from './main.js'
 import { NO_EMAIL_STATEMENT } from '../setup/verify-better-auth.js'
 import { INSTANCE_HELP } from './main.js'
 import { serverHelpProblems } from '../../../release/src/help-assertions.js'
-import { parseInstanceSetupArgs } from './setup-args.js'
+import { checkSetupFlags } from './setup-args.js'
 import { parseSchemaFile } from '../../../api/src/custom/schema-file.js'
 
 const DOCS = fileURLToPath(new URL('../../../docs/src/content/docs/', import.meta.url))
@@ -76,6 +78,11 @@ const SERVER_COMMANDS = [
   'change-host',
   'button-install',
 ]
+// [[DX956]] D6: a command outside a folder is refused before its parser runs, so the probe runs in a folder (its `vibase.json` is never read: the parser judges the flag first) that counts as the running package's own copy.
+const PROBE_PACKAGE = '/nonexistent-package-dir'
+const probeFolder = mkdtempSync(join(tmpdir(), 'dx961-probe-'))
+writeFileSync(join(probeFolder, 'vibase.json'), '{}')
+afterAll(() => rmSync(probeFolder, { recursive: true, force: true }))
 const probes = new Map<string, Promise<boolean>>()
 /** Does the shipped program accept this flag for this command? Asked of its own parser: the flag alone, and only "Unknown option" counts as no. */
 function accepts(command: string, flag: string): Promise<boolean> {
@@ -86,7 +93,7 @@ function accepts(command: string, flag: string): Promise<boolean> {
       (async () => {
         if (command === 'setup') {
           try {
-            parseInstanceSetupArgs([flag])
+            checkSetupFlags([flag])
           } catch (e) {
             return !/Unknown option/.test(e instanceof Error ? e.message : '')
           }
@@ -96,7 +103,8 @@ function accepts(command: string, flag: string): Promise<boolean> {
         await runInstance(
           [command, flag],
           { stdout: () => {}, stderr: (t) => void err.push(t), env: {} },
-          '/nonexistent-package-dir',
+          PROBE_PACKAGE,
+          { cwd: probeFolder, folderPackageDir: () => PROBE_PACKAGE },
         )
         return !/Unknown option/.test(err.join(''))
       })(),
@@ -236,7 +244,7 @@ describe('the docs name only what the programs have (D20, P4)', () => {
   it('the install is the registry form on Deploy Vibase and the tarball form, checked against SHA256SUMS, on its own page; the other pages cover the rest', () => {
     const s = page('deployment/self-hosting')
     expect(s).toMatch(/^npm install -g @vibase\/server-d1$/m)
-    expect(s).toMatch(/vibase-server setup --env \S+\n/)
+    expect(s).toMatch(/vibase-server setup\n/)
     expect(s).toMatch(/--dry-run/)
     const t = page('deployment/release-tarball')
     expect(t).toContain('npm install -g ./vibase-server-d1-<version>.tgz')
@@ -291,7 +299,7 @@ const FREE_PLAN = ["exceed the Free plan's 10 ms CPU limit", 'has not been measu
 const has = (md: string, text: string) =>
   md.replace(/\s+/g, ' ').toLowerCase().includes(text.replace(/\s+/g, ' ').toLowerCase())
 const setupLines = (md: string) =>
-  shellLines(md).filter((l) => / setup(:remote)? /.test(l.line) || /setup:remote/.test(l.line))
+  shellLines(md).filter((l) => / setup(:remote)?( |$)/.test(l.line) || /setup:remote/.test(l.line))
 const NON_CLERK = () => deployment().filter((d) => d.name !== 'deployment/clerk')
 
 describe('the docs agree with the program on Better Auth (OPS306 D13)', () => {
@@ -328,7 +336,7 @@ describe('the docs agree with the program on Better Auth (OPS306 D13)', () => {
   })
   it('the recover-owner page gives the command and says what it prints once (OPS307 D13)', () => {
     const body = page('deployment/recover-owner')
-    expect(body).toContain('owner-reset --env <name>')
+    expect(body).toContain('owner-reset --dry-run')
     expect(body).toMatch(/--email/)
     expect(has(body, 'reset link')).toBe(true)
     expect(has(body, 'invitation')).toBe(true)
@@ -362,39 +370,39 @@ describe('the docs and help agree with the program on workers.dev (OPS308 D13)',
   const SERVER_USAGE = '[--api-host <host> | --workers-dev]'
   it("the domains page has the no-domain path with --workers-dev, the registration flag as the operator's one-time step, and the move section with its consequences", () => {
     const md = page('deployment/domains')
-    expect(md).toMatch(/vibase-server setup --env \S+ --workers-dev /)
+    expect(md).toMatch(/vibase-server setup --workers-dev /)
     expect(has(md, '--register-workers-subdomain')).toBe(true)
     expect(has(md, 'one-time')).toBe(true)
     const heads = [...md.matchAll(/^##\s+(.*)$/gm)].map((m) => m[1]!)
     expect(heads.some((h) => /move to a custom domain/i.test(h))).toBe(true)
     const body = md.split(/^##\s+Move to a custom domain.*$/im)[1] ?? ''
-    expect(body).toMatch(/vibase-server change-host --env \S+ --api-host \S+/)
+    expect(body).toMatch(/vibase-server change-host --api-host \S+/)
     for (const w of ['sign in again', 'vibase login', 'reconnect', 'redirect URI']) expect(has(body, w), w).toBe(true)
     expect(body.length).toBeGreaterThan(0)
   })
   it("both usage lines and the setup:remote header name the pair; release:check's help assertion requires it and sees an edited line", () => {
-    expect(INSTANCE_HELP).toContain(`vibase-server setup --env <name> ${SERVER_USAGE}`)
+    expect(INSTANCE_HELP).toContain(`vibase-server setup ${SERVER_USAGE}`)
     expect(read('../setup-remote.ts')).toContain(USAGE)
     expect(serverHelpProblems(INSTANCE_HELP)).toEqual([])
-    expect(serverHelpProblems(INSTANCE_HELP.replace(SERVER_USAGE, '--api-host <host>'))).toEqual([
-      `setup --env <name> ${SERVER_USAGE} ... [--dry-run] [--yes]`,
-    ])
-    expect(serverHelpProblems(INSTANCE_HELP.replace('settings file and secrets file', 'secrets file'))).toEqual([
-      'init writes the settings file and the secrets file',
-    ])
+    expect(
+      serverHelpProblems(
+        INSTANCE_HELP.replace(`vibase-server setup ${SERVER_USAGE}`, 'vibase-server setup --api-host <host>'),
+      ),
+    ).toEqual([`setup ${SERVER_USAGE} ... [--dry-run] [--yes]`])
+    expect(
+      serverHelpProblems(INSTANCE_HELP.replace('vibase.json and an empty vibase.schema.json', 'secrets file')),
+    ).toEqual(['init writes vibase.json, the empty schema file and the secrets file'])
   })
-  it('OPS487 D8: release:check needs both `upgrade --env <name> [--dry-run]` and `redeploy --env <name> [--dry-run]`, and rejects an `upgrade ... [--rollback]` line', () => {
+  it('OPS487 D8: release:check needs both `upgrade [--dry-run]` and `redeploy [--dry-run]`, and rejects an `upgrade ... [--rollback]` line', () => {
     expect(serverHelpProblems(INSTANCE_HELP)).toEqual([])
-    expect(serverHelpProblems(INSTANCE_HELP.replace('vibase-server redeploy --env <name> [--dry-run]', 'x'))).toEqual([
+    expect(serverHelpProblems(INSTANCE_HELP.replace('vibase-server redeploy [--dry-run]', 'x'))).toEqual([
       'redeploy [--dry-run] [--yes] [--schema <path>]',
     ])
-    expect(serverHelpProblems(INSTANCE_HELP.replace('vibase-server upgrade --env <name> [--dry-run]', 'x'))).toEqual([
+    expect(serverHelpProblems(INSTANCE_HELP.replace('vibase-server upgrade [--dry-run]', 'x'))).toEqual([
       'upgrade [--dry-run] [--yes] (no --rollback)',
     ])
     expect(
-      serverHelpProblems(
-        INSTANCE_HELP.replace('upgrade --env <name> [--dry-run]', 'upgrade --env <name> [--dry-run] [--rollback]'),
-      ),
+      serverHelpProblems(INSTANCE_HELP.replace('upgrade [--dry-run]', 'upgrade [--dry-run] [--rollback]')),
     ).toEqual(['upgrade [--dry-run] [--yes] (no --rollback)'])
   })
   it('the setup usage line of the program (printed on a refusal) names the pair', async () => {
@@ -464,7 +472,7 @@ describe('OPS494 D8: init in the help and the docs', () => {
     [
       'the server README template',
       () => read('../../../release/templates/server-d1-README.md'),
-      /vibase-server init --env/,
+      /^vibase-server init$/m,
     ],
     ['self-hosting', () => page('deployment/self-hosting'), /^vibase-server init$/m],
     ['manual-setup', () => page('deployment/manual-setup'), /vibase-server init --env/],
@@ -484,25 +492,25 @@ describe('OPS494 D8: init in the help and the docs', () => {
 
 // [[OPS501]] D7: init writes the settings file, and the short form is what the docs and the help show next.
 describe('OPS501 D7: the short form in the help and the docs', () => {
-  it('the help: init says it writes both files and setup needs only --env after it; at most five init lines', () => {
+  it('the help: init says it writes the folder files and the secrets file, and setup reads vibase.json after it; at most five init lines', () => {
     const lines = INSTANCE_HELP.split('\n')
     const at = lines.findIndex((l) => l.startsWith('  vibase-server init'))
     let end = at
     while (lines[end] !== '') end++
     expect(end - at).toBeLessThanOrEqual(5)
-    expect(lines.slice(at, end).join('\n')).toMatch(/settings file and secrets file/)
-    expect(lines.slice(at, end).join('\n')).toMatch(/setup then needs only --env/)
+    expect(lines.slice(at, end).join('\n')).toMatch(/vibase\.json and an empty vibase\.schema\.json.*secrets file/s)
+    expect(lines.slice(at, end).join('\n')).toMatch(/setup then reads host, provider and owner email from vibase\.json/)
   })
   it('the server README template: the setup line is the short form and the init paragraph names the settings file', () => {
     const md = read('../../../release/templates/server-d1-README.md')
-    expect(md).toMatch(/setup --env <name> \[--dry-run\]\n/)
-    expect(md).toMatch(/writes the settings file \(the API host, the auth provider and the owner email/)
+    expect(md).toMatch(/\nvibase-server setup \[--dry-run\]\n/)
+    expect(md).toMatch(/writes `vibase\.json` \(the API host, the auth provider and the owner email/)
   })
-  it('self-hosting: init writes the settings file and the secrets file; manual-setup says `setup --env mycompany` is the whole command after it', () => {
+  it("self-hosting: init writes vibase.json into the folder and the secrets file; manual-setup says the host, provider and owner email come from the folder's vibase.json", () => {
     const md = page('deployment/self-hosting')
-    expect(md).toMatch(/writes two files outside the package/)
-    expect(md).toMatch(/the settings file \(.*\) and the secrets file/)
-    expect(page('deployment/manual-setup')).toMatch(/`setup --env mycompany` is the whole command/)
+    expect(md).toMatch(/writes `vibase\.json` \(and an empty `vibase\.schema\.json`\) into the current folder/)
+    expect(md).toMatch(/the secrets file \(.*\)/)
+    expect(page('deployment/manual-setup')).toMatch(/come from that file/)
   })
   const RECIPE = '../../../../knowledge/recipes/deploy-a-new-instance.md'
   it.skipIf(!existsSync(fileURLToPath(new URL(RECIPE, import.meta.url))))(
@@ -556,7 +564,7 @@ describe('OPS757: setup installs only, in the docs', () => {
   it('no doc line or sentence gives vibase-server setup the --change-host flag; change-host is the command', () => {
     for (const { name, md } of everything())
       for (const m of md.matchAll(/vibase-server setup[^\n`]*--change-host/g)) expect.fail(`${name}: ${m[0]}`)
-    expect(page('deployment/domains')).toMatch(/vibase-server change-host --env mycompany --api-host/)
+    expect(page('deployment/domains')).toMatch(/vibase-server change-host --api-host/)
   })
   it('mutation: a changed line given the refused flag is an offender (the scan sees it)', () => {
     expect('vibase-server setup --env a --api-host b --change-host').toMatch(/vibase-server setup[^\n`]*--change-host/)

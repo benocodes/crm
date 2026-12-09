@@ -1,10 +1,20 @@
-// `vibase-server init` ([[OPS494]]): asks for (or takes as flags) the instance's name, host, owner email, auth and email providers, then writes its settings file and its secrets file: generated
-// secrets in, an empty line for every value only the person can supply, never overwritten. Local only: nothing here touches Cloudflare, Google or Clerk.
+// `vibase-server init` ([[OPS494]], [[DX956]] D7 to D10): in an empty folder, asks for (or takes as flags) the instance's name, host, owner email, auth and email providers, then writes the machine secrets file (generated
+// secrets in, an empty line for every value only the person can supply, never overwritten), `vibase.json`, an empty `vibase.schema.json`, `.gitignore` and `package.json` (the exact pin), and installs.
+// `--from <env>` moves an instance this machine manages into the folder; in a Vibase folder (a clone) it sets up this machine. Local only: nothing here touches Cloudflare, Google or Clerk, and it never runs git.
 import * as fs from 'node:fs'
-import { dirname } from 'node:path'
+import { basename, join } from 'node:path'
+import { agentFilesToWrite } from './agent-files.js'
+import { folderConflicts } from './empty-folder.js'
+import { FOLDER_SCHEMA_FILE } from './folder.js'
+import { folderPackageName, isVibaseFolder, writeFolderBasics, PACKAGE_JSON } from './folder-package.js'
+import { setUpThisMachine } from './init-existing.js'
+import { moveInto } from './init-from.js'
+import { EXIT_DONE, EXIT_REFUSED, installFolder, nextLines, pinFor } from './init-install.js'
+import { getPkgManager } from './package-manager.js'
+import { createSecretsFile } from './secrets-file.js'
+import { EMPTY_SCHEMA_FILE } from './schema-file.js'
 import { parseArgs } from 'node:util'
 import { CALLBACK_PATH, isValidPushVar } from '@vibase/api'
-import { RemoteRefusal } from '../remote.js'
 import {
   apiHostProblem,
   authProblem,
@@ -17,17 +27,16 @@ import { newAuthSecret, type AuthProvider } from '../setup/better-auth.js'
 import { newInstanceKey } from '../setup/instance-keys.js'
 import { ABORT_LINE, confirmProceed } from './prompt.js'
 import { defaultSecretsPath } from './secrets.js'
-import { defaultSettingsPath, initSettingsText, loadAnySettings, writeFileAtomic } from './settings.js'
+import { createFileExclusive, initSettingsText, SETTINGS_FILE } from './settings.js'
 import { InstanceRefusal, isRefusal, type InstanceDeps } from './types.js'
 
 export const USAGE =
-  'usage: vibase-server init [--env <name>] [--api-host <host>] [--owner-email <email>] [--auth better-auth|clerk|none] [--email gmail|none] [--gcp-project <id>] [--secrets-file <path>] [--yes]'
-const EXIT_DONE = 0
-const EXIT_REFUSED = 2
+  'usage: vibase-server init [--env <name>] [--api-host <host> | --workers-dev] [--owner-email <email>] [--auth better-auth|clerk|none] [--email gmail|none] [--gcp-project <id>] [--package <spec>] [--secrets-file <path>] [--yes]  |  init --from <env> [--package <spec>] [--yes]'
 
 export interface InitInputs {
   env: string
-  apiHost: string
+  /** `null`: `--workers-dev`, the host derived at setup. */
+  apiHost: string | null
   ownerEmail?: string
   auth: AuthProvider
   gmail: boolean
@@ -51,37 +60,7 @@ function envLengthProblem(env: string): string | null {
   }
 }
 
-/** The file ops `createSecretsFile` uses; a test swaps one to make a write fail. */
-export type FileOps = Pick<
-  typeof fs,
-  'mkdirSync' | 'openSync' | 'writeSync' | 'fchmodSync' | 'closeSync' | 'unlinkSync'
->
-
-/** Creates the file exclusively at mode 600 (its parent, when missing, at 700). A write that fails part-way removes the file; a file that exists is never opened for writing. */
-export function createSecretsFile(path: string, text: string, ops: FileOps = fs, command = 'init'): void {
-  ops.mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-  let fd: number
-  try {
-    fd = ops.openSync(path, 'wx', 0o600)
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'EEXIST')
-      throw new InstanceRefusal(`${path} already exists: edit it instead (${command} never overwrites a file)`)
-    throw e
-  }
-  try {
-    ops.fchmodSync(fd, 0o600)
-    ops.writeSync(fd, text)
-  } catch (e) {
-    try {
-      ops.closeSync(fd)
-    } catch {}
-    try {
-      ops.unlinkSync(path)
-    } catch {}
-    throw e
-  }
-  ops.closeSync(fd)
-}
+export { createSecretsFile, type FileOps } from './secrets-file.js'
 
 export interface Generated {
   authSecret: string
@@ -96,8 +75,9 @@ export const generate = (): Generated => ({
 
 /** The file's text ([[OPS494]] D4): groups by choice, each value under a one-line comment; supplied values are empty assignments. */
 export function buildSecretsText(i: InitInputs, g: Generated): string {
+  const host = i.apiHost ?? `vb-${i.env}.<your workers.dev subdomain>.workers.dev`
   const L: string[] = [
-    `# Secrets for the Vibase instance "${i.env}" (${i.apiHost}). Fill in the empty values, then run the setup command init printed. Mode 600: keep it private.`,
+    `# Secrets for the Vibase instance "${i.env}" (${host}). Fill in the empty values, then run the setup command init printed. Mode 600: keep it private.`,
     '',
     '# Cloudflare: the account to deploy to, and an API token for it (its scopes are in the @vibase/server-d1 README).',
     'CLOUDFLARE_ACCOUNT_ID=',
@@ -115,7 +95,7 @@ export function buildSecretsText(i: InitInputs, g: Generated): string {
       `AUTH_SECRET=${g.authSecret}`,
       '',
       '# Google sign-in (optional; both values or neither).',
-      ...google('AUTH_GOOGLE_CLIENT_ID', 'AUTH_GOOGLE_CLIENT_SECRET', `https://${i.apiHost}/auth/callback/google`),
+      ...google('AUTH_GOOGLE_CLIENT_ID', 'AUTH_GOOGLE_CLIENT_SECRET', `https://${host}/auth/callback/google`),
     )
   if (i.auth === 'clerk')
     L.push(
@@ -141,7 +121,7 @@ export function buildSecretsText(i: InitInputs, g: Generated): string {
     L.push(
       '',
       '# Gmail stays off until both Google client values are set. The sign-in client is fine: add the Gmail redirect URI to it.',
-      ...google('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', `https://${i.apiHost}${CALLBACK_PATH}`),
+      ...google('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', `https://${host}${CALLBACK_PATH}`),
       '',
       i.gcpProject
         ? '# Live Gmail push (optional), from the Google Cloud project given to init.'
@@ -178,10 +158,13 @@ async function init(argv: string[], deps: InstanceDeps): Promise<number> {
       options: {
         env: { type: 'string' },
         'api-host': { type: 'string' },
+        'workers-dev': { type: 'boolean' },
         'owner-email': { type: 'string' },
         auth: { type: 'string' },
         email: { type: 'string' },
         'gcp-project': { type: 'string' },
+        from: { type: 'string' },
+        package: { type: 'string' },
         'secrets-file': { type: 'string' },
         yes: { type: 'boolean', short: 'y' },
       },
@@ -193,12 +176,53 @@ async function init(argv: string[], deps: InstanceDeps): Promise<number> {
   const flag = (k: string) => v[k] as string | undefined
   const terminal = deps.question.interactive
 
+  // D7: the current folder only. A Vibase folder is checked first (a clone: set this machine up); an empty one takes a mode; anything else is refused with nothing written.
+  const MODE_FLAGS = [
+    'env',
+    'api-host',
+    'workers-dev',
+    'owner-email',
+    'auth',
+    'email',
+    'gcp-project',
+    'from',
+    'package',
+  ]
+  if (isVibaseFolder(deps.cwd)) {
+    const given = MODE_FLAGS.filter((k) => v[k] !== undefined)
+    if (given.length > 0)
+      throw new InstanceRefusal(
+        `${deps.cwd} is already an instance folder: init here sets this machine up and takes only --secrets-file (not ${given.map((k) => `--${k}`).join(', ')})`,
+      )
+    return setUpThisMachine(
+      argv.filter((a) => a !== '--'),
+      flag('secrets-file'),
+      deps,
+    )
+  }
+  const conflicts = folderConflicts(deps.cwd)
+  if (conflicts.length > 0)
+    throw new InstanceRefusal(
+      `${deps.cwd} is not empty (${conflicts.join(', ')}): run init in an empty folder (a new instance or --from), or in an instance folder to set this machine up; nothing was written`,
+    )
+  if (flag('from') !== undefined) {
+    const others = MODE_FLAGS.filter((k) => k !== 'from' && k !== 'package' && v[k] !== undefined)
+    if (flag('secrets-file') !== undefined) others.push('secrets-file')
+    if (others.length > 0)
+      throw new InstanceRefusal(
+        `--from moves an existing instance and takes only --package and --yes (not ${others.map((k) => `--${k}`).join(', ')}); ${USAGE}`,
+      )
+    return moveInto({ package: flag('package'), yes: v.yes === true }, flag('from')!, deps)
+  }
+
   // One input: from its flag (a bad value is a refusal naming it), else asked on a terminal (a bad answer prints the rule and asks again), else its default or a refusal.
   async function input<T>(o: {
     flag: string
     prompt: string
     judge: (value: string) => Judged<T>
     fallback?: () => T | undefined
+    /** Answers an empty reply on a terminal only (a run with no terminal must still be told the flag). */
+    promptDefault?: () => T | undefined
     optional?: boolean
   }): Promise<T | Aborted> {
     const given = flag(o.flag)
@@ -214,7 +238,7 @@ async function init(argv: string[], deps: InstanceDeps): Promise<number> {
         if (a === null) return ABORTED
         const t = a.trim()
         if (t === '') {
-          const f = o.fallback?.()
+          const f = o.fallback?.() ?? o.promptDefault?.()
           if (f !== undefined) return f
           if (o.optional) return undefined as T
           deps.err(`--${o.flag} is required`)
@@ -238,17 +262,28 @@ async function init(argv: string[], deps: InstanceDeps): Promise<number> {
     return EXIT_DONE
   }
 
+  // D8: the prompt's default is the folder's name when that is a valid instance name.
+  const folderName = basename(deps.cwd)
+  const folderEnv =
+    envNameProblem(folderName) === null && envLengthProblem(folderName) === null ? folderName : undefined
   const env = await input<string>({
     flag: 'env',
-    prompt: 'instance name (lower-case letters, digits, dashes): ',
+    prompt: `instance name (lower-case letters, digits, dashes)${folderEnv ? ` [${folderEnv}]` : ''}: `,
     judge: (x) => judged(envNameProblem(x) ?? envLengthProblem(x), () => x),
+    promptDefault: () => folderEnv,
   })
   if (env === ABORTED) return bail()
-  const apiHost = await input<string>({
-    flag: 'api-host',
-    prompt: 'API host (a domain on your Cloudflare account, e.g. crm.example.com): ',
-    judge: (x) => judged(apiHostProblem(x), () => x),
-  })
+  // [[DX956]] interim: `--workers-dev` records the choice instead of a host (a workers.dev host is derived from the account's subdomain at setup, [[OPS308]]).
+  const workersDev = v['workers-dev'] === true
+  if (workersDev && flag('api-host') !== undefined)
+    throw new InstanceRefusal(`--api-host and --workers-dev are exclusive: give exactly one; ${USAGE}`)
+  const apiHost = workersDev
+    ? null
+    : await input<string>({
+        flag: 'api-host',
+        prompt: 'API host (a domain on your Cloudflare account, e.g. crm.example.com): ',
+        judge: (x) => judged(apiHostProblem(x), () => x),
+      })
   if (apiHost === ABORTED) return bail()
   // Owner email follows the auth choice ([[OPS494]] D1): optional only when `--auth none` is given; asked before auth is, it is otherwise required.
   const ownerOptional = flag('auth') === 'none'
@@ -290,43 +325,56 @@ async function init(argv: string[], deps: InstanceDeps): Promise<number> {
   // Every refusal runs before the summary and the question.
   const path = flag('secrets-file') ?? defaultSecretsPath(deps.env, deps.homedir, env)
   if (exists(path)) throw new InstanceRefusal(`${path} already exists: edit it instead (init never overwrites a file)`)
-  const settingsPath = defaultSettingsPath(deps.env, deps.homedir, env)
-  // [[OPS501]] D2: a full record is a set-up instance (its secrets must not be regenerated); a file init wrote is replaced; anything else cannot be read as either.
-  let replacing = false
-  if (exists(settingsPath)) {
-    let parsed: ReturnType<typeof loadAnySettings>
-    try {
-      parsed = loadAnySettings(settingsPath, env, { allowNoControl: true })
-    } catch (e) {
-      throw new InstanceRefusal(
-        `${settingsPath} exists but is neither an init-written file nor a set-up instance's record (${(e as Error).message}): fix or remove it`,
-      )
-    }
-    if (parsed.kind === 'full')
-      throw new InstanceRefusal(
-        `${env} is already set up (${settingsPath} exists): restore the secrets file you kept; do not regenerate it (a new AUTH_SECRET or CREDENTIALS_KEY would not match the Worker's)`,
-      )
-    replacing = true
-  }
+  const pin = pinFor(deps, flag('package'))
+  const dir = deps.cwd
+  const pm = getPkgManager(deps.env.npm_config_user_agent, dir, 'agent')
+  const settingsPath = join(dir, SETTINGS_FILE)
+  const schemaPath = join(dir, FOLDER_SCHEMA_FILE)
 
   deps.out(`init: will write ${path}`)
-  deps.out(`init: will ${replacing ? 'replace' : 'write'} ${settingsPath}${replacing ? ' (written by init)' : ''}`)
+  deps.out(`init: will write ${settingsPath}`)
+  deps.out(`init: will write ${schemaPath} (the empty declaration)`)
+  deps.out(`init: will write ${join(dir, '.gitignore')} (or add its missing lines) and ${join(dir, PACKAGE_JSON)}`)
+  // [[DX958]] D5: a file of the person's of either name stays, and is neither planned nor reported as written.
+  const agentFiles = agentFilesToWrite(dir).map((f) => join(dir, f))
+  for (const f of agentFiles) deps.out(`init: will write ${f}`)
+  deps.out(`init: will install with ${pm}`)
   deps.out(
-    `  env ${env}, api host ${apiHost}, owner email ${ownerEmail ?? '(none)'}, auth ${auth}, email ${mail.gmail ? 'gmail' : 'none'}`,
+    `  env ${env}, api host ${apiHost ?? '(workers.dev, derived at setup)'}, owner email ${ownerEmail ?? '(none)'}, auth ${auth}, email ${mail.gmail ? 'gmail' : 'none'}`,
   )
   if (!(await confirmProceed(deps, v.yes === true))) {
     deps.out(ABORT_LINE)
     return EXIT_DONE
   }
 
-  // The settings file first: a leftover init-written file is harmless and replaced by a rerun, a leftover secrets file would block it.
-  writeFileAtomic(settingsPath, initSettingsText({ env, api_host: apiHost, auth, owner_email: ownerEmail }))
+  // D8's order: the machine secrets file, `vibase.json`, `vibase.schema.json`, `.gitignore`, `package.json`, then the install. A write that fails removes what this run made: a leftover would refuse the rerun.
+  const undo: (() => void)[] = []
   const g = generate()
-  createSecretsFile(path, buildSecretsText(inputs, g))
+  try {
+    createSecretsFile(path, buildSecretsText(inputs, g))
+    undo.push(() => fs.rmSync(path, { force: true }))
+    createFileExclusive(
+      settingsPath,
+      initSettingsText(
+        apiHost === null
+          ? { env, workers_dev: true, auth, owner_email: ownerEmail }
+          : { env, api_host: apiHost, auth, owner_email: ownerEmail },
+      ),
+    )
+    undo.push(() => fs.rmSync(settingsPath, { force: true }))
+    createFileExclusive(schemaPath, EMPTY_SCHEMA_FILE)
+    undo.push(() => fs.rmSync(schemaPath, { force: true }))
+    undo.push(writeFolderBasics(dir, { name: folderPackageName(dir, env), pin, pnpm: pm === 'pnpm' }))
+  } catch (e) {
+    undo.reverse().forEach((u) => u())
+    throw e
+  }
 
   const generated = [...(auth === 'better-auth' ? ['AUTH_SECRET'] : []), 'CREDENTIALS_KEY', 'OAUTH_STATE_SECRET']
   deps.out(`wrote ${path} (mode 600)`)
-  deps.out(`wrote ${settingsPath}`)
+  for (const f of [settingsPath, schemaPath, join(dir, '.gitignore'), join(dir, PACKAGE_JSON), ...agentFiles])
+    deps.out(`wrote ${f}`)
+  deps.out(`${SETTINGS_FILE} is new: commit it`)
   deps.out(
     `generated: ${generated.join(', ')} (back it up: losing CREDENTIALS_KEY makes stored credentials unreadable)`,
   )
@@ -339,11 +387,14 @@ async function init(argv: string[], deps: InstanceDeps): Promise<number> {
   deps.out(
     `fill in: ${fill.join(', ')}${off.length > 0 ? `; ${off.join(' and ')} stay off until their Google values are added` : ''}`,
   )
-  // [[OPS501]] D7: setup reads the host, provider and owner email from the settings file; only a secrets file at a non-default path is repeated.
-  deps.out('next:')
-  deps.out(
-    `  vibase-server setup --env ${env}${flag('secrets-file') ? ` --secrets-file ${shellWord(flag('secrets-file')!)}` : ''}`,
-  )
+  const failed = installFolder(deps, dir, pm)
+  if (failed !== null) return failed
+  // [[OPS501]] D7: setup reads the host, provider and owner email from `vibase.json`; only a secrets file at a non-default path is repeated.
+  for (const l of nextLines(
+    dir,
+    `npx vibase-server setup${flag('secrets-file') ? ` --secrets-file ${shellWord(flag('secrets-file')!)}` : ''}`,
+  ))
+    deps.out(l)
   return EXIT_DONE
 }
 

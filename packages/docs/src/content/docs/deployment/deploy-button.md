@@ -54,6 +54,20 @@ A push to your copy of the template runs the same build, and the build guards th
 - A push that changes nothing the build depends on (the same Vibase package version, the installer's variables untouched) resumes. Its deploy step is skipped because the live Worker is already this build, so a variable you edited in the dashboard that the installer does not set survives.
 - A push that changes the pinned Vibase version fails the build and deploys nothing. So does a push after one of the installer's variables (`AUTH_PROVIDER`, `PUBLIC_BASE_URL` and the rest of the set it records) was edited in the dashboard, after the CLI upgraded or changed the Worker, or after the claim. The build exits with status 2 and says that the repository only installs and how to continue: disconnect the repository, link the CLI and upgrade with `vibase-server upgrade`.
 
+## Your own Worker settings
+
+Vibase generates the Worker's configuration on every deploy and turns Workers Logs on by default (`observability` enabled). Four settings are yours to change: `observability`, `logpush`, `tail_consumers` and `limits`. Put them in `wrangler.overrides.jsonc`, the file beside `wrangler.jsonc` in your copy of the template (it starts as `{}` under a comment). A key you write there replaces Vibase's value for that key whole, with no merging of sub-fields, so write the complete value:
+
+```jsonc
+{
+  "observability": { "enabled": true, "head_sampling_rate": 0.1 }
+}
+```
+
+Any other key is refused: the build exits with status 2, names the key and installs nothing. A copy made from an older template has no such file and installs with the default. A build that deploys replaces any dashboard change to these four settings with the value in this file, or with Vibase's default when the file has no such key. A build that skips its deploy (see Later pushes) leaves them alone.
+
+In an instance folder (the one holding `vibase.json`) the same file sits beside `vibase.json`, and the commands that deploy (`setup`, `upgrade`, `redeploy`, `change-host`) read it. They create it as `{}` under a comment when it is missing, and never rewrite one that exists. After a deploy succeeds they also write `wrangler.jsonc` in the folder: the generated Worker configuration, under a header that says not to edit it, with a checksum. Commit both files. A hand edit of `wrangler.jsonc` is never overwritten: the command exits with status 2 before it does anything, lists the keys that differ (the four above belong in `wrangler.overrides.jsonc`; the others are generated from `vibase.json` and the release, so revert them or change `vibase.json`), and says to delete `wrangler.jsonc` and run the command again once they are moved. A file that is only out of date (an upgrade moved the compatibility date, a variable changed) is regenerated without a question. `vibase-server status` reports `wrangler.jsonc` as current, stale, edited or missing and changes nothing. `wrangler.jsonc` is a record, not the deploy's input: deploying by hand with `wrangler deploy` from the folder is not supported.
+
 ## Secrets are not backed up
 
 The installer generates the Worker's secrets inside the build and writes them nowhere else, so there is no copy to download. Losing the Worker loses them: credentials Vibase sealed with them (connected mailboxes, webhook secrets) can no longer be read, and everyone is signed out. No Vibase command re-creates a Worker over the existing databases. A reinstall is a new instance with new databases, and you reconnect mailboxes there. Deleting the databases is a separate loss: it deletes the CRM data itself.

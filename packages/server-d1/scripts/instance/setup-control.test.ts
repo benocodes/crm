@@ -15,7 +15,7 @@ import {
   type SetupWorld,
   type SetupWorldOptions,
 } from './setup-kit.js'
-import { runSetup } from './setup.js'
+import { runSetup } from './setup-kit.js'
 import { CONTROL_ALL, CONTROL_D1, CONTROL_UUID, UUID, cleanup, controlSettings, noControlSettings } from './test-kit.js'
 
 let d1: WorkerD1

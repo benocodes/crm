@@ -151,12 +151,11 @@ describe('group 2: the file, its digest and the live health (D26, P1)', () => {
   })
 })
 
-describe('the recorded path in the settings (P3)', () => {
+describe('no path in the settings ([[DX956]] D2, D4)', () => {
   const text = (over: Record<string, unknown>) => JSON.stringify(validSettings(over))
-  it('an absolute path is a key of the settings file; a relative one is refused naming the key', () => {
-    expect(parseSettings(text({ schema: '/abs/ext.json' }), 'demo', '/s/demo.json').schema).toBe('/abs/ext.json')
-    expect(() => parseSettings(text({ schema: 'rel/ext.json' }), 'demo', '/s/demo.json')).toThrow(/schema/)
-    expect(() => parseSettings(text({ schema: 5 }), 'demo', '/s/demo.json')).toThrow(/schema/)
-    expect(parseSettings(text({}), 'demo', '/s/demo.json').schema).toBeUndefined()
+  it("`schema` is no key of vibase.json any more (the schema is the folder's file): refused naming it, whatever its value", () => {
+    for (const schema of ['/abs/ext.json', 'rel/ext.json', 5])
+      expect(() => parseSettings(text({ schema }), '/s/vibase.json')).toThrow(/unknown key "schema"/)
+    expect('schema' in parseSettings(text({}), '/s/vibase.json')).toBe(false)
   })
 })

@@ -17,6 +17,8 @@ export async function buildInstance(opts: { outfile?: string } = {}): Promise<vo
     banner: { js: '#!/usr/bin/env node' },
     // jsonc-parser's default entry is UMD, whose bundled form calls a dynamic `require`: take its ESM entry.
     mainFields: ['module', 'main'],
+    // The two runtime dependencies of the published package ([[DX961]]) are installed beside it, never bundled (cross-spawn is CommonJS, which an ESM bundle cannot `require`).
+    external: ['cross-spawn', 'validate-npm-package-name'],
     logLevel: 'warning',
   })
 }

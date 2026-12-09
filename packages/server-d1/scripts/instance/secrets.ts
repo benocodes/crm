@@ -36,8 +36,8 @@ const NAMES = ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'] as const
 /** Values shorter than this are not masked: they are not secrets, and masking them would mangle any output. */
 const MIN_MASKED = 4
 
-/** `envName` is the instance the file belongs to: a missing file's refusal names `vibase-server init --env <it>` ([[OPS494]] D7). */
-export function loadSecrets(path: string, env: Record<string, string | undefined>, envName?: string): Secrets {
+/** A missing file's refusal says where a secrets file may be ([[DX956]] D3): `--secrets-file`, the instance folder's `.env`, or the machine's `<env>.env`. */
+export function loadSecrets(path: string, env: Record<string, string | undefined>): Secrets {
   const fromEnv = (n: (typeof NAMES)[number]) => (env[n] ? env[n] : undefined)
   let file: Record<string, string> = {}
   let text = ''
@@ -51,7 +51,7 @@ export function loadSecrets(path: string, env: Record<string, string | undefined
     // The process environment alone may supply both Cloudflare names ([[OPS210]] D10).
     if (!NAMES.every((n) => fromEnv(n)))
       throw new InstanceRefusal(
-        `no secrets file at ${path}: create it with vibase-server init --env ${envName ?? '<env>'}, or pass --secrets-file <path> (a hand-written file is mode 600 with ${NAMES.join(' and ')})`,
+        `no secrets file at ${path}: create it (mode 600, with ${NAMES.join(' and ')}), put a .env with them in the instance folder, or pass --secrets-file <path>`,
       )
   } else {
     if ((stat.mode & 0o077) !== 0)
@@ -85,3 +85,7 @@ export function loadSecrets(path: string, env: Record<string, string | undefined
     redact: (text) => masked.reduce((t, v) => t.split(v).join('***'), text),
   }
 }
+
+/** [[DX956]] D9: the machine file a second machine starts with: the two Cloudflare lines empty (the generated secrets are the first machine's, and no command needs them for a set-up instance). */
+export const emptySecretsText = (envName: string, host: string): string =>
+  `# Secrets for the Vibase instance "${envName}" (${host}) on this machine. Fill in both values, then run npx vibase-server init again. Mode 600: keep it private.\n# Cloudflare: the account the instance is deployed to, and an API token for it (its scopes are in the @vibase/server-d1 README).\nCLOUDFLARE_ACCOUNT_ID=\nCLOUDFLARE_API_TOKEN=\n`

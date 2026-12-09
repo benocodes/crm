@@ -21,7 +21,15 @@ import { readReleaseVersion } from '../src/version.js'
 import { packRelease } from '../src/pack.js'
 import { buildSdk } from '../src/sdk-build.js'
 import { stageTemplate } from '../src/template.js'
-import { deriveBaseConfig, readWranglerVersion, stageClient, stageSdk, stageServer } from '../src/stage.js'
+import {
+  deriveBaseConfig,
+  readRuntimeDependencies,
+  readWranglerVersion,
+  stageClient,
+  stageSdk,
+  listSkillNames,
+  stageServer,
+} from '../src/stage.js'
 
 const PKG = fileURLToPath(new URL('..', import.meta.url))
 const REPO = join(PKG, '..', '..')
@@ -48,6 +56,7 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
   const version = readReleaseVersion(REPO)
   const commit = releaseCommit({ cwd: REPO, allowDirty: opts.allowDirty })
   const wranglerVersion = readWranglerVersion(join(SERVER_D1, 'package.json'))
+  const runtimeDependencies = readRuntimeDependencies(join(SERVER_D1, 'package.json'))
   const sourceConfig = readFileSync(join(SERVER_D1, 'wrangler.jsonc'), 'utf8')
   const work = mkdtempSync(join(tmpdir(), 'vibase-release-'))
   try {
@@ -83,6 +92,7 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
       commit,
       builtAt: new Date().toISOString(),
       wranglerVersion,
+      runtimeDependencies,
       compatibilityDate: (parse(sourceConfig) as { compatibility_date: string }).compatibility_date,
       node: '>=22',
       cliJs,
@@ -91,6 +101,7 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
       schemaFileJson: join(SERVER_D1, 'vibase.schema.schema.json'),
       assetsUiDir: join(assets, 'assets', 'ui'),
       assetsAppDir: join(assets, 'assets', 'app'),
+      skillsDir: join(REPO, 'skills'),
       migrationsDir,
       controlMigrationsDir,
       baseConfigText: sourceConfig,
@@ -120,7 +131,7 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
     const databaseIds = envDatabaseIds(sourceConfig)
     for (const dir of [clientDir, serverDir, sdkDir]) assertNoForbidden(dir, { databaseIds })
     assertClientLayout(clientDir, version)
-    assertServerLayout(serverDir, version)
+    assertServerLayout(serverDir, version, listSkillNames(common.skillsDir))
     assertSdkLayout(sdkDir, version)
     console.log(`sdk: ${listFiles(sdkDir).length} files staged, scanned for forbidden content, layout asserted`)
     assertCommit(manifest.commit)

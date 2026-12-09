@@ -108,8 +108,8 @@ Whoever operates the instance applies it, reading the dry run first
 (https://docs.vibase.ai/guides/schema.md):
 
 ```bash
-vibase-server redeploy --env <env> --schema ./vibase.schema.json --dry-run
-vibase-server redeploy --env <env> --schema ./vibase.schema.json
+vibase-server redeploy --schema ./vibase.schema.json --dry-run
+vibase-server redeploy --schema ./vibase.schema.json
 ```
 
 Name them in the plural, like every other table (`software_products__c`, `contacts`). The CLI names them `campaigns__c` and

@@ -4,6 +4,7 @@
 // Nothing here reads a repo path or the process environment: every value comes in through `InstanceDeps` and the secrets file. Nothing logs a secret.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { writeFileAtomic } from './settings.js'
 import { OWNERS_SQL } from '@vibase/api'
 import { uuidv7, execute } from '@vibase/storage'
 import { d1Binding, openControlDb, writeControlMarker } from '@vibase/storage-d1'
@@ -50,6 +51,7 @@ import {
 import { preflight } from '../setup/steps.js'
 import type { Credentials, SetupOptions, StepName, StepResult } from '../setup/types.js'
 import type { ReleaseManifest } from '../../../release/src/manifest.js'
+import { syncCommitted } from './committed-config.js'
 import { withGeneratedConfig, withGeneratedConfigAsync } from './config.js'
 import { checkedRead, findInstalled, remoteRowsOf, type Installed } from './install-guard.js'
 import { childEnv, sameCommit } from './gate.js'
@@ -70,6 +72,7 @@ import {
   secretsKeptSentence,
   type OwnerInvitation,
 } from '../setup/verify-better-auth.js'
+import type { Overrides } from './overrides.js'
 import type { InstanceDeps, InstanceSettings, RunResult } from './types.js'
 
 export interface SetupCtx extends ClerkCtx {
@@ -80,6 +83,11 @@ export interface SetupCtx extends ClerkCtx {
   secrets: Secrets
   creds: Credentials
   settingsPath: string
+  /** [[DX956]] D4: the instance folder's `vibase.schema.json` when it declares objects or fields: setup only installs, so the install guard refuses on it. */
+  folderSchemaPath?: string
+  /** [[OPS927]] D5, D6: the instance folder and its checked overrides file; every generated config of the run carries the overrides, and `setup` writes the committed file at its end. */
+  folderDir?: string
+  overrides?: Overrides
   /** [[OPS501]] D4: the settings file on disk was written by `init`; `config:write` replaces it with the full record. */
   initWritten?: boolean
   secretsPath: string
@@ -172,7 +180,6 @@ export function desiredSettings(ctx: SetupCtx): InstanceSettings {
       : {}),
   })
   return {
-    version: 1,
     env: opts.env,
     worker: opts.workerName,
     api_host: opts.apiHost,
@@ -197,6 +204,7 @@ function wr(ctx: SetupCtx, args: string[] | ((configPath: string) => string[]), 
       packageDir: ctx.deps.packageDir,
       settings,
       tmpRoot: ctx.deps.tmpRoot,
+      overrides: ctx.overrides,
       resourcesOnly: settings.d1.id === PLACEHOLDER_DATABASE_ID || settings.control_d1?.id === PLACEHOLDER_DATABASE_ID,
     },
     (configPath) => {
@@ -236,10 +244,10 @@ export async function installedState(ctx: SetupCtx): Promise<Installed | null> {
       if (r.status !== 0) throw new Error(`exit ${r.status ?? 'none'}: ${tail(ctx, r)}`)
       return parseD1List(r.stdout)
     })
-    if (!d1s.some((d) => d.name === ctx.opts.d1Name)) return findInstalled(null, null)
+    if (!d1s.some((d) => d.name === ctx.opts.d1Name)) return findInstalled(null, null, undefined, ctx.folderSchemaPath)
     target = { ...ctx, facts: { d1s, r2s: [] } }
   }
-  return findInstalled((sql) => remoteRows(target, sql), ctx.existing)
+  return findInstalled((sql) => remoteRows(target, sql), ctx.existing, undefined, ctx.folderSchemaPath)
 }
 
 /** One read of the CRM database. A failure carries what D1 said (an unmigrated database names its missing table) and the end of wrangler's stderr, secrets hidden. */
@@ -318,8 +326,8 @@ const configWrite: Step = async (ctx) => {
       ctx.blockedBy = 'config:write'
       return result('config:write', status, `would ${detail}`)
     }
-    mkdirSync(dirname(ctx.settingsPath), { recursive: true })
-    writeFileSync(ctx.settingsPath, textOf(s))
+    // [[DX956]] D2: the folder's `vibase.json`, replaced atomically.
+    writeFileAtomic(ctx.settingsPath, textOf(s))
     ctx.current = s
     ctx.wrote = true
     return result('config:write', status, detail)
@@ -534,7 +542,7 @@ async function betterAuthBootstrap(
       'ok',
       state.kind === 'owner'
         ? `${mark}, an owner exists: nothing to issue${note}`
-        : `${mark}, owner invitation pending for ${state.email} (expires ${state.expiresAt}), a new link: vibase-server owner-reset --env ${opts.env} --email ${state.email}${note}`,
+        : `${mark}, owner invitation pending for ${state.email} (expires ${state.expiresAt}), a new link: vibase-server owner-reset --email ${state.email}${note}`,
     )
   }
   const issue = state.kind === 'none'
@@ -566,7 +574,7 @@ async function betterAuthBootstrap(
   }
   ctx.wrote = true
   return withGeneratedConfigAsync(
-    { packageDir: ctx.deps.packageDir, settings: effective(ctx), tmpRoot: ctx.deps.tmpRoot },
+    { packageDir: ctx.deps.packageDir, settings: effective(ctx), tmpRoot: ctx.deps.tmpRoot, overrides: ctx.overrides },
     async (configPath) => {
       const {
         d1,
@@ -686,7 +694,12 @@ const bootstrap: Step = async (ctx) => {
       }
       ctx.wrote = true
       return withGeneratedConfigAsync(
-        { packageDir: ctx.deps.packageDir, settings: effective(ctx), tmpRoot: ctx.deps.tmpRoot },
+        {
+          packageDir: ctx.deps.packageDir,
+          settings: effective(ctx),
+          tmpRoot: ctx.deps.tmpRoot,
+          overrides: ctx.overrides,
+        },
         async (configPath) => {
           const opened = await ctx.deps.openD1({
             configPath,
@@ -727,7 +740,7 @@ const bootstrap: Step = async (ctx) => {
   }
   ctx.wrote = true
   return withGeneratedConfigAsync(
-    { packageDir: ctx.deps.packageDir, settings: effective(ctx), tmpRoot: ctx.deps.tmpRoot },
+    { packageDir: ctx.deps.packageDir, settings: effective(ctx), tmpRoot: ctx.deps.tmpRoot, overrides: ctx.overrides },
     async (configPath) => {
       const {
         d1,
@@ -1151,4 +1164,13 @@ export const STEPS: Record<StepName, Step> = {
   deploy,
   secrets,
   verify: verifyStep,
+}
+
+/** [[OPS927]] D6: after a real run whose deploy step succeeded, with the full record in hand: creates the overrides file if missing and writes the committed `wrangler.jsonc`; the lines that say so. */
+export function committedLinesOf(ctx: SetupCtx, results: StepResult[]): string[] {
+  const deployed = results.some(
+    (r) => r.step === 'deploy' && (r.status === 'ok' || r.status === 'create' || r.status === 'update'),
+  )
+  if (ctx.opts.dryRun || !deployed || ctx.current === undefined || ctx.folderDir === undefined) return []
+  return syncCommitted(ctx.folderDir, ctx.deps.packageDir, ctx.current, ctx.overrides ?? {})
 }

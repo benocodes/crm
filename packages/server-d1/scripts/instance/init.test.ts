@@ -2,7 +2,7 @@
 // network, no wrangler): inputs by flag and by typed answer, the file's creation rules, its contents, and what is printed. The round trip through setup's own
 // loaders and the Gmail switch (D6) are in `init-setup.test.ts`.
 import * as fs from 'node:fs'
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { parseEnv } from 'node:util'
 import { isValidPushVar, parseGmailConfig } from '@vibase/api'
@@ -13,7 +13,7 @@ import { expectWorkerAccepts } from './instance-keys-judge-kit.js'
 import { ABORT_LINE } from './prompt.js'
 import { runStatus } from './status.js'
 import { runSetup } from './setup.js'
-import { parseInstanceSetupArgs } from './setup-args.js'
+import { parseNew } from './setup-kit.js'
 import { cleanup, makeWorld, mkTmp, validSettings, type World, type WorldOptions } from './test-kit.js'
 
 afterEach(() => cleanup())
@@ -174,7 +174,7 @@ describe('the file (D3)', () => {
   it('an existing settings file exits 2 with no secrets file written', async () => {
     const w = mk({ settings: validSettings() })
     expect(await run(w, [...ALL, '--yes'])).toBe(2)
-    expect(w.err.join('\n')).toContain(w.settingsPath)
+    expect(w.err.join('\n')).toMatch(/is not empty \(vibase\.json\)/)
     expect(existsSync(w.secretsPath)).toBe(false)
   })
   it('a file that appears while the question is open is never overwritten (the create is exclusive)', async () => {
@@ -264,11 +264,7 @@ describe('the contents (D4)', () => {
     const key = valueOf(a.t, 'CREDENTIALS_KEY')!
     expect(parseGmailConfig({ CREDENTIALS_KEY: key }).problems).not.toContain('CREDENTIALS_KEY')
     expect(() =>
-      loadBetterAuth(
-        parseInstanceSetupArgs(['--env', 'demo', '--api-host', HOST, '--owner-email', OWNER]).opts,
-        a.t,
-        'f',
-      ),
+      loadBetterAuth(parseNew(['--env', 'demo', '--api-host', HOST, '--owner-email', OWNER]).opts, a.t, 'f'),
     ).not.toThrow()
     expect(loadBetterAuth({ auth: 'better-auth' }, a.t, 'f')?.authSecret).toBe(valueOf(a.t, 'AUTH_SECRET'))
   })
@@ -339,22 +335,22 @@ describe('output and the question (D2, D5)', () => {
     expect(await run(b, ALL)).toBe(0)
     expect(b.asked).toEqual([])
   })
-  const nextLine = (w: World) => w.out.find((l) => l.trim().startsWith('vibase-server setup'))?.trim()
+  const nextLine = (w: World) => w.out.find((l) => l.trim().startsWith('npx vibase-server setup'))?.trim()
   it('prints the short setup command; --secrets-file only when given; never --auth, --api-host, --owner-email or --dry-run (OPS501 D7)', async () => {
     const a = mk()
     expect(await run(a, ALL)).toBe(0)
     expect(a.out).toContain('next:')
-    expect(nextLine(a)).toBe('vibase-server setup --env demo')
+    expect(nextLine(a)).toBe('npx vibase-server setup')
     const path = join(mkTmp(), 'x.env')
     const b = mk()
     expect(await run(b, [...GOOD.env, ...GOOD.host, '--auth', 'none', '--secrets-file', path])).toBe(0)
-    expect(nextLine(b)).toBe(`vibase-server setup --env demo --secrets-file ${path}`)
+    expect(nextLine(b)).toBe(`npx vibase-server setup --secrets-file ${path}`)
   })
   it('a --secrets-file path that needs quoting is shell-quoted in the printed command', async () => {
     const path = join(mkTmp(), "it's here.env")
     const w = mk()
     expect(await run(w, [...GOOD.env, ...GOOD.host, '--auth', 'none', '--secrets-file', path])).toBe(0)
-    expect(nextLine(w)).toBe(`vibase-server setup --env demo --secrets-file '${path.replaceAll("'", `'\\''`)}'`)
+    expect(nextLine(w)).toBe(`npx vibase-server setup --secrets-file '${path.replaceAll("'", `'\\''`)}'`)
   })
   it('prints wrote <settings path> after the secrets line', async () => {
     const w = mk()
@@ -417,13 +413,14 @@ describe('output and the question (D2, D5)', () => {
 })
 
 describe('a missing secrets file points at init (D7)', () => {
-  it('setup and status name `vibase-server init --env <env>`', async () => {
+  it("setup and status name the places a secrets file may be (the folder's .env, --secrets-file, or a file at the path)", async () => {
     const w = mk({ settings: validSettings() })
-    expect(await runSetup(['--env', 'demo', '--api-host', HOST, '--owner-email', OWNER, '--dry-run'], w.deps)).toBe(2)
-    expect(w.err.join('\n')).toContain('vibase-server init --env demo')
+    expect(await runSetup(['--dry-run'], w.deps)).toBe(2)
+    expect(w.err.join('\n')).toContain(`no secrets file at ${w.secretsPath}`)
+    expect(w.err.join('\n')).toContain('.env with them in the instance folder')
     const s = mk({ settings: validSettings() })
-    expect(await runStatus(['--env', 'demo'], s.deps)).toBe(2)
-    expect(s.err.join('\n')).toContain('vibase-server init --env demo')
+    expect(await runStatus([], s.deps)).toBe(2)
+    expect(s.err.join('\n')).toContain('or pass --secrets-file <path>')
   })
 })
 
@@ -441,7 +438,7 @@ describe('init writes the settings file (OPS501 D1, D2)', () => {
   ])('%s: exactly the D1 keys, pretty JSON', async (_n, flags, extra) => {
     const w = mk()
     expect(await run(w, [...GOOD.env, ...GOOD.host, ...flags, '--yes']), w.all()).toBe(0)
-    expect(settingsOf(w)).toEqual({ version: 1, env: 'demo', stage: 'init', api_host: HOST, ...extra })
+    expect(settingsOf(w)).toEqual({ env: 'demo', stage: 'init', api_host: HOST, ...extra })
     expect(readFileSync(w.settingsPath, 'utf8')).toBe(`${JSON.stringify(settingsOf(w), null, 2)}\n`)
   })
   it('nothing is written when proceed? is declined', async () => {
@@ -460,7 +457,7 @@ describe('init writes the settings file (OPS501 D1, D2)', () => {
     const w = mk({ settings: validSettings() })
     const before = readFileSync(w.settingsPath, 'utf8')
     expect(await run(w, [...ALL, '--yes'])).toBe(2)
-    expect(w.err.join('\n')).toMatch(/already set up/)
+    expect(w.err.join('\n')).toMatch(/is not empty \(vibase\.json\)/)
     expect(readFileSync(w.settingsPath, 'utf8')).toBe(before)
     expect(existsSync(w.secretsPath)).toBe(false)
   })
@@ -468,24 +465,71 @@ describe('init writes the settings file (OPS501 D1, D2)', () => {
     const w = mk({ settings: null })
     writeFileSync(w.settingsPath, '{nope')
     expect(await run(w, [...ALL, '--yes'])).toBe(2)
-    expect(w.err.join('\n')).toContain(w.settingsPath)
+    expect(w.err.join('\n')).toContain('vibase.json')
     expect(readFileSync(w.settingsPath, 'utf8')).toBe('{nope')
     expect(existsSync(w.secretsPath)).toBe(false)
   })
-  it('an init-written settings file is replaced, whatever its content, and the summary says so', async () => {
-    const w = mk({ settings: { version: 1, env: 'demo', stage: 'init', api_host: 'old.demo.invalid', auth: 'none' } })
-    expect(await run(w, [...ALL, '--yes']), w.all()).toBe(0)
-    expect(w.out.join('\n')).toContain(`will replace ${w.settingsPath} (written by init)`)
-    expect(settingsOf(w)).toMatchObject({ stage: 'init', api_host: HOST, auth: 'clerk', owner_email: OWNER })
-    expect(existsSync(w.secretsPath)).toBe(true)
+  it('an init-written vibase.json is never replaced either (the folder holds an instance already): exit 2, nothing written', async () => {
+    const w = mk({ settings: { env: 'demo', stage: 'init', api_host: 'old.demo.invalid', auth: 'none' } })
+    const before = readFileSync(w.settingsPath, 'utf8')
+    expect(await run(w, [...ALL, '--yes']), w.all()).toBe(2)
+    expect(w.err.join('\n')).toContain('vibase.json')
+    expect(readFileSync(w.settingsPath, 'utf8')).toBe(before)
+    expect(existsSync(w.secretsPath)).toBe(false)
+    expect(existsSync(w.schemaPath)).toBe(false)
   })
-  it('a secrets-file write that fails leaves the settings file init-written, so a rerun succeeds', async () => {
+  it('a secrets-file write that fails leaves no vibase.json or schema file behind, so a rerun succeeds', async () => {
     const w = mk()
     const blocker = join(mkTmp(), 'a-file')
     writeFileSync(blocker, 'x')
     await expect(run(w, [...ALL, '--secrets-file', join(blocker, 'x.env'), '--yes'])).rejects.toThrow()
-    expect(settingsOf(w)).toMatchObject({ stage: 'init' })
+    expect(existsSync(w.settingsPath)).toBe(false)
+    expect(existsSync(w.schemaPath)).toBe(false)
     expect(await run(w, [...ALL, '--yes']), w.all()).toBe(0)
     expect(existsSync(w.secretsPath)).toBe(true)
+    expect(settingsOf(w)).toMatchObject({ stage: 'init' })
+  })
+  it('[[DX956]] D1, D4 (interim): vibase.json and an empty vibase.schema.json go into the current folder, nothing into instances/, and init then setup reads them', async () => {
+    const w = mk()
+    expect(await run(w, [...GOOD.env, ...GOOD.host, ...GOOD.email, '--auth', 'better-auth', '--yes']), w.all()).toBe(0)
+    expect(readdirSync(w.folder).sort()).toEqual([
+      '.gitignore',
+      'AGENTS.md',
+      'CLAUDE.md',
+      'package.json',
+      'vibase.json',
+      'vibase.schema.json',
+    ])
+    expect(readFileSync(w.schemaPath, 'utf8')).toBe('{"version":1,"define":{}}\n')
+    expect(readdirSync(join(w.config, 'vibase', 'instances'))).toEqual(['demo.env'])
+    expect(w.out).toContain(`wrote ${w.settingsPath}`)
+    expect(w.out.join('\n')).toContain('vibase.json is new: commit it')
+  })
+  it('init does not look in a parent: a vibase.json above the current folder does not stop it', async () => {
+    const w = mk()
+    const sub = join(w.folder, 'nested')
+    mkdirSync(sub)
+    writeFileSync(w.settingsPath, JSON.stringify(validSettings()))
+    expect(await run({ ...w, deps: { ...w.deps, cwd: sub } }, [...ALL, '--yes']), w.all()).toBe(0)
+    expect(existsSync(join(sub, 'vibase.json'))).toBe(true)
+    expect(readFileSync(w.settingsPath, 'utf8')).toBe(JSON.stringify(validSettings()))
+  })
+  it('a schema file already in the folder makes it not empty (DX961 D7): refused, named, nothing written', async () => {
+    const w = mk()
+    writeFileSync(w.schemaPath, '{"version":1,"define":{"x__c":{"fields":{}}}}\n')
+    expect(await run(w, [...ALL, '--yes']), w.all()).toBe(2)
+    expect(w.err.join('\n')).toContain('vibase.schema.json')
+    expect(readFileSync(w.schemaPath, 'utf8')).toContain('x__c')
+    expect(existsSync(w.secretsPath)).toBe(false)
+  })
+  it('--workers-dev records the choice and no host; it is exclusive with --api-host (interim: the host is derived at setup)', async () => {
+    const w = mk()
+    expect(await run(w, [...GOOD.env, '--workers-dev', '--auth', 'none', '--yes']), w.all()).toBe(0)
+    expect(settingsOf(w)).toEqual({ env: 'demo', stage: 'init', workers_dev: true, auth: 'none' })
+    expect(text(w)).toContain('vb-demo.<your workers.dev subdomain>.workers.dev')
+    const both = mk()
+    expect(await run(both, [...GOOD.env, ...GOOD.host, '--workers-dev', '--auth', 'none', '--yes'])).toBe(2)
+    expect(both.err.join('\n')).toContain('exclusive')
+    expect(existsSync(both.settingsPath)).toBe(false)
   })
 })

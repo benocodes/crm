@@ -68,8 +68,9 @@ export async function runSteps(
   const tail = (r: RunResult): string => redact(r.stderr.trim() || r.stdout.trim()).slice(-400)
   /** One wrangler call on the generated config (the record's bindings and workflow name), which is deleted after it. */
   const wr = (args: (config: string) => string[], input?: string): RunResult =>
-    withGeneratedConfig({ packageDir: deps.packageDir, settings: record, tmpRoot: deps.tmpRoot }, (config) =>
-      deps.runWrangler(args(config), { cwd: dirname(config), env, input }),
+    withGeneratedConfig(
+      { packageDir: deps.packageDir, settings: record, tmpRoot: deps.tmpRoot, overrides: p.overrides },
+      (config) => deps.runWrangler(args(config), { cwd: dirname(config), env, input }),
     )
   const sql = (binding: 'DB' | 'CONTROL_DB', text: string): RunResult =>
     wr((c) => ['d1', 'execute', binding, '--remote', '--json', '--command', text, '-c', c])
@@ -84,11 +85,13 @@ export async function runSteps(
       { label: 'crm', binding: 'DB' as const, expected: manifest.migrations.map((m) => m.name) },
     ]
     const read = () =>
-      withGeneratedConfig({ packageDir: deps.packageDir, settings: record, tmpRoot: deps.tmpRoot }, (config) =>
-        dbs.map((db) => {
-          const applied = readTrackerAt(config, secrets, deps, db.binding)
-          return { db, applied, status: statusOf(applied, db.expected) }
-        }),
+      withGeneratedConfig(
+        { packageDir: deps.packageDir, settings: record, tmpRoot: deps.tmpRoot, overrides: p.overrides },
+        (config) =>
+          dbs.map((db) => {
+            const applied = readTrackerAt(config, secrets, deps, db.binding)
+            return { db, applied, status: statusOf(applied, db.expected) }
+          }),
       )
     const diff = (rows: ReturnType<typeof read>) =>
       rows.flatMap((x) => formatMigrationDiff(x.applied, x.db.expected).map((l) => `[${x.db.label}] ${l}`))
@@ -147,7 +150,7 @@ export async function runSteps(
     if (marker !== null && marker.organizations > 0 && control !== null)
       return step('bootstrap', 'ok', `${mark}, organisation ${record.worker} and the control marker present`)
     return withGeneratedConfigAsync(
-      { packageDir: deps.packageDir, settings: record, tmpRoot: deps.tmpRoot },
+      { packageDir: deps.packageDir, settings: record, tmpRoot: deps.tmpRoot, overrides: p.overrides },
       async (configPath) => {
         const opened = await deps.openD1({ configPath, remoteBindings: true, persist: false, env })
         try {

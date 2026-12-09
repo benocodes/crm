@@ -153,11 +153,12 @@ describe('4. the refusal hands off (OPS241 D5)', () => {
     const [link, upgrade, ownerReset] = commands as [string[], string[], string[]]
     expect(link).toEqual(['link', '--worker', WORKER])
     expect(await runLink(link.slice(1), w.deps), w.all()).toBe(0)
-    const written = JSON.parse(readFileSync(join(w.instances, `${WORKER}.json`), 'utf8')) as Record<string, any>
+    const written = JSON.parse(readFileSync(w.settingsPath, 'utf8')) as Record<string, any>
     // The env `link` found in the marker is the one the refusal's next commands name.
     expect(written.env).toBe(WORKER)
-    expect(upgrade).toEqual(['upgrade', '--env', WORKER])
-    expect(ownerReset.slice(0, 3)).toEqual(['owner-reset', '--env', WORKER])
+    // [[DX956]] D11: the commands carry no `--env`; `link` wrote vibase.json into the folder they run in.
+    expect(upgrade).toEqual(['upgrade'])
+    expect(ownerReset.slice(0, 1)).toEqual(['owner-reset'])
     // No owner was found, so the refusal asks for the address.
     expect(ownerReset).toContain('--email')
 
@@ -178,7 +179,7 @@ describe('4. the refusal hands off (OPS241 D5)', () => {
     expect(await runButtonInstall(['--config', clone(), '--dry-run'], s.w.deps), s.w.all()).toBe(2)
     const refusal = s.w.err.join('\n')
     expect(refusal).toContain('  an owner (1 live owner membership)')
-    expect(named(refusal).find((c) => c[0] === 'owner-reset')).toEqual(['owner-reset', '--env', WORKER])
+    expect(named(refusal).find((c) => c[0] === 'owner-reset')).toEqual(['owner-reset'])
   })
 
   it('names the disconnect path, the Gmail page, and no command that does not accept a button instance', async () => {

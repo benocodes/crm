@@ -1,5 +1,4 @@
-import { readdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readdirSync } from 'node:fs'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { runUpgrade } from './upgrade.js'
 import {
@@ -124,7 +123,7 @@ function worldFor(s: Sim, o: WorldOptions & { runner?: WorldOptions['runner'] } 
   })
 }
 
-const run = async (s: Sim, argv: string[] = ['--env', 'demo'], o: WorldOptions = {}) => {
+const run = async (s: Sim, argv: string[] = [], o: WorldOptions = {}) => {
   const w = worldFor(s, o)
   return { w, s, code: await runUpgrade(argv, w.deps) }
 }
@@ -172,7 +171,7 @@ describe('D15 upgrade sequence and guards', () => {
   })
 
   it('--dry-run prints the plan, runs only the gate reads, needs no CONFIRM_REMOTE; exit 0', async () => {
-    const { w, code } = await run(sim(), ['--env', 'demo', '--dry-run'], { processEnv: {} })
+    const { w, code } = await run(sim(), ['--dry-run'], { processEnv: {} })
     expect(code).toBe(0)
     expect(verbs(w)).toEqual(['d1 execute DB'])
     expect(w.out.join('\n')).toMatch(/0001_a\.sql/)
@@ -181,13 +180,13 @@ describe('D15 upgrade sequence and guards', () => {
   })
 
   it('OPS240 P1: prints the package line as vibase-server/<version> (<commit>), before the plan', async () => {
-    const { w } = await run(sim(), ['--env', 'demo', '--dry-run'], { processEnv: {} })
+    const { w } = await run(sim(), ['--dry-run'], { processEnv: {} })
     expect(w.out[0]).toBe(packageLine(w.pkg.dir))
     expect(w.out.join('\n')).not.toMatch(/package: vibase /)
   })
 
   it('on a terminal, `n` after the plan: exit 0, the abort line, zero writes, the plan lines before the question [OPS493 D2, D4]', async () => {
-    const { w, code } = await run(sim(), ['--env', 'demo'], { terminal: true, answers: ['n'] })
+    const { w, code } = await run(sim(), [], { terminal: true, answers: ['n'] })
     expect(code).toBe(0)
     expect(w.asked.map((a) => a.prompt)).toEqual(['proceed? [Y/n] '])
     expect(w.out.join('\n')).toMatch(/0001_a\.sql/)
@@ -198,8 +197,8 @@ describe('D15 upgrade sequence and guards', () => {
     noTemp(w)
   })
   it('on a terminal, `y` (or Enter): the same write sequence as a run with --yes', async () => {
-    const a = await run(sim(), ['--env', 'demo'], { terminal: true, answers: ['y'] })
-    const b = await run(sim(), ['--env', 'demo', '--yes'], {})
+    const a = await run(sim(), [], { terminal: true, answers: ['y'] })
+    const b = await run(sim(), ['--yes'], {})
     expect(a.code).toBe(0)
     expect(a.w.asked).toHaveLength(1)
     expect(writes(a.w)).toEqual(writes(b.w))
@@ -207,7 +206,7 @@ describe('D15 upgrade sequence and guards', () => {
   })
   it('never asked: --dry-run, --yes, -y, no terminal (each still prints the plan; the real runs write)', async () => {
     for (const argv of [['--dry-run'], ['--dry-run', '--yes'], ['--yes'], ['-y'], []]) {
-      const { w, code } = await run(sim(), ['--env', 'demo', ...argv], {
+      const { w, code } = await run(sim(), [...argv], {
         terminal: argv.length !== 0,
         answers: ['n'],
       })
@@ -218,10 +217,10 @@ describe('D15 upgrade sequence and guards', () => {
     }
   })
   it('CONFIRM_REMOTE has no effect: unset proceeds with no terminal, `yes`/1 on a terminal still asks', async () => {
-    const a = await run(sim(), ['--env', 'demo'], { processEnv: {} })
+    const a = await run(sim(), [], { processEnv: {} })
     expect(a.code).toBe(0)
     expect(writes(a.w).length).toBeGreaterThan(0)
-    const b = await run(sim(), ['--env', 'demo'], {
+    const b = await run(sim(), [], {
       processEnv: { CONFIRM_REMOTE: '1' },
       terminal: true,
       answers: ['n'],
@@ -230,21 +229,18 @@ describe('D15 upgrade sequence and guards', () => {
     expect(writes(b.w)).toEqual([])
   })
   it('never asked on the early stops: nothing to do, a gate refusal (an older live schema is not one; a newer live version is)', async () => {
-    const a = await run(sim({ applied: [...ALL], version: PKG_VERSION }), ['--env', 'demo'], {
+    const a = await run(sim({ applied: [...ALL], version: PKG_VERSION }), [], {
       terminal: true,
       answers: ['n'],
     })
     expect(a.code).toBe(0)
     expect(a.w.asked).toEqual([])
-    const b = await run(sim({ version: '9.9.9' }), ['--env', 'demo'], { terminal: true, answers: ['n'] })
+    const b = await run(sim({ version: '9.9.9' }), [], { terminal: true, answers: ['n'] })
     expect(b.code).toBe(2)
     expect(b.w.asked).toEqual([])
   })
   it('nothing to do (same version, migrations current): exit 0, no write, no CONFIRM_REMOTE, even with --dry-run', async () => {
-    for (const argv of [
-      ['--env', 'demo'],
-      ['--env', 'demo', '--dry-run'],
-    ]) {
+    for (const argv of [[], ['--dry-run']]) {
       const { w, code } = await run(sim({ applied: [...ALL], version: PKG_VERSION }), argv, { processEnv: {} })
       expect(code).toBe(0)
       expect(verbs(w)).toEqual(['d1 execute DB'])
@@ -259,8 +255,8 @@ describe('D15 upgrade sequence and guards', () => {
     expect(writes(w)).toEqual(['d1 migrations apply', 'deploy'])
   })
 
-  it('arguments: --env is required, unknown flags refuse; exit 2 before any call', async () => {
-    for (const argv of [[], ['--env', 'demo', '--bogus'], ['--env', 'Bad_Name']]) {
+  it('arguments: unknown flags refuse, --env and --settings included (DX956 D11); exit 2 before any call', async () => {
+    for (const argv of [['--bogus'], ['--env', 'demo'], ['--settings', '/x/vibase.json']]) {
       const { w, code } = await run(sim(), argv)
       expect(code).toBe(2)
       expect(w.err.join('\n')).toMatch(/vibase-server upgrade:/)
@@ -321,7 +317,7 @@ describe('D15 failure stops (exit 3, the step named, no later write)', () => {
     expect(err).toContain('stale local DNS cache')
     expect(err).toContain('(DNS: api.demo.invalid does not resolve)')
     expect(err).toContain('/health in a browser')
-    expect(err).toMatch(/vibase-server status --env /)
+    expect(err).toMatch(/vibase-server status/)
   })
   it('GH442 item 1: a /health that answers with the wrong version gets no DNS hint', async () => {
     const { w, code } = await run(sim({ deployNoop: true }))
@@ -403,14 +399,14 @@ describe('secrets and side effects', () => {
     }
   it('a failing migrate or deploy that echoes its whole env prints no secret', async () => {
     for (const on of ['d1 migrations apply', 'deploy']) {
-      const { w, code } = await run(sim({ applied: ['0001_a.sql'] }), ['--env', 'demo'], { runner: echoing(on) })
+      const { w, code } = await run(sim({ applied: ['0001_a.sql'] }), [], { runner: echoing(on) })
       expect(code).toBe(3)
       leaks(w)
       noTemp(w)
     }
   })
   it('the wrangler child gets the allow-listed environment only, on every call', async () => {
-    const { w } = await run(sim(), ['--env', 'demo'], {
+    const { w } = await run(sim(), [], {
       processEnv: { CLERK_SECRET_KEY: 'sk_live_nope' },
     })
     for (const c of w.wrangler)
@@ -426,8 +422,8 @@ describe('secrets and side effects', () => {
   })
   it('no secret appears in output, refusal or the generated config across every upgrade case', async () => {
     const cases: [Partial<Sim>, string[]][] = [
-      [{}, ['--env', 'demo']],
-      [{ failApply: true }, ['--env', 'demo']],
+      [{}, []],
+      [{ failApply: true }, []],
     ]
     for (const [c, argv] of cases) {
       const { w } = await run(sim(c), argv)
@@ -437,8 +433,8 @@ describe('secrets and side effects', () => {
   it('the runner makes no secret call but the list of a keyed Worker, and no versions, Clerk or a bootstrap call; every request is a GET with no key', async () => {
     const all: World[] = []
     const cases: [Partial<Sim>, string[]][] = [
-      [{}, ['--env', 'demo']],
-      [{ failDeploy: true }, ['--env', 'demo']],
+      [{}, []],
+      [{ failDeploy: true }, []],
     ]
     for (const [c, argv] of cases) all.push((await run(sim(c), argv)).w)
     for (const w of all) {
@@ -467,7 +463,7 @@ describe('secrets and side effects', () => {
 
 describe('P4 refusal mapping', () => {
   it('worker "vb" in the settings file exits 2 with resolveTarget\'s message', async () => {
-    const { w, code } = await run(sim(), ['--env', 'demo'], { settings: validSettings({ worker: 'vb' }) })
+    const { w, code } = await run(sim(), [], { settings: validSettings({ worker: 'vb' }) })
     expect(code).toBe(2)
     expect(w.err.join('\n')).toMatch(/vibase-server upgrade: unknown env demo/)
     expect(writes(w)).toEqual([])

@@ -1,5 +1,5 @@
 // The staged package directory: the cycle-1 layout of [[OPS210]] D3, with its `package.json` and `release.json`.
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'jsonc-parser'
 import { ReleaseRefusal } from './errors.js'
@@ -11,6 +11,8 @@ export interface StageInput {
   commit: string
   builtAt: string
   wranglerVersion: string
+  /** `readRuntimeDependencies`'s answer: published beside wrangler ([[DX961]]). */
+  runtimeDependencies: Record<string, string>
   compatibilityDate: string
   node: string
   /** The bundled client CLI, shipped as `cli/vibase.js` of `@vibase/cli`. */
@@ -25,6 +27,8 @@ export interface StageInput {
   assetsUiDir: string
   /** The built `assets/app/` directory of the workspace app ([[UI460]] D6): `index.html`, `app.js`, `app.css`, copied to `assets/assets/app/`. */
   assetsAppDir: string
+  /** The repository's `skills/` directory ([[DX958]] D3): each `<name>/` holding a `SKILL.md` is copied whole to `skills/<name>/` of the server package; `skills/README.md` is not. */
+  skillsDir: string
   migrationsDir: string
   /** The control-plane database's compiled migrations ([[CORE259]] D4), shipped as `control-migrations/` ([[OPS260]] D14). */
   controlMigrationsDir: string
@@ -45,6 +49,25 @@ export function readWranglerVersion(serverD1PackageJson: string): string {
       `${serverD1PackageJson} must pin wrangler to an exact version, found ${v === undefined ? 'none' : v}`,
     )
   return v
+}
+
+/** The runtime dependencies `@vibase/server-d1` has besides wrangler ([[DX961]]): `vibase-server init` installs with `cross-spawn` and names the folder's package with `validate-npm-package-name`. Their exact versions are read from the server package's `dependencies`. */
+export const SERVER_RUNTIME_DEPENDENCIES = ['cross-spawn', 'validate-npm-package-name'] as const
+
+export function readRuntimeDependencies(serverD1PackageJson: string): Record<string, string> {
+  const deps =
+    (JSON.parse(readFileSync(serverD1PackageJson, 'utf8')) as { dependencies?: Record<string, string> }).dependencies ??
+    {}
+  const out: Record<string, string> = {}
+  for (const name of SERVER_RUNTIME_DEPENDENCIES) {
+    const v = deps[name]
+    if (v === undefined || !/^\d+\.\d+\.\d+$/.test(v))
+      throw new ReleaseRefusal(
+        `${serverD1PackageJson} must pin ${name} to an exact version in dependencies, found ${v === undefined ? 'none' : v}`,
+      )
+    out[name] = v
+  }
+  return out
 }
 
 const ENGINES = { node: '>=22' }
@@ -87,7 +110,11 @@ export const SERVER_EXPORTS: Record<string, string> = {
 }
 
 /** The published `package.json` of `@vibase/server-d1` ([[OPS210]] D3, D6, D22, D23 (a)): the prebuilt Worker and the `vibase-server` bin, wrangler pinned. */
-export function serverPackageJson(version: string, wrangler: string): Record<string, unknown> {
+export function serverPackageJson(
+  version: string,
+  wrangler: string,
+  runtime: Record<string, string>,
+): Record<string, unknown> {
   return {
     name: '@vibase/server-d1',
     version,
@@ -99,7 +126,7 @@ export function serverPackageJson(version: string, wrangler: string): Record<str
     bin: { 'vibase-server': 'cli/server.js' },
     engines: ENGINES,
     publishConfig: PUBLISH_CONFIG,
-    dependencies: { wrangler },
+    dependencies: { ...runtime, wrangler },
     exports: SERVER_EXPORTS,
   }
 }
@@ -119,6 +146,14 @@ export function deriveBaseConfig(
       migrations_dir: d.binding === 'CONTROL_DB' ? paths.controlMigrationsDir : paths.migrationsDir,
     })),
   }
+}
+
+/** [[DX958]] D3: the names of the public skills in `skillsDir`: its folders that hold a `SKILL.md`, sorted. */
+export function listSkillNames(skillsDir: string): string[] {
+  return readdirSync(skillsDir, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && existsSync(join(skillsDir, e.name, 'SKILL.md')))
+    .map((e) => e.name)
+    .sort()
 }
 
 const copyInto = (dest: string, src: string) => {
@@ -144,6 +179,10 @@ export function stageServer(i: StageInput): ReleaseManifest {
   for (const f of readdirSync(i.assetsUiDir)) copyInto(join(out, 'assets', 'assets', 'ui', f), join(i.assetsUiDir, f))
   for (const f of readdirSync(i.assetsAppDir))
     copyInto(join(out, 'assets', 'assets', 'app', f), join(i.assetsAppDir, f))
+  // [[DX958]] D3: the public skills, whole, at the path `skills sync` discovers in an installed package.
+  for (const name of listSkillNames(i.skillsDir))
+    for (const f of listFiles(join(i.skillsDir, name)))
+      copyInto(join(out, 'skills', name, f), join(i.skillsDir, name, f))
   for (const f of readdirSync(i.migrationsDir).filter((n) => n.endsWith('.sql')))
     copyInto(join(out, 'migrations', f), join(i.migrationsDir, f))
   for (const f of readdirSync(i.controlMigrationsDir).filter((n) => n.endsWith('.sql')))
@@ -162,7 +201,7 @@ export function stageServer(i: StageInput): ReleaseManifest {
   writeFileSync(join(out, 'README.md'), i.serverReadme)
   writeFileSync(
     join(out, 'package.json'),
-    `${JSON.stringify(serverPackageJson(i.version, i.wranglerVersion), null, 2)}\n`,
+    `${JSON.stringify(serverPackageJson(i.version, i.wranglerVersion, i.runtimeDependencies), null, 2)}\n`,
   )
   const manifest = buildReleaseManifest({
     name: '@vibase/server-d1',

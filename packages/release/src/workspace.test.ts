@@ -48,11 +48,11 @@ describe('OPS262 workspace package names', () => {
   it('the published package names equal the workspace names of cli, server-d1 and sdk', () => {
     const byDir = Object.fromEntries(workspace.map((w) => [w.dir, w.pkg.name]))
     expect(clientPackageJson('1.2.3').name).toBe(byDir.cli)
-    expect(serverPackageJson('1.2.3', '4.5.6').name).toBe(byDir['server-d1'])
+    expect(serverPackageJson('1.2.3', '4.5.6', {}).name).toBe(byDir['server-d1'])
     expect(sdkPackageJson('1.2.3').name).toBe(byDir.sdk)
   })
   it('none of the three published package.json files depends on any @vibase/* package', () => {
-    for (const p of [clientPackageJson('1.2.3'), serverPackageJson('1.2.3', '4.5.6'), sdkPackageJson('1.2.3')]) {
+    for (const p of [clientPackageJson('1.2.3'), serverPackageJson('1.2.3', '4.5.6', {}), sdkPackageJson('1.2.3')]) {
       const deps = Object.keys({
         ...(p.dependencies as object),
         ...(p.devDependencies as object),
@@ -63,7 +63,7 @@ describe('OPS262 workspace package names', () => {
     }
   })
   it("each published package.json's repository.directory is the workspace folder of that package", () => {
-    for (const p of [clientPackageJson('1.2.3'), serverPackageJson('1.2.3', '4.5.6'), sdkPackageJson('1.2.3')]) {
+    for (const p of [clientPackageJson('1.2.3'), serverPackageJson('1.2.3', '4.5.6', {}), sdkPackageJson('1.2.3')]) {
       const { directory } = p.repository as { directory: string }
       const own = workspace.find((w) => w.pkg.name === p.name)
       expect(directory).toBe(`packages/${own?.dir}`)

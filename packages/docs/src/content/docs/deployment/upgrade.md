@@ -3,7 +3,7 @@ title: Upgrade, redeploy and roll back
 description: Check an instance, move it to a newer version, put a build on it, and what a rollback does not undo.
 ---
 
-Install the version you want, then run the command against your instance. The installed package is the version that deploys. If this machine has no settings file for the instance, [connect the CLI to it](/deployment/link/) first.
+Install the version you want, then run the command against your instance. The installed package is the version that deploys. Run it in the instance folder (the one with `vibase.json`). If this machine has no `vibase.json` for the instance, [connect the CLI to it](/deployment/link/) first.
 
 ```bash
 npm install -g @vibase/server-d1@<version>
@@ -14,7 +14,7 @@ Versions are listed on the repository's Releases page.
 ## Check status
 
 ```bash
-vibase-server status --env mycompany
+vibase-server status
 ```
 
 Status verifies the package files, asks the live instance for its version and migration state, and prints the upgrade plan. It changes nothing. It exits 0 when the instance runs this release with current migrations, 1 when it is behind, and 2 when it refuses to continue.
@@ -26,8 +26,8 @@ On an instance with a control database it also prints, with the `[control]` pref
 Upgrading is running a newer, explicitly pinned version. Read the plan first, then apply it:
 
 ```bash
-vibase-server upgrade --env mycompany --dry-run
-vibase-server upgrade --env mycompany
+vibase-server upgrade --dry-run
+vibase-server upgrade
 ```
 
 Upgrade migrates the database, deploys the package's own Worker, verifies `/health` (version and commit) and runs a read-only smoke. An instance behind the migrations required by its code refuses API work with `503 migrations_pending`. If an upgrade fails after it began, run `status`, then upgrade again.
@@ -45,8 +45,8 @@ Back up the secrets file after `CREDENTIALS_KEY` is generated: losing it makes s
 Redeploy puts the installed package's build on the instance, whatever is live: a new build of the same version, the same build again, or an older package over a newer instance (the rollback). It refuses no version or schema.
 
 ```bash
-vibase-server redeploy --env mycompany --dry-run
-vibase-server redeploy --env mycompany
+vibase-server redeploy --dry-run
+vibase-server redeploy
 ```
 
 It runs the same steps as upgrade (the migrations the instance lacks, control database first, then deploy, verify the version and commit on `/health`, smoke) and skips only the version and schema refusals. A database with nothing pending gets no migration command. If a failure happens after it began, run `status`, then redeploy again.

@@ -47,7 +47,7 @@ Init asks for:
 | Auth provider | Press Enter for Better Auth, the built-in sign-in. |
 | Email providers | `gmail` (the default) or `none`. |
 
-It shows what it will write and asks `proceed? [Y/n]`. Then it writes two files outside the package, so upgrades never touch them: the settings file (`~/.config/vibase/instances/<name>.json`) and the secrets file (`<name>.env`, mode 600) with the secrets it generated. It prints both paths.
+It shows what it will write and asks `proceed? [Y/n]`. Then it writes `vibase.json` (and an empty `vibase.schema.json`) into the current folder, which becomes the instance folder (commit both; they hold no secret), and, outside the folder, the secrets file (`~/.config/vibase/instances/<name>.env`, mode 600) with the secrets it generated. It prints the paths. Run `init` in an empty folder of its own (a `.git` or `README.md` is fine): it also writes `.gitignore`, a `package.json` that pins this version, and the agent's entry point (`AGENTS.md` and a one-line `CLAUDE.md` that imports it), and installs. An `AGENTS.md` or `CLAUDE.md` you already have is kept as it is. The install also copies the Vibase skills that ship in the pinned version into `.agents/skills/` and `.claude/skills/` and records them in `skills-lock.json`, so they follow the pin: commit `AGENTS.md`, `CLAUDE.md`, `.agents/skills/`, `.claude/skills/` and `skills-lock.json`. A coding agent started in the folder reads `AGENTS.md`, and acts as whoever signed in with `vibase login` on that machine (by default you); to give it less, sign in with an agent's API key under another profile (see [create agents](/guides/agents/)). Run the later commands in that folder.
 
 Open the secrets file and fill in the two values only you can supply:
 
@@ -61,7 +61,7 @@ Keep this file: later commands read the secrets from it, and a regenerated `AUTH
 ## 3. Set up
 
 ```bash
-vibase-server setup --env mycompany
+vibase-server setup
 ```
 
 Setup prints its plan and asks `proceed? [Y/n]`. Then it creates the Cloudflare resources, migrates both databases, bootstraps the workspace, deploys the Worker, sets its secrets and verifies the result. Add `--dry-run` to read the plan without changing anything. If a step fails, setup names it and stops: fix the problem and run the same command again, because setup installs a new instance or resumes an unfinished install. Existing matching configuration is kept.
@@ -75,7 +75,7 @@ A new instance gets these resources: the Worker `vb-<name>`, the D1 databases `v
 The last lines of setup's output are the **owner invitation link**. It is shown once and stored nowhere, so copy it now. Open it in a browser and create the owner account. While the instance has no owner, you can also [claim it in the browser](/deployment/claim/). Then check the instance:
 
 ```bash
-vibase-server status --env mycompany
+vibase-server status
 curl https://crm.mycompany.com/health
 ```
 

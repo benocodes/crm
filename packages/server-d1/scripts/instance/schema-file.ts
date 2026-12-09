@@ -115,6 +115,9 @@ const runText = (run: SchemaFileRun | null): string =>
 
 /** The line `status` prints. */
 export const liveSchemaFileLine = (live: LiveSchemaFile): string => `schema: ${liveText(live)}`
+/** [[DX956]] D4: the line `status` adds for the instance folder's `vibase.schema.json` (`null`: no such file). */
+export const folderSchemaFileLine = (run: SchemaFileRun | null): string =>
+  `schema file in the folder: ${run === null ? 'none (vibase.schema.json is missing)' : runText(run)}`
 /** The plan line naming both digests (D29). */
 export const schemaFileLine = (live: LiveSchemaFile, run: SchemaFileRun | null): string =>
   `schema: live ${liveText(live)} -> run ${runText(run)}`
@@ -124,7 +127,6 @@ export function schemaFileGuard(
   live: LiveSchemaFile,
   run: SchemaFileRun | null,
   mode: 'upgrade' | 'redeploy',
-  env: string,
 ): string | null {
   if (live === null || run !== null) return null
   const what =
@@ -133,8 +135,8 @@ export function schemaFileGuard(
       : `a schema file (digest ${live.digest}, ${holds(live.objects, live.fields ?? [])})`
   const drop = `a file with an empty define and no extend (${EMPTY_SCHEMA_FILE.trim()}) drops it on purpose`
   return mode === 'redeploy'
-    ? `the live Worker carries ${what} and this run has none: it would be dropped. Pass --schema <path> to attach one (${drop}), or record one with an earlier redeploy --schema`
-    : `the live Worker carries ${what} and this instance records none: upgrade would drop it. Run vibase-server redeploy --schema <path> --env ${env} to attach one and record it (${drop})`
+    ? `the live Worker carries ${what} and this run has none: it would be dropped. Pass --schema <path> to attach one, or put one in the instance folder as vibase.schema.json (${drop})`
+    : `the live Worker carries ${what} and the instance folder has no vibase.schema.json: upgrade would drop it. Put the file in the folder (${drop}), or run vibase-server redeploy --schema <path> for one run`
 }
 
 /** True when `/health` shows what this run attached (P4): none and none, or the same digest and no error. */

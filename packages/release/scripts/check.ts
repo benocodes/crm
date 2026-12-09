@@ -37,8 +37,10 @@ import { assertStagedTemplate, stagedTemplateDir, templateProblems } from '../sr
 import { readMigrationState, type D1Like } from '@vibase/storage-d1'
 import { CHECK_USAGE, CheckUsageError, cleanEnv, resolveCheckArgs, sh, verifyBesideSums } from '../src/check-lib.js'
 import { checkSdkTarball } from '../src/sdk-check.js'
+import { listSkillNames } from '../src/stage.js'
 import { readReleaseVersion } from '../src/version.js'
 import { APP_RUN_WORKER_FIRST } from '../../server-d1/src/app/paths.js'
+import { OVERRIDABLE_KEYS } from '../../server-d1/scripts/instance/overrides.js'
 import { withGeneratedConfig } from '../../server-d1/scripts/instance/config.js'
 import { EMPTY_SCHEMA_FILE } from '../../server-d1/scripts/instance/schema-file.js'
 import { deployArgs } from '../../server-d1/scripts/instance/upgrade.js'
@@ -102,7 +104,7 @@ export async function checkRelease(
     sh('tar', ['-xzf', serverTarball, '-C', serverExtract], root)
     const serverPkg = join(serverExtract, 'package')
     assertNoForbidden(serverPkg, { databaseIds })
-    assertServerLayout(serverPkg, version)
+    assertServerLayout(serverPkg, version, listSkillNames(join(REPO, 'skills')))
     const manifest = JSON.parse(readFileSync(join(serverPkg, 'release.json'), 'utf8')) as ReleaseManifest
     assertCommit(manifest.commit)
     log(
@@ -117,9 +119,10 @@ export async function checkRelease(
     assertStagedTemplate(templateDir, version, {
       baseConfigText: readFileSync(join(REPO, 'packages', 'server-d1', 'wrangler.jsonc'), 'utf8'),
       emptySchemaFile: EMPTY_SCHEMA_FILE,
+      overridableKeys: OVERRIDABLE_KEYS,
     })
     log(
-      `template ok: ${templateDir} holds the five files, @vibase/server-d1 pinned at ${version}, scripts.deploy is vibase-server button-install`,
+      `template ok: ${templateDir} holds the six files, @vibase/server-d1 pinned at ${version}, scripts.deploy is vibase-server button-install`,
     )
 
     // 3. the client, installed alone: nothing but @vibase/cli lands, and `vibase instance` only points at the server package.
@@ -157,7 +160,7 @@ export async function checkRelease(
     npmInstall(install, serverTarball)
     const installed = join(install, 'node_modules', '@vibase', 'server-d1')
     assertNoForbidden(installed, { databaseIds })
-    assertServerLayout(installed, version)
+    assertServerLayout(installed, version, listSkillNames(join(REPO, 'skills')))
     const serverBin = join(install, 'node_modules', '.bin', 'vibase-server')
     const serverVersion = sh(serverBin, ['--version'], install).trim()
     if (serverVersion !== `vibase-server/${manifest.version} (${manifest.commit})`)
@@ -174,30 +177,35 @@ export async function checkRelease(
       throw new ReleaseRefusal(`the installed wrangler is ${wranglerVersion}, release.json names ${manifest.wrangler}`)
     log(`${serverVersion}; wrangler ${wranglerVersion}`)
 
-    // 4b. the installed `vibase-server` ([[OPS231]] D12, [[OPS240]] D21): `--help` lists the commands; `status` with an empty config home proves the command runs and refuses at the settings file, before any network call.
+    // 4b. the installed `vibase-server` ([[OPS231]] D12, [[OPS240]] D21, [[DX956]] D1): `--help` lists the commands; `status` outside an instance folder proves the command runs and refuses at the missing `vibase.json`, before any network call.
     const help = sh(serverBin, ['--help'], install)
-    if (!/vibase-server status --env/.test(help))
+    if (!/vibase-server status \[--secrets-file/.test(help))
       throw new ReleaseRefusal('the installed `vibase-server --help` does not print the commands')
     const missing = serverHelpProblems(help)
     if (missing.length > 0)
       throw new ReleaseRefusal(`the installed \`vibase-server --help\` does not list: ${missing.join('; ')}`)
     const emptyConfig = join(root, 'empty-config')
     mkdirSync(emptyConfig)
-    const noSettings = spawnSync(serverBin, ['status', '--env', 'check'], {
+    const noSettings = spawnSync(serverBin, ['status'], {
       cwd: install,
       env: { ...cleanEnv(), XDG_CONFIG_HOME: emptyConfig },
       encoding: 'utf8',
     })
-    const expectedPath = join(emptyConfig, 'vibase', 'instances', 'check.json')
+    const expectedPath = 'no vibase.json in this folder or above'
     if (noSettings.status !== 2 || !noSettings.stderr.includes(expectedPath))
       throw new ReleaseRefusal(
-        `the installed \`vibase-server status\` did not refuse at the missing settings file (exit ${noSettings.status}): ${noSettings.stderr.trim()}`,
+        `the installed \`vibase-server status\` did not refuse at the missing vibase.json (exit ${noSettings.status}): ${noSettings.stderr.trim()}`,
       )
-    log(`vibase-server: --help ok; status refuses at ${expectedPath} (exit 2)`)
+    log(`vibase-server: --help ok; status refuses outside an instance folder (exit 2)`)
     // [[OPS494]]: the installed `init` writes a secrets file (mode 600) into the empty config home, and a second run refuses to overwrite it.
     const initConfig = join(root, 'init-config')
+    // [[DX956]] D7: init runs in an empty folder of its own.
+    const initFolder = empty(root, 'init-folder')
     const initArgs = [
       'init',
+      // [[DX961]]: init pins and installs the version that runs it; this build is not on the registry, so the folder installs the tarball under test.
+      '--package',
+      serverTarball,
       '--env',
       'check',
       '--api-host',
@@ -210,18 +218,24 @@ export async function checkRelease(
     ]
     const initRun = () =>
       spawnSync(serverBin, initArgs, {
-        cwd: install,
+        cwd: initFolder,
         env: { ...cleanEnv(), XDG_CONFIG_HOME: initConfig },
         encoding: 'utf8',
       })
     const secretsFile = join(initConfig, 'vibase', 'instances', 'check.env')
     const first = initRun()
-    if (first.status !== 0 || !existsSync(secretsFile) || (statSync(secretsFile).mode & 0o777) !== 0o600)
+    if (
+      first.status !== 0 ||
+      !existsSync(secretsFile) ||
+      (statSync(secretsFile).mode & 0o777) !== 0o600 ||
+      !existsSync(join(initFolder, 'package.json')) ||
+      !existsSync(join(initFolder, 'node_modules', '@vibase', 'server-d1', 'release.json'))
+    )
       throw new ReleaseRefusal(
-        `the installed \`vibase-server init\` did not write ${secretsFile} at mode 600 (exit ${first.status}): ${first.stderr.trim()}`,
+        `the installed \`vibase-server init\` did not write ${secretsFile} at mode 600, the folder's package.json and its installed copy (exit ${first.status}): ${first.stderr.trim()}`,
       )
-    // [[OPS501]]: init also writes the settings file, marked `stage: "init"`, which setup reads.
-    const settingsFile = join(initConfig, 'vibase', 'instances', 'check.json')
+    // [[OPS501]], [[DX956]]: init also writes `vibase.json` into the folder, marked `stage: "init"`, which setup reads.
+    const settingsFile = join(initFolder, 'vibase.json')
     let written: { stage?: unknown; api_host?: unknown } = {}
     try {
       written = JSON.parse(readFileSync(settingsFile, 'utf8'))
@@ -232,7 +246,7 @@ export async function checkRelease(
       )
     if (initRun().status !== 2)
       throw new ReleaseRefusal(
-        'the installed `vibase-server init` overwrote or did not refuse an existing secrets file',
+        'the installed `vibase-server init` overwrote or did not refuse a second run in the instance folder it made',
       )
     log(
       'vibase-server init: writes the secrets file (mode 600) and the settings file (stage init), and refuses to overwrite',
@@ -241,13 +255,13 @@ export async function checkRelease(
     // `upgrade` builds (plus `--dry-run`, which makes no network call) against a config generated from a sample settings file; the settings' vars must survive `--var`.
     // [[OPS487]]: `redeploy` is listed beside `upgrade` (no `--rollback`: `serverHelpProblems` above judged both lines), and refuses at the same missing settings file.
     if (
-      !/vibase-server redeploy --env <name> \[--dry-run\] \[--yes\] \[--schema <path>\]/.test(help) ||
-      /upgrade --env <name> \[--dry-run\] \[--rollback\]/.test(help)
+      !/vibase-server redeploy \[--dry-run\] \[--yes\] \[--schema <path>\]/.test(help) ||
+      /upgrade \[--dry-run\] \[--rollback\]/.test(help)
     )
       throw new ReleaseRefusal(
         'the installed `vibase-server --help` does not list `redeploy [--dry-run] [--yes] [--schema <path>]` and `upgrade [--dry-run]` without `--rollback`',
       )
-    const noSettingsRedeploy = spawnSync(serverBin, ['redeploy', '--env', 'check'], {
+    const noSettingsRedeploy = spawnSync(serverBin, ['redeploy'], {
       cwd: install,
       env: { ...cleanEnv(), XDG_CONFIG_HOME: emptyConfig },
       encoding: 'utf8',
@@ -256,7 +270,7 @@ export async function checkRelease(
       throw new ReleaseRefusal(
         `the installed \`vibase-server redeploy\` did not refuse at the missing settings file (exit ${noSettingsRedeploy.status}): ${noSettingsRedeploy.stderr.trim()}`,
       )
-    const noSettingsUpgrade = spawnSync(serverBin, ['upgrade', '--env', 'check'], {
+    const noSettingsUpgrade = spawnSync(serverBin, ['upgrade'], {
       cwd: install,
       env: { ...cleanEnv(), XDG_CONFIG_HOME: emptyConfig },
       encoding: 'utf8',
@@ -266,7 +280,6 @@ export async function checkRelease(
         `the installed \`vibase-server upgrade\` did not refuse at the missing settings file (exit ${noSettingsUpgrade.status}): ${noSettingsUpgrade.stderr.trim()}`,
       )
     const sample = {
-      version: 1 as const,
       env: 'check',
       worker: 'vb-check',
       api_host: 'api.check.invalid',
@@ -300,7 +313,7 @@ export async function checkRelease(
           `the installed wrangler's deploy --dry-run of the upgrade argument list did not report ${needle}: ${dryRun.trim()}`,
         )
     // [[OPS307]]: `owner-reset` is in the installed bundle and refuses at the same missing settings file (exit 2) before any network call.
-    const noSettingsReset = spawnSync(serverBin, ['owner-reset', '--env', 'check'], {
+    const noSettingsReset = spawnSync(serverBin, ['owner-reset'], {
       cwd: install,
       env: { ...cleanEnv(), XDG_CONFIG_HOME: emptyConfig },
       encoding: 'utf8',
@@ -315,14 +328,19 @@ export async function checkRelease(
 
     // [[OPS232]]: `setup` is in the installed bundle, refuses at the missing secrets file (an empty config home, no Cloudflare values), and the bundle carries the bootstrap
     // program in the one file: no lazy chunk, no root `.env` loader. cli/ holds server.js alone: the client is another package.
-    if (!/vibase-server setup --env <name> \[--api-host <host> \| --workers-dev\]/.test(help))
+    if (!/vibase-server setup \[--api-host <host> \| --workers-dev\]/.test(help))
       throw new ReleaseRefusal(
-        'the installed `vibase-server --help` does not list `setup --env <name> [--api-host <host> | --workers-dev]`',
+        'the installed `vibase-server --help` does not list `setup [--api-host <host> | --workers-dev]`',
       )
+    // [[DX956]]: `setup` reads its env from the folder's `vibase.json`; the init folder above holds one, so the refusal is the missing secrets file's. [[DX961]] D6: it runs from the folder's own installed copy (the bin init installed), the only copy `setup` accepts there.
     const noSecretsSetup = spawnSync(
-      serverBin,
-      ['setup', '--env', 'check', '--api-host', 'api.check.invalid', '--auth', 'none'],
-      { cwd: install, env: { ...cleanEnv(), XDG_CONFIG_HOME: emptyConfig }, encoding: 'utf8' },
+      join(initFolder, 'node_modules', '.bin', 'vibase-server'),
+      ['setup', '--auth', 'none'],
+      {
+        cwd: initFolder,
+        env: { ...cleanEnv(), XDG_CONFIG_HOME: emptyConfig },
+        encoding: 'utf8',
+      },
     )
     const expectedSecrets = join(emptyConfig, 'vibase', 'instances', 'check.env')
     if (noSecretsSetup.status !== 2 || !noSecretsSetup.stderr.includes(expectedSecrets))
@@ -395,6 +413,7 @@ export async function checkRelease(
       pin: version,
       baseConfigText: installedBase,
       emptySchemaFile: EMPTY_SCHEMA_FILE,
+      overridableKeys: OVERRIDABLE_KEYS,
     })
     if (bindingProblems.length > 0)
       throw new ReleaseRefusal(`the template does not match the installed base config: ${bindingProblems.join('; ')}`)

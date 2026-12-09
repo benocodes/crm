@@ -93,7 +93,10 @@ Your context is the scarcest thing in the sprint. You coordinate; you do not do 
    cycle branch (local and remote), and mark the cycle `merged into batch` in SPRINT.md. Close the batch now (step 8)
    if step 1b says so; otherwise go to step 9.
 8. **Close the batch.** Only with no cycle of the batch in flight.
-   8a. **Gate.** gate-tester in the batch worktree, on the batch branch's pushed sha: it runs `scripts/gate.sh`
+   8a. **Gate.** First run `pnpm install --frozen-lockfile` in the batch worktree: a cycle merged into the batch that
+   added a dependency leaves its `node_modules` stale, and AJ-1's first gate was spent red on that, not on code
+   ([[DX961]] added `cross-spawn` and `validate-npm-package-name`). Then gate-tester in the batch worktree, on the batch
+   branch's pushed sha: it runs `scripts/gate.sh`
    once, writes `GATE.md` into every cycle folder of the batch and reports counts; it never edits or diagnoses.
    Nothing else runs in that worktree meanwhile. If it reports red, attribute each failure to a cycle (the failing
    file or its import is in that cycle's commit: `git show --stat <commit>` on the batch branch), send it to that

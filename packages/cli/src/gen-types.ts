@@ -161,7 +161,7 @@ export async function genTypes(words: string[], args: string[], help: boolean, d
     if (e instanceof CliError) throw e
     // absent: it is created
   }
-  const conn = resolveConnection(loadConfig(configPath(deps)), values, deps.env, { needKey: false })
+  const conn = resolveConnection(loadConfig(configPath(deps)), values, deps.env, { needKey: false, cwd })
   const tool = await loadTranslator(cwd)
   const documents = await fetchDocuments(conn.server, deps)
   for (const [name, d] of [
