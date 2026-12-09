@@ -193,7 +193,7 @@ describe('counts compared whole (D12, 921.37)', () => {
     expect(error.preview).toEqual(await api.preview(contact))
   })
 
-  it('the preview’s own counts sent back are 202, and the record keeps and marks nothing (921.36)', async () => {
+  it('the preview’s own counts sent back are 202, and the record names no kept or marked records (921.11)', async () => {
     const { contact } = await pat()
     const deal = await kit.deal('Renewal')
     await kit.link(['contacts', contact], ['deals', deal])
@@ -201,9 +201,10 @@ describe('counts compared whole (D12, 921.37)', () => {
     expect(Object.keys(asked)).toEqual(['contact_id', 'confirm', 'expected_counts'])
     const res = await api.create(asked)
     expect(res.status, JSON.stringify(res.body)).toBe(202)
-    expect([res.body.kept, res.body.erased_from_review]).toEqual([[], []])
-    const [row] = await rows('erasures')
-    expect([row!.kept, row!.erased_from_review]).toEqual(['[]', '[]'])
+    for (const gone of ['kept', 'erased_from_review']) {
+      expect(res.body).not.toHaveProperty(gone)
+      expect((await rows('erasures'))[0]).not.toHaveProperty(gone)
+    }
   })
 })
 
@@ -332,7 +333,7 @@ describe('what the one unit writes (D13 as amended)', () => {
     }
   })
 
-  it('queues the record: the named contact first, ids only, nothing kept or marked, and its erasure.created event', async () => {
+  it('queues the record: the named contact first, ids only, exactly D19’s keys, and its erasure.created event', async () => {
     const p = await full()
     const res = await api.create(await api.asked(p.contact))
     expect(res.status, JSON.stringify(res.body)).toBe(202)
@@ -341,8 +342,6 @@ describe('what the one unit writes (D13 as amended)', () => {
       contact_ids: [p.contact, p.tombstone],
       identity_ids: [p.live, p.dead].sort(),
       status: 'queued',
-      kept: [],
-      erased_from_review: [],
       created_by: kit.e.userId,
       created_at: expect.any(String),
       updated_at: res.body.created_at,
@@ -353,6 +352,9 @@ describe('what the one unit writes (D13 as amended)', () => {
     expect(row).toMatchObject({ contact_id: p.contact, progress: '{}', lease_token: null })
     const created = await eventsOf('erasure.created')
     expect(created).toEqual([{ resource_id: res.body.id, actor_id: kit.e.userId, before: null, after: res.body }])
+    const D19 = ['contact_ids', 'created_at', 'created_by', 'finished_at', 'id', 'identity_ids', 'status', 'updated_at']
+    expect(Object.keys(res.body).sort()).toEqual(D19)
+    expect(Object.keys(created[0]!.after).sort()).toEqual(D19)
     const said = JSON.stringify([res.body, created])
     for (const private_ of ['Pat', 'person.test', 'Haifa']) expect(said).not.toContain(private_)
   })

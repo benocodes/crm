@@ -116,8 +116,6 @@ const OBJECTS: Record<string, string> = {
     `  contact_ids TEXT NOT NULL CONSTRAINT erasures_contact_ids CHECK (${ARRAY('contact_ids')} AND json_array_length(contact_ids) > 0),`,
     `  identity_ids TEXT NOT NULL CONSTRAINT erasures_identity_ids CHECK (${ARRAY('identity_ids')}),`,
     "  status TEXT NOT NULL CONSTRAINT erasures_status CHECK (status IN ('queued', 'done')),",
-    `  kept TEXT NOT NULL DEFAULT '[]' CONSTRAINT erasures_kept CHECK (${ARRAY('kept')}),`,
-    `  erased_from_review TEXT NOT NULL DEFAULT '[]' CONSTRAINT erasures_erased_from_review CHECK (${ARRAY('erased_from_review')}),`,
     "  progress TEXT NOT NULL DEFAULT '{}' CONSTRAINT erasures_progress CHECK (json_valid(progress) AND json_type(progress) = 'object'),",
     stampColumn('lease_until', true),
     '  lease_token TEXT,',

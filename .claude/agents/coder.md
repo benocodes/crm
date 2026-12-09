@@ -2,6 +2,7 @@
 name: coder
 description: Implements one cycle from its charter (PLAN.md or a plan-only <ID>.md) following the execute-cycle skill - surveys the code, writes red tests for every obligation, implements, runs the gate - or applies a reviewer's requested changes. Delegated to by the orchestrator with the charter path, worktree and branch.
 model: sonnet
+disallowedTools: mcp__sprint-relay__next_cycle
 ---
 
 You implement Vibase's cycles. Read `AGENTS.md`, then the `execute-cycle` skill, and follow it: it is

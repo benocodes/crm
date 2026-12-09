@@ -17,7 +17,7 @@ import {
   TABLES,
   type Dump,
 } from '../test/erasure-engine-kit.js'
-import { ERASURE_CHUNK_MESSAGES, ERASURE_CHUNK_SIZE, ErasureRefused } from './engine.js'
+import { ERASURE_CHUNK_MESSAGES, ERASURE_CHUNK_SIZE, ERASURE_PHASES, ErasureRefused } from './engine.js'
 
 // [[CORE878]] group 5 ([[CORE875]] D16): resumption, what the driver writes of the record, and what one chunk costs.
 let kit: ErasureKit
@@ -118,14 +118,25 @@ describe('resumption', () => {
     }
   })
 
-  it('goes in the order of D16, and stops at maxChunks', async () => {
-    const { id, before } = await scenario()
+  // [[CORE923]] group 1 (921.10): the rules alone, so no step for marked messages or listed records.
+  it('goes in the order of D16, every phase there is and no other, and stops at maxChunks', async () => {
+    expect(ERASURE_PHASES).toEqual([
+      'conversations',
+      'records',
+      'unlinked',
+      'interactions',
+      'references',
+      'person',
+      'rows_done',
+    ])
+    const { id, before } = await everything()
     expect(await erase(kit, id, { maxChunks: 0 })).toEqual({ phase: 'conversations' })
-    expect(await dumpAll(kit)).toEqual(before)
+    expect(await dumpAll(kit, EVERYTHING)).toEqual(before)
     const phases = await stepwise(id, 1)
     expect(phases.join()).toMatch(
-      /^(conversations,)+(messages,)+(records,)+(listed,)+(unlinked,)*(interactions,)+(person,)+rows_done$/,
+      /^(conversations,)+(records,)+(unlinked,)+(interactions,)+(references,)+(person,)+rows_done$/,
     )
+    expect(phases.filter((p, i) => p !== phases[i - 1])).toEqual([...ERASURE_PHASES])
   })
 
   it('running again after nothing is left writes nothing', async () => {
@@ -154,7 +165,9 @@ describe('the record', () => {
     await erase(kit, id, {}, binding)
     const now = await erasureRow(kit, id)
     expect({ ...now, progress: was.progress }).toEqual(was)
-    expect(JSON.parse(now.progress as string)).toMatchObject({ conversations_done: true, records_done: true })
+    const progress = JSON.parse(now.progress as string)
+    expect(progress).toMatchObject({ records_done: true })
+    for (const gone of ['held', 'held_all', 'conversations_done']) expect(progress).not.toHaveProperty(gone)
     const writes = batches.flat().filter((s) => /^\s*(update|insert into|delete from) "erasures"/i.test(s.sql))
     expect(writes.length).toBeGreaterThan(0)
     for (const s of writes) expect(s.sql).toMatch(/^update "erasures" set "progress" = \? where/)
@@ -166,9 +179,7 @@ describe('the record', () => {
  */
 const BATCHES: Record<string, number> = {
   conversations: 8,
-  messages: 8,
   records: 12,
-  listed: 12,
   unlinked: 10,
   interactions: 10,
   references: 10,
@@ -266,16 +277,13 @@ describe('what one chunk costs', () => {
     expect(Object.keys(full).sort()).toEqual([
       'conversations',
       'interactions',
-      'listed',
-      'messages',
       'person',
       'records',
       'references',
       'unlinked',
     ])
     // Chunk (2) updates and deletes per table, so only the tables a chunk holds change its statements: no phase sends more at ten than the schema allows.
-    for (const phase of ['conversations', 'messages', 'interactions', 'unlinked'])
-      expect(full[phase], phase).toEqual(one[phase])
+    for (const phase of ['conversations', 'interactions', 'unlinked']) expect(full[phase], phase).toEqual(one[phase])
   }, 240_000)
 })
 
@@ -366,18 +374,4 @@ describe('a conversations chunk is bounded by messages (878.18)', () => {
     await thread(1)
     expect(await chunks(await queueErasure(kit, contact))).toEqual([ERASURE_CHUNK_MESSAGES])
   })
-
-  it('bounds the marked messages by the size of the threads they are read with', async () => {
-    const marked: Awaited<ReturnType<typeof thread>>[] = []
-    for (let t = 0; t < 3; t++) marked.push(await thread(100, ['olive@out.test', PAT]))
-    const id = await queueErasure(kit, contact, {
-      erased_from_review: marked.map((m) => ({ type: 'messages', id: m.messageId })),
-    })
-    // No statement of a chunk names two of the three threads: the others are not read.
-    const named = (value: string) => marked.filter((m) => value.includes(m.threadId)).length
-    let most = 0
-    const removed = await chunks(id, (values) => (most = Math.max(most, ...values.map(named))))
-    expect(removed).toEqual([1, 1, 1])
-    expect(most).toBe(1)
-  }, 120_000)
 })

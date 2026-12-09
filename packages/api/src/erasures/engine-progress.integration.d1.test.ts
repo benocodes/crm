@@ -1,12 +1,15 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { uuidv7 } from '@vibase/storage'
-import { AT, type ErasureKit, type Mail } from '../test/erasure-kit.js'
+import { AT, type ErasureKit } from '../test/erasure-kit.js'
 import { erase, erasureRow, queueErasure, OWNER, PAT } from '../test/erasure-engine-kit.js'
 import { openRecordsKit, rowsById } from '../test/erasure-records-kit.js'
-import { ERASURE_HELD_MAX, ERASURE_PROGRESS_MAX_CHARS } from './engine.js'
+import { ERASURE_PROGRESS_MAX_CHARS } from './engine.js'
 
 // [[CORE879]] group 3 (893.31, 879.6; [[CORE875]] D16, 893.17, 893.23): `erasures.progress` stays under a constant whatever the erasure removes, and what
-// the engine no longer remembers is judged from the missing rows as it was when it was remembered.
+// the engine removed is judged from the missing rows. [[CORE923]] group 2 (921.10): every captured row the run removes was erased by rule, so a link to a
+// missing one points at an erased record, with no exception (`held` is gone).
+/** More removed, still-linked records than one progress value could name ([[CORE879]]'s old bound on remembered ids, 1000). */
+const MANY = 1001
 let kit: ErasureKit
 beforeAll(async () => {
   kit = await openRecordsKit()
@@ -37,8 +40,12 @@ async function stepwise(id: string, chunkSize: number) {
   }
   return seen
 }
-const queue = (marked: readonly Mail[] = []) =>
-  queueErasure(kit, contact, { erased_from_review: marked.map((m) => ({ type: 'messages', id: m.messageId })) })
+const queue = () => queueErasure(kit, contact)
+/** No stored progress names a phase or memory the engine no longer has (921.10). */
+const expectNoMarks = (seen: readonly string[]) => {
+  for (const p of seen)
+    for (const gone of ['held', 'held_all', 'conversations_done']) expect(JSON.parse(p), p).not.toHaveProperty(gone)
+}
 const exists = async (table: string, id: string) => (await rowsById(kit, table, [id])).length === 1
 const liveLinks = async (ids: readonly string[]) =>
   (
@@ -71,60 +78,15 @@ async function notes(n: number) {
   return ids
 }
 
-/** `n` files on `message`, each linked to the company. */
-async function linkedFiles(message: Mail, n: number) {
-  const files = Array.from({ length: n }, () => uuidv7())
-  const stamps = { created_by: kit.e.userId, created_at: AT }
-  await kit.bulk(
-    'files',
-    files.map((id, i) => ({
-      id,
-      name: 'f',
-      mime_type: 'text/plain',
-      size_bytes: 1,
-      sha256: i.toString(16).padStart(64, '0'),
-      storage_key: `orgs/x/files/${id}`,
-      ...stamps,
-    })),
-  )
-  await kit.bulk(
-    'message_attachments',
-    files.map((file_id, i) => ({
-      id: uuidv7(),
-      message_id: message.messageId,
-      file_id,
-      position: i + 1,
-      type: 'file',
-      inline: 0,
-      fetch_status: 'stored',
-      ...stamps,
-    })),
-  )
-  await kit.bulk(
-    'associations',
-    files.map((id) => ({
-      id: uuidv7(),
-      a_type: 'companies',
-      a_id: company,
-      b_type: 'files',
-      b_id: id,
-      relation: 'related_to',
-      ...stamps,
-      updated_at: AT,
-    })),
-  )
-  return files
-}
-
 describe('progress is bounded whatever the erasure removes', () => {
   it('more removed, still-linked records than the bound: every link soft-deleted at the end, the value never over it', async () => {
-    const records = await notes(ERASURE_HELD_MAX + 1)
+    const records = await notes(MANY)
     const thread = await kit.mail([PAT, OWNER])
     await kit.link(['deals', await kit.deal('Big')], ['threads', thread.threadId])
     const contract = await kit.custom('contracts__c', { signer: contact })
     await kit.link(['companies', company], ['contracts__c', contract])
     const id = await queue()
-    await stepwise(id, 100)
+    expectNoMarks(await stepwise(id, 100))
     expect(await rowsById(kit, 'notes', records.slice(0, 3))).toEqual([])
     expect(await liveLinks([...records, thread.threadId, contract])).toBe(0)
     expect(JSON.parse(await progressOf(id))).toEqual({
@@ -134,54 +96,54 @@ describe('progress is bounded whatever the erasure removes', () => {
     })
   }, 120_000)
 
-  /** A team-only thread and a marked message of a thread with others, each with a note that points at it and at the person. */
+  /** A team-only thread with a file, and notes that point at what chunk (1) takes of it: one at that alone, one at a company too. */
   async function scene() {
     const team = await kit.mail([PAT, OWNER], { attachments: 1 })
-    const others = await kit.mail([OLIVE, OWNER])
-    const marked = await kit.mail([OLIVE, PAT], { reply: others, attachments: 1 })
-    const noteOn = async (...ref: [string, string]) => {
+    const noteOn = async (...refs: [string, string][]) => {
       const note = await kit.note()
-      await kit.link(['contacts', contact], ['notes', note])
-      await kit.link(ref, ['notes', note])
+      for (const ref of refs) await kit.link(ref, ['notes', note])
       return note
     }
     return {
-      marked,
-      onTeam: await noteOn('threads', team.threadId),
-      onInteraction: await noteOn('interactions', marked.interactionId),
-      onFile: await noteOn('files', marked.fileIds[0]!),
+      team,
+      onThread: await noteOn(['threads', team.threadId]),
+      onInteraction: await noteOn(['interactions', team.interactionId]),
+      onFile: await noteOn(['files', team.fileIds[0]!]),
+      onThreadAndCompany: await noteOn(['threads', team.threadId], ['companies', company]),
     }
   }
 
   it.each([1, 100])(
-    'a record linked to what a marked message took is kept, one linked to an erased conversation goes (chunk size %i)',
+    'a note linked only to what a conversation took goes, one also linked to a kept record stays, its link soft-deleted (chunk size %i)',
     async (chunkSize) => {
       const s = await scene()
-      const id = await queue([s.marked])
-      const seen = await stepwise(id, chunkSize)
-      // The marked message's interaction and file are remembered, until D5 is closed.
-      expect(seen.some((p) => p.includes(s.marked.interactionId) && p.includes(s.marked.fileIds[0]!))).toBe(true)
-      expect(await progressOf(id)).not.toContain('held')
-      expect(await exists('notes', s.onTeam)).toBe(false)
-      expect(await exists('notes', s.onInteraction)).toBe(true)
-      expect(await exists('notes', s.onFile)).toBe(true)
-      expect(await liveLinks([s.marked.interactionId, s.marked.fileIds[0]!])).toBe(0)
+      const id = await queue()
+      const seq = Number((await kit.all('select max(seq) as seq from events'))[0]!.seq)
+      expectNoMarks(await stepwise(id, chunkSize))
+      expect(await exists('threads', s.team.threadId)).toBe(false)
+      expect(await exists('notes', s.onThread)).toBe(false)
+      expect(await exists('notes', s.onInteraction)).toBe(false)
+      expect(await exists('notes', s.onFile)).toBe(false)
+      expect(await exists('notes', s.onThreadAndCompany)).toBe(true)
+      const ends = [s.team.threadId, s.team.interactionId, s.team.fileIds[0]!]
+      expect(await liveLinks(ends)).toBe(0)
+      // The kept note's link to the missing thread is soft-deleted, with its event.
+      const links = await kit.all(
+        'select id, deleted_at from associations where (a_id = ?1 and b_id = ?2) or (a_id = ?2 and b_id = ?1)',
+        s.onThreadAndCompany,
+        s.team.threadId,
+      )
+      expect(links).toHaveLength(1)
+      const link = links[0]
+      expect(link?.deleted_at).not.toBeNull()
+      const deleted = await kit.all(
+        "select resource_id from events where seq > ? and type = 'association.deleted' and resource_id = ?",
+        seq,
+        link!.id,
+      )
+      expect(deleted).toHaveLength(1)
     },
   )
-
-  it('more remembered ids than the bound: none is kept, and the erasure keeps what it can no longer tell apart', async () => {
-    const s = await scene()
-    await linkedFiles(s.marked, ERASURE_HELD_MAX)
-    const id = await queue([s.marked])
-    const seen = await stepwise(id, 100)
-    expect(seen.some((p) => JSON.parse(p).held_all === true && !('held' in JSON.parse(p)))).toBe(true)
-    expect(await progressOf(id)).not.toContain('held')
-    // Kept though D5 would erase it: the engine can no longer tell the erased conversation from what a marked message took.
-    expect(await exists('notes', s.onTeam)).toBe(true)
-    expect(await exists('notes', s.onInteraction)).toBe(true)
-    expect(await exists('notes', s.onFile)).toBe(true)
-    expect(await liveLinks([s.marked.interactionId, s.marked.fileIds[0]!])).toBe(0)
-  }, 120_000)
 })
 
 describe('a removed record is judged from its missing row as before', () => {

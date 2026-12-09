@@ -7,7 +7,7 @@ import { openD1Engine, type Engine } from '../test/engines.js'
 import { fakeUserAuthenticator, mintTestUserToken } from '../test/user-auth.js'
 
 // [[CORE897]] ([[CORE875]] D19, 897.1 to 897.3): the erasure record on the wire is D19's fields and nothing more, in records, filters, sorts, `schema.get`
-// and the event feed. Rows are seeded, so every machinery column can hold something.
+// and the event feed. Rows are seeded, so every machinery column can hold something. [[CORE923]] group 5 (921.11): no `kept`, no `erased_from_review`.
 const registry = createVibaseRegistry()
 let e: Engine
 let app: ReturnType<typeof createApp>
@@ -18,25 +18,12 @@ afterAll(() => e.close())
 
 const AT = '2026-12-05T10:00:00.000Z'
 const DONE_AT = '2026-12-05T10:05:00.000Z'
-const WIRE = [
-  'contact_ids',
-  'created_at',
-  'created_by',
-  'erased_from_review',
-  'finished_at',
-  'id',
-  'identity_ids',
-  'kept',
-  'status',
-  'updated_at',
-]
+const WIRE = ['contact_ids', 'created_at', 'created_by', 'finished_at', 'id', 'identity_ids', 'status', 'updated_at']
 const MACHINERY = ['contact_id', 'progress', 'lease_until', 'lease_token', 'last_error_code', 'last_error_at']
 
 const NAMED = '0190b2c4-0000-7000-8000-00000000c001'
 const MERGED = '0190b2c4-0000-7000-8000-00000000c002'
 const IDENTITY = '0190b2c4-0000-7000-8000-00000000d001'
-const KEPT = [{ type: 'threads', id: '0190b2c4-0000-7000-8000-00000000e001' }]
-const FROM_REVIEW = [{ type: 'projects__c', id: '0190b2c4-0000-7000-8000-00000000e002' }]
 
 let queuedId: string
 let doneId: string
@@ -48,8 +35,6 @@ beforeEach(async () => {
     contact_ids: [NAMED, MERGED],
     identity_ids: [IDENTITY],
     status: 'queued',
-    kept: KEPT,
-    erased_from_review: FROM_REVIEW,
     // Every machinery column holds something, so a leak would show.
     progress: { secret_progress: 1 },
     lease_until: '2026-12-05T10:20:00.000Z',
@@ -80,8 +65,6 @@ const expectedQueued = () => ({
   contact_ids: [NAMED, MERGED],
   identity_ids: [IDENTITY],
   status: 'queued',
-  kept: KEPT,
-  erased_from_review: FROM_REVIEW,
   created_by: e.userId,
   created_at: AT,
   updated_at: AT,
@@ -92,8 +75,6 @@ const expectedDone = () => ({
   contact_ids: [MERGED],
   identity_ids: [],
   status: 'done',
-  kept: [],
-  erased_from_review: [],
   created_by: e.userId,
   created_at: DONE_AT,
   updated_at: DONE_AT,
@@ -136,7 +117,7 @@ const noMachinery = (value: unknown) => {
 }
 
 describe('the erasure record (D19)', () => {
-  it('REST list and get answer exactly D19’s fields, the named contact first, kept and erased_from_review as {type, id}', async () => {
+  it('REST list and get answer exactly D19’s fields, the named contact first', async () => {
     const list = await rest('/meta/v1/erasures')
     expect(list.status, JSON.stringify(list.body)).toBe(200)
     const byId = Object.fromEntries(list.body.data.map((r: any) => [r.id, r]))

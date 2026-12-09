@@ -50,10 +50,10 @@ function expectedCaptured(before: Dump, removed: World['removed']): Dump {
 }
 
 describe('conversations removed, others untouched (D5)', () => {
-  it('removes the team-only threads of both mailboxes and the form and the marked messages, and nothing else', async () => {
-    // The classifier lists the same threads for erasure, less the one the owner keeps.
+  it('removes the team-only threads of both mailboxes and the form, and nothing else', async () => {
+    // The classifier lists the same threads for erasure.
     const listed = (await kit.classify(w.contact)).unless_kept.threads
-    expect(sorted(listed)).toEqual(sorted([w.team1.threadId, w.formed.threadId, w.keptThread.threadId]))
+    expect(sorted(listed)).toEqual(sorted([w.team1.threadId, w.formed.threadId]))
     const id = await w.queue()
     const before = await dumpAll(kit)
     const pats = new Set(
@@ -62,8 +62,8 @@ describe('conversations removed, others untouched (D5)', () => {
     expect(await erase(kit, id)).toEqual({ phase: 'rows_done' })
     const after = await dumpAll(kit)
 
-    // The logged interactions only theirs or marked go in chunk (2) ([[CORE893]]).
-    const logs = [w.onlyLog, w.listedLog]
+    // The logged interactions only theirs go in chunk (2) ([[CORE893]]).
+    const logs = [w.onlyLog]
     for (const [table, rows] of Object.entries(expectedCaptured(before, w.removed)))
       expect(after[table], table).toEqual(
         table === 'interactions' ? rows.filter((r) => !logs.includes(r.id as string)) : rows,
@@ -79,10 +79,10 @@ describe('conversations removed, others untouched (D5)', () => {
     )
     // The with-others thread the outsider is in only through the second mailbox is there whole.
     expect(await kit.all('select id from messages where thread_id = ?', w.others1.threadId)).toHaveLength(2)
-    // The thread whose only outsider message was marked stays.
-    expect(ids(await kit.all('select id from messages where thread_id = ?', w.stays.threadId))).toEqual([
-      w.stays.messageId,
-    ])
+    // The thread with an outsider only on a later reply stays whole: the rule, not a mark, keeps it (921.10).
+    expect(ids(await kit.all('select id from messages where thread_id = ?', w.stays.threadId))).toEqual(
+      sorted([w.stays.messageId, w.joined.messageId]),
+    )
     expect(after.action_executions).toEqual(before.action_executions)
     expect(after.purge_staged).toEqual([])
   })
@@ -96,7 +96,7 @@ describe('conversations removed, others untouched (D5)', () => {
       Object.fromEntries(d.action_requests!.map((r) => [r.id as string, [r.thread_id, r.interaction_id]]))
     expect(anchors(after)).toEqual({
       [w.requests.thread]: [null, null],
-      [w.requests.interaction]: [w.stays.threadId, null],
+      [w.requests.interaction]: [null, null],
       [w.requests.kept]: [w.others1.threadId, w.others1.interactionId],
     })
     const kept = ({ thread_id: _t, interaction_id: _i, updated_at: _u, ...rest }: Record<string, unknown>) => rest
@@ -120,8 +120,8 @@ describe('conversations removed, others untouched (D5)', () => {
       'select storage_key as key from files where id in (select value from json_each(?))',
       w.removed.files,
     )
-    expect(prefixes).toHaveLength(5)
-    expect(blobs).toHaveLength(3)
+    expect(prefixes).toHaveLength(3)
+    expect(blobs).toHaveLength(2)
     const id = await w.queue()
     await erase(kit, id)
     expect(await kit.all('select erasure_id, key, kind from erasure_objects order by key')).toEqual(
@@ -148,20 +148,8 @@ describe('conversations removed, others untouched (D5)', () => {
     )
     await erase(kit, await w.queue())
     const recorded = (await kit.all("select key from erasure_objects where kind = 'blob'")).map((r) => r.key)
-    expect(recorded).toHaveLength(2)
+    expect(recorded).toHaveLength(1)
     expect(recorded).not.toContain(removed!.storage_key)
-  })
-
-  it('leaves a marked message of a kept thread', async () => {
-    const id = await w.queue({
-      kept: [{ type: 'threads', id: w.stays.threadId }],
-      erased_from_review: [{ type: 'messages', id: w.marked.messageId }],
-    })
-    await erase(kit, id)
-    expect(await kit.all('select id from messages where thread_id = ?', w.stays.threadId)).toHaveLength(2)
-    expect(JSON.parse((await kit.all('select progress from erasures'))[0]!.progress as string)).not.toHaveProperty(
-      'conversations_done',
-    )
   })
 
   it('leaves a thread the person is not in', async () => {
@@ -214,7 +202,7 @@ describe('nothing removed leaves an event (D14)', () => {
         JSON.stringify(w.removed.messages),
       )
     ).map((r) => r.preview as string)
-    expect(previews).toHaveLength(5)
+    expect(previews).toHaveLength(3)
     await erase(kit, id)
     const later = await eventsOf(removedRecords())
     expect(later).toHaveLength(earlier.length)
@@ -264,7 +252,7 @@ describe('nothing removed leaves an event (D14)', () => {
   })
 
   it('does not touch the events of kept messages and threads', async () => {
-    const kept = [w.others1, w.keptThread, w.stays].flatMap((m) => [m.messageId, m.threadId, ...m.fileIds])
+    const kept = [w.others1, w.stays, w.joined].flatMap((m) => [m.messageId, m.threadId, ...m.fileIds])
     const id = await w.queue()
     const before = await eventsOf(kept)
     expect(before.length).toBeGreaterThan(5)

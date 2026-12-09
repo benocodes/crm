@@ -73,18 +73,7 @@ const tallies = async () => {
   const p = JSON.parse((await erasureRow(kit, id)).progress as string)
   return { messages_removed: p.messages_removed ?? 0, files_removed: p.files_removed ?? 0 }
 }
-const KEYS = [
-  'contact_ids',
-  'created_at',
-  'created_by',
-  'erased_from_review',
-  'finished_at',
-  'id',
-  'identity_ids',
-  'kept',
-  'status',
-  'updated_at',
-]
+const KEYS = ['contact_ids', 'created_at', 'created_by', 'finished_at', 'id', 'identity_ids', 'status', 'updated_at']
 
 describe('a queued erasure is driven to done', () => {
   it('through repeated tick-sized runs: rows and objects gone, one erasure.updated, nothing at the claim or between', async () => {
@@ -109,15 +98,7 @@ describe('a queued erasure is driven to done', () => {
     expect(done).toMatchObject({ status: 'done', lease_token: null, lease_until: null, last_error_code: null })
     expect(done.finished_at).toBe(done.updated_at)
     expect(done.finished_at).not.toBeNull()
-    for (const column of [
-      'id',
-      'contact_id',
-      'contact_ids',
-      'identity_ids',
-      'kept',
-      'erased_from_review',
-      'created_by',
-    ])
+    for (const column of ['id', 'contact_id', 'contact_ids', 'identity_ids', 'created_by'])
       expect(done[column], column).toBe(queued[column])
     expect(await kit.all('select * from erasure_objects')).toEqual([])
     expect([...bucket.objects.keys()]).toEqual([])
@@ -138,8 +119,6 @@ describe('a queued erasure is driven to done', () => {
       finished_at: done.finished_at,
       contact_ids: JSON.parse(queued.contact_ids as string),
       identity_ids: JSON.parse(queued.identity_ids as string),
-      kept: JSON.parse(queued.kept as string),
-      erased_from_review: JSON.parse(queued.erased_from_review as string),
     })
 
     // A done erasure is never claimed again.
