@@ -137,7 +137,9 @@ describe('one queue, oldest first (D24)', () => {
     })
   })
 
-  it('a younger purge waits behind an unfinished erasure that carries an error code', async () => {
+  // [[CORE929]] D10 flips 900.17's two blocking cases: a job in back-off no longer holds the younger ones back (`job-back-off.integration.d1.test.ts`
+  // holds the matrix); an error code alone is no back-off.
+  it('a younger purge runs while an older erasure is in back-off, and waits behind one that carries only an error code', async () => {
     const id = await queueErasureRow(e, {
       created_at: OLDER,
       updated_at: OLDER,
@@ -147,15 +149,16 @@ describe('one queue, oldest first (D24)', () => {
     const untouched = await w.record()
     expect(await w.run(claimOnly)).toEqual({ outcome: 'running', ...erasure(id) })
     expect(await w.record()).toEqual(untouched)
+    await e.d1!.prepare('update erasures set failures = 1, retry_at = ? where id = ?').bind(iso(w.now + 60_000), id).run()
+    expect(await w.run(claimOnly)).toEqual({ outcome: 'running', ...purge() })
   })
 
-  it('a younger erasure waits behind a purge that keeps failing', async () => {
+  it('a younger erasure runs while a purge that keeps failing is in back-off', async () => {
     const id = await queueErasureRow(e, { created_at: NEWER, updated_at: NEWER })
-    const untouched = await erasureRecord(e, id)
     await e.update('connections', CONN1, { deleted_at: null })
-    for (let i = 0; i < 3; i++)
-      expect(await w.run()).toEqual({ outcome: 'failed', ...purge(), code: 'connection_live' })
-    expect(await erasureRecord(e, id)).toEqual(untouched)
+    expect(await w.run()).toEqual({ outcome: 'failed', ...purge(), code: 'connection_live' })
+    expect(await w.run()).toEqual({ outcome: 'done', ...erasure(id) })
+    expect((await erasureRecord(e, id)).status).toBe('done')
   })
 })
 

@@ -93,13 +93,16 @@ const unfinished = async (code: string, lease: 'kept' | 'released') => {
     finished_at: null,
     last_error_code: code,
     last_error_at: new Date(now).toISOString(),
-    ...(lease === 'kept'
-      ? { lease_token: expect.any(String), lease_until: new Date(now + JOB_LEASE_MS).toISOString() }
-      : { lease_token: null, lease_until: null }),
+    // [[CORE929]] P2: a failure recorded with a kept lease clears the token and keeps lease_until, so it is never also `lapsed`.
+    lease_token: null,
+    lease_until: lease === 'kept' ? new Date(now + JOB_LEASE_MS).toISOString() : null,
+    failures: 1,
+    retry_at: new Date(now + (lease === 'kept' ? JOB_LEASE_MS : 0) + 60_000).toISOString(),
   })
 }
 const heals = async () => {
-  now += JOB_LEASE_MS
+  // Past the kept lease and the back-off, whatever failures were recorded.
+  now += JOB_LEASE_MS + 2 * 3_600_000
   engine.before = null
   expect(await run()).toEqual({ outcome: 'done', kind: 'erasure', job_id: id })
   expect(await kit.all('select 1 from contacts where id = ?', contact)).toEqual([])
@@ -113,7 +116,9 @@ describe('an erasure’s failures', () => {
     expect(out).toEqual(failed('foreign_key'))
     await unfinished('foreign_key', 'released')
     await noLeak(out)
-    // The next run meets the same key and records the same class.
+    // The next run, once the back-off is over, meets the same key and records the same class.
+    expect(await run()).toEqual({ outcome: 'backoff' })
+    now += 60_000
     expect(await run()).toEqual(failed('foreign_key'))
     await kit.all('update projects__c set legacy_contact = null where id = ?', project)
     await heals()
