@@ -107,7 +107,7 @@ describe('who may ask (REST)', () => {
     expect(res.status, res.text).toBe(202)
     expect(res.body).toMatchObject({ contact_ids: [contact], status: 'queued', created_by: owner.id })
     const read = await request(worker, 'GET', `${URL}/${res.body.id}`, { token: await owner.session() })
-    expect(read.body).toEqual(res.body)
+    expect(read.body).toEqual({ ...res.body, failure: null }) // [[CORE932]]: a read carries `failure`, the 202 answer does not
   })
 
   it.each(Object.keys(callers))('%s is refused and nothing is written', async (name) => {
