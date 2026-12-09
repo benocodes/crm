@@ -57,8 +57,10 @@ const matching = (use: RegExp) => production().filter((f) => use.test(code(f)))
 const callsIn = (file: string) => code(file).match(CALL_RUNNER)?.length ?? 0
 
 describe('the callers of the purge runner', () => {
-  it('the module is imported by the package entry alone, which only re-exports it', () => {
-    expect(matching(IMPORT_RUNNER)).toEqual([ENTRY])
+  it('the module is imported by the package entry, which only re-exports it, and by the step and the dispatcher built on its shared parts', () => {
+    expect(matching(IMPORT_RUNNER).sort()).toEqual(
+      [ENTRY, 'api/src/jobs/job-dispatch.ts', 'api/src/jobs/job-step.ts'].sort(),
+    )
     expect(callsIn(ENTRY)).toBe(0)
   })
 
@@ -120,5 +122,29 @@ describe('the callers of the purge runner', () => {
     ["const m = await import('../jobs/job-runner.js')"],
   ])('the import pattern catches %s', (line) => {
     expect(IMPORT_RUNNER.test(line)).toBe(true)
+  })
+})
+
+// [[CORE930]] P4 ([[CORE919]] D3): the dispatcher and the orchestrator are built and not called. Outside tests only their own modules and the package entry
+// name them; [[CORE931]] wires the tick, the requests and the Worker's Workflow class, and deletes this describe's pin where it does (it is meant to break there).
+describe('the dispatcher and the orchestrator are dormant (CORE930 P4)', () => {
+  const DISPATCH = 'api/src/jobs/job-dispatch.ts'
+  const STEP = 'api/src/jobs/job-step.ts'
+  const WORKFLOW = 'api/src/jobs/workflow-run.ts'
+  const named = (name: string) => matching(new RegExp(`\\b${name}\\b`)).sort()
+  it('dispatchJob is named by its module and the entry alone', () => {
+    expect(named('dispatchJob')).toEqual([DISPATCH, ENTRY].sort())
+  })
+  it('runJobWorkflow is named by its module and the entry alone', () => {
+    expect(named('runJobWorkflow')).toEqual([WORKFLOW, ENTRY].sort())
+  })
+  it('runJobStep and finishJob are named by the step module, the orchestrator and the entry', () => {
+    expect(named('runJobStep')).toEqual([STEP, WORKFLOW, ENTRY].sort())
+    expect(named('finishJob')).toEqual([STEP, WORKFLOW, ENTRY].sort())
+  })
+  it('nothing outside those modules calls them', () => {
+    const own = new Set([DISPATCH, STEP, WORKFLOW])
+    for (const name of ['dispatchJob', 'runJobWorkflow'])
+      expect(production().filter((f) => !own.has(f) && new RegExp(`\\b${name}\\s*\\(`).test(code(f)))).toEqual([])
   })
 })

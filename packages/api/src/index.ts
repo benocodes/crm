@@ -100,6 +100,28 @@ export {
   runNextJob,
   type JobRunResult,
 } from './jobs/job-runner.js'
+export {
+  dispatchJob,
+  jobInstanceId,
+  type JobDispatchOptions,
+  type JobDispatchResult,
+  type JobInstances,
+  type JobParams,
+} from './jobs/job-dispatch.js'
+export {
+  JOB_STEP_MAX_KEYS,
+  JOB_STEP_RESERVE,
+  finishJob,
+  runJobStep,
+  type JobStepResult,
+  type JobStepRuntime,
+} from './jobs/job-step.js'
+export {
+  JOB_STEPS_PER_INSTANCE,
+  runJobWorkflow,
+  type JobWorkflowRuntime,
+  type JobWorkflowSummary,
+} from './jobs/workflow-run.js'
 export * from './resources/connections.js'
 export * from './channels/gmail/labels.js'
 export * from './channels/gmail/recorder.js'
