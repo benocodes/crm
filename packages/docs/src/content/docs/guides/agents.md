@@ -45,6 +45,8 @@ You create the agent first, with the scopes it needs, then give it a credential.
    vibase --profile agent login --server https://crm.mycompany.com
    ```
 
+   Inside the instance's folder (the one holding `vibase.json`), `--server` is not needed: `vibase --profile agent login` signs in to the folder's instance.
+
 ## Create an API-key agent
 
 For a headless agent that cannot use a browser, so it never claims an invitation. Create the agent, then a key for it.
@@ -54,7 +56,7 @@ vibase agents create --data '{"name":"nightly-sync","scopes":["contacts:read"]}'
 vibase api-keys create --agent-id <agent-id>
 ```
 
-The key is shown once: store it in a secret manager and pass it to the agent on stdin (`printf '%s' "$KEY" | vibase login --api-key --server <url>`). `vibase api-keys revoke <key-id>` stops that key; `vibase api-keys list` shows the keys that exist.
+The key is shown once: store it in a secret manager and pass it to the agent on stdin (`printf '%s' "$KEY" | vibase login --api-key --server <url>`). Inside the instance's folder, leave out `--server`. `vibase api-keys revoke <key-id>` stops that key; `vibase api-keys list` shows the keys that exist.
 
 ## Grant and change scopes
 

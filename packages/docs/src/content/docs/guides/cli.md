@@ -20,6 +20,23 @@ For API-key authentication, pass the key over stdin. With `VIBASE_API_KEY` suppl
 printf '%s' "$VIBASE_API_KEY" | pnpm vibase login --api-key --server https://crm.mycompany.com
 ```
 
+## Inside an instance folder
+
+An instance folder holds a `vibase.json` with the instance's `api_host`. Run `vibase` anywhere inside that folder (or below it) and it talks to `https://<api_host>`, with no `--server`. The CLI looks for `vibase.json` in the current folder, then each parent; the nearest one wins. It reads only `api_host` and `env`, and writes nothing into the folder.
+
+The server comes from the first of these that gives one: `--server`, `VIBASE_SERVER`, an explicit profile (`--profile`, `VIBASE_PROFILE`), the folder's `vibase.json`, then the default profile. A command with one of the first three never reads the file.
+
+The credential is a profile you already signed in with on this machine for that server, chosen in this order: `VIBASE_API_KEY` if set; the profile named by the file's `env`; the default profile if it is for that server; the only profile for that server. If several profiles match and none of those rules picks one, the CLI refuses and names them: pass `--profile <name>`. If none matches, run `vibase login` in the folder.
+
+```bash
+cd my-instance-folder
+vibase login          # signs in to the folder's instance, as the profile named by "env" (or "default")
+vibase contacts list
+vibase logout         # removes that profile, not your machine's default
+```
+
+`vibase login` in a folder refuses to replace a profile of that name that belongs to another server (pass `--profile <name>`). A `vibase.json` that is not valid, or that is not set up yet (`npx vibase-server setup`), is refused with its path. Credentials stay in your machine's profile store, never in the folder, and the folder's `.env` is never read for a login.
+
 ## Work with records
 
 ```bash
