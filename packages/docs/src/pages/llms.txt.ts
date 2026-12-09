@@ -42,6 +42,7 @@ export const GET: APIRoute = async ({ site }) => {
     '',
     '## Optional',
     '',
+    `- [Agent skills index](${link('/.well-known/agent-skills/index.json')}): Vibase skills in the Agent Skills format, for a skills client (\`npx skills add docs.vibase.ai\`); see [Skills](${link('/guides/skills.md')})`,
     `- [Full documentation](${link('/llms-full.txt')}): every page above except the API reference operations, concatenated in this order, for one fetch`,
     '',
   )
