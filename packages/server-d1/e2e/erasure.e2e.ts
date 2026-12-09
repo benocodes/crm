@@ -1,6 +1,8 @@
 // [[CORE904]], [[CORE880]] E2E: one erasure end to end, driven through the `/app/erasures` page, against a local Worker on `better-auth` (this worktree's local D1s and R2 from the real wrangler.jsonc): the owner signed
 // in through the real pages, the API called as the signed-in page calls it (a token minted from the session, sent as a bearer; the API reads no cookie), the
-// minute cron driving the job to done. No request leaves localhost.
+// job taken to done by the `JOBS` Workflow ([[CORE941]], [[CORE919]] D3, D14). No request leaves localhost.
+// The erasure is not run on the tick or in the request: the request that queues it dispatches it on `waitUntil` and the tick dispatches any job still queued; the job runs as an instance of `vb-jobs` (`JobWorkflow`) on `wrangler dev --local`'s
+// local Workflows engine, a premise: a job that never leaves `queued` stops the run. The Worker log shows `[dispatch] jobs: erasure dispatched <id>` and, from a tick, `dispatched` or `held`, and no line of an erasure running on the tick.
 // Prerequisite, in packages/server-d1: FRESH local state (`rm -rf .wrangler/state`; the script consumes the owner invitation) and `.dev.vars` holding
 // `e2e:auth-pages`' set (AUTH_PROVIDER=better-auth, AUTH_SECRET 32+ chars, PUBLIC_BASE_URL=http://localhost:8787, dummy AUTH_GOOGLE_CLIENT_ID /
 // AUTH_GOOGLE_CLIENT_SECRET, AUTH_TRUSTED_ORIGINS=http://localhost:8788) PLUS CREDENTIALS_KEY=<base64 of 32 random bytes> and OAUTH_STATE_SECRET=<random>;
@@ -11,7 +13,7 @@
 //   E2E_INVITE_URL=<url> pnpm -C packages/server-d1 e2e:erasure
 //   stop the dev server, then:  pnpm exec tsx e2e/erasure-check-r2.ts      (the R2 half of the expected end state; it must print "R2: PASS")
 // `--test-scheduled` serves `GET /__scheduled?cron=<expression>`, which runs the Worker's `scheduled` handler; the rail cron is `* * * * *`, sent as
-// `cron=*+*+*+*+*`. Step 5 fails if the route does not answer 200 or the ticks never take the erasure to done. `pnpm dev` has no `--test-scheduled`.
+// `cron=*+*+*+*+*`. Step 5 sends a tick on each poll (a dispatched job is held by its lease, so a tick is harmless) and fails if the route does not answer 200 or the erasure never reaches done. `pnpm dev` has no `--test-scheduled`.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -307,28 +309,33 @@ test('4. a body with keep and a wrong confirm are refused with nothing written; 
   await expect(erase).toBeEnabled()
   await erase.click()
   await expect(dialog).toHaveCount(0)
+  // The request dispatched the job to a Workflow ([[CORE941]]); it stays `queued` until the Workflow finishes it, which is several steps, so the page and the first read still say so.
   await expect(section('Erasure')).toContainText('Queued')
 
   const [record, ...more] = await listAll<{ id: string; status: string }>('erasures.list')
   expect(more).toEqual([])
   expect(record!.status).toBe('queued')
   erasureId = record!.id
-  const again = await create(seed.p.address)
-  expect([again.status, again.body.id], JSON.stringify(again.body)).toEqual([202, erasureId])
-  expect(namesThem([record, again.body]), 'the create and list answers').toBe(false)
+  // While the job is unfinished the same record answers; a Workflow that has already finished it leaves nothing to ask again about.
+  const stillQueued = (await api('erasures.get', { id: erasureId })).body.status !== 'done'
+  const again = stillQueued ? await create(seed.p.address) : null
+  if (again) expect([again.status, again.body.id], JSON.stringify(again.body)).toEqual([202, erasureId])
+  expect(namesThem(again ? [record, again.body] : [record]), 'the create and list answers').toBe(false)
 
   const deletes = (await eventsOf(seed.p.contactId, seed.p.identityId)).filter((e) => e.type.endsWith('.deleted'))
   expect(deletes.map((e) => e.type).sort()).toEqual(['contact.deleted', 'identity.deleted'])
   for (const e of deletes) toScrub.add(e.id)
 })
 
-test('5. the scheduled ticks take the erasure to done within 30 of them; the open page follows, and past erasures name nobody', async () => {
+test('5. the JOBS Workflow takes the erasure to done (a tick on each poll only dispatches, within 30 polls); the open page follows, and past erasures name nobody', async () => {
+  test.setTimeout(180_000)
   let record = (await api('erasures.get', { id: erasureId })).body
   let ticks = 0
   while (record.status !== 'done' && ticks < 30) {
     const res = await page.request.get(`${BASE}/__scheduled?cron=*+*+*+*+*`)
     expect(res.status(), 'the --test-scheduled route').toBe(200)
     ticks++
+    await page.waitForTimeout(2_000)
     record = (await api('erasures.get', { id: erasureId })).body
   }
   console.log(`status ${record.status} after ${ticks} tick(s): ${JSON.stringify(record)}`)

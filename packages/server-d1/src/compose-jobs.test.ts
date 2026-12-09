@@ -6,7 +6,15 @@ import { EXTEND, fileBlobKey, heavyPerson, openErasureKit, type ErasureKit } fro
 import { fakeR2Bucket, type FakeR2Bucket } from '@vibase/api/test/objects'
 import { openD1Engine, runnerWorld, type Engine, type RunnerWorld } from '@vibase/api/test/purge'
 import { makeWorkerdStepShim } from '@vibase/api/test/workerd-boundary'
-import { TickBudget, dispatchJob, type JobInstances, type JobParams } from '@vibase/api'
+import {
+  TickBudget,
+  dispatchJob,
+  r2ObjectStore,
+  runNextJob,
+  type JobInstances,
+  type JobParams,
+  type R2BucketLike,
+} from '@vibase/api'
 import type { D1WorkerEnv } from './compose.js'
 import { countCalls, countD1 } from './count-d1.js'
 import { composeD1Worker } from './test/kit.js'
@@ -322,3 +330,179 @@ describe.each(['purge', 'erasure'] as const)('the composed runJobWorkflow, a %s 
     expect(Math.max(...perStep)).toBeLessThanOrEqual(50)
   }, 240_000)
 })
+
+// [[CORE941]] group 5 ([[CORE919]] D15): the upgrade. A database the old runner left mid-purge or mid-erasure (`runNextJob`, still here, until #942) is taken to `done` by the dispatcher and the Workflow with no conversion: the lease
+// the old run released is not held, `running` and `queued` records with progress are both claimed, and a live lease written by the old runner is honoured until it lapses ([[CORE929]] D9).
+describe.each(['purge', 'erasure'] as const)(
+  'the upgrade: a %s the old runner left part-way (CORE941 group 5, D15)',
+  (kind) => {
+    const table = kind === 'purge' ? 'connection_purges' : 'erasures'
+    let c: Case
+    let tick: { t: number }
+    beforeEach(async () => {
+      c = await setups[kind]()
+      tick = { t: c.now }
+      for (const level of ['log', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation(() => {})
+    }, 120_000)
+    afterEach(() => vi.restoreAllMocks())
+
+    const compose = (jobs: JobInstances) =>
+      composeD1Worker(
+        {
+          DB: c.d1,
+          CONTROL_DB: c.control,
+          BODIES: c.bucket,
+          JOBS: jobs,
+          AUTH_PROVIDER: '',
+          CREDENTIALS_KEY: KEY,
+        } as D1WorkerEnv,
+        {
+          ...(c.definitions ? { definitions: c.definitions.definitions } : {}),
+          ...(c.extend ? { extend: c.extend } : {}),
+          fetch: (async () => new Response(null, { status: 200 })) as typeof fetch,
+          clock: () => new Date(tick.t),
+          newId: () => uuidv7(new Date(tick.t)),
+        },
+      )
+    const progressOf = async () => {
+      const r = await c.record()
+      return { progress: JSON.parse(r.progress as string), counts: r.counts ? JSON.parse(r.counts as string) : null }
+    }
+    /** One run of the OLD runner, a small call budget so it makes one call and gives the lease up. */
+    async function oldRun(budget: number) {
+      const { d1Binding } = await import('@vibase/storage-d1')
+      const { readDeployment } = await import('./init-deployment.js')
+      const link = (await readDeployment(c.d1))!
+      const b = new TickBudget(budget)
+      tick.t += 60_000
+      return runNextJob({
+        binding: d1Binding(countD1(c.d1, b), link),
+        objects: r2ObjectStore(countCalls(c.bucket as unknown as R2BucketLike, ['list', 'delete'], b)),
+        ...(c.definitions ? { definitions: c.definitions as never } : {}),
+        clock: () => new Date(tick.t),
+        budget: b,
+        chunkSize: 2,
+        maxKeys: 1,
+      })
+    }
+    async function dispatchAndRun() {
+      const jobs = fakeJobs()
+      const { d1Binding } = await import('@vibase/storage-d1')
+      const { readDeployment } = await import('./init-deployment.js')
+      const out = await dispatchJob({
+        binding: d1Binding(c.d1, (await readDeployment(c.d1))!),
+        jobs,
+        ...(c.definitions
+          ? { definitions: { builtIns: undefined as never, definitions: c.definitions.definitions } }
+          : {}),
+        clock: () => new Date(tick.t),
+      })
+      expect(out.outcome).toBe('started')
+      const worker = compose(jobs)
+      let p = jobs.created[0]!.params
+      for (let i = 0; i < 300; i++) {
+        const done = await worker.runJobWorkflow({ payload: p }, makeWorkerdStepShim().step, { stepsPerInstance: 3 })
+        if (done.end !== 'chained') {
+          expect(done.end).toBe('done')
+          return
+        }
+        p = jobs.created.at(-1)!.params
+      }
+      throw new Error('not done')
+    }
+
+    /** What an uninterrupted run leaves: the bar the resumed run is held to. */
+    async function reference() {
+      await dispatchAndRun()
+      const end = { ...(await progressOf()), objects: c.bucket.objects.size }
+      expect((await c.record()).status).toBe('done')
+      c = await setups[kind]()
+      tick = { t: c.now }
+      return end
+    }
+
+    it.each([
+      ['rows', 'the old runner stopped after a rows call'],
+      ['objects', 'the old runner stopped after an objects call'],
+    ] as const)(
+      'mid-%s: %s; the dispatcher claims it and the Workflow takes it to done, with the same progress, counts and every object gone',
+      async (where, _why) => {
+        const bar = await reference()
+        const total = c.bucket.objects.size
+        // The old runner, until the job has moved into the phase asked for and not finished.
+        const budget = where === 'rows' ? (kind === 'purge' ? 10 : 17) : kind === 'purge' ? 16 : 26
+        for (let i = 0; i < 400; i++) {
+          const out = await oldRun(budget)
+          expect(['running', 'done']).toContain(out.outcome)
+          const objectsStarted = c.bucket.objects.size < total
+          if (where === 'rows' ? Object.keys((await progressOf()).progress).length > 0 : objectsStarted) break
+        }
+        const mid = await c.record()
+        expect(mid.status).not.toBe('done')
+        expect(mid.lease_token).toBeNull()
+        expect(Object.keys(JSON.parse(mid.progress as string)).length).toBeGreaterThan(0)
+        if (where === 'objects') {
+          expect(c.bucket.objects.size).toBeLessThan(total)
+          expect(c.bucket.objects.size).toBeGreaterThan(bar.objects)
+        } else {
+          expect(c.bucket.objects.size).toBe(total)
+        }
+        // Brought to this state by the old runner; now the dispatcher and the composition's `runJobWorkflow`.
+        await dispatchAndRun()
+        expect(await c.record()).toMatchObject({ status: 'done', lease_token: null, lease_until: null })
+        expect({ ...(await progressOf()), objects: c.bucket.objects.size }).toEqual(bar)
+        expect(await c.left()).toBe(0)
+      },
+      480_000,
+    )
+
+    it('a live lease written by the old runner is honoured until it lapses: no instance is created, then one lapsed failure and a claim after its back-off', async () => {
+      const jobs = fakeJobs()
+      const { d1Binding } = await import('@vibase/storage-d1')
+      const { readDeployment } = await import('./init-deployment.js')
+      const dispatch = async () =>
+        dispatchJob({
+          binding: d1Binding(c.d1, (await readDeployment(c.d1))!),
+          jobs,
+          ...(c.definitions
+            ? { definitions: { builtIns: undefined as never, definitions: c.definitions.definitions } }
+            : {}),
+          clock: () => new Date(tick.t),
+        })
+      const id = (await c.record()).id as string
+      // An old run in flight: it holds the lease for 20 minutes.
+      await c.d1
+        .prepare(`update ${table} set lease_token = ?, lease_until = ? where id = ?`)
+        .bind('old-run', new Date(tick.t + 20 * 60_000).toISOString(), id)
+        .run()
+      expect(await dispatch()).toEqual({ outcome: 'held' })
+      tick.t += 19 * 60_000
+      expect(await dispatch()).toEqual({ outcome: 'held' })
+      expect(jobs.created).toEqual([])
+      expect(await c.record()).toMatchObject({ lease_token: 'old-run', failures: 0 })
+      // It lapses without a release: one `lapsed` failure, the job waits out its back-off, then it is claimed.
+      tick.t += 90_000
+      expect(await dispatch()).toEqual({ outcome: 'backoff' })
+      expect(await c.record()).toMatchObject({ failures: 1, last_error_code: 'lapsed', lease_token: null })
+      expect(jobs.created).toEqual([])
+      tick.t += 60_000
+      expect((await dispatch()).outcome).toBe('started')
+      expect(jobs.created).toHaveLength(1)
+      await dispatchAndRunFrom(jobs)
+    }, 240_000)
+
+    async function dispatchAndRunFrom(jobs: ReturnType<typeof fakeJobs>) {
+      const worker = compose(jobs)
+      let p = jobs.created[0]!.params
+      for (let i = 0; i < 300; i++) {
+        const done = await worker.runJobWorkflow({ payload: p }, makeWorkerdStepShim().step, { stepsPerInstance: 3 })
+        if (done.end !== 'chained') {
+          expect(done.end).toBe('done')
+          break
+        }
+        p = jobs.created.at(-1)!.params
+      }
+      expect(await c.record()).toMatchObject({ status: 'done', failures: 0 })
+    }
+  },
+)

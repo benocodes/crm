@@ -162,7 +162,7 @@ try {
     // [[CHN141]] D34: the real GmailSyncWorkflow, exported by the real bundle, run by Miniflare's Workflows engine.
     workflows: {
       GMAIL_SYNC: { name: 'vb-smoke-gmail-sync', className: 'GmailSyncWorkflow' },
-      // [[CORE931]] D1, D16: the bundle's `JobWorkflow`, bound as `wrangler.jsonc` binds it. Dormant: nothing creates an instance (931.4). Miniflare refuses to start if the bundle does not export the class.
+      // [[CORE931]] D1, D16: the bundle's `JobWorkflow`, bound as `wrangler.jsonc` binds it; the tick and the purge and erasure requests create its instances (JB2-JB4, [[CORE941]]). Miniflare refuses to start if the bundle does not export the class.
       JOBS: { name: 'vb-smoke-jobs', className: 'JobWorkflow' },
     },
     assets: {
@@ -270,7 +270,7 @@ try {
   const controlCount = async (table: string) =>
     Number((await controlRows(`select count(*) as n from "${table}"`))[0]!.n)
 
-  // [[CORE931]] D16: the Workflow binding the bundle's `JobWorkflow` serves is bound (the Worker's env holds `create` and `get`, which `dispatchJob` will use).
+  // [[CORE931]] D16: the Workflow binding the bundle's `JobWorkflow` serves is bound (the Worker's env holds `create` and `get`, which `dispatchJob` uses).
   const jobs = (await mf.getBindings<{ JOBS?: { create?: unknown; get?: unknown } }>()).JOBS
   check(
     'JB1 the bundle exports JobWorkflow and the JOBS binding is bound beside GMAIL_SYNC',
@@ -1335,6 +1335,87 @@ try {
     res.headers.get('www-authenticate'),
   )
   check('29 the bundle contains no MCP SDK', !readFileSync(bundle, 'utf8').includes('@modelcontextprotocol'), undefined)
+
+  // JB2-JB5 ([[CORE941]], [[CORE919]] D3, D14): the job runs in the real bundle's `JobWorkflow` on Miniflare's Workflows engine, never on the tick or in the request. A purge through the real `connections.purge` and an erasure through the real
+  // `erasures.create` (both with the owner's session token, which the smoke has) are dispatched by their own request; a purge SEEDED as a queued row (the smoke has no second disconnected mailbox to request) is dispatched by the
+  // per-minute tick. Each ends `done` by the Workflow, and the tick's lines show dispatch only.
+  const jobLogs = () => logLines.filter((l) => /\[(cron|dispatch)\b[^\]]*\]?.*\b(purge|erasure)\b/.test(l))
+  res = await call('POST', `/meta/v1/connections/${connId}/purge`, {
+    token: ownerNow,
+    body: { confirm: 'mailbox@smoke.test' },
+  })
+  body = await json(res)
+  const purgeId = String(body.id ?? '')
+  const purgeDone = await waitFor(
+    'the purge Workflow',
+    async () => (await rows('select status from connection_purges where id = ?', purgeId))[0]?.status === 'done',
+  )
+  const purged = (await rows('select * from connection_purges where id = ?', purgeId))[0]
+  check(
+    "JB2 connections.purge in workerd -> 202, its request dispatched the job and the bundle's JobWorkflow ran it to done: the lease released, the mailbox's messages removed, no object left to delete",
+    res.status === 202 &&
+      purgeDone &&
+      purged?.lease_token == null &&
+      (await count('connection_purge_objects')) === 0 &&
+      Number(JSON.parse(String(purged?.counts ?? '{}')).messages_removed) === 3 &&
+      (await rows("select count(*) as n from messages where external_id like 'g-%'"))[0]?.n === 0,
+    { status: res.status, body, purged },
+  )
+  const person = await json(await call('POST', '/api/v1/contacts', { token: key, body: { name: 'Erase Me' } }))
+  await call('POST', '/api/v1/identities', {
+    token: key,
+    body: { kind: 'email', value: 'erase-me@smoke.test', contact_id: person.id },
+  })
+  const preview = await json(
+    await call('POST', '/meta/v1/erasures/preview', { token: ownerNow, body: { contact_id: person.id } }),
+  )
+  res = await call('POST', '/meta/v1/erasures', {
+    token: ownerNow,
+    body: { contact_id: person.id, confirm: 'erase-me@smoke.test', expected_counts: preview.counts },
+  })
+  body = await json(res)
+  const erasureId = String(body.id ?? '')
+  const erasureDone = await waitFor(
+    'the erasure Workflow',
+    async () => (await rows('select status from erasures where id = ?', erasureId))[0]?.status === 'done',
+  )
+  check(
+    "JB3 erasures.create in workerd -> 202, its request dispatched the job and the bundle's JobWorkflow ran it to done: the person's contact is gone and the lease released",
+    res.status === 202 &&
+      erasureDone &&
+      (await rows('select lease_token from erasures where id = ?', erasureId))[0]?.lease_token == null &&
+      (await rows('select count(*) as n from contacts where id = ?', person.id))[0]?.n === 0,
+    { status: res.status, body, preview: preview.counts },
+  )
+  const seeded = crypto.randomUUID()
+  const stamp = new Date().toISOString()
+  await d1
+    .prepare(
+      "insert into connection_purges (id, provider, account_id, connection_id, mailbox, status, created_by, created_at, updated_at) values (?, 'google', 'smoke-sub-2', ?, 'mailbox2@smoke.test', 'queued', ?, ?, ?)",
+    )
+    .bind(seeded, connId, String(conn?.owner_id), stamp, stamp)
+    .run()
+  logLines.length = 0
+  await ((await mf.getWorker()) as unknown as { scheduled(o: { cron: string }): Promise<unknown> }).scheduled({
+    cron: '* * * * *',
+  })
+  const tickLines = [...logLines]
+  const seededDone = await waitFor(
+    'the seeded purge Workflow',
+    async () => (await rows('select status from connection_purges where id = ?', seeded))[0]?.status === 'done',
+  )
+  check(
+    'JB4 the * * * * * tick in workerd dispatches a seeded queued purge and nothing else: one dispatched line, no line of a purge running or done on the tick, and the Workflow takes it to done',
+    seededDone &&
+      tickLines.filter((l) => l.includes(`[cron] * * * * *: purge dispatched ${seeded}`)).length === 1 &&
+      !tickLines.some((l) => /\[cron\] \* \* \* \* \*: (purge|erasure) (running|done)/.test(l)),
+    { tickLines: tickLines.filter((l) => l.includes('purge') || l.includes('job')) },
+  )
+  check(
+    'JB5 no job log line holds a mailbox address, the lease token or an instance id',
+    !jobLogs().some((l) => l.includes('@') || /job-[0-9a-f-]{36}-\d+/.test(l)),
+    { lines: jobLogs() },
+  )
 
   // 34-37: the content pipeline in workerd ([[CORE69]] D15). A second, smoke-only bundle (never deployed, not imported by worker.ts)
   // runs `captureMessages` with FakeChannel, the real `workerdStreams()` and Miniflare's own D1 and R2.

@@ -5,7 +5,6 @@ import { createMigrationTracker, recordMigrations } from '@vibase/storage-d1/tes
 import { MIGRATIONS } from '@vibase/storage-d1'
 import { fakeR2Bucket, type FakeR2Bucket } from '@vibase/api/test/objects'
 import {
-  CONN1,
   all,
   dump,
   fileBlobKey,

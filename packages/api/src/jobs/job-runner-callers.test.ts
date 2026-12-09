@@ -78,9 +78,11 @@ describe('the callers of the purge runner', () => {
     expect(app.match(/\binjected\.jobDispatch\b/g)).toHaveLength(2)
     expect(app).toContain('c.executionCtx.waitUntil(injected.jobDispatch())')
     // `ctx.dispatchNextJob()` is the operations' way in: the purge request and the erasure request, after their commit, nothing else.
-    expect(production().filter((f) => /\bctx\.dispatchNextJob\s*\(/.test(code(f))).sort()).toEqual(
-      ['api/src/connections/purge-request.ts', 'api/src/erasures/request.ts'].sort(),
-    )
+    expect(
+      production()
+        .filter((f) => /\bctx\.dispatchNextJob\s*\(/.test(code(f)))
+        .sort(),
+    ).toEqual(['api/src/connections/purge-request.ts', 'api/src/erasures/request.ts'].sort())
   })
 
   it('and the runner is the only caller of the engine', () => {
