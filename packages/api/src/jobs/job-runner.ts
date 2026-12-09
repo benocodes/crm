@@ -241,7 +241,6 @@ type Claim =
  */
 function claim(env: InternalEnv, erasuresAllowed: boolean): PreparedOperation<Claim> {
   const now = env.now.toISOString()
-  const KINDS = ['purge', 'erasure'] as const
   const unfinished = (qc: QueryContext, kind: JobKind) => jobs(qc, kind).where('job.status', '<>', 'done')
   // A lease past its time that still names a token (`lease_until` is never null where there is a token, but a null counts as not lapsed).
   const lapsedSql = sql<SqlBool>`("job"."lease_token" is not null and "job"."lease_until" is not null and "job"."lease_until" <= ${now})`
@@ -611,7 +610,7 @@ export async function runNextJob(options: JobRunOptions): Promise<JobRunResult> 
     // Any failure of an objects call but a refusal may leave a delete in flight.
     const keep = inObjects && !refused(err)
     // D10, 929.2: the back-off counts from when this run's lease ends: its time kept after an objects call, the failure's own when it is given up.
-    const failures = (progressed ? 0 : lease.failures) + 1
+    const failures = lease.failures + 1
     const failedAt = clock()
     const retryAt = new Date((keep ? Date.parse(lease.until) : failedAt.getTime()) + backoffMs(failures)).toISOString()
     // A kept lease clears the token and keeps `lease_until`, so the failure is never also `lapsed` (929.3).

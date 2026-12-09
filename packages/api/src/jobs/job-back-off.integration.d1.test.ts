@@ -258,7 +258,7 @@ describe('younger jobs pass a job in back-off, of either kind (D10, supersedes 9
 })
 
 /** A D1 that runs `act` before the nth batch with a statement matching, as the queue suite's. */
-function before(real: D1Like, match: RegExp, nth: number, act: () => Promise<unknown>): D1Binding {
+function changeBefore(real: D1Like, match: RegExp, nth: number, act: () => Promise<unknown>): D1Binding {
   const sqlOf = new WeakMap<object, { sql: string; real: D1PreparedLike }>()
   const wrapped = (sql: string, inner: D1PreparedLike): D1PreparedLike => {
     const out = {
@@ -389,7 +389,7 @@ describe('a lease that lapsed unreleased is a failure with the code lapsed (929.
     it.each(cases)('%s', async (_name, lapsed, change) => {
       await setup(lapsed)
       let left!: Awaited<ReturnType<typeof everything>>
-      const binding = before(e.d1!, JOB_WRITE, 1, async () => {
+      const binding = changeBefore(e.d1!, JOB_WRITE, 1, async () => {
         await change()
         left = await everything()
       })
@@ -403,7 +403,7 @@ describe('a lease that lapsed unreleased is a failure with the code lapsed (929.
       await setup(false)
       await backoff('erasure', a, 1, iso(w.now - MIN))
       let left!: Awaited<ReturnType<typeof everything>>
-      const binding = before(e.d1!, JOB_WRITE, 1, async () => {
+      const binding = changeBefore(e.d1!, JOB_WRITE, 1, async () => {
         await backoff('erasure', a, 1, iso(w.now + MIN))
         left = await everything()
       })
