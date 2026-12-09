@@ -11,20 +11,21 @@ import {
   openD1Engine,
   runPurge,
   runPurgeObjects,
-  runnerWorld,
+  purgeWorld,
   type Engine,
-  type RunnerWorld,
+  type PurgeWorld,
 } from '@vibase/api/test/purge'
 import {
-  PURGE_TICK_CHUNK_SIZE,
   type JobInstances,
   type JobParams,
-  JOB_TICK_MAX_KEYS,
+  JOB_STEP_MAX_KEYS,
+  JOB_STEP_RESERVE,
+  dispatchJob,
   objectsCallCost,
   leaseCheck,
+  runJobStep,
   TickBudget,
   r2ObjectStore,
-  runNextJob,
   type ObjectStore,
   type R2BucketLike,
 } from '@vibase/api'
@@ -32,8 +33,8 @@ import { JOB_DISPATCH_COST, type D1WorkerEnv } from './compose.js'
 import { countCalls, countD1 } from './count-d1.js'
 import { composeD1Worker } from './test/kit.js'
 
-// [[CHN868]] groups 1 and 2 ([[CHN857]] §E, 860.20, 860.21): the purge runner as a stage of the minute rail tick, on a real D1 with a fake R2 bucket,
-// over a populated, disconnected mailbox whose record the purge kit queued; and what each of its steps costs against the tick's budget.
+// [[CHN868]] groups 1 and 2 ([[CHN857]] §E, 860.20, 860.21), [[CORE942]]: the purge job as the job stage of the minute rail tick (which only dispatches), on a real D1 with a fake R2 bucket,
+// over a populated, disconnected mailbox whose record the purge kit queued; and what each of its calls costs against a Workflow step's budget.
 
 /** What each dispatch of the tick's job stage was handed and what it spent of it. */
 const stage = vi.hoisted(() => ({
@@ -60,8 +61,10 @@ vi.mock('@vibase/api', async (importOriginal) => {
   }
 })
 
-/** The slice the tick's job stage hands the runner on the step side: what the pre-switch tick gave it at `CRON_TICK_BUDGET` 50 (half of what an idle rail sweep left). The runner-driven cost suites below still size against it until #942 deletes them. */
-const IDLE_SLICE = 21
+/** What a Workflow step is handed at the floor of `CRON_TICK_BUDGET` (50): the whole of it, with the step's own lease read counted against it ([[CORE942]]: the pre-switch tick's half-slice is gone). */
+const STEP_BUDGET = 50
+/** What a step reads before it asks anything: its lease. */
+const READ = 1
 const CRON = '* * * * *'
 const KEY = Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => i + 1)).toString('base64')
 
@@ -95,7 +98,7 @@ const spyOn = (b: FakeR2Bucket): FakeR2Bucket =>
 
 let e: Engine
 let jobs: ReturnType<typeof fakeJobs>
-let w: RunnerWorld
+let w: PurgeWorld
 let bucket: FakeR2Bucket
 let now: number
 let lines: string[]
@@ -117,7 +120,7 @@ beforeEach(async () => {
   jobs = fakeJobs()
   engineLog = []
   fetches = []
-  w = await runnerWorld(e)
+  w = await purgeWorld(e)
   await writeControlMarker(openControlDb(e.control!), e.organizationId)
   bucket = fakeR2Bucket()
   for (const p of Object.values(w.fx.parts)) {
@@ -336,7 +339,9 @@ describe('the job stage on the tick only dispatches (CORE941 D3, P1)', () => {
 // Counterparts: the Workflow runs it to `done` (`job-workflow.integration.d1.test.ts`, `compose-jobs.test.ts`, `smoke:worker`), a failure is recorded and answered as data by the step
 // (`job-step-failures.integration.d1.test.ts`: `connection_live`), and a lost lease ends the instance (`job-step.integration.d1.test.ts`).
 
-describe('what the stage costs at CRON_TICK_BUDGET 50 (P2)', () => {
+// Re-based by CORE942 (the in-tick runner and its half-slice of 21 at `CRON_TICK_BUDGET` 50 are gone): the cost pins measure a Workflow step (`runJobStep` with the real lease check, at
+// `JOB_STEP_MAX_KEYS`, whole budget of 50), "no run spends more than the slice" is "no step spends more than", and the claim's cost is measured through `dispatchJob`.
+describe('what a step costs at CRON_TICK_BUDGET 50 (P2)', () => {
   /** Counts D1 queries (a `batch()` is one) and R2 calls, as the tick does. */
   const meter = () => {
     const budget = new TickBudget(1_000_000)
@@ -355,13 +360,15 @@ describe('what the stage costs at CRON_TICK_BUDGET 50 (P2)', () => {
   }
   const clock = () => new Date(w.now)
   const RENEW = 1
+  /** The write that ends a step. */
+  const CLOSING = 1
   /**
-   * The worst objects call: exactly JOB_TICK_MAX_KEYS prefix keys (a blob is one derived key and needs no list), each holding an object, so one call
+   * The worst objects call: exactly JOB_STEP_MAX_KEYS prefix keys (a blob is one derived key and needs no list), each holding an object, so one call
    * takes them all and ends the job.
    */
   const worstObjects = async () => {
     await e.d1!.prepare('delete from connection_purge_objects').run()
-    for (let i = 0; i < JOB_TICK_MAX_KEYS; i++) {
+    for (let i = 0; i < JOB_STEP_MAX_KEYS; i++) {
       await bucket.put(`extra/p${i}/v1/body.md`, 'x')
       await e
         .d1!.prepare('insert into connection_purge_objects (purge_id, "key", kind) values (?, ?, \'message_prefix\')')
@@ -380,17 +387,16 @@ describe('what the stage costs at CRON_TICK_BUDGET 50 (P2)', () => {
     expect(stage.calls).toEqual([{ budget: JOB_DISPATCH_COST, spent: 1 }])
   })
 
-  // [[CORE929]] group 5: the claim with D10's eligibility and D9's `lapsed` record is still the runner's `COST.claim` of 2 (its reads are one batch, its
-  // lapsed record and its lease one unit), measured through the real claim on the counted binding: a claim that also records a lapsed failure costs what a plain one does.
+  // [[CORE929]] group 5: the claim with D10's eligibility and D9's `lapsed` record is still `COST.claim` of 2 (its reads are one batch, its lapsed record and its lease one unit),
+  // measured through the real dispatcher on the counted binding (the instance's creation is the fake JOBS binding, not D1 or R2): a claim that also records a lapsed failure costs what a plain one does.
   it('a claim costs 2 with or without a lapsed record in its unit', async () => {
     const claimCost = async () => {
       const m = meter()
       const out = await m.cost(() =>
-        runNextJob({ binding: m.binding, objects: m.objects, clock, timeBudgetMs: 0, budget: m.budget }),
+        dispatchJob({ binding: m.binding, jobs: fakeJobs(), clock, budget: m.budget, definitions: undefined }),
       )
-      expect(out.value).toMatchObject({ outcome: 'running', kind: 'purge' })
-      // The claim, then the lease given up: 2 + 1.
-      return out.cost - 1
+      expect(out.value).toMatchObject({ outcome: 'started', kind: 'purge' })
+      return out.cost
     }
     expect(await claimCost()).toBe(2)
     await e
@@ -401,16 +407,14 @@ describe('what the stage costs at CRON_TICK_BUDGET 50 (P2)', () => {
     expect(await w.record()).toMatchObject({ failures: 1, last_error_code: 'lapsed' })
   })
 
-  it('one worst-case rows chunk and one worst-case objects call each fit the slice with their renewal', async () => {
+  it('one worst-case rows chunk and one worst-case objects call each fit a step with their renewal, at maxKeys', async () => {
     // Multi-version bodies: several objects under every message's prefix.
     for (const p of Object.values(w.fx.parts))
       if (p.contentKey) for (const v of [2, 3, 4]) await bucket.put(`${p.contentKey}/v${v}/body.md`, 'x')
     const m = meter()
     const rows: number[] = []
     for (;;) {
-      const out = await m.cost(() =>
-        runPurge(m.binding, w.purgeId, { clock, chunkSize: PURGE_TICK_CHUNK_SIZE, maxChunks: 1 }),
-      )
+      const out = await m.cost(() => runPurge(m.binding, w.purgeId, { clock, maxChunks: 1 }))
       rows.push(out.cost)
       if (out.value.phase === 'rows_done') break
     }
@@ -425,35 +429,39 @@ describe('what the stage costs at CRON_TICK_BUDGET 50 (P2)', () => {
     const objects: number[] = []
     for (;;) {
       const out = await m.cost(() =>
-        runPurgeObjects(m.binding, w.purgeId, m.objects, { maxKeys: JOB_TICK_MAX_KEYS, check }),
+        runPurgeObjects(m.binding, w.purgeId, m.objects, { maxKeys: JOB_STEP_MAX_KEYS, check }),
       )
       objects.push(out.cost)
       if (out.value.phase === 'done') break
     }
     // The worst: a chunk reads, writes and asks what is next; a call lists each of its message prefixes and then makes one lease check, one delete call
-    // and one forget unit for all of them (CORE928): the runner's model is the measured call, a query for query.
+    // and one forget unit for all of them (CORE928): the step's model is the measured call, a query for query.
     expect(Math.max(...rows)).toBe(4)
     expect(rowsRead.cost).toBe(1)
-    expect(objects[0]).toBe(objectsCallCost('purge', JOB_TICK_MAX_KEYS))
-    expect(Math.max(...objects)).toBe(objectsCallCost('purge', JOB_TICK_MAX_KEYS))
-    expect(Math.max(...rows) + RENEW).toBeLessThanOrEqual(IDLE_SLICE)
-    expect(Math.max(...objects) + RENEW).toBeLessThanOrEqual(IDLE_SLICE)
-    // And a run that starts on the objects phase still reaches its call: claim, renewal, the rows-done read, renewal, the call, and the done write.
-    expect(2 + RENEW + rowsRead.cost + RENEW + Math.max(...objects) + 2).toBeLessThanOrEqual(IDLE_SLICE)
+    expect(objects[0]).toBe(objectsCallCost('purge', JOB_STEP_MAX_KEYS))
+    expect(Math.max(...objects)).toBe(objectsCallCost('purge', JOB_STEP_MAX_KEYS))
+    // The step's lease read, its renewal, the call, the write that ends the step and the reserve it keeps in hand, within the budget at the floor.
+    expect(READ + RENEW + Math.max(...rows) + CLOSING + JOB_STEP_RESERVE).toBeLessThanOrEqual(STEP_BUDGET)
+    expect(READ + RENEW + Math.max(...objects) + CLOSING + JOB_STEP_RESERVE).toBeLessThanOrEqual(STEP_BUDGET)
   })
 
   it.each([
-    ['the slice at 50', IDLE_SLICE],
-    ['a slice with room for the rows phase alone', 12],
-  ])('no run spends more than %s, whatever it does', async (_name, limit) => {
-    const m = meter()
-    const outcomes: string[] = []
-    let widest = 0
+    ['the budget at the floor, 50', STEP_BUDGET],
+    ['a budget with room for the rows phase alone', 12],
+  ])('no step spends more than %s, whatever it does', async (_name, limit) => {
+    const jobsFake = fakeJobs()
+    expect(await dispatchJob({ binding: e.binding as never, jobs: jobsFake, clock })).toMatchObject({
+      outcome: 'started',
+    })
+    const params = jobsFake.created[0]!.params
     await rowsPhase()
     await worstObjects()
+    const outcomes: string[] = []
+    let widest = 0
+    let phase: 'rows' | 'objects' = 'rows'
     for (let i = 0; i < 12; i++) {
       const budget = new TickBudget(limit)
-      const binding = d1Binding(countD1(countD1(e.d1!, budget), m.budget), {
+      const binding = d1Binding(countD1(e.d1!, budget), {
         organizationId: e.organizationId,
         authProvider: e.authProvider,
         authOrgId: e.authOrgId,
@@ -469,24 +477,22 @@ describe('what the stage costs at CRON_TICK_BUDGET 50 (P2)', () => {
         },
       }
       now += 60_000
-      const out = await runNextJob({
-        binding,
-        objects,
-        clock: () => new Date(now),
-        budget,
-        chunkSize: PURGE_TICK_CHUNK_SIZE,
-        maxKeys: JOB_TICK_MAX_KEYS,
-      })
-      expect(budget.used, `run ${i}: ${out.outcome}`).toBeLessThanOrEqual(limit)
+      const out = await runJobStep({ binding, objects, clock, budget, maxKeys: JOB_STEP_MAX_KEYS }, params, phase)
+      phase = out.phase
+      expect(budget.used, `step ${i}: ${out.outcome}`).toBeLessThanOrEqual(limit)
       outcomes.push(out.outcome)
       widest = Math.max(widest, listed)
       if (out.outcome === 'done') break
     }
-    // At the full slice a run reached an objects call over JOB_TICK_MAX_KEYS prefix keys that all held objects: the model is what bounds it.
-    if (limit === IDLE_SLICE) expect(widest).toBe(JOB_TICK_MAX_KEYS)
-    // ... and its run ends in the done write within the same slice: a model that undercounts the call defers that write to a second run.
-    if (limit === IDLE_SLICE) expect(outcomes).toEqual(['done'])
-    expect(outcomes.at(-1)).toBe(limit === IDLE_SLICE ? 'done' : 'running')
+    // At the floor a step reached an objects call over JOB_STEP_MAX_KEYS prefix keys that all held objects: the model is what bounds it. The rows-done read
+    // leaves too little for that call in the same step (50 less the lease read, two renewals and the read, against the call, its closing write and the reserve), so it is the next step's.
+    if (limit === STEP_BUDGET) {
+      expect(widest).toBe(JOB_STEP_MAX_KEYS)
+      expect(outcomes).toEqual(['more', 'done'])
+    } else {
+      expect(outcomes.at(-1)).toBe('more')
+      expect(widest).toBe(0)
+    }
     expect(outcomes).not.toContain('failed')
   })
 

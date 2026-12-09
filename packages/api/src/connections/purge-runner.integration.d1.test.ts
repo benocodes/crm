@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openD1Engine, type Engine } from '../test/engines.js'
 import { SEEDED_AT, all, dump, populate, purgeKit, CONN1 } from '../test/purge-kit.js'
-import { NINE, runnerWorld, type RunnerWorld } from '../test/purge-runner-kit.js'
+import { NINE, purgeWorld, type PurgeWorld } from '../test/job-workflow-kit.js'
 import { JOB_LEASE_MS, JOB_RUN_MS } from '../jobs/job-runner.js'
 
-// [[CHN860]] groups 2 and 3 (§E, P3 to P5): the runner's status writes and counts, and its failures in each phase.
+// [[CHN860]] groups 2 and 3 (§E, P3 to P5), ported by [[CORE942]] onto `dispatchJob` and the Workflow step: the job's status writes and counts, and its
+// failures in each phase.
 type Kind = 'rows' | 'objects'
 const engine = vi.hoisted(() => ({
   calls: [] as { kind: Kind; phase?: string }[],
@@ -28,7 +29,7 @@ vi.mock('./purge-engine.js', async (importOriginal) => {
 })
 
 let e: Engine
-let w: RunnerWorld
+let w: PurgeWorld
 beforeAll(async () => {
   e = await openD1Engine()
 })
@@ -37,11 +38,11 @@ beforeEach(async () => {
   engine.calls = []
   engine.before = null
   engine.after = null
-  w = await runnerWorld(e)
+  w = await purgeWorld(e)
 })
 
 /**
- * Every engine call that works uses up the run's time budget, so one run does one piece of work. The `rows_done` answer a later run starts with
+ * Every engine call that works uses up the step's time budget, so one step does one piece of work. The `rows_done` answer a later run starts with
  * is a read: it costs nothing here, or no run would ever reach the objects phase.
  */
 const oneCallARun = () => {
@@ -54,32 +55,37 @@ const countsOf = (progress: Record<string, number>) => Object.fromEntries(NINE.m
 const iso = (ms: number) => new Date(ms).toISOString()
 
 describe('status and counts (P3, P4)', () => {
-  it('drives a queued record through running to done by repeated calls, one event per status write', async () => {
+  it('drives a queued record through running to done by repeated steps, one event per status write', async () => {
     oneCallARun()
     const startedAt = iso(w.now)
-    expect(await w.run(small)).toEqual({ outcome: 'running', kind: 'purge', job_id: w.purgeId })
+    expect(await w.dispatch(small)).toEqual({
+      outcome: 'started',
+      kind: 'purge',
+      job_id: w.purgeId,
+      instance_id: `job-${w.params().token}-0`,
+    })
     const running = await w.record()
     expect(running).toMatchObject({
       status: 'running',
       counts: null,
       finished_at: null,
-      lease_until: null,
-      lease_token: null,
+      lease_token: w.params().token,
       updated_at: startedAt,
     })
     expect(await w.purgeEvents()).toHaveLength(1)
 
-    let calls = 1
+    let calls = 0
     for (;;) {
-      const out = await w.run(small)
+      const out = await w.step(small)
       calls++
       if (out.outcome === 'done') break
-      expect(out).toEqual({ outcome: 'running', kind: 'purge', job_id: w.purgeId })
+      expect(out.outcome).toBe('more')
       // Progress and lease writes are machinery: `updated_at` stays and nothing is emitted.
       expect(await w.record()).toMatchObject({ status: 'running', updated_at: startedAt })
       expect(await w.purgeEvents()).toHaveLength(1)
       expect(calls).toBeLessThan(60)
     }
+    expect(await w.finish(small)).toEqual({ outcome: 'done' })
     expect(calls).toBeGreaterThan(5)
     // The objects phase starts only after the rows phase has answered `rows_done` (P3).
     const firstObjects = engine.calls.findIndex((c) => c.kind === 'objects')
@@ -172,7 +178,8 @@ describe('failures (P5): the code is recorded, nothing else changes, the next ru
   /** A `running` record with rows still to remove. */
   const inRows = async () => {
     oneCallARun()
-    expect((await w.run(small)).outcome).toBe('running')
+    expect((await w.dispatch(small)).outcome).toBe('started')
+    expect((await w.step(small)).outcome).toBe('more')
     engine.after = null
     expect((await w.record()).status).toBe('running')
     expect(await all(e, 'select * from message_sources where connection_id = ?', CONN1)).not.toEqual([])
@@ -183,7 +190,8 @@ describe('failures (P5): the code is recorded, nothing else changes, the next ru
     engine.after = (kind, phase) => {
       if (kind === 'rows' && phase === 'rows_done') w.advance(JOB_RUN_MS)
     }
-    expect((await w.run()).outcome).toBe('running')
+    expect((await w.dispatch()).outcome).toBe('started')
+    expect(await w.step()).toEqual({ outcome: 'more', phase: 'objects' })
     engine.after = null
     expect(await all(e, 'select * from connection_purge_objects')).not.toEqual([])
     engine.calls = []
@@ -305,7 +313,7 @@ describe('failures (P5): the code is recorded, nothing else changes, the next ru
     await inject()
     const at = iso(w.now)
     // Every key in one objects call, so the listing of a message prefix is reached.
-    expect(await w.run({ chunkSize: 2 })).toEqual({ outcome: 'failed', kind: 'purge', job_id: w.purgeId, code })
+    expect(await w.step({ chunkSize: 2 })).toEqual({ outcome: 'failed', phase, code })
     // It failed in this phase, and nothing is called after the failure (a drift included).
     expect(engine.calls.at(-1)).toEqual({ kind: phase })
     expect(await kept()).toEqual(before)

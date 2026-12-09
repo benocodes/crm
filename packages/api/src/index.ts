@@ -92,14 +92,7 @@ export * from './connections/google.js'
 export * from './connections/google-keys.js'
 export * from './connections/operations.js'
 export * from './connections/callback.js'
-export {
-  PURGE_TICK_CHUNK_SIZE,
-  JOB_TICK_MAX_KEYS,
-  objectsCallCost,
-  leaseCheck,
-  runNextJob,
-  type JobRunResult,
-} from './jobs/job-runner.js'
+export { objectsCallCost, leaseCheck } from './jobs/job-runner.js'
 export {
   dispatchJob,
   jobInstanceId,

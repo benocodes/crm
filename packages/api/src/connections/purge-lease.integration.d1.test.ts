@@ -3,11 +3,11 @@ import type { D1Binding } from '@vibase/storage'
 import { d1Binding, type D1Like } from '@vibase/storage-d1'
 import { LINK, openD1Engine, type Engine } from '../test/engines.js'
 import { OTHER, SEEDED_AT, all, dump } from '../test/purge-kit.js'
-import { runnerWorld, type RunnerWorld } from '../test/purge-runner-kit.js'
+import { purgeWorld, type PurgeWorld } from '../test/job-workflow-kit.js'
 import { JOB_DELETE_MARGIN_MS, JOB_LEASE_MS, JOB_RUN_MS } from '../jobs/job-runner.js'
 
 // [[CHN860]] group 4 (P1, P2; 860.4, 864.17, 864.23, 864.24): one purge at a time in the workspace, one run of it at a time, under a lease that
-// outlives any R2 delete of an earlier run.
+// outlives any R2 delete of an earlier run. Ported by [[CORE942]] onto `dispatchJob` (the claim) and the Workflow step.
 const engine = vi.hoisted(() => ({
   calls: [] as ('rows' | 'objects')[],
   before: null as null | ((kind: 'rows' | 'objects') => void | Promise<void>),
@@ -28,7 +28,7 @@ vi.mock('./purge-engine.js', async (importOriginal) => {
 })
 
 let e: Engine
-let w: RunnerWorld
+let w: PurgeWorld
 beforeAll(async () => {
   e = await openD1Engine()
 })
@@ -37,7 +37,7 @@ beforeEach(async () => {
   engine.calls = []
   engine.before = null
   engine.after = null
-  w = await runnerWorld(e)
+  w = await purgeWorld(e)
 })
 
 const iso = (ms: number) => new Date(ms).toISOString()
@@ -100,19 +100,21 @@ describe('one purge at a time in the workspace (P1)', () => {
   it('leaves a younger record of another account queued and untouched until the older one is done', async () => {
     const [younger, older] = await pair({ created_at: '2026-10-23T00:00:00.000Z' }, { created_at: SEEDED_AT })
     const untouched = await w.record(younger)
-    // A run does one piece of work; the `rows_done` answer a later run starts with costs nothing.
+    // A step does one piece of work; the `rows_done` answer a later step starts with costs nothing.
     engine.after = (kind, phase) => {
       if (!(kind === 'rows' && phase === 'rows_done')) w.advance(JOB_RUN_MS)
     }
+    expect(await w.dispatch()).toMatchObject({ outcome: 'started', kind: 'purge', job_id: older })
     let out
-    let runs = 0
+    let steps = 0
     do {
-      out = await w.run({ chunkSize: 1, maxKeys: 1 })
-      expect(out).toMatchObject({ kind: 'purge', job_id: older })
+      out = await w.step({ chunkSize: 1, maxKeys: 1 })
       expect(await w.record(younger)).toEqual(untouched)
-      expect(++runs).toBeLessThan(60)
+      expect(++steps).toBeLessThan(60)
     } while (out.outcome !== 'done')
-    expect(runs).toBeGreaterThan(2)
+    expect(steps).toBeGreaterThan(2)
+    expect(await w.finish()).toEqual({ outcome: 'done' })
+    expect((await w.record(older)).status).toBe('done')
     engine.after = null
     expect(await w.run()).toEqual({ outcome: 'done', kind: 'purge', job_id: younger })
     expect((await w.record(younger)).status).toBe('done')
@@ -153,21 +155,27 @@ describe('one purge at a time in the workspace (P1)', () => {
 })
 
 describe('one run at a time (P2)', () => {
-  it.each(['queued', 'running'])('two concurrent runs on a %s record: exactly one does engine work', async (status) => {
-    if (status === 'running') await e.update('connection_purges', w.purgeId, { status })
-    const gate = barrier(e.d1!, 2)
-    const binding = d1Binding(gate.d1, {
-      organizationId: e.organizationId,
-      authProvider: LINK.authProvider,
-      authOrgId: LINK.authOrgId,
-    }) as D1Binding
-    engine.after = () => w.advance(JOB_RUN_MS)
-    const out = await Promise.all([w.run({ binding }), w.run({ binding })])
-    expect(gate.seen.arrived, 'both reached the claim commit').toBe(2)
-    expect(out.map((o) => o.outcome).sort()).toEqual(['held', 'running'])
-    expect(engine.calls).toEqual(['rows'])
-    expect(await w.purgeEvents()).toHaveLength(status === 'queued' ? 1 : 0)
-  })
+  it.each(['queued', 'running'])(
+    'two concurrent claims of a %s record: exactly one starts, and only its step does engine work',
+    async (status) => {
+      if (status === 'running') await e.update('connection_purges', w.purgeId, { status })
+      const gate = barrier(e.d1!, 2)
+      const binding = d1Binding(gate.d1, {
+        organizationId: e.organizationId,
+        authProvider: LINK.authProvider,
+        authOrgId: LINK.authOrgId,
+      }) as D1Binding
+      engine.after = () => w.advance(JOB_RUN_MS)
+      const out = await Promise.all([w.dispatch({ binding }), w.dispatch({ binding })])
+      expect(gate.seen.arrived, 'both reached the claim commit').toBe(2)
+      expect(out.map((o) => o.outcome).sort()).toEqual(['held', 'started'])
+      expect(w.jobs.created).toHaveLength(1)
+      expect(engine.calls).toEqual([])
+      expect((await w.step({ binding })).outcome).toBe('more')
+      expect(engine.calls).toEqual(['rows'])
+      expect(await w.purgeEvents()).toHaveLength(status === 'queued' ? 1 : 0)
+    },
+  )
 
   it('never takes over an unexpired lease, and takes an expired one', async () => {
     await lease('theirs', w.now + 1)
@@ -191,19 +199,20 @@ describe('one run at a time (P2)', () => {
     expect(claimed!.lease_until).toBe(iso(w.now + JOB_LEASE_MS))
   })
 
-  it('takes a new token for each claim and renews the lease before each engine call', async () => {
+  it('renews the lease before each engine call, and the instance keeps its one token across steps', async () => {
     const seen: { token: unknown; until: unknown; at: number }[] = []
     engine.before = async () => {
       const r = await w.record()
       seen.push({ token: r.lease_token, until: r.lease_until, at: w.now })
     }
     engine.after = () => w.advance(JOB_RUN_MS / 4)
-    expect((await w.run({ chunkSize: 1 })).outcome).toBe('running')
-    expect((await w.run({ chunkSize: 1 })).outcome).toBe('running')
+    expect((await w.dispatch()).outcome).toBe('started')
+    expect((await w.step({ chunkSize: 1 })).outcome).toBe('more')
+    expect((await w.step({ chunkSize: 1 })).outcome).toBe('more')
     expect(seen).toHaveLength(8)
     for (const s of seen) expect(s.until).toBe(iso(s.at + JOB_LEASE_MS))
-    expect(new Set(seen.slice(0, 4).map((s) => s.token)).size).toBe(1)
-    expect(seen[0]!.token).not.toBe(seen[4]!.token)
+    // The lease is held across steps (D6): the token the claim wrote is the one every step renews under.
+    expect(new Set(seen.map((s) => s.token))).toEqual(new Set([w.params().token]))
   })
 
   // The in-flight R2 delete: the first run is stuck inside R2 and its delete has not taken effect. Nobody else may delete, or forget a key.
@@ -261,11 +270,15 @@ describe('one run at a time (P2)', () => {
     expect((await w.run()).outcome).toBe('done')
   })
 
-  it('releases the lease when a run ends with its budget spent, so the next run starts at once', async () => {
+  // Withdrawn with the runner (CORE942): "releases the lease when a run ends with its budget spent, so the next run starts at once". A step that ends with its budget
+  // spent keeps the lease for the next step (D6), which is what this case proves in its place.
+  it('keeps the lease when a step ends with its budget spent, so the next step carries on and no second claim starts', async () => {
     engine.after = () => w.advance(JOB_RUN_MS)
-    expect((await w.run({ chunkSize: 2 })).outcome).toBe('running')
-    expect(await w.record()).toMatchObject({ lease_token: null, lease_until: null })
-    expect((await w.run({ chunkSize: 2 })).outcome).toBe('running')
+    expect((await w.dispatch({ chunkSize: 2 })).outcome).toBe('started')
+    expect((await w.step({ chunkSize: 2 })).outcome).toBe('more')
+    expect(await w.record()).toMatchObject({ lease_token: w.params().token, lease_until: iso(w.now + JOB_LEASE_MS) })
+    expect(await w.dispatch()).toEqual({ outcome: 'held' })
+    expect((await w.step({ chunkSize: 2 })).outcome).toBe('more')
   })
 })
 
@@ -293,7 +306,7 @@ describe('a run whose token was replaced writes nothing (P2)', () => {
     expect(await dump(e)).toEqual(t.seen.state)
   })
 
-  it('no status: the done write', async () => {
+  it('no status: the finish write', async () => {
     const t = takeOver()
     engine.after = async (kind, phase) => {
       if (kind === 'objects' && phase === 'done') await t.take()
@@ -315,7 +328,7 @@ describe('a run whose token was replaced writes nothing (P2)', () => {
     expect(await w.record()).toMatchObject({ last_error_code: null, last_error_at: null })
   })
 
-  it('no release', async () => {
+  it('no closing renewal', async () => {
     const t = takeOver()
     engine.after = async () => {
       w.advance(JOB_RUN_MS)
@@ -326,20 +339,23 @@ describe('a run whose token was replaced writes nothing (P2)', () => {
     expect(await w.record()).toMatchObject({ lease_token: 'taken-over' })
   })
 
-  it('no status when progress moved under the done write: a drift, and the next run counts it', async () => {
-    engine.after = async (kind, phase) => {
-      if (kind !== 'objects' || phase !== 'done') return
-      engine.after = null
-      e.betweenPlanAndCommit(async () => {
-        const r = await w.record()
-        const progress = JSON.parse(r.progress as string)
-        progress.objects_deleted += 100
-        await e.update('connection_purges', w.purgeId, { progress })
-      })
+  it('no status when progress moved under the finish write: a drift ends the instance, and the next claim counts it', async () => {
+    expect((await w.dispatch()).outcome).toBe('started')
+    expect((await w.step()).outcome).toBe('done')
+    // The first read of `finish` (the lease it holds) is the first plan; the unit that writes done is the second.
+    const bump = async () => {
+      const r = await w.record()
+      const progress = JSON.parse(r.progress as string)
+      progress.objects_deleted += 100
+      await e.update('connection_purges', w.purgeId, { progress })
     }
-    expect(await w.run()).toEqual({ outcome: 'failed', kind: 'purge', job_id: w.purgeId, code: 'drift' })
+    e.betweenPlanAndCommit(async () => e.betweenPlanAndCommit(bump))
+    // The finish unit's drift is `lease_lost` (the record stands, 930.2); the lease lapses by itself and is then recorded as a failure (929.4).
+    expect(await w.finish()).toEqual({ outcome: 'lease_lost' })
     expect((await w.record()).status).toBe('running')
     w.expire()
+    expect(await w.run()).toEqual({ outcome: 'backoff' })
+    w.advance(60_000)
     expect((await w.run()).outcome).toBe('done')
     const done = await w.record()
     expect(JSON.parse(done.counts as string).objects_deleted).toBe(JSON.parse(done.progress as string).objects_deleted)
@@ -363,11 +379,10 @@ describe('the numbers (P2)', () => {
     ['none at all', 100, 0, 0],
   ])('starts no engine call after the budget is spent: %s', async (_name, perCall, timeBudgetMs, calls) => {
     engine.after = () => w.advance(perCall)
-    expect(await w.run({ chunkSize: 1, ...(timeBudgetMs === undefined ? {} : { timeBudgetMs }) })).toEqual({
-      outcome: 'running',
-      kind: 'purge',
-      job_id: w.purgeId,
-    })
+    expect((await w.dispatch()).outcome).toBe('started')
+    expect((await w.step({ chunkSize: 1, ...(timeBudgetMs === undefined ? {} : { timeBudgetMs }) })).outcome).toBe(
+      'more',
+    )
     expect(engine.calls).toHaveLength(calls)
   })
 })

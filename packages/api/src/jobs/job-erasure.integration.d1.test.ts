@@ -1,13 +1,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { D1Binding } from '@vibase/storage'
 import { fileBlobKey } from '../messaging/r2-keys.js'
 import { r2ObjectStore, type ObjectStore } from '../objects/store.js'
 import type { ErasureKit } from '../test/erasure-kit.js'
 import { RUN_AT, erasureRow, interrupting, openEngineKit, world, type World } from '../test/erasure-engine-kit.js'
 import { fakeR2Bucket, type FakeR2Bucket } from '../test/objects.js'
-import { JOB_LEASE_MS, JOB_RUN_MS, runNextJob, type JobRunOptions } from './job-runner.js'
+import { jobDriver, type JobDriver, type RunOver } from '../test/job-workflow-kit.js'
+import { JOB_LEASE_MS, JOB_RUN_MS } from './job-runner.js'
 
-// [[CORE900]] group 2 ([[CORE875]] D19, D24; 900.2): a queued erasure driven to `done` by repeated tick-sized runs, with its rows and R2 objects.
+// [[CORE900]] group 2 ([[CORE875]] D19, D24; 900.2), ported by [[CORE942]] onto `dispatchJob` and the Workflow step: a queued erasure driven to `done` by repeated
+// step-sized runs, with its rows and R2 objects.
 const engine = vi.hoisted(() => ({
   after: null as null | ((phase: string, kind: 'rows' | 'objects') => void),
 }))
@@ -32,7 +33,8 @@ let kit: ErasureKit
 let w: World
 let id: string
 let bucket: FakeR2Bucket
-let now: number
+let t: { now: number }
+let driver: JobDriver
 beforeAll(async () => {
   kit = await openEngineKit()
 })
@@ -49,23 +51,15 @@ beforeEach(async () => {
   for (const f of await kit.all('select id, storage_key from files'))
     if (goneFiles.has(f.id as string)) await store.put(fileBlobKey(f.storage_key as string), 'x')
   id = await w.queue()
-  now = Date.parse(RUN_AT)
-  /** Every engine call that works uses up the run's time budget; the `rows_done` answer a later run starts with is a read. */
+  t = { now: Date.parse(RUN_AT) }
+  driver = jobDriver(kit.e, r2ObjectStore(bucket), t, kit.definitions)
+  /** Every engine call that works uses up the step's time budget; the `rows_done` answer a later step starts with is a read. */
   engine.after = (phase, kind) => {
-    if (!(kind === 'rows' && phase === 'rows_done')) now += JOB_RUN_MS
+    if (!(kind === 'rows' && phase === 'rows_done')) t.now += JOB_RUN_MS
   }
 })
 
-const run = (over: Partial<JobRunOptions> = {}) =>
-  runNextJob({
-    binding: kit.e.binding as D1Binding,
-    objects: r2ObjectStore(bucket),
-    definitions: kit.definitions,
-    clock: () => new Date(now),
-    maxKeys: 2,
-    ...over,
-  })
-const running = () => ({ outcome: 'running', kind: 'erasure', job_id: id })
+const run = (over: RunOver = {}) => driver.run({ maxKeys: 2, ...over })
 const finished = () => ({ outcome: 'done', kind: 'erasure', job_id: id })
 const erasureEvents = async () => (await kit.e.events()).filter((ev) => ev.resource_type === 'erasure')
 const iso = (ms: number) => new Date(ms).toISOString()
@@ -76,24 +70,24 @@ const tallies = async () => {
 const KEYS = ['contact_ids', 'created_at', 'created_by', 'finished_at', 'id', 'identity_ids', 'status', 'updated_at']
 
 describe('a queued erasure is driven to done', () => {
-  it('through repeated tick-sized runs: rows and objects gone, one erasure.updated, nothing at the claim or between', async () => {
+  it('through repeated step-sized steps: rows and objects gone, one erasure.updated, nothing at the claim or between', async () => {
     const queued = await erasureRow(kit, id)
+    expect(await driver.dispatch({ maxKeys: 2 })).toMatchObject({ outcome: 'started', kind: 'erasure', job_id: id })
     let calls = 0
     for (;;) {
-      const out = await run()
+      const out = await driver.step({ maxKeys: 2 })
       calls++
-      if (out.outcome === 'done') {
-        expect(out).toEqual(finished())
-        break
-      }
-      expect(out).toEqual(running())
-      // The lease is released between runs, and nothing but `progress` has moved: no status, no `updated_at`, no event.
+      if (out.outcome === 'done') break
+      expect(out.outcome).toBe('more')
+      // The lease is held between steps, and nothing but `progress` has moved: no status, no `updated_at`, no event.
       const row = await erasureRow(kit, id)
-      expect({ ...row, progress: queued.progress }).toEqual(queued)
+      expect(row.lease_token).toBe(driver.params().token)
+      expect({ ...row, progress: queued.progress, lease_token: null, lease_until: null }).toEqual(queued)
       expect(await erasureEvents()).toEqual([])
       expect(calls).toBeLessThan(80)
     }
     expect(calls).toBeGreaterThan(5)
+    expect(await driver.finish()).toEqual({ outcome: 'done' })
     const done = await erasureRow(kit, id)
     expect(done).toMatchObject({ status: 'done', lease_token: null, lease_until: null, last_error_code: null })
     expect(done.finished_at).toBe(done.updated_at)
@@ -122,12 +116,12 @@ describe('a queued erasure is driven to done', () => {
     })
 
     // A done erasure is never claimed again.
-    now += JOB_LEASE_MS
+    t.now += JOB_LEASE_MS
     expect(await run()).toEqual({ outcome: 'idle' })
     expect(await erasureEvents()).toHaveLength(1)
   })
 
-  it('the runner itself writes only the lease, the error and, once, the finish', async () => {
+  it('the dispatcher and the step write only the lease, the error and, once, the finish', async () => {
     const { binding, sent } = kit.recording()
     for (let i = 0; i < 80; i++) if ((await run({ binding })).outcome === 'done') break
     expect((await erasureRow(kit, id)).status).toBe('done')
@@ -147,7 +141,7 @@ describe('a queued erasure is driven to done', () => {
       ].sort(),
     )
     expect(writes.filter((s) => columns(s).includes('status'))).toHaveLength(1)
-    // `progress` is written by the engine's chunks alone, never together with a runner column.
+    // `progress` is written by the engine's chunks alone, never together with a lease column.
     for (const s of writes) if (columns(s).includes('progress')) expect(columns(s)).toEqual(['progress'])
   })
 
@@ -175,7 +169,7 @@ describe('a queued erasure is driven to done', () => {
         failed = true
         removed = now_
         // Past the kept lease and its 1 min back-off.
-        now += JOB_LEASE_MS + 2 * 60_000
+        t.now += JOB_LEASE_MS + 2 * 60_000
       }
       if (out.outcome === 'done') break
     }
@@ -185,31 +179,29 @@ describe('a queued erasure is driven to done', () => {
     expect(await tallies()).toEqual(removed)
   })
 
-  it('progress that moved under the finish is a drift: nothing finished, no event, and the next run finishes', async () => {
+  it('progress that moved under the finish is a drift: nothing finished, no event, and the next claim finishes', async () => {
     const { binding, state } = interrupting(
       kit,
       (sql) => /^\s*update "erasures" set .*"status" = /i.test(sql),
       () => kit.all("update erasures set progress = json_set(progress, '$.messages_removed', 99) where id = ?", id),
     )
-    let out
-    for (let i = 0; i < 80; i++) {
-      out = await run({ binding })
-      if (out.outcome !== 'running') break
-    }
+    // The finish unit's drift is `lease_lost` (the record stands, 930.2): the lease lapses by itself and the next claim records it (929.4) before the job runs again.
+    expect(await run({ binding })).toEqual({ outcome: 'lease_lost', kind: 'erasure', job_id: id })
     expect(state.fired).toBe(true)
-    expect(out).toEqual({ outcome: 'failed', kind: 'erasure', job_id: id, code: 'drift' })
-    expect(await erasureRow(kit, id)).toMatchObject({ status: 'queued', finished_at: null, last_error_code: 'drift' })
+    expect(await erasureRow(kit, id)).toMatchObject({ status: 'queued', finished_at: null })
     expect(await erasureEvents()).toEqual([])
-    now += JOB_LEASE_MS
+    t.now += JOB_LEASE_MS
+    expect(await run()).toEqual({ outcome: 'backoff' })
+    t.now += 2 * 60_000
     expect(await run()).toEqual(finished())
     expect((await tallies()).messages_removed).toBe(99)
     expect(await erasureEvents()).toHaveLength(1)
   })
 
-  it('finishes in one run when nothing limits it', async () => {
+  it('finishes in one instance when nothing limits it', async () => {
     engine.after = null
     expect(await run({ maxKeys: 100 })).toEqual(finished())
-    expect(iso(now)).toBe((await erasureRow(kit, id)).finished_at)
+    expect(iso(t.now)).toBe((await erasureRow(kit, id)).finished_at)
     expect(await erasureEvents()).toHaveLength(1)
   })
 })

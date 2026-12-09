@@ -5,7 +5,11 @@ import { d1Binding, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
 import type { ErasureDefinitions } from '../erasures/classify.js'
 import { fileBlobKey } from '../messaging/r2-keys.js'
 import type { JobInstances, JobParams } from '../jobs/job-dispatch.js'
-import { JOB_LEASE_MS, type JobKind } from '../jobs/job-runner.js'
+import { JOB_LEASE_MS, type JobErrorCode, type JobKind } from '../jobs/job-runner.js'
+import type { JobDispatchResult } from '../jobs/job-dispatch.js'
+import { dispatchJob } from '../jobs/job-dispatch.js'
+import { finishJob, runJobStep, type JobPhase, type JobStepResult } from '../jobs/job-step.js'
+import { runJobWorkflow, type JobWorkflowRuntime } from '../jobs/workflow-run.js'
 import { r2ObjectStore, type ObjectStore } from '../objects/store.js'
 import { PURGE_COUNT_NAMES } from '../resources/connection-purges.js'
 import { TickBudget } from '../webhooks/budget.js'
@@ -13,8 +17,9 @@ import { LINK, openD1Engine, type Engine, type RawRow } from './engines.js'
 import { RUN_AT, openEngineKit, world } from './erasure-engine-kit.js'
 import { builtInDefinitions } from './job-kit.js'
 import { fakeR2Bucket } from './objects.js'
-import { all } from './purge-kit.js'
-import { runnerWorld } from './purge-runner-kit.js'
+import { PURGE_AT, all, anchor, populate, purgeKit, type Populated, type PurgeKit } from './purge-kit.js'
+import { recordingObjectStore, type RecordingStore } from './objects.js'
+import { makeWorkerdStepShim } from './workerd-boundary.js'
 
 export const TABLE = { purge: 'connection_purges', erasure: 'erasures' } as const
 
@@ -48,7 +53,7 @@ export async function openJobCases(kind: JobKind): Promise<JobCases> {
     return {
       close: () => e.close(),
       async reset() {
-        const w = await runnerWorld(e)
+        const w = await purgeWorld(e)
         return build(kind, e, w.purgeId, w.store, builtInDefinitions(), w)
       },
     }
@@ -216,3 +221,162 @@ export function fakeJobs(budget?: TickBudget): FakeJobs {
 }
 
 export const LEASE_MS = JOB_LEASE_MS
+
+export const NINE = [
+  'messages_removed',
+  'messages_detached',
+  'threads_removed',
+  'interactions_removed',
+  'files_removed',
+  'objects_deleted',
+  'events_scrubbed',
+  'links_removed',
+  'requests_detached',
+]
+
+/** What a test overrides of the runtime a step or a dispatch is given; `stepsPerInstance` is the orchestrator's. */
+export type RunOver = Partial<JobWorkflowRuntime> & { stepsPerInstance?: number }
+
+/**
+ * What `JobDriver.run` answers: the dispatcher's outcome when nothing was started, else how the instance ended (`chained`: it handed over after
+ * `stepsPerInstance` steps). A `failed` answer carries the code the step recorded.
+ */
+export type RunAnswer =
+  | Exclude<JobDispatchResult, { outcome: 'started' } | { outcome: 'create_failed' }>
+  | { outcome: 'create_failed'; kind: JobKind; job_id: string }
+  | { outcome: 'done' | 'lease_lost' | 'chained'; kind: JobKind; job_id: string }
+  | { outcome: 'failed'; kind: JobKind; job_id: string; code: JobErrorCode }
+
+export interface JobDriver {
+  jobs: FakeJobs
+  /** The instance params the last dispatch created. */
+  params(): JobParams
+  runtime(over?: RunOver): JobWorkflowRuntime
+  /** The claim and the instance's creation, as the tick's stage and the requests make them: no engine call. */
+  dispatch(over?: RunOver): Promise<JobDispatchResult>
+  /** One `run-<n>` step of the dispatched job, from the phase the last step ended in. */
+  step(over?: RunOver): Promise<JobStepResult>
+  finish(over?: RunOver): Promise<{ outcome: 'done' | 'lease_lost' }>
+  /** The dispatch, then the instance through the orchestrator (`run-<n>` steps, `finish`, the workerd step shim) to its end. */
+  run(over?: RunOver): Promise<RunAnswer>
+}
+
+/** Drives the real dispatcher, step and orchestrator over `e` (a kit's engine), on the settable clock `t`. */
+export function jobDriver(
+  e: Engine,
+  store: ObjectStore,
+  t: { now: number },
+  definitions: ErasureDefinitions | undefined = builtInDefinitions(),
+): JobDriver {
+  const jobs = fakeJobs()
+  let phase: JobPhase = 'rows'
+  const clock = () => new Date(t.now)
+  const runtime = (over: RunOver = {}): JobWorkflowRuntime => {
+    const { stepsPerInstance: _steps, ...rest } = over
+    return { binding: e.binding as D1Binding, objects: store, definitions, clock, jobs, ...rest }
+  }
+  const driver: JobDriver = {
+    jobs,
+    params: () => jobs.created.at(-1)!.params,
+    runtime,
+    async dispatch(over = {}) {
+      const rt = runtime(over)
+      phase = 'rows'
+      return dispatchJob({
+        binding: rt.binding,
+        jobs: rt.jobs,
+        definitions: rt.definitions,
+        clock: rt.clock!,
+        ...(rt.newId ? { newId: rt.newId } : {}),
+        ...(rt.budget ? { budget: rt.budget } : {}),
+      })
+    },
+    async step(over = {}) {
+      const out = await runJobStep(runtime(over), driver.params(), phase)
+      phase = out.phase
+      return out
+    },
+    finish: (over = {}) => finishJob(runtime(over), driver.params()),
+    async run(over = {}) {
+      const dispatched = await driver.dispatch(over)
+      if (dispatched.outcome !== 'started') return dispatched as RunAnswer
+      const job = { kind: dispatched.kind, job_id: dispatched.job_id }
+      const shim = makeWorkerdStepShim()
+      const out = await runJobWorkflow(
+        { payload: driver.params() },
+        shim.step,
+        () => runtime(over),
+        over.stepsPerInstance === undefined ? {} : { stepsPerInstance: over.stepsPerInstance },
+      )
+      if (out.end !== 'failed') return { outcome: out.end, ...job }
+      const [row] = await all(e, `select last_error_code from ${TABLE[job.kind]} where id = ?`, job.job_id)
+      return { outcome: 'failed', ...job, code: row!.last_error_code as JobErrorCode }
+    },
+  }
+  return driver
+}
+
+export interface PurgeWorld extends JobDriver {
+  e: Engine
+  kit: PurgeKit
+  fx: Populated
+  store: RecordingStore
+  /** The queued record of the populated mailbox, asked for by the second user. */
+  purgeId: string
+  now: number
+  advance(ms: number): void
+  /** Past any lease a run could have written until now. */
+  expire(): void
+  /** Runs until the answer is `done`; returns every answer. */
+  untilDone(over?: RunOver): Promise<RunAnswer[]>
+  record(id?: string): Promise<RawRow>
+  purgeEvents(): Promise<RawRow[]>
+}
+
+/** A populated, disconnected mailbox with a queued record, a settable clock and an object store holding its objects, and the driver over them. */
+export async function purgeWorld(e: Engine): Promise<PurgeWorld> {
+  await e.reset()
+  const kit = await purgeKit(e)
+  const fx = await populate(kit)
+  await anchor(kit, fx)
+  const store = recordingObjectStore()
+  for (const p of Object.values(fx.parts)) {
+    if (p.contentKey) await store.put(`${p.contentKey}/v1/body.md`, 'x')
+    for (const k of p.keys) await store.put(fileBlobKey(k), 'x')
+  }
+  await kit.disconnect()
+  const purgeId = await kit.queue({ created_by: e.user2Id })
+  const t = { now: Date.parse(PURGE_AT) }
+  const driver = jobDriver(e, store, t)
+  const w: PurgeWorld = {
+    ...driver,
+    e,
+    kit,
+    fx,
+    store,
+    purgeId,
+    get now() {
+      return t.now
+    },
+    set now(v: number) {
+      t.now = v
+    },
+    advance: (ms) => {
+      t.now += ms
+    },
+    expire: () => {
+      t.now += JOB_LEASE_MS
+    },
+    untilDone: async (over = {}) => {
+      const out: RunAnswer[] = []
+      for (let i = 0; i < 60; i++) {
+        out.push(await w.run(over))
+        if (out.at(-1)!.outcome === 'done') return out
+      }
+      throw new Error(`not done: ${JSON.stringify(out.slice(-3))}`)
+    },
+    record: async (id = purgeId) => (await all(e, 'select * from connection_purges where id = ?', id))[0]!,
+    purgeEvents: async () => (await e.events()).filter((ev) => ev.resource_type === 'connection_purge'),
+  }
+  return w
+}

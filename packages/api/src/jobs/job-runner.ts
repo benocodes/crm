@@ -1,8 +1,8 @@
-// [[CHN860]] ([[CHN857]] §E), [[CORE900]] ([[CORE875]] D24): the job runner. Purges (`connection_purges`) and erasures (`erasures`) are ONE queue. One
-// call does at most one job's work: it claims the oldest record of either kind that is not `done` (`created_at`, then `id`), drives that kind's engine
-// through its two phases within a time budget and, when given one, a call budget, and writes the record's status and events (and a purge's counts).
-// DESTRUCTIVE through the engines. Its two callers are the job stage of the minute cron (`railScheduled`, [[CHN868]]) and the kick a purge request
-// registers on `waitUntil` ([[CHN870]]; 860.18, pinned by `job-runner-callers.test.ts`).
+// [[CHN860]] ([[CHN857]] §E), [[CORE900]] ([[CORE875]] D24), [[CORE942]] (942.3, the file keeps its name): what the job queue is made of. Purges
+// (`connection_purges`) and erasures (`erasures`) are ONE queue. This file holds the claim of the oldest record of either kind that is not `done`
+// (`created_at`, then `id`), the lease units and `leaseCheck`, the lease loop (`leaseRun`: the work under one lease, driving that kind's engine through its
+// two phases within a time budget and a call budget) and the cost model. DESTRUCTIVE through the engines. Nothing here runs a job by itself: the dispatcher
+// (`job-dispatch.ts`) claims and starts a Workflow instance, and the Workflow's steps (`job-step.ts`) drive `leaseRun` ([[CORE919]] D3, 919.6).
 //
 // What it guarantees to the engines (864.17, 864.23 to 864.25, 879.20):
 //   - one job at a time in the workspace, of either kind: only the oldest eligible record is worked, and no claim while any record of either table
@@ -13,8 +13,8 @@
 //     token is its own with `JOB_DELETE_MARGIN_MS` left ([[CORE928]] D8): a delete that was sent is over, or lands, before the lease lapses;
 //   - an objects phase runs only after the rows phase answered `rows_done`; `progress` is never written here and no job row is deleted (P3).
 //
-// [[CORE930]]: the claim, the lease units, `leaseCheck`, the failure record, the progress rule and `codeOf` are shared with the dispatcher (`job-dispatch.ts`) and the
-// Workflow step (`job-step.ts`); `leaseRun` below is the work under one lease that `runNextJob` and the step both drive (930.4).
+// [[CORE930]]: the claim, the lease units, `leaseCheck`, the failure record, the progress rule and `codeOf` are shared by the dispatcher (`job-dispatch.ts`) and the
+// Workflow step (`job-step.ts`); `leaseRun` below is the work under one lease that the step drives (930.4).
 //
 // The lease is kept, not released, after a failed objects call: its R2 delete may still take effect, and a later run that deleted the same key,
 // forgot it and let capture write it again would lose the new object to that late delete. It lapses after `JOB_LEASE_MS`. The failure records the token
@@ -40,13 +40,7 @@ import {
   type Row,
   type Step,
 } from '@vibase/storage'
-import {
-  PURGE_CHUNK_SIZE,
-  PURGE_OBJECT_KEYS,
-  PurgeRefused,
-  runPurge,
-  runPurgeObjects,
-} from '../connections/purge-engine.js'
+import { PURGE_OBJECT_KEYS, PurgeRefused, runPurge, runPurgeObjects } from '../connections/purge-engine.js'
 import type { ErasureDefinitions } from '../erasures/classify.js'
 import { ERASURE_OBJECT_KEYS, ErasureRefused, runErasure, runErasureObjects } from '../erasures/engine.js'
 import type { DeleteCheck } from '../connections/captured-removal.js'
@@ -78,21 +72,11 @@ export const backoffMs = (failures: number) =>
   Math.min(JOB_BACKOFF_MAX_MS, JOB_BACKOFF_BASE_MS * 2 ** Math.min(Math.max(failures, 1) - 1, 20))
 
 /**
- * What the tick's stage passes to the engines (860.21). A purge chunk's cost does not depend on its size, so it keeps the engine's (an erasure keeps
- * its engine's own); an objects call costs one list per key besides its constant, whatever the keys name ([[CORE928]] D7: one delete call and one
- * forget unit for all of them): at `CRON_TICK_BUDGET` 50 the stage's slice after an idle rail sweep is 21, and a run must fit the claim, the rows-done
- * read, one objects call and the done write in it (`purge-stage.test.ts` and `erasure-stage.test.ts` measure each; the erasure's, with the larger
- * constant, bounds the number).
- */
-export const PURGE_TICK_CHUNK_SIZE = PURGE_CHUNK_SIZE
-export const JOB_TICK_MAX_KEYS = 5
-
-/**
  * The worst case of each step, in D1 queries (a `batch()` is one) plus R2 calls: what the call budget is asked for before the step starts. An
  * objects call is what comes before its keys and after them, and for each key a list: one delete call after its check, and the unit that forgets every
  * key (a call of more than a thousand objects would take two more for each further thousand; a message has a few versions).
  */
-export const COST = { claim: 2, renew: 1, key: 1, finish: 2, release: 1 }
+export const COST = { claim: 2, renew: 1, key: 1, release: 1 }
 /**
  * Per kind. A purge's rows call is what is next, the chunk's reads, its commit and what is next again. An erasure's, with one chunk, is up to 12
  * queries (893.28, as `engine-driver`'s BATCHES pins); among them the scan for links to removed records, which is one query with no bound on the rows
@@ -101,7 +85,7 @@ export const COST = { claim: 2, renew: 1, key: 1, finish: 2, release: 1 }
  */
 export const STEP_COST = { purge: { rows: 4, objects: 7 }, erasure: { rows: 12, objects: 8 } }
 
-/** The worst case of one objects call over `keys` recorded keys, in D1 queries plus R2 calls: the runner's model, pinned against the measured call. */
+/** The worst case of one objects call over `keys` recorded keys, in D1 queries plus R2 calls: the step's model, pinned against the measured call. */
 export const objectsCallCost = (kind: JobKind, keys: number) => STEP_COST[kind].objects + COST.key * keys
 
 export type JobKind = 'purge' | 'erasure'
@@ -116,44 +100,6 @@ export type JobErrorCode =
   | 'object_store'
   | 'lapsed'
   | 'internal'
-
-export type JobRunResult =
-  /**
-   * `idle`: no unfinished job. `held`: another run holds a lease, or won the claim. `deferred`: the call budget has no room to claim, so nothing
-   * was even read. `backoff`: every unfinished job is waiting out a back-off ([[CORE929]] 929.5). Nothing was written, a `lapsed` record apart.
-   */
-  | { outcome: 'idle' | 'held' | 'deferred' | 'backoff' }
-  /** The oldest job is an erasure and the caller has no definitions to judge it by (900.4): it is not claimed, and nothing was written. */
-  | { outcome: 'no_definitions'; kind: 'erasure'; job_id: string }
-  /**
-   * `running`: the time budget or the call budget was spent with work left. `lease_lost`: the token was replaced, or an objects call's check was
-   * refused (the lease lapsed or is nearly spent); the run wrote nothing since.
-   */
-  | { outcome: 'running' | 'done' | 'lease_lost'; kind: JobKind; job_id: string }
-  | { outcome: 'failed'; kind: JobKind; job_id: string; code: JobErrorCode }
-
-export interface JobRunOptions {
-  /** The binding whose D1 handle the caller counts. */
-  binding: D1Binding
-  objects: ObjectStore
-  /**
-   * The deployment's definitions (built-ins with `extend`, the custom objects), as its registry was built from them: a stand-in would miss a
-   * reference. Absent (the attached schema file is invalid): no erasure is claimed.
-   */
-  definitions?: ErasureDefinitions
-  clock?: () => Date
-  newId?: () => string
-  timeBudgetMs?: number
-  /**
-   * What the caller has left to spend in D1 queries plus R2 calls, spent by the caller's counting binding and store. Asked before the claim and
-   * before each engine call, lease renewal and the done write: a step that does not fit is not started. Absent: no limit.
-   */
-  budget?: BudgetView
-  /** Passed to the purge engine: rows a chunk takes. An erasure chunk keeps its engine's own size. */
-  chunkSize?: number
-  /** Passed to either engine: recorded keys an objects call takes. */
-  maxKeys?: number
-}
 
 export interface Lease {
   kind: JobKind
@@ -176,7 +122,7 @@ export const until = (now: Date) => new Date(now.getTime() + JOB_LEASE_MS).toISO
 const DEFINITIONS: Record<JobKind, PreparedResource> = { purge: connectionPurges, erasure: erasures }
 const OTHER_KIND = { purge: 'erasure', erasure: 'purge' } as const
 
-/** The records of one kind. The two tables share every column the runner reads, so the erasures table is typed as the purges one. */
+/** The records of one kind. The two tables share every column the queue reads, so the erasures table is typed as the purges one. */
 const jobs = (qc: QueryContext, kind: JobKind) =>
   qc.db.selectFrom((kind === 'purge' ? 'connection_purges as job' : 'erasures as job') as 'connection_purges as job')
 const publicColumns = (kind: JobKind) => columnsOf(DEFINITIONS[kind]).map((c) => sql.ref(`job.${c}`).as(c))
@@ -518,12 +464,23 @@ function marked(objects: ObjectStore): ObjectStore {
 }
 
 /** What the claim needs of a caller: the binding, the definitions that let it take an erasure, and the call budget it asks first. */
-export type ClaimOptions = Pick<JobRunOptions, 'binding' | 'definitions' | 'clock' | 'newId' | 'budget'>
+export interface ClaimOptions {
+  binding: D1Binding
+  /**
+   * The deployment's definitions (built-ins with `extend`, the custom objects), as its registry was built from them: a stand-in would miss a
+   * reference. Absent (the attached schema file is invalid): no erasure is claimed.
+   */
+  definitions?: ErasureDefinitions | undefined
+  clock?: () => Date
+  newId?: () => string
+  /** What the caller has left to spend in D1 queries plus Workflow and R2 calls: asked before the claim. Absent: no limit. */
+  budget?: BudgetView | undefined
+}
 
 export const executeAs = (binding: D1Binding) => ({ kind: 'internal', organizationId: binding.organizationId }) as const
 
 /**
- * The one claim of a job, shared by `runNextJob` and the dispatcher ([[CORE930]] P3, 930.4): one unit, `COST.claim`, with room kept for `room` more
+ * The one claim of a job, used by the dispatcher ([[CORE930]] P3, 930.4): one unit, `COST.claim`, with room kept for `room` more
  * calls after it (the release, or the release and the create). `deferred` when the budget has no room, nothing read.
  */
 export async function claimJob(
@@ -586,11 +543,6 @@ export interface RunContext {
   chunkSize?: number | undefined
   maxKeys?: number | undefined
   timeBudgetMs?: number | undefined
-  /**
-   * [[CORE930]] P1: a throw from a write under the lease itself (renewal, failure record) is not classified but escapes, for the step's retries. The runner
-   * keeps today's behaviour: it is classified and recorded like any other failure.
-   */
-  strictWrites?: boolean
 }
 
 export type Drove =
@@ -601,8 +553,8 @@ export type Drove =
 export type JobPhase = 'rows' | 'objects'
 
 /**
- * What the writes after an engine call must make room for: the write that ends the run or the step (`rows`, after a rows call; `objects`, after an
- * objects call, which may end in the done write), asked with the call's own cost before it starts.
+ * What the writes after an engine call must make room for: the write that ends the step (`rows`, after a rows call; `objects`, after an
+ * objects call), asked with the call's own cost before it starts.
  */
 export interface Closing {
   rows: number
@@ -610,9 +562,9 @@ export interface Closing {
 }
 
 /**
- * The work under one lease, shared by `runNextJob` and the step ([[CORE930]] P3): the renewal before each engine call (P2), the calls while the time
+ * The work under one lease, driven by the step ([[CORE930]] P3): the renewal before each engine call (P2), the calls while the time
  * budget and the call budget allow, D10's progress rule, and a failure recorded as data under the lease with D10's back-off. It does not release
- * the lease: the caller ends the run (release) or the step (keeps it) as it needs.
+ * the lease: the step keeps it for the next step, and the orchestrator's `finish` step writes the done record.
  */
 export function leaseRun(cx: RunContext, lease: Lease) {
   const { binding, clock, newId, definitions } = cx
@@ -630,7 +582,7 @@ export function leaseRun(cx: RunContext, lease: Lease) {
    * progress; counting it would reset the count of a job failing at its objects call on every run.
    */
   let progressed = false
-  /** The failure of the last write under the lease that threw (not a drift): `strictWrites` lets it escape unclassified. */
+  /** The failure of the last write under the lease that threw (not a drift): it escapes unclassified, for the step's retries (930.2, 930.13). */
   let writeFailure: unknown = null
   /** A write under the lease; false when it is no longer this run's, and then nothing was written. */
   const under = async (set: Machinery) => {
@@ -671,8 +623,7 @@ export function leaseRun(cx: RunContext, lease: Lease) {
   const rowsCost = STEP_COST[lease.kind].rows
   const objectsCost = objectsCallCost(lease.kind, engine.keys)
 
-  /** `onDone` is the write a caller makes when the objects call answers `done`, inside the same failure handling (the runner's done write). */
-  async function drive(from: JobPhase, closing: Closing, onDone?: () => Promise<void>): Promise<Drove> {
+  async function drive(from: JobPhase, closing: Closing): Promise<Drove> {
     let phase = from
     let inObjects = false
     try {
@@ -693,18 +644,12 @@ export function leaseRun(cx: RunContext, lease: Lease) {
         inObjects = false
         // The check was refused: no delete was sent after it, and the lease is not this run's to write under.
         if (answer.phase === 'lease_lost') return { outcome: 'lease_lost' }
-        if (answer.phase === 'done') {
-          if (onDone) {
-            if (!fits(COST.finish)) break
-            await onDone()
-          }
-          return { outcome: 'done' }
-        }
+        if (answer.phase === 'done') return { outcome: 'done' }
         if (answer.phase === 'objects') progressed = true
         else phase = 'rows'
       }
     } catch (err) {
-      if (cx.strictWrites && err === writeFailure) throw err
+      if (err === writeFailure) throw err
       const code = codeOf(err)
       // Any failure of an objects call but a refusal may leave a delete in flight.
       const keep = inObjects && !refused(err)
@@ -736,28 +681,4 @@ export function leaseRun(cx: RunContext, lease: Lease) {
       return progressed
     },
   }
-}
-
-/**
- * Does at most one job's work. A failure of the engine or of the done write is not thrown: its code is recorded on the record under the lease
- * and answered. A database failure while claiming or while recording is thrown; the lease then lapses by itself.
- */
-export async function runNextJob(options: JobRunOptions): Promise<JobRunResult> {
-  const clock = options.clock ?? (() => new Date())
-  // The claim keeps room to give the lease up again.
-  const claimed = await claimJob(options, COST.release)
-  if (claimed.outcome === 'no_definitions') return { outcome: 'no_definitions', kind: 'erasure', job_id: claimed.id }
-  if (claimed.outcome !== 'claimed') return { outcome: claimed.outcome }
-  const lease = claimed.lease
-  const job = { kind: lease.kind, job_id: lease.id }
-  const run = leaseRun({ ...options, clock }, lease)
-  const drove = await run.drive('rows', { rows: COST.release, objects: COST.finish }, () =>
-    run.write(finish(run.env(), lease)),
-  )
-  if (drove.outcome === 'done') return { outcome: 'done', ...job }
-  if (drove.outcome === 'lease_lost') return { outcome: 'lease_lost', ...job }
-  if (drove.outcome === 'failed') return { outcome: 'failed', ...job, code: drove.code }
-  return (await run.under({ lease_until: null, lease_token: null }))
-    ? { outcome: 'running', ...job }
-    : { outcome: 'lease_lost', ...job }
 }
