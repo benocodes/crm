@@ -168,6 +168,20 @@ export function batchedObjectsCases(a: BatchedAdapter, label: string) {
       expect(await a.deleted()).toEqual(tally)
     })
 
+    it('keys that name no object send no delete and ask no check, and are forgotten', async () => {
+      bucket = await a.setup()
+      // A blob's one object is its derived key, deleted whether or not it is there: only prefixes can name nothing.
+      await dropKind('blob')
+      bucket.objects.clear()
+      let asked = 0
+      const spy = spyStore(r2ObjectStore(bucket))
+      expect(await a.run(bindingOf(a.e, a.e.d1!), spy.store, { check: async () => (asked++, true) })).toEqual({
+        phase: 'done',
+      })
+      expect([spy.calls, asked]).toEqual([[], 0])
+      expect(await a.pending()).toEqual([])
+    })
+
     it('a call without the check does not compile', async () => {
       bucket = await a.setup()
       // @ts-expect-error the check is required

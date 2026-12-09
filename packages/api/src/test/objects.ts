@@ -103,6 +103,9 @@ export function fakeR2Bucket(options: { listPageSize?: number } = {}): FakeR2Buc
   }
 }
 
+/** The check of an objects call that allows every delete ([[CORE928]] D8): for suites that do not exercise the lease. */
+export const allowDeletes = async () => true
+
 /** An `ObjectStore` that records its writes and deletes and can be told to fail ([[CORE69]] tests). */
 export interface RecordingStore extends ObjectStore {
   /** Keys written by `put`, then `putStream`, in call order. */

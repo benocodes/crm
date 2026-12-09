@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { UnitDriftError } from '@vibase/storage'
+import { UnitDriftError, type D1Binding } from '@vibase/storage'
 import { fileBlobKey } from '../messaging/r2-keys.js'
-import { r2ObjectStore, type ObjectStore } from '../objects/store.js'
-import { batchedObjectsCases, bindingOf, spyStore, type BatchedAdapter } from '../test/batched-objects-cases.js'
+import { r2ObjectStore } from '../objects/store.js'
+import { batchedObjectsCases, spyStore, type BatchedAdapter } from '../test/batched-objects-cases.js'
 import { openD1Engine, type Engine } from '../test/engines.js'
 import { fakeR2Bucket } from '../test/objects.js'
 import { all, anchor, populate, progressOf, purgeKit } from '../test/purge-kit.js'
@@ -63,7 +63,7 @@ describe('purge only', () => {
     )
     const spy = spyStore(r2ObjectStore(bucket))
     await expect(
-      runPurgeObjects(bindingOf(e, e.d1!), purgeId, spy.store as ObjectStore, { check: async () => true }),
+      runPurgeObjects(e.binding as D1Binding, purgeId, spy.store, { check: async () => true }),
     ).rejects.toBeInstanceOf(UnitDriftError)
     expect(await adapter.pending()).toEqual(rows)
     expect(await progressOf(e, purgeId)).toEqual({ objects_deleted: 100 })

@@ -36,6 +36,7 @@ import type { ObjectStore } from '../objects/store.js'
 import { eventSetStatement } from '../outbox.js'
 import {
   deleteRecordedObjects,
+  type DeleteCheck,
   detachRequests,
   fingerprinted,
   fingerprintOf,
@@ -790,10 +791,13 @@ function pendingKeys(purgeId: string, limit: number): PreparedOperation<PendingK
   })
 }
 
-/** R2 has confirmed: the row goes and its objects are counted, in one unit, and only if the row is still there to count. */
-function forgetKey(purgeId: string, key: string, deleted: number): PreparedOperation<void> {
+/**
+ * R2 has confirmed every delete of the call ([[CORE928]] D7): all its rows go and their objects are counted, in one unit, and only if every row is
+ * still there to count.
+ */
+function forgetKeys(purgeId: string, keys: readonly string[], deleted: number): PreparedOperation<void> {
   return defineOperation<void>({
-    name: 'purge.forget_object',
+    name: 'purge.forget_objects',
     mutates: true,
     reads: (qc) => ({ purge: readMaybe(purgeRow(qc, purgeId)) }),
     build: (found, qc) => {
@@ -809,9 +813,9 @@ function forgetKey(purgeId: string, key: string, deleted: number): PreparedOpera
               qc.db
                 .deleteFrom('connection_purge_objects')
                 .where('connection_purge_objects.purge_id', '=', purgeId)
-                .where('connection_purge_objects.key', '=', key),
+                .where(memberOf(qc, 'connection_purge_objects', 'key', keys)),
             ),
-            1,
+            keys.length,
           ),
           step(
             qc.db
@@ -829,23 +833,34 @@ function forgetKey(purgeId: string, key: string, deleted: number): PreparedOpera
 
 /**
  * Deletes the objects of purge `purgeId`, at most `maxKeys` recorded keys a call: a `message_prefix` is every object listed under `<key>/`, a `blob`
- * the one object of that `files.storage_key`. A row goes only after R2's delete resolved; a failure is thrown with its row left, for the next call.
- * While rows of the mailbox are left it deletes nothing and answers their phase; `done` means no key of the purge is left.
+ * the one object of that `files.storage_key`. Every object found goes in one R2 call per 1,000 (`check` answered before each), and the rows go in one unit
+ * after the last resolved ([[CORE928]] D7); a failure is thrown with every row of the call left, for the next call. A refused check answers `lease_lost`:
+ * nothing more is sent and nothing is forgotten. While rows of the mailbox are left it deletes nothing and answers their phase; `done` means no key of
+ * the purge is left.
  */
 export async function runPurgeObjects(
   binding: D1Binding,
   purgeId: string,
   objects: ObjectStore,
-  options: { maxKeys?: number } = {},
-): Promise<{ phase: 'messages' | 'threads' | 'objects' | 'done' }> {
+  options: { maxKeys?: number; check: DeleteCheck },
+): Promise<{ phase: 'messages' | 'threads' | 'objects' | 'done' | 'lease_lost' }> {
   const identity = { kind: 'internal', organizationId: binding.organizationId } as const
   // The same refusals as the rows: unknown purge, or a live connection of the account.
   const { phase } = (await execute(binding, identity, next(purgeId, 1))).value
   if (phase !== 'rows_done') return { phase }
   const keys = (await execute(binding, identity, pendingKeys(purgeId, options.maxKeys ?? PURGE_OBJECT_KEYS))).value
-  for (const { key, kind } of keys) {
-    const deleted = await deleteRecordedObjects(objects, { key, kind })
-    await execute(binding, identity, forgetKey(purgeId, key, deleted))
+  if (keys.length > 0) {
+    const out = await deleteRecordedObjects(objects, keys, options.check)
+    if (out.lost) return { phase: 'lease_lost' }
+    await execute(
+      binding,
+      identity,
+      forgetKeys(
+        purgeId,
+        keys.map((k) => k.key),
+        out.deleted,
+      ),
+    )
   }
   const left = (await execute(binding, identity, pendingKeys(purgeId, 1))).value
   return { phase: left.length > 0 ? 'objects' : 'done' }

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll } from 'vitest'
+import { afterAll, beforeAll, expect } from 'vitest'
 import { fileBlobKey } from '../messaging/r2-keys.js'
 import { r2ObjectStore } from '../objects/store.js'
 import { batchedObjectsCases, type BatchedAdapter } from '../test/batched-objects-cases.js'

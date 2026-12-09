@@ -8,11 +8,13 @@
 //   - one job at a time in the workspace, of either kind: only the oldest unfinished record is worked, and no claim while any record of either table
 //     is leased. A failed or unfinished job stays the oldest and blocks every younger one (P1);
 //   - one run of it at a time: a claim writes a fresh token and `lease_until`; every later write of the run asserts both unchanged, and the lease
-//     is renewed before each engine call, so it covers every R2 delete that call starts (P2);
+//     is renewed before each engine call (P2). Before each R2 delete call of an objects call the run reads its record and sends nothing unless the
+//     token is its own with `JOB_DELETE_MARGIN_MS` left ([[CORE928]] D8): a delete that was sent is over, or lands, before the lease lapses;
 //   - an objects phase runs only after the rows phase answered `rows_done`; `progress` is never written here and no job row is deleted (P3).
 //
 // The lease is kept, not released, after a failed objects call: its R2 delete may still take effect, and a later run that deleted the same key,
-// forgot it and let capture write it again would lose the new object to that late delete. It lapses after `JOB_LEASE_MS`.
+// forgot it and let capture write it again would lose the new object to that late delete. It lapses after `JOB_LEASE_MS`. A run whose check was
+// refused ends `lease_lost` and writes nothing: the lease is another run's, or lapses by itself.
 import { sql, type SqlBool } from 'kysely'
 import {
   StatementFailed,
@@ -39,6 +41,7 @@ import {
 } from '../connections/purge-engine.js'
 import type { ErasureDefinitions } from '../erasures/classify.js'
 import { ERASURE_OBJECT_KEYS, ErasureRefused, runErasure, runErasureObjects } from '../erasures/engine.js'
+import type { DeleteCheck } from '../connections/captured-removal.js'
 import type { ObjectStore } from '../objects/store.js'
 import { eventStatement } from '../outbox.js'
 import { PURGE_COUNT_NAMES, connectionPurges, type PurgeCounts } from '../resources/connection-purges.js'
@@ -51,8 +54,9 @@ import type { BudgetView } from '../webhooks/budget.js'
 /** The time budget of one run: no engine call starts after it is spent. A caller may ask for less, never for more. */
 export const JOB_RUN_MS = 20_000
 /**
- * The margin for an R2 delete still in flight from an invocation that was killed or lost: the longest a Workers cron invocation can live (15
- * minutes of wall time), so no caller of such a delete outlives it.
+ * [[CORE928]] D8: the least lease an objects call must still hold, read from the record immediately before each R2 delete call it sends. A delete
+ * is sent only with this much left, so it is over (or lands) before the lease lapses and a later holder can claim; the bound is what the run does after the
+ * check, not an invocation's wall limit. The lease (`JOB_LEASE_MS`) outlasts the run's budget plus this margin.
  */
 export const JOB_DELETE_MARGIN_MS = 15 * 60_000
 /** How long a claim or a renewal holds: longer than the run's budget plus that margin. */
@@ -60,25 +64,30 @@ export const JOB_LEASE_MS = 20 * 60_000
 
 /**
  * What the tick's stage passes to the engines (860.21). A purge chunk's cost does not depend on its size, so it keeps the engine's (an erasure keeps
- * its engine's own); an objects call costs up to four per key, so it takes few: at `CRON_TICK_BUDGET` 50 the stage's slice after an idle rail sweep is
- * 21, and a run must fit the claim, the rows-done read, one objects call and the done write in it (`purge-stage.test.ts` and `erasure-stage.test.ts`
- * measure each).
+ * its engine's own); an objects call costs one list per key besides its constant, whatever the keys name ([[CORE928]] D7: one delete call and one
+ * forget unit for all of them): at `CRON_TICK_BUDGET` 50 the stage's slice after an idle rail sweep is 21, and a run must fit the claim, the rows-done
+ * read, one objects call and the done write in it (`purge-stage.test.ts` and `erasure-stage.test.ts` measure each; the erasure's, with the larger
+ * constant, bounds the number).
  */
 export const PURGE_TICK_CHUNK_SIZE = PURGE_CHUNK_SIZE
-export const JOB_TICK_MAX_KEYS = 2
+export const JOB_TICK_MAX_KEYS = 6
 
 /**
  * The worst case of each step, in D1 queries (a `batch()` is one) plus R2 calls: what the call budget is asked for before the step starts. An
- * objects call is what comes before its keys and after them and, for each key, a list, a delete and the unit that forgets it (a prefix of more than a
- * thousand objects would take more; a message has a few versions).
+ * objects call is what comes before its keys and after them, and for each key a list: one delete call after its check, and the unit that forgets every
+ * key (a call of more than a thousand objects would take two more for each further thousand; a message has a few versions).
  */
-const COST = { claim: 2, renew: 1, key: 4, finish: 2, release: 1 }
+const COST = { claim: 2, renew: 1, key: 1, finish: 2, release: 1 }
 /**
  * Per kind. A purge's rows call is what is next, the chunk's reads, its commit and what is next again. An erasure's, with one chunk, is up to 12
  * queries (893.28, as `engine-driver`'s BATCHES pins); among them the scan for links to removed records, which is one query with no bound on the rows
- * it reads: this table counts D1 queries, not rows. An erasure's objects call reads the record and what is next, and the pending keys twice.
+ * it reads: this table counts D1 queries, not rows. An objects call of a purge costs 6 beside its lists (measured, `purge-stage.test.ts`): what is next, the pending keys, the lease check, the
+ * delete call, the forget unit and what is left. An erasure's costs 7 (`erasure-stage.test.ts`): it also reads the record.
  */
-const STEP_COST = { purge: { rows: 4, objects: 3 }, erasure: { rows: 12, objects: 5 } }
+const STEP_COST = { purge: { rows: 4, objects: 6 }, erasure: { rows: 12, objects: 7 } }
+
+/** The worst case of one objects call over `keys` recorded keys, in D1 queries plus R2 calls: the runner's model, pinned against the measured call. */
+export const objectsCallCost = (kind: JobKind, keys: number) => STEP_COST[kind].objects + COST.key * keys
 
 export type JobKind = 'purge' | 'erasure'
 
@@ -100,7 +109,10 @@ export type JobRunResult =
   | { outcome: 'idle' | 'held' | 'deferred' }
   /** The oldest job is an erasure and the caller has no definitions to judge it by (900.4): it is not claimed, and nothing was written. */
   | { outcome: 'no_definitions'; kind: 'erasure'; job_id: string }
-  /** `running`: the time budget or the call budget was spent with work left. `lease_lost`: the token was replaced; the run wrote nothing since. */
+  /**
+   * `running`: the time budget or the call budget was spent with work left. `lease_lost`: the token was replaced, or an objects call's check was
+   * refused (the lease lapsed or is nearly spent); the run wrote nothing since.
+   */
   | { outcome: 'running' | 'done' | 'lease_lost'; kind: JobKind; job_id: string }
   | { outcome: 'failed'; kind: JobKind; job_id: string; code: JobErrorCode }
 
@@ -272,6 +284,28 @@ function claim(env: InternalEnv, erasuresAllowed: boolean): PreparedOperation<Cl
   })
 }
 
+/** The lease columns of the record as stored, for the check before an R2 delete call. */
+function leaseView(lease: Lease): PreparedOperation<{ token: string | null; until: string | null } | null> {
+  return defineOperation<{ token: string | null; until: string | null } | null>({
+    name: `${lease.kind}.lease_view`,
+    mutates: false,
+    reads: (qc) => ({
+      record: readMaybe(
+        jobs(qc, lease.kind).select(['job.lease_token', 'job.lease_until']).where('job.id', '=', lease.id),
+      ),
+    }),
+    build: (found) =>
+      unit({
+        steps: [],
+        events: [],
+        decode: () => {
+          const row = found.maybe('record') as Row | null
+          return row ? { token: row.lease_token as string | null, until: row.lease_until as string | null } : null
+        },
+      }),
+  })
+}
+
 type Machinery = Partial<{
   lease_until: string | null
   lease_token: string | null
@@ -413,7 +447,17 @@ export async function runNextJob(options: JobRunOptions): Promise<JobRunResult> 
   const release = { lease_until: null, lease_token: null }
   const engineOptions = { clock, ...(newId ? { newId } : {}), maxChunks: 1 }
   const objects = marked(options.objects)
-  const keys = maxKeys ? { maxKeys } : {}
+  /** D8 (a): the record still holds this run's token, with the margin left; one query, immediately before each delete call. */
+  const check: DeleteCheck = async () => {
+    const view = await write(leaseView(lease))
+    return (
+      view !== null &&
+      view.token === lease.token &&
+      view.until !== null &&
+      Date.parse(view.until) - clock().getTime() >= JOB_DELETE_MARGIN_MS
+    )
+  }
+  const keys = { check, ...(maxKeys ? { maxKeys } : {}) }
   const engine =
     lease.kind === 'purge'
       ? {
@@ -428,7 +472,7 @@ export async function runNextJob(options: JobRunOptions): Promise<JobRunResult> 
           keys: maxKeys ?? ERASURE_OBJECT_KEYS,
         }
   const rowsCost = STEP_COST[lease.kind].rows
-  const objectsCost = STEP_COST[lease.kind].objects + COST.key * engine.keys
+  const objectsCost = objectsCallCost(lease.kind, engine.keys)
 
   let phase: 'rows' | 'objects' = 'rows'
   let inObjects = false
@@ -445,6 +489,8 @@ export async function runNextJob(options: JobRunOptions): Promise<JobRunResult> 
       }
       const answer = await engine.objects()
       inObjects = false
+      // The check was refused: no delete was sent after it, and the lease is not this run's to write under.
+      if (answer.phase === 'lease_lost') return { outcome: 'lease_lost', ...job }
       if (answer.phase === 'done') {
         if (!fits(COST.finish)) break
         await write(finish(env(), lease))

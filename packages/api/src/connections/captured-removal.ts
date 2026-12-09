@@ -187,15 +187,36 @@ export function objectKeys(
 const DELETE_KEYS = 1000
 
 /**
- * [[CHN857]] D16: deletes what one recorded key of either job names, and answers how many objects that was. A `message_prefix` is every object listed
- * under `<key>/`, a `blob` the one object of that `files.storage_key`. It resolves only once R2 has confirmed, so the caller may then forget the key.
+ * [[CORE928]] D8: the caller's answer, asked immediately before every `delete` call of an objects call, to whether it may still be sent. The engines
+ * know nothing of leases or Workflows: the job runner reads its record and answers.
+ */
+export type DeleteCheck = () => Promise<boolean>
+
+/** One recorded key of either job: the R2 keys it names are every object listed under `<key>/` (`message_prefix`) or the one blob (`blob`). */
+export interface RecordedKey {
+  key: string
+  kind: 'message_prefix' | 'blob'
+}
+
+/**
+ * [[CHN857]] D16, [[CORE928]] D7: deletes what the recorded keys of either job name, and answers how many objects that was. Every key is listed first (a
+ * `blob` is its one derived key, no list), then the objects go in one R2 call per 1,000, `check` answered before each. It resolves only once R2
+ * confirmed the last call, so the caller may then forget all the keys in one unit. A refused check ends the call with no further R2 request: `lost`.
  */
 export async function deleteRecordedObjects(
   objects: ObjectStore,
-  { key, kind }: { key: string; kind: 'message_prefix' | 'blob' },
-): Promise<number> {
-  // The slash keeps a listing inside this message's prefix.
-  const found = kind === 'blob' ? [fileBlobKey(key)] : await objects.list(`${key}/`)
-  for (let at = 0; at < found.length; at += DELETE_KEYS) await objects.delete(found.slice(at, at + DELETE_KEYS))
-  return found.length
+  keys: readonly RecordedKey[],
+  check: DeleteCheck,
+): Promise<{ lost: false; deleted: number } | { lost: true }> {
+  const found: string[] = []
+  for (const { key, kind } of keys) {
+    // The slash keeps a listing inside this message's prefix.
+    if (kind === 'blob') found.push(fileBlobKey(key))
+    else found.push(...(await objects.list(`${key}/`)))
+  }
+  for (let at = 0; at < found.length; at += DELETE_KEYS) {
+    if (!(await check())) return { lost: true }
+    await objects.delete(found.slice(at, at + DELETE_KEYS))
+  }
+  return { lost: false, deleted: found.length }
 }

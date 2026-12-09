@@ -14,8 +14,15 @@ import {
   runErasureObjects,
   type ErasureKit,
 } from '@vibase/api/test/erasure'
-import { fakeR2Bucket, type FakeR2Bucket } from '@vibase/api/test/objects'
-import { JOB_TICK_MAX_KEYS, TickBudget, r2ObjectStore, runNextJob, type R2BucketLike } from '@vibase/api'
+import { allowDeletes, fakeR2Bucket, type FakeR2Bucket } from '@vibase/api/test/objects'
+import {
+  JOB_TICK_MAX_KEYS,
+  TickBudget,
+  objectsCallCost,
+  r2ObjectStore,
+  runNextJob,
+  type R2BucketLike,
+} from '@vibase/api'
 import { type D1WorkerEnv } from './compose.js'
 import { countCalls, countD1 } from './count-d1.js'
 import { readSchemaFile } from './schema-file-module.js'
@@ -213,10 +220,21 @@ describe('what an erasure costs the stage at CRON_TICK_BUDGET 50 (893.28)', () =
     expect(m.sent.some((s) => /from "associations"/i.test(s) && /not exists/i.test(s))).toBe(true)
     expect(Object.keys(rows).length).toBeGreaterThan(3)
     const rowsRead = await m.cost(() => runErasure(m.binding, id, kit.definitions, { clock, maxChunks: 1 }))
+    // The worst call lists every key it takes: a blob is one derived key and needs no list, so only prefixes are left.
+    await kit.e.d1!.prepare("delete from erasure_objects where kind = 'blob'").run()
+    await bucket.put('extra/prefix/v1/body.md', 'x')
+    await kit.all(
+      "insert into erasure_objects (erasure_id, \"key\", kind) values (?, 'extra/prefix', 'message_prefix')",
+      id,
+    )
+    expect((await kit.all('select 1 from erasure_objects')).length).toBeGreaterThanOrEqual(JOB_TICK_MAX_KEYS)
     const objects: number[] = []
     for (;;) {
       const out = await m.cost(() =>
-        runErasureObjects(m.binding, id, kit.definitions, m.objects, { maxKeys: JOB_TICK_MAX_KEYS }),
+        runErasureObjects(m.binding, id, kit.definitions, m.objects, {
+          maxKeys: JOB_TICK_MAX_KEYS,
+          check: allowDeletes,
+        }),
       )
       objects.push(out.cost)
       if (out.value.phase === 'done') break
@@ -226,7 +244,7 @@ describe('what an erasure costs the stage at CRON_TICK_BUDGET 50 (893.28)', () =
     expect(Math.max(...Object.values(rows))).toBe(10)
     expect(Math.max(...Object.values(rows))).toBeLessThanOrEqual(ROWS_COST)
     expect(rowsRead.cost).toBe(2)
-    expect(Math.max(...objects)).toBe(5 + 3 * JOB_TICK_MAX_KEYS)
+    expect(Math.max(...objects)).toBe(objectsCallCost('erasure', JOB_TICK_MAX_KEYS))
     // Claim, renewal, the rows call and the release.
     expect(CLAIM + RENEW + ROWS_COST + 1).toBeLessThanOrEqual(IDLE_SLICE)
     // A run that starts on the objects phase reaches its call and the done write: claim, renewal, the rows-done read, renewal, the call, the finish.

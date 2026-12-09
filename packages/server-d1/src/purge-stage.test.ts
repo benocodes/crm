@@ -3,7 +3,7 @@ import { uuidv7 } from '@vibase/storage'
 import { d1Binding, openControlDb, writeControlMarker, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
 import { createMigrationTracker, recordMigrations } from '@vibase/storage-d1/test'
 import { MIGRATIONS } from '@vibase/storage-d1'
-import { fakeR2Bucket, type FakeR2Bucket } from '@vibase/api/test/objects'
+import { allowDeletes, fakeR2Bucket, type FakeR2Bucket } from '@vibase/api/test/objects'
 import {
   CONN1,
   all,
@@ -19,6 +19,7 @@ import {
 import {
   PURGE_TICK_CHUNK_SIZE,
   JOB_TICK_MAX_KEYS,
+  objectsCallCost,
   TickBudget,
   r2ObjectStore,
   runNextJob,
@@ -319,16 +320,30 @@ describe('what the stage costs at CRON_TICK_BUDGET 50 (P2)', () => {
       if (out.value.phase === 'rows_done') break
     }
     const rowsRead = await m.cost(() => runPurge(m.binding, w.purgeId, { clock, maxChunks: 1 }))
+    // The worst call lists every key it takes: a blob is one derived key and needs no list, so only prefixes are left.
+    await e.d1!.prepare("delete from connection_purge_objects where kind = 'blob'").run()
+    // One prefix more than the mailbox's five, so a call takes JOB_TICK_MAX_KEYS of them.
+    await bucket.put('extra/prefix/v1/body.md', 'x')
+    await e
+      .d1!.prepare(
+        "insert into connection_purge_objects (purge_id, \"key\", kind) values (?, 'extra/prefix', 'message_prefix')",
+      )
+      .bind(w.purgeId)
+      .run()
     const objects: number[] = []
     for (;;) {
-      const out = await m.cost(() => runPurgeObjects(m.binding, w.purgeId, m.objects, { maxKeys: JOB_TICK_MAX_KEYS }))
+      const out = await m.cost(() =>
+        runPurgeObjects(m.binding, w.purgeId, m.objects, { maxKeys: JOB_TICK_MAX_KEYS, check: allowDeletes }),
+      )
       objects.push(out.cost)
       if (out.value.phase === 'done') break
     }
-    // The worst: a chunk reads, writes and asks what is next; a call takes its whole number of message prefixes, each a list, a delete and a unit.
+    // The worst: a chunk reads, writes and asks what is next; a call lists each of its message prefixes and then makes one lease check, one delete call
+    // and one forget unit for all of them (CORE928): the runner's model is the measured call, a query for query.
     expect(Math.max(...rows)).toBe(4)
     expect(rowsRead.cost).toBe(1)
-    expect(Math.max(...objects)).toBe(3 + 4 * JOB_TICK_MAX_KEYS)
+    expect(objects[0]).toBe(objectsCallCost('purge', JOB_TICK_MAX_KEYS))
+    expect(Math.max(...objects)).toBe(objectsCallCost('purge', JOB_TICK_MAX_KEYS))
     expect(Math.max(...rows) + RENEW).toBeLessThanOrEqual(IDLE_SLICE)
     expect(Math.max(...objects) + RENEW).toBeLessThanOrEqual(IDLE_SLICE)
     // And a run that starts on the objects phase still reaches its call: claim, renewal, the rows-done read, renewal, the call, and the done write.

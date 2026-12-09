@@ -15,7 +15,7 @@ import { FakeGmail } from '../test/gmail.js'
 import { gmailFixture } from '../test/gmail-fixtures.js'
 import { seedGmailConnection } from '../test/gmail-sync.js'
 import { FAKE_ENDPOINTS, FakeGoogle } from '../test/google.js'
-import { recordingObjectStore, type RecordingStore } from '../test/objects.js'
+import { allowDeletes, recordingObjectStore, type RecordingStore } from '../test/objects.js'
 import { CONN1, FORM, OTHER, PURGE_AT, all, purgeKit, type PurgeKit } from '../test/purge-kit.js'
 import { nodeStreams } from '../test/streams.js'
 import { purgeMark, recordMessagesOperation, type CaptureInput, type CaptureSource } from './capture.js'
@@ -83,7 +83,7 @@ const purgeRows = async () => {
   return id
 }
 const purgeObjects = async (id: string) =>
-  expect(await runPurgeObjects(e.binding as D1Binding, id, store)).toEqual({ phase: 'done' })
+  expect(await runPurgeObjects(e.binding as D1Binding, id, store, { check: allowDeletes })).toEqual({ phase: 'done' })
 
 const TABLES = [
   'messages',
@@ -189,7 +189,9 @@ const eraseRows = async () => {
   return id
 }
 const eraseObjects = async (id: string) =>
-  expect(await runErasureObjects(e.binding as D1Binding, id, defs, store)).toEqual({ phase: 'done' })
+  expect(await runErasureObjects(e.binding as D1Binding, id, defs, store, { check: allowDeletes })).toEqual({
+    phase: 'done',
+  })
 
 describe('P4: a recordMessages unit refuses, at commit, to reference a pending key', () => {
   const connectionSource: CaptureSource = { kind: 'connection', id: OTHER }
