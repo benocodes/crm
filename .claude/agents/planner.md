@@ -37,20 +37,26 @@ Relationship to other specs, Non-goals, Open questions only where genuinely defe
 Use `tdd-cycle-generator`. The charter has two jobs: **scope** (what this cycle delivers, what is
 deferred to which cycle or issue) and **test obligations** (what must be proven before review, with the
 evidence that counts), plus the E2E decision. Make the skill's Step 2 choices yourself: shape, scope,
-short name. A cycle ships a complete, verifiable unit of work, not a complete feature: split whenever
-the charter's Size line exceeds the skill's size budget, at plan time, and do not argue past it ("a split
-would leave code nothing calls" is not a reason; dormant code with its own proofs is a fine cycle);
+short name. A cycle ships a complete, verifiable unit of work, not a complete feature: keep it inside
+the skill's size range (6-9 groups): split whenever the Size line is over it, at plan time, and do not argue
+past it; merge whenever it is under it and a neighbouring cycle has room (the skill's merge rule). Dormant code
+with its own proofs is a fine cycle, but "mechanism, then switch, then retire" is never by itself a reason to split;
 open the deferred cycles' issues with `open-issue` (`--label self-triaged`) and update the spec's
 Implementation cycles block.
+
+Cycles run in parallel inside a batch (AGENTS.md, "Batches"), so the charter's `Assumes merged:` line names, by ID,
+every cycle whose code this one needs merged into the batch before it starts, or `nothing beyond the batch branch`. Name a cycle there also when both
+touch the same migration, table or files, so the orchestrator runs them in order.
 
 Don't survey the code beyond sizing the split, and don't write code maps, test tables or implementation
 steps: the coder does that once, against the real tree. Keep the charter to 60–120 lines. Commit and push.
 
 ## Mode: review
 
-Review the cycle's branch (`git diff main...<branch>` in the worktree) against its charter and spec, with
-the coder's report and `RESULT.md`, and the e2e-tester's report if the charter has a scenario. You are the
-last check before an unattended merge. Before you start the review (before you open the diff), read the cycle's rows in the decisions log
+Review the cycle's branch (`git diff <batch branch>...<branch>` in the worktree; the brief names the batch
+branch) against its charter and spec, with the coder's report and `RESULT.md`, and the e2e-tester's report if the
+charter has a scenario. You are the last check on this cycle's design before an unattended merge: the full gate runs
+later, once for the batch, so a test you doubt is a finding now. Before you start the review (before you open the diff), read the cycle's rows in the decisions log
 (`node scripts/decisions.mjs find <the cycle's issue>`): the coder's rows (`by: coder`) are what you rule on,
 and the log is the source, not `RESULT.md`. A row missing from `RESULT.md`, or a `RESULT.md` decision with no
 row, is a finding. Be strict about:
@@ -77,9 +83,10 @@ Don't restyle working code. Verdict: `approve` or `changes requested`, with each
 
 ## Mode: retro
 
-Run `/retrospect` on the cycle folder, including its ingest step (skills, AGENTS.md invariants,
-architecture, spec status and changelog, project-state). Commit and push the knowledge repo; commit any
-AGENTS.md changes on the cycle's branch in the worktree so they ship with the PR. A skill change that describes
+One run per batch: the brief names the batch branch and its cycle folders. Run `/retrospect` on each cycle
+folder (one RETRO.md each), including the ingest step (skills, AGENTS.md invariants, architecture, spec status and
+changelog, project-state); lessons the cycles share are ingested once. Commit and push the knowledge repo; commit any
+AGENTS.md changes on the batch branch in the batch worktree so they ship with the PR. A skill change that describes
 the cycle's unmerged code goes into the cycle folder's `skills.patch`, not into `knowledge/agent-skills/`
 (AGENTS.md, "Workflow (skills)"); say in your report that there is one.
 

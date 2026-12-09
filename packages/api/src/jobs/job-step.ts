@@ -1,7 +1,7 @@
 // [[CORE930]] ([[CORE919]] D4, D5, D9, D10): the body of one Workflow step. It runs under the lease the dispatcher claimed (the token comes in the
 // instance's params), renews it before each engine call and makes calls while the step's call budget (the caller's budget view, less
 // `JOB_STEP_RESERVE`) and `JOB_RUN_MS` allow, each asked for before it starts. It returns plain data only. The work itself, the progress rule and the
-// failure record are `leaseRun`'s in `job-runner.ts`, shared with the dispatcher (930.4).
+// failure record are `leaseRun`'s in `job-runner.ts`, which only the step drives; the dispatcher shares the claim (`claimJob`) alone (930.4).
 //
 //  - `more`: the budget or the time ran out with work left; the lease is kept for the next step (a step that made progress renews once more, so D10's
 //    reset reaches the record). `phase` is where the next step starts.

@@ -71,7 +71,7 @@ Domain skills: `db-schema-and-migrations`, `api-routes`, `writing-tests`, `hyper
 
 **Vocabulary.** A **cycle** is one unit of work: a folder under `knowledge/specs/` that ends in one
 branch, one retro and (usually) one PR. A cycle need not ship a complete feature; it must ship a
-complete, verifiable unit of work, inside the size budget in `tdd-cycle-generator`. A **spec** is the
+complete, verifiable unit of work, inside the size range in `tdd-cycle-generator` (6-9 test groups). A **spec** is the
 design (*what and why*); a spec can be delivered by several cycles.
 
 ## Running a sprint (orchestration)
@@ -84,10 +84,10 @@ on a single issue (`fix-bugs`, `work-on-ready-issues`), are not orchestrated: do
 
 | Agent | Model | Job |
 |---|---|---|
-| `orchestrator` | Sonnet | The main session (`pnpm orchestrator`, i.e. `scripts/launch-orchestrator.sh`: `claude --agent orchestrator --plugin-dir .claude/mods/sprint-relay`, which loads the `next_cycle` hand-off tool). Picks the next item from `knowledge/SPRINT.md`, briefs the others, merges approved PRs, keeps SPRINT.md current. Reads reports, not code. |
+| `orchestrator` | Sonnet | The main session (`pnpm orchestrator`, i.e. `scripts/launch-orchestrator.sh`: `claude --agent orchestrator --plugin-dir .claude/mods/sprint-relay`, which loads the `next_cycle` hand-off tool). Picks the next item from `knowledge/SPRINT.md`, briefs the others, merges approved cycles into the batch and green batches into `main`, keeps SPRINT.md current. Reads reports, not code. |
 | `planner` | Opus | Modes: `spec` (draft and approve a spec), `plan` (a short charter via `tdd-cycle-generator`), `review` (the diff against charter and spec), `retro` (`/retrospect` and ingest). |
 | `coder` | Sonnet | Implements the charter via `execute-cycle`: surveys the code, proves every test obligation with tests on the affected files in the cycle's worktree, records its design decisions; applies review findings and gate failures. It does not run the full gate. |
-| `gate-tester` | Haiku | Runs the full gate (`scripts/gate.sh`: all suites, typecheck, build) on the pushed sha, writes `GATE.md` and reports counts. Never edits, never diagnoses. A red gate goes back to the coder; gate-fix rounds do not count toward the two-round cap. |
+| `gate-tester` | Haiku | Runs the full gate (`scripts/gate.sh`: all suites, typecheck, build) once per batch, on the batch branch's pushed sha, writes `GATE.md` and reports counts. Never edits, never diagnoses. A red gate goes back to the coder; gate-fix rounds do not count toward the two-round cap. |
 | `e2e-tester` | Sonnet | Runs the charter's E2E scenario (initial state, real actions, expected end state) against a real database or UI, only when the charter has one, and reports evidence. Never edits. |
 
 Subagents cannot start subagents, so the orchestrator must be the main session, never a subagent.
@@ -115,13 +115,26 @@ All Codex roles use Sol for now, including verify-only workers.
 Current `AGENTS.md` product rules, gates and standing exceptions take precedence over stale examples
 in either runtime's role prompts. Update both sets when changing a shared workflow rule.
 
-**Per cycle:** planner `spec` (if the spec isn't approved) → planner `plan` → coder (affected tests green) →
-gate-tester (full gate; on red: coder → gate-tester, until green; these rounds are free; no gate when only `.md`
-files changed since the last green one) →
-e2e-tester (only if the charter has an E2E scenario; on failure: coder → e2e-tester, until it passes) → planner `review` (on changes requested: coder → e2e-tester if any → review; **at most two coder rounds in total**; gate-fix and user-ruling rounds are free) → planner
-`retro` → orchestrator opens the PR, waits for checks, merges (`gh pr merge --squash --delete-branch`),
-removes the worktree and its test DB, and checkpoints SPRINT.md. Cycles that build on each other run in
-order from an up-to-date `main`.
+**Batches** (user ruling 2026-12-09, #951). Cycles land on a **batch branch** (`batch/<milestone letter>-<n>`, cut
+from `main`, in its own worktree), not on `main`; the gate and the PR run once per batch. A batch is 3–4 cycles as a
+rule of thumb: the orchestrator closes it earlier or later (ideally a milestone of four cycles is gated once), and
+never lets one span two milestones.
+
+**Per cycle:** planner `spec` (if the spec isn't approved) → planner `plan` → coder (worktree and branch cut from
+the batch branch; affected tests green) → e2e-tester (only if the charter has an E2E scenario; on failure: coder →
+e2e-tester, until it passes) → planner `review` of the diff against the batch branch (on changes requested: coder →
+e2e-tester if any → review; **at most two coder rounds in total**; user-ruling rounds are free) → orchestrator
+squash-merges the cycle into the batch branch, pushes it, removes the cycle's worktree and test DB, and checkpoints
+SPRINT.md. Cycles that build on each other run in order from the up-to-date batch branch; **independent cycles
+run in parallel**, each in its own worktree (the charter's `Assumes merged:` line says which; up to two in flight for now).
+E2E scenarios run one at a time (they share the local Worker and ports). A cycle that no longer merges cleanly gets
+the batch branch merged into it and its conflicts resolved by its coder (a free round; migration numbers re-checked),
+then its affected tests rerun before it merges.
+
+**Per batch:** gate-tester (full gate on the batch branch; on red: the coder of the cycle the failure belongs to
+fixes it on the batch branch → gate-tester, until green; these rounds are free) → planner `retro` (one run, a RETRO per
+cycle) → orchestrator opens one PR closing every cycle's issue, waits for checks, merges (`gh pr merge --merge
+--delete-branch`, keeping one commit per cycle on `main`), removes the batch worktree and its test DB, and checkpoints.
 
 **Decisions.** Agents decide design questions themselves and record them: in the spec (with the reason),
 and as one row each in the decisions log, written by the agent that decided
@@ -219,8 +232,8 @@ never commits, copies or sends the file. (User ruling: 2026-11-03.)
   `zooidbot` identity: `scripts/gh-zooidbot <gh args>`. It reads `ZB_GH_TOKEN` from the gitignored `.env`.
   Never print the token or put it on a command line.
 - **Branch pushes, `gh pr create` and `gh pr merge`** use the human's own `gh` login.
-- **Merging:** during sprint work the orchestrator merges a cycle's PR once the reviewer has approved it
-  and its checks pass (see "Running a sprint"). Every other PR, and any PR outside a sprint, is merged by
+- **Merging:** during sprint work the orchestrator merges a batch's PR once every cycle in it is approved,
+  its gate is green and its checks pass (see "Running a sprint"). Every other PR, and any PR outside a sprint, is merged by
   a human.
 
 ## Spec IDs
@@ -305,7 +318,7 @@ in-place edits ([[CORE29]] retro).
 - UUIDv7 primary keys (`uuid_generate_v7()`), never v4.
 - Migrations: forward-only. Both D1 genesis files (`0001_genesis.sql`) are frozen (135.31): every schema change is a numbered migration from `0002` (frozen only once a release contains it, 875.72), proven over a populated database, with a `server-d1` changeset; instances upgrade to it. Detail: `db-schema-and-migrations`.
 - Commits: Conventional Commits (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`, ...). Branches:
-  `<type>/<issue#>-<slug>`.
+  `<type>/<issue#>-<slug>`; a sprint's batch branch is `batch/<milestone letter>-<n>`.
 - Work in a git **worktree** per cycle; never switch branches in the main checkout.
 - Reference specs by stable ID (`[[CORE12]]`), never by seq-prefixed folder path.
 
