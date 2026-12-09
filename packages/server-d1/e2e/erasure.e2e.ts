@@ -309,12 +309,12 @@ test('4. a body with keep and a wrong confirm are refused with nothing written; 
   await expect(erase).toBeEnabled()
   await erase.click()
   await expect(dialog).toHaveCount(0)
-  // The request dispatched the job to a Workflow ([[CORE941]]); it stays `queued` until the Workflow finishes it, which is several steps, so the page and the first read still say so.
-  await expect(section('Erasure')).toContainText('Queued')
+  // The request dispatched the job to a Workflow ([[CORE941]]), which may finish before the script reads anything: the page says Queued or Done, the record is queued or done.
+  await expect(section('Erasure')).toContainText(/Queued|Done/)
 
   const [record, ...more] = await listAll<{ id: string; status: string }>('erasures.list')
   expect(more).toEqual([])
-  expect(record!.status).toBe('queued')
+  expect(['queued', 'done']).toContain(record!.status)
   erasureId = record!.id
   // While the job is unfinished the same record answers; a Workflow that has already finished it leaves nothing to ask again about.
   const stillQueued = (await api('erasures.get', { id: erasureId })).body.status !== 'done'
@@ -322,7 +322,10 @@ test('4. a body with keep and a wrong confirm are refused with nothing written; 
   if (again) expect([again.status, again.body.id], JSON.stringify(again.body)).toEqual([202, erasureId])
   expect(namesThem(again ? [record, again.body] : [record]), 'the create and list answers').toBe(false)
 
-  const deletes = (await eventsOf(seed.p.contactId, seed.p.identityId)).filter((e) => e.type.endsWith('.deleted'))
+  // Read from the database, not events.list: a finished job has already scrubbed these events, which then no longer list.
+  const deletes = localRows(
+    `select id, type from events where resource_id in ('${seed.p.contactId}', '${seed.p.identityId}') and type like '%.deleted'`,
+  ) as { id: string; type: string }[]
   expect(deletes.map((e) => e.type).sort()).toEqual(['contact.deleted', 'identity.deleted'])
   for (const e of deletes) toScrub.add(e.id)
 })
