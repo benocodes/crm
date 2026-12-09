@@ -105,6 +105,8 @@ describe('erasures (P1)', () => {
       'created_by',
       'created_at',
       'updated_at',
+      'failures', // [[CORE929]] D17, migration 0006: appended by ALTER
+      'retry_at',
     ])
     const [table] = await all("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'erasures'")
     expect(table!.sql).not.toMatch(/erasures_kept|erasures_erased_from_review|\bkept\b|erased_from_review/)

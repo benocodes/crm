@@ -19,7 +19,16 @@ afterAll(() => e.close())
 const AT = '2026-12-05T10:00:00.000Z'
 const DONE_AT = '2026-12-05T10:05:00.000Z'
 const WIRE = ['contact_ids', 'created_at', 'created_by', 'finished_at', 'id', 'identity_ids', 'status', 'updated_at']
-const MACHINERY = ['contact_id', 'progress', 'lease_until', 'lease_token', 'last_error_code', 'last_error_at']
+const MACHINERY = [
+  'contact_id',
+  'progress',
+  'lease_until',
+  'lease_token',
+  'last_error_code',
+  'last_error_at',
+  'failures',
+  'retry_at', // [[CORE929]] D17
+]
 
 const NAMED = '0190b2c4-0000-7000-8000-00000000c001'
 const MERGED = '0190b2c4-0000-7000-8000-00000000c002'

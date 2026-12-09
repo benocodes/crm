@@ -326,6 +326,27 @@ describe('what the stage costs at CRON_TICK_BUDGET 50 (P2)', () => {
     expect(stage.calls).toEqual([{ slice: IDLE_SLICE, spent: 1 }])
   })
 
+  // [[CORE929]] group 5: the claim with D10's eligibility and D9's `lapsed` record is still the runner's `COST.claim` of 2 (its reads are one batch, its
+  // lapsed record and its lease one unit), measured through the real claim on the counted binding: a claim that also records a lapsed failure costs what a plain one does.
+  it('a claim costs 2 with or without a lapsed record in its unit', async () => {
+    const claimCost = async () => {
+      const m = meter()
+      const out = await m.cost(() =>
+        runNextJob({ binding: m.binding, objects: m.objects, clock, timeBudgetMs: 0, budget: m.budget }),
+      )
+      expect(out.value).toMatchObject({ outcome: 'running', kind: 'purge' })
+      // The claim, then the lease given up: 2 + 1.
+      return out.cost - 1
+    }
+    expect(await claimCost()).toBe(2)
+    await e
+      .d1!.prepare('update connection_purges set lease_token = ?, lease_until = ? where id = ?')
+      .bind('dead run', new Date(w.now - 2 * 60_000).toISOString(), w.purgeId)
+      .run()
+    expect(await claimCost()).toBe(2)
+    expect(await w.record()).toMatchObject({ failures: 1, last_error_code: 'lapsed' })
+  })
+
   it('one worst-case rows chunk and one worst-case objects call each fit the slice with their renewal', async () => {
     // Multi-version bodies: several objects under every message's prefix.
     for (const p of Object.values(w.fx.parts))

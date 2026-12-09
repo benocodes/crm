@@ -3,7 +3,7 @@ import { openD1Engine, type Engine } from '../test/engines.js'
 import { all } from '../test/purge-kit.js'
 import { runnerWorld, type RunnerWorld } from '../test/purge-runner-kit.js'
 import type { ObjectStore } from '../objects/store.js'
-import { JOB_DELETE_MARGIN_MS } from './job-runner.js'
+import { JOB_DELETE_MARGIN_MS, JOB_LEASE_MS } from './job-runner.js'
 
 // [[CORE928]] group 2 (D8): through the runner, no R2 delete is sent unless the record still holds this run's token with the margin of lease left,
 // checked from the record immediately before each delete call.
@@ -106,8 +106,10 @@ describe('a delete that fails in the middle of one objects call', () => {
     expect(out).toEqual({ outcome: 'failed', kind: 'purge', job_id: w.purgeId, code: 'object_store' })
     expect(await pendingRows()).toBeGreaterThan(0)
     expect(await w.record()).toMatchObject({ last_error_code: 'object_store' })
-    expect((await w.record()).lease_token).not.toBeNull()
-    w.expire()
+    // [[CORE929]] P2: the kept lease's token is cleared and its time kept; the job backs off 1 min from when it lapses.
+    expect(await w.record()).toMatchObject({ lease_token: null, failures: 1 })
+    expect((await w.record()).lease_until).not.toBeNull()
+    w.advance(JOB_LEASE_MS + 2 * 60_000)
     await w.untilDone({ maxKeys: 100 })
     expect(await pendingRows()).toBe(0)
     expect(await w.record()).toMatchObject({ status: 'done' })

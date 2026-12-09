@@ -533,6 +533,10 @@ export interface ConnectionPurgesTable {
   lease_token: string | null
   last_error_code: string | null
   last_error_at: NullableTimestamp
+  /** [[CORE929]] D17: consecutive failed runs; machinery, never returned. */
+  failures: ColumnType<number, number | undefined, number>
+  /** [[CORE929]] D17: when the job may be claimed again (null: now); machinery, never returned. */
+  retry_at: NullableTimestamp
   finished_at: NullableTimestamp
   created_by: string
   created_at: Timestamp
@@ -560,6 +564,10 @@ export interface ErasuresTable {
   lease_token: string | null
   last_error_code: string | null
   last_error_at: NullableTimestamp
+  /** [[CORE929]] D17: consecutive failed runs; machinery, never returned. */
+  failures: ColumnType<number, number | undefined, number>
+  /** [[CORE929]] D17: when the job may be claimed again (null: now); machinery, never returned. */
+  retry_at: NullableTimestamp
   finished_at: NullableTimestamp
   created_by: string
   created_at: Timestamp
@@ -685,6 +693,8 @@ export const COLUMN_KINDS = {
     lease_token: 'text',
     last_error_code: 'text',
     last_error_at: 'timestamp',
+    failures: 'integer',
+    retry_at: 'timestamp',
     finished_at: 'timestamp',
     created_by: 'uuid',
     created_at: 'timestamp',
@@ -702,6 +712,8 @@ export const COLUMN_KINDS = {
     lease_token: 'text',
     last_error_code: 'text',
     last_error_at: 'timestamp',
+    failures: 'integer',
+    retry_at: 'timestamp',
     finished_at: 'timestamp',
     created_by: 'uuid',
     created_at: 'timestamp',

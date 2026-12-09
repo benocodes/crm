@@ -2641,6 +2641,32 @@
                     "values": null,
                     "exposed": true,
                     "references": null
+                  },
+                  {
+                    "name": "failures",
+                    "type": "INTEGER",
+                    "kind": "integer",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": "0",
+                    "label": "Failures",
+                    "description": "How many runs in a row have failed; internal, never returned.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "retry_at",
+                    "type": "TEXT",
+                    "kind": "timestamp",
+                    "nullable": true,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Retry at",
+                    "description": "When the job may be claimed again after a failure; internal, never returned.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
                   }
                 ],
                 "derived": [],
@@ -4300,6 +4326,32 @@
                     "description": "When the row last changed.",
                     "values": null,
                     "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "failures",
+                    "type": "INTEGER",
+                    "kind": "integer",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": "0",
+                    "label": "Failures",
+                    "description": "How many runs in a row have failed; internal, never returned.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "retry_at",
+                    "type": "TEXT",
+                    "kind": "timestamp",
+                    "nullable": true,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Retry at",
+                    "description": "When the job may be claimed again after a failure; internal, never returned.",
+                    "values": null,
+                    "exposed": false,
                     "references": null
                   }
                 ],
