@@ -59,7 +59,7 @@ Your context is the scarcest thing in the sprint. You coordinate; you do not do 
    a message to the user, not a question: do not wait for an answer. Note each coder run's tokens and tool calls from its
    completion notification, and pass the totals to the retro brief (step 8).
    **Parallel cycles.** The charter's `Assumes merged:` line names the cycles it builds on. A cycle whose dependencies
-   are all merged into the batch (or on `main`) may start while other cycles are in flight: plan and code up to three
+   are all merged into the batch (or on `main`) may start while other cycles are in flight: plan and code up to two
    at once, each in its own worktree. Two cycles whose charters touch the same migration, table or file set are
    not independent, whatever the line says: run them in order.
 4. **Code.** coder, in the cycle's worktree, cut from the batch branch

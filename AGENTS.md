@@ -126,7 +126,7 @@ e2e-tester, until it passes) → planner `review` of the diff against the batch 
 e2e-tester if any → review; **at most two coder rounds in total**; user-ruling rounds are free) → orchestrator
 squash-merges the cycle into the batch branch, pushes it, removes the cycle's worktree and test DB, and checkpoints
 SPRINT.md. Cycles that build on each other run in order from the up-to-date batch branch; **independent cycles
-run in parallel**, each in its own worktree (the charter's `Assumes merged:` line says which; up to three in flight).
+run in parallel**, each in its own worktree (the charter's `Assumes merged:` line says which; up to two in flight for now).
 E2E scenarios run one at a time (they share the local Worker and ports). A cycle that no longer merges cleanly gets
 the batch branch merged into it and its conflicts resolved by its coder (a free round; migration numbers re-checked),
 then its affected tests rerun before it merges.
