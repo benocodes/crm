@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, expect } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { D1Binding } from '@vibase/storage'
 import { fileBlobKey } from '../messaging/r2-keys.js'
 import { r2ObjectStore } from '../objects/store.js'
 import { batchedObjectsCases, type BatchedAdapter } from '../test/batched-objects-cases.js'
@@ -41,3 +42,11 @@ const adapter: BatchedAdapter = {
 }
 
 batchedObjectsCases(adapter, 'erasure')
+
+describe('erasure only', () => {
+  it('a call without the check does not compile', async () => {
+    // @ts-expect-error the check is required
+    const call = runErasureObjects(kit.e.binding as D1Binding, id, kit.definitions, r2ObjectStore(fakeR2Bucket()), {})
+    await call.catch(() => undefined)
+  })
+})

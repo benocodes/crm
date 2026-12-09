@@ -70,7 +70,7 @@ export const JOB_LEASE_MS = 20 * 60_000
  * constant, bounds the number).
  */
 export const PURGE_TICK_CHUNK_SIZE = PURGE_CHUNK_SIZE
-export const JOB_TICK_MAX_KEYS = 6
+export const JOB_TICK_MAX_KEYS = 5
 
 /**
  * The worst case of each step, in D1 queries (a `batch()` is one) plus R2 calls: what the call budget is asked for before the step starts. An
@@ -81,10 +81,10 @@ const COST = { claim: 2, renew: 1, key: 1, finish: 2, release: 1 }
 /**
  * Per kind. A purge's rows call is what is next, the chunk's reads, its commit and what is next again. An erasure's, with one chunk, is up to 12
  * queries (893.28, as `engine-driver`'s BATCHES pins); among them the scan for links to removed records, which is one query with no bound on the rows
- * it reads: this table counts D1 queries, not rows. An objects call of a purge costs 6 beside its lists (measured, `purge-stage.test.ts`): what is next, the pending keys, the lease check, the
- * delete call, the forget unit and what is left. An erasure's costs 7 (`erasure-stage.test.ts`): it also reads the record.
+ * it reads: this table counts D1 queries, not rows. An objects call of a purge costs 7 beside its lists (measured with the real check, `purge-stage.test.ts`): what is next, the pending keys, the
+ * lease check (one D1 read), the delete call, the forget unit and what is left. An erasure's costs 8 (`erasure-stage.test.ts`): it also reads the record.
  */
-const STEP_COST = { purge: { rows: 4, objects: 6 }, erasure: { rows: 12, objects: 7 } }
+const STEP_COST = { purge: { rows: 4, objects: 7 }, erasure: { rows: 12, objects: 8 } }
 
 /** The worst case of one objects call over `keys` recorded keys, in D1 queries plus R2 calls: the runner's model, pinned against the measured call. */
 export const objectsCallCost = (kind: JobKind, keys: number) => STEP_COST[kind].objects + COST.key * keys
@@ -306,6 +306,24 @@ function leaseView(lease: Lease): PreparedOperation<{ token: string | null; unti
   })
 }
 
+/** D8 (a): the record still holds this run's token, with the margin left; one D1 query, asked immediately before each delete call. */
+export function leaseCheck(
+  binding: D1Binding,
+  lease: Pick<Lease, 'kind' | 'id' | 'token'>,
+  clock: () => Date,
+): DeleteCheck {
+  const identity = { kind: 'internal', organizationId: binding.organizationId } as const
+  return async () => {
+    const view = (await execute(binding, identity, leaseView(lease as Lease))).value
+    return (
+      view !== null &&
+      view.token === lease.token &&
+      view.until !== null &&
+      Date.parse(view.until) - clock().getTime() >= JOB_DELETE_MARGIN_MS
+    )
+  }
+}
+
 type Machinery = Partial<{
   lease_until: string | null
   lease_token: string | null
@@ -447,16 +465,7 @@ export async function runNextJob(options: JobRunOptions): Promise<JobRunResult> 
   const release = { lease_until: null, lease_token: null }
   const engineOptions = { clock, ...(newId ? { newId } : {}), maxChunks: 1 }
   const objects = marked(options.objects)
-  /** D8 (a): the record still holds this run's token, with the margin left; one query, immediately before each delete call. */
-  const check: DeleteCheck = async () => {
-    const view = await write(leaseView(lease))
-    return (
-      view !== null &&
-      view.token === lease.token &&
-      view.until !== null &&
-      Date.parse(view.until) - clock().getTime() >= JOB_DELETE_MARGIN_MS
-    )
-  }
+  const check = leaseCheck(binding, lease, clock)
   const keys = { check, ...(maxKeys ? { maxKeys } : {}) }
   const engine =
     lease.kind === 'purge'

@@ -3,13 +3,11 @@
 import { describe, expect, it } from 'vitest'
 import type { D1Binding } from '@vibase/storage'
 import { d1Binding, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
+import type { DeleteCheck } from '../connections/captured-removal.js'
 import { fileBlobKey } from '../messaging/r2-keys.js'
 import { r2ObjectStore, type ObjectStore } from '../objects/store.js'
 import type { Engine } from './engines.js'
 import type { FakeR2Bucket } from './objects.js'
-
-/** The caller's check, as the engines take it: true when a delete may be sent. */
-export type DeleteCheck = () => Promise<boolean>
 
 export interface BatchedAdapter {
   e: Engine
@@ -180,13 +178,6 @@ export function batchedObjectsCases(a: BatchedAdapter, label: string) {
       })
       expect([spy.calls, asked]).toEqual([[], 0])
       expect(await a.pending()).toEqual([])
-    })
-
-    it('a call without the check does not compile', async () => {
-      bucket = await a.setup()
-      // @ts-expect-error the check is required
-      const call = a.run(bindingOf(a.e, a.e.d1!), r2ObjectStore(bucket), {})
-      await call.catch(() => undefined)
     })
   })
 

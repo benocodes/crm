@@ -14,13 +14,15 @@ import {
   runErasureObjects,
   type ErasureKit,
 } from '@vibase/api/test/erasure'
-import { allowDeletes, fakeR2Bucket, type FakeR2Bucket } from '@vibase/api/test/objects'
+import { fakeR2Bucket, type FakeR2Bucket } from '@vibase/api/test/objects'
 import {
   JOB_TICK_MAX_KEYS,
   TickBudget,
   objectsCallCost,
+  leaseCheck,
   r2ObjectStore,
   runNextJob,
+  type ObjectStore,
   type R2BucketLike,
 } from '@vibase/api'
 import { type D1WorkerEnv } from './compose.js'
@@ -202,11 +204,32 @@ describe('what an erasure costs the stage at CRON_TICK_BUDGET 50 (893.28)', () =
     return { budget, binding, objects, cost, sent }
   }
   const clock = () => new Date(now)
+  const iso = (ms: number) => new Date(ms).toISOString()
   const RENEW = 1
   /** The claim's reads and commit. */
   const CLAIM = 2
   /** The finish's read and commit. */
   const FINISH = 2
+  /** The worst objects call: exactly JOB_TICK_MAX_KEYS prefix keys, each holding an object, so one call takes them all and ends the job. */
+  const worstObjects = async () => {
+    await kit.e.d1!.prepare('delete from erasure_objects').run()
+    for (let i = 0; i < JOB_TICK_MAX_KEYS; i++) {
+      await bucket.put(`extra/p${i}/v1/body.md`, 'x')
+      await kit.all(
+        'insert into erasure_objects (erasure_id, "key", kind) values (?, ?, \'message_prefix\')',
+        id,
+        `extra/p${i}`,
+      )
+    }
+  }
+  /** The rows phase, to its end, on the uncounted engine. */
+  const rowsPhase = async () => {
+    for (;;)
+      if (
+        (await runErasure(kit.e.binding as never, id, kit.definitions, { clock, maxChunks: 1 })).phase === 'rows_done'
+      )
+        break
+  }
 
   it('the worst rows call, the worst objects call and the rows-done read each fit the slice with their renewal', async () => {
     const m = meter()
@@ -221,19 +244,16 @@ describe('what an erasure costs the stage at CRON_TICK_BUDGET 50 (893.28)', () =
     expect(Object.keys(rows).length).toBeGreaterThan(3)
     const rowsRead = await m.cost(() => runErasure(m.binding, id, kit.definitions, { clock, maxChunks: 1 }))
     // The worst call lists every key it takes: a blob is one derived key and needs no list, so only prefixes are left.
-    await kit.e.d1!.prepare("delete from erasure_objects where kind = 'blob'").run()
-    await bucket.put('extra/prefix/v1/body.md', 'x')
-    await kit.all(
-      "insert into erasure_objects (erasure_id, \"key\", kind) values (?, 'extra/prefix', 'message_prefix')",
-      id,
-    )
-    expect((await kit.all('select 1 from erasure_objects')).length).toBeGreaterThanOrEqual(JOB_TICK_MAX_KEYS)
+    await worstObjects()
+    // The check really reads D1, through the counted binding: one query per delete call (CORE928 review).
+    await kit.all('update erasures set lease_token = ?, lease_until = ? where id = ?', 't', iso(now + 20 * 60_000), id)
+    const check = leaseCheck(m.binding, { kind: 'erasure', id, token: 't' }, clock)
     const objects: number[] = []
     for (;;) {
       const out = await m.cost(() =>
         runErasureObjects(m.binding, id, kit.definitions, m.objects, {
           maxKeys: JOB_TICK_MAX_KEYS,
-          check: allowDeletes,
+          check,
         }),
       )
       objects.push(out.cost)
@@ -259,6 +279,9 @@ describe('what an erasure costs the stage at CRON_TICK_BUDGET 50 (893.28)', () =
     async (_name, limit) => {
       const m = meter()
       const outcomes: string[] = []
+      let widest = 0
+      await rowsPhase()
+      await worstObjects()
       for (let i = 0; i < 400; i++) {
         const budget = new TickBudget(limit)
         const binding = d1Binding(countD1(countD1(kit.e.d1!, budget), m.budget), {
@@ -266,7 +289,16 @@ describe('what an erasure costs the stage at CRON_TICK_BUDGET 50 (893.28)', () =
           authProvider: kit.e.authProvider,
           authOrgId: kit.e.authOrgId,
         })
-        const objects = r2ObjectStore(countCalls(bucket as R2BucketLike, ['list', 'delete'], budget))
+        const store = r2ObjectStore(countCalls(bucket as R2BucketLike, ['list', 'delete'], budget))
+        let listed = 0
+        const objects: ObjectStore = {
+          ...store,
+          list: async (prefix) => {
+            const found = await store.list(prefix)
+            if (found.length > 0) listed++
+            return found
+          },
+        }
         now += 60_000
         const out = await runNextJob({
           binding,
@@ -278,9 +310,14 @@ describe('what an erasure costs the stage at CRON_TICK_BUDGET 50 (893.28)', () =
         })
         expect(budget.used, `run ${i}: ${out.outcome}`).toBeLessThanOrEqual(limit)
         outcomes.push(out.outcome)
+        widest = Math.max(widest, listed)
         if (out.outcome === 'done') break
         if (limit !== IDLE_SLICE && i > 60) break
       }
+      // At the full slice a run reached an objects call over JOB_TICK_MAX_KEYS prefix keys that all held objects.
+      if (limit === IDLE_SLICE) expect(widest).toBe(JOB_TICK_MAX_KEYS)
+      // ... and its run ends in the done write within the same slice: a model that undercounts the call defers that write to a second run.
+      if (limit === IDLE_SLICE) expect(outcomes).toEqual(['done'])
       expect(outcomes.at(-1)).toBe(limit === IDLE_SLICE ? 'done' : 'running')
       expect(outcomes).not.toContain('failed')
     },

@@ -52,6 +52,12 @@ const adapter: BatchedAdapter = {
 batchedObjectsCases(adapter, 'purge')
 
 describe('purge only', () => {
+  it('a call without the check does not compile', async () => {
+    // @ts-expect-error the check is required
+    const call = runPurgeObjects(e.binding as D1Binding, purgeId, r2ObjectStore(fakeR2Bucket()), {})
+    await call.catch(() => undefined)
+  })
+
   it("a tally written between the forget unit's read and its commit is not overwritten: every row is left", async () => {
     const bucket = await adapter.setup()
     const rows = await adapter.pending()
