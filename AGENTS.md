@@ -71,7 +71,7 @@ Domain skills: `db-schema-and-migrations`, `api-routes`, `writing-tests`, `hyper
 
 **Vocabulary.** A **cycle** is one unit of work: a folder under `knowledge/specs/` that ends in one
 branch, one retro and (usually) one PR. A cycle need not ship a complete feature; it must ship a
-complete, verifiable unit of work, inside the size budget in `tdd-cycle-generator`. A **spec** is the
+complete, verifiable unit of work, inside the size range in `tdd-cycle-generator` (6-9 test groups). A **spec** is the
 design (*what and why*); a spec can be delivered by several cycles.
 
 ## Running a sprint (orchestration)
