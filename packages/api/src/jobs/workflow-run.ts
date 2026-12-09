@@ -25,8 +25,6 @@ export const JOB_STEP_CONFIG = {
 
 export interface JobWorkflowRuntime extends JobStepRuntime {
   jobs: JobInstances
-  /** Overrides `JOB_STEPS_PER_INSTANCE`, for tests that chain. */
-  stepsPerInstance?: number
 }
 export interface JobWorkflowSummary {
   end: 'done' | 'failed' | 'lease_lost' | 'chained'
@@ -38,9 +36,11 @@ export async function runJobWorkflow(
   event: WorkflowEventLike<JobParams>,
   step: WorkflowStepLike,
   resolve: () => Promise<JobWorkflowRuntime> | JobWorkflowRuntime,
+  /** Overrides `JOB_STEPS_PER_INSTANCE`, for tests that chain. An argument, so `resolve()` is only ever called inside a step (a replay re-runs what is outside). */
+  options: { stepsPerInstance?: number } = {},
 ): Promise<JobWorkflowSummary> {
   const params = event.payload
-  const limit = (await resolve()).stepsPerInstance ?? JOB_STEPS_PER_INSTANCE
+  const limit = options.stepsPerInstance ?? JOB_STEPS_PER_INSTANCE
   let phase: JobPhase = 'rows'
   let steps = 0
   for (let n = 0; n < limit; n++) {

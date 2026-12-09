@@ -112,10 +112,16 @@ describe.each<JobKind>(['purge', 'erasure'])('dispatchJob, a %s', (kind) => {
       expect(await c.record()).toMatchObject({ lease_token: null, lease_until: null })
       expect(logs).toHaveLength(1)
       expect(logs[0]).not.toMatch(/secret|mailbox|pat@/)
-      expect(logs[0]).toMatch(/create_failed/)
+      expect(logs[0]).toMatch(/Error/)
       // The next dispatch takes the job again.
       jobs.failCreate = null
       expect((await dispatch()).outcome).toBe('started')
+    })
+
+    it('logs the error code when it has one, never its message', async () => {
+      jobs.failCreate = Object.assign(new Error('key mailbox/abc'), { code: 'E_WORKFLOW_DOWN' })
+      await dispatch()
+      expect(logs).toEqual(['job dispatch: the instance was not created (E_WORKFLOW_DOWN)'])
     })
 
     it('drift: a lease changed between the claim and the release is left as it is', async () => {

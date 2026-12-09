@@ -46,9 +46,9 @@ describe.each<JobKind>(['purge', 'erasure'])('runJobWorkflow, a %s', (kind) => {
       if (!(phase === 'rows' && out.phase === 'rows_done')) c.advance(JOB_RUN_MS)
     }
   }
-  const instance = (p: JobParams, over: Partial<JobWorkflowRuntime> = {}) => {
+  const instance = (p: JobParams, options: { stepsPerInstance?: number } = {}) => {
     const shim = makeWorkerdStepShim()
-    return { shim, done: runJobWorkflow({ payload: p }, shim.step, () => runtime(over)) }
+    return { shim, done: runJobWorkflow({ payload: p }, shim.step, () => runtime(), options) }
   }
   const unique = (shim: StepShim) => expect(new Set(shim.names).size).toBe(shim.names.length)
 

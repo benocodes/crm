@@ -228,7 +228,7 @@ const eventsOf = (eventId: string, kind: JobKind, id: string) => {
   return [{ id: eventId, type: `${resource}.updated`, resourceType: resource, resourceId: id }]
 }
 
-export type Claim =
+type Claim =
   | { outcome: 'idle' | 'held' | 'backoff' }
   | { outcome: 'no_definitions'; id: string }
   | { outcome: 'claimed'; lease: Lease }
@@ -242,7 +242,7 @@ export type Claim =
  * the code and time, `retry_at` from its `lease_until`, token and lease cleared) before it takes the oldest eligible job by the values it has just
  * written: the lapsed job itself only if its back-off is already over. Every row the unit reads and writes is asserted as it was read.
  */
-export function claim(env: InternalEnv, erasuresAllowed: boolean): PreparedOperation<Claim> {
+function claim(env: InternalEnv, erasuresAllowed: boolean): PreparedOperation<Claim> {
   const now = env.now.toISOString()
   const unfinished = (qc: QueryContext, kind: JobKind) => jobs(qc, kind).where('job.status', '<>', 'done')
   // A lease past its time that still names a token (`lease_until` is never null where there is a token, but a null counts as not lapsed).
@@ -367,7 +367,7 @@ export function claim(env: InternalEnv, erasuresAllowed: boolean): PreparedOpera
 }
 
 /** The lease columns of the record as stored, for the check before an R2 delete call. */
-export type LeaseView = { token: string | null; until: string | null; failures: number }
+type LeaseView = { token: string | null; until: string | null; failures: number }
 /** Takes the record's identity, not a whole lease: a step reads it to learn what lease it holds. */
 function leaseView(lease: Pick<Lease, 'kind' | 'id'>): PreparedOperation<LeaseView | null> {
   return defineOperation<LeaseView | null>({
@@ -426,7 +426,7 @@ export type Machinery = Partial<{
 }>
 
 /** A write of the lease, error and back-off columns (machinery: no event, `updated_at` unmoved), under the run's lease. */
-export function machinery(lease: Lease, set: Machinery): PreparedOperation<void> {
+function machinery(lease: Lease, set: Machinery): PreparedOperation<void> {
   return defineOperation<void>({
     name: `${lease.kind}.lease`,
     mutates: true,
@@ -494,7 +494,7 @@ export function finish(env: InternalEnv, lease: Lease): PreparedOperation<void> 
 /** A refusal is thrown before the objects phase touches the store. */
 const refused = (err: unknown) => err instanceof PurgeRefused || err instanceof ErasureRefused
 
-export const codeOf = (err: unknown): JobErrorCode => {
+const codeOf = (err: unknown): JobErrorCode => {
   if (err instanceof PurgeRefused || err instanceof ErasureRefused) return err.code
   if (err instanceof ObjectStoreFailed) return 'object_store'
   // The database's own word for it (900.3).
@@ -503,7 +503,7 @@ export const codeOf = (err: unknown): JobErrorCode => {
 }
 
 /** The store with its failures marked as the object store's, for the error code. */
-export function marked(objects: ObjectStore): ObjectStore {
+function marked(objects: ObjectStore): ObjectStore {
   const mark = async <T>(work: Promise<T>): Promise<T> => {
     try {
       return await work

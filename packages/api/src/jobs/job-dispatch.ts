@@ -87,8 +87,15 @@ export async function dispatchJob(options: JobDispatchOptions): Promise<JobDispa
     const room = () => options.budget === undefined || options.budget.remaining() >= 1 + COST.release
     await createInstance(options.jobs, params, room)
     return { outcome: 'started', ...job, instance_id: jobInstanceId(lease.token, 0) }
-  } catch {
-    options.log?.('job dispatch: the instance was not created (create_failed)')
+  } catch (err) {
+    // The code of the error, never its message (which may carry a key or an address).
+    const code =
+      typeof (err as { code?: unknown })?.code === 'string'
+        ? (err as { code: string }).code
+        : err instanceof Error
+          ? err.name
+          : 'unknown'
+    options.log?.(`job dispatch: the instance was not created (${code.replace(/[^\w.:-]/g, '_').slice(0, 64)})`)
     // One write guarded by the token this dispatch minted: a lease changed since is left as it is.
     await releaseJobLease(options.binding, lease)
     return { outcome: 'create_failed', ...job }
