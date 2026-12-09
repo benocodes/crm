@@ -249,7 +249,7 @@ describe('derived fields ([[CORE131]] D11)', () => {
     const doc = await getDoc()
     for (const t of doc.tables) expect(Array.isArray(t.derived), `${t.name}.derived`).toBe(true)
     for (const t of doc.tables)
-      if (!['contacts', 'deals', 'connections', 'action_requests'].includes(t.name))
+      if (!['contacts', 'deals', 'connections', 'action_requests', 'connection_purges', 'erasures'].includes(t.name))
         expect(t.derived, t.name).toEqual([])
   })
   it('contacts lists the two fields in the spec shape, apart from the columns, with sortable true ([[CORE133]] D11)', async () => {

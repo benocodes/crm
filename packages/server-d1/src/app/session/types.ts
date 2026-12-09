@@ -110,6 +110,14 @@ export interface PurgeCounts {
   files_removed: number
 }
 
+/** [[CORE932]]: what a purge or an erasure that keeps failing says of itself; null (or absent, on a create's answer) while nothing failed. The page reads only that it is there. */
+export interface JobFailure {
+  code: string
+  at: string
+  attempts: number
+  retry_at: string
+}
+
 /** [[CHN861]]: the fields of a `connection_purges` record the Connected accounts page reads. */
 export interface ConnectionPurgeRecord {
   id: string
@@ -120,6 +128,7 @@ export interface ConnectionPurgeRecord {
   counts: PurgeCounts | null
   created_at: string
   finished_at: string | null
+  failure?: JobFailure | null
 }
 
 /** The seam over Clerk's browser SDK ([[UI30]] D4): the page logic never touches `window.Clerk`. */
@@ -169,6 +178,7 @@ export interface ErasureRecord {
   status: 'queued' | 'done'
   created_by: string
   created_at: string
+  failure?: JobFailure | null
 }
 
 /** 921.9: exactly these three fields; any other is refused. */

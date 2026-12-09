@@ -147,7 +147,7 @@ describe('the request unit (D20, D18)', () => {
     const res = await purge(id)
     expect([res.status, Object.keys(res.body).sort()], JSON.stringify(res.body)).toEqual([202, RECORD_KEYS])
     expect(res.body).toEqual({ id: res.body.id, ...record(id, m.account) })
-    expect((await get(`/connection-purges/${res.body.id}`)).body).toEqual(res.body)
+    expect((await get(`/connection-purges/${res.body.id}`)).body).toEqual({ ...res.body, failure: null }) // [[CORE932]]: a read carries `failure`, the 202 answer does not
     const row = (await e.rows('connections'))[0]!
     expect([row.deleted_at, row.updated_at]).toEqual([AT, AT])
     for (const table of ['connection_watches', 'connection_sync_state', 'connection_sync_cursors'])
@@ -160,6 +160,8 @@ describe('the request unit (D20, D18)', () => {
     expect(events[0]!.after).toBeNull()
     expect(events[1]!.before).toBeNull()
     expect(events[1]!.after).toMatchObject({ id: res.body.id, status: 'queued', mailbox: MAILBOX })
+    // [[CORE932]] 932.1: the derived `failure` is never in an event
+    expect(Object.keys(events[1]!.after as object)).not.toContain('failure')
     expect(await controlCredentials(e)).toEqual([])
     // The disconnect is what lets the engine run: no live connection of the account is left.
     expect(await runner()).toEqual({ outcome: 'done', kind: 'purge', job_id: res.body.id })

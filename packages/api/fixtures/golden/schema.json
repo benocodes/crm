@@ -2569,7 +2569,7 @@
                     "primary_key": false,
                     "default": null,
                     "label": "Last error code",
-                    "description": "The class of the last run's failure; internal, never returned.",
+                    "description": "The class of the last run's failure; read as failure.code, internal otherwise.",
                     "values": null,
                     "exposed": false,
                     "references": null
@@ -2582,7 +2582,7 @@
                     "primary_key": false,
                     "default": null,
                     "label": "Last error at",
-                    "description": "When the last run failed; internal, never returned.",
+                    "description": "When the last run failed; read as failure.at, internal otherwise.",
                     "values": null,
                     "exposed": false,
                     "references": null
@@ -2650,7 +2650,7 @@
                     "primary_key": false,
                     "default": "0",
                     "label": "Failures",
-                    "description": "How many runs in a row have failed; internal, never returned.",
+                    "description": "How many runs in a row have failed; read as failure.attempts, internal otherwise.",
                     "values": null,
                     "exposed": false,
                     "references": null
@@ -2663,13 +2663,25 @@
                     "primary_key": false,
                     "default": null,
                     "label": "Retry at",
-                    "description": "When the job may be claimed again after a failure; internal, never returned.",
+                    "description": "When the job may be claimed again after a failure; read as failure.retry_at, internal otherwise.",
                     "values": null,
                     "exposed": false,
                     "references": null
                   }
                 ],
-                "derived": [],
+                "derived": [
+                  {
+                    "name": "failure",
+                    "kind": "json",
+                    "nullable": true,
+                    "writable": false,
+                    "label": "Failure",
+                    "description": "Why the last attempt failed, while Vibase keeps retrying: { code, at, attempts, retry_at }, where code is a class (connection_live, not_found, done, drift, foreign_key, object_store, lapsed, internal), at is when the last attempt failed, attempts is how many attempts in a row have failed and retry_at is when the next one may start. Null when the last attempt did not fail and once the record is done. Never a message, a key or an address. Derived, read-only.",
+                    "requires": null,
+                    "filters": [],
+                    "sortable": false
+                  }
+                ],
                 "foreign_keys": [
                   {
                     "columns": ["created_by"],
@@ -4255,7 +4267,7 @@
                     "primary_key": false,
                     "default": null,
                     "label": "Last error code",
-                    "description": "The class of the last run's failure; internal, never returned.",
+                    "description": "The class of the last run's failure; read as failure.code, internal otherwise.",
                     "values": null,
                     "exposed": false,
                     "references": null
@@ -4268,7 +4280,7 @@
                     "primary_key": false,
                     "default": null,
                     "label": "Last error at",
-                    "description": "When the last run failed; internal, never returned.",
+                    "description": "When the last run failed; read as failure.at, internal otherwise.",
                     "values": null,
                     "exposed": false,
                     "references": null
@@ -4336,7 +4348,7 @@
                     "primary_key": false,
                     "default": "0",
                     "label": "Failures",
-                    "description": "How many runs in a row have failed; internal, never returned.",
+                    "description": "How many runs in a row have failed; read as failure.attempts, internal otherwise.",
                     "values": null,
                     "exposed": false,
                     "references": null
@@ -4349,13 +4361,25 @@
                     "primary_key": false,
                     "default": null,
                     "label": "Retry at",
-                    "description": "When the job may be claimed again after a failure; internal, never returned.",
+                    "description": "When the job may be claimed again after a failure; read as failure.retry_at, internal otherwise.",
                     "values": null,
                     "exposed": false,
                     "references": null
                   }
                 ],
-                "derived": [],
+                "derived": [
+                  {
+                    "name": "failure",
+                    "kind": "json",
+                    "nullable": true,
+                    "writable": false,
+                    "label": "Failure",
+                    "description": "Why the last attempt failed, while Vibase keeps retrying: { code, at, attempts, retry_at }, where code is a class (connection_live, not_found, done, drift, foreign_key, object_store, lapsed, internal), at is when the last attempt failed, attempts is how many attempts in a row have failed and retry_at is when the next one may start. Null when the last attempt did not fail and once the record is done. Never a message, a key or an address. Derived, read-only.",
+                    "requires": null,
+                    "filters": [],
+                    "sortable": false
+                  }
+                ],
                 "foreign_keys": [
                   {
                     "columns": ["created_by"],

@@ -123,6 +123,7 @@ export function buildPreviewView(preview: ErasurePreview): PreviewView {
   }
 }
 
+export { JOB_RETRYING } from '../accounts/view-model.js'
 export const STATUS_TEXT = { queued: 'Queued', done: 'Done' } as const
 
 /** The newest 50 (880.6), newest first: what is already shown, with each record given laid over it. */
@@ -138,6 +139,8 @@ export interface PastRow {
   date: string
   status: 'Queued' | 'Done'
   by: 'You' | 'Another owner'
+  /** [[CORE932]] D12: queued and failing; the row says Vibase is retrying. */
+  retrying: boolean
 }
 
 /** 880.6, 921.30: date, by whom and status; ids only, so nothing here names the person, and no other read is made for names. */
@@ -151,5 +154,6 @@ export function buildPastRows(
     date: formatDate(r.created_at),
     status: STATUS_TEXT[r.status],
     by: r.created_by === userId ? 'You' : 'Another owner',
+    retrying: r.status === 'queued' && !!r.failure,
   }))
 }

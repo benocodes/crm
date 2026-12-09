@@ -52,6 +52,7 @@ import { afterOf, columnsOf, toRecord } from '../storage/crud.js'
 import type { PreparedResource } from '../storage/definition.js'
 import { internalEnv, type InternalEnv } from '../storage/internal.js'
 import type { BudgetView } from '../webhooks/budget.js'
+import { JOB_ERROR_CODES, type JobErrorCode } from './job-error-codes.js'
 
 /** The time budget of one run: no engine call starts after it is spent. A caller may ask for less, never for more. */
 export const JOB_RUN_MS = 20_000
@@ -90,16 +91,7 @@ export const objectsCallCost = (kind: JobKind, keys: number) => STEP_COST[kind].
 
 export type JobKind = 'purge' | 'erasure'
 
-/** What `last_error_code` holds: a class, never a message or a key. */
-export type JobErrorCode =
-  | 'connection_live'
-  | 'not_found'
-  | 'done'
-  | 'drift'
-  | 'foreign_key'
-  | 'object_store'
-  | 'lapsed'
-  | 'internal'
+export { JOB_ERROR_CODES, type JobErrorCode }
 
 export interface Lease {
   kind: JobKind

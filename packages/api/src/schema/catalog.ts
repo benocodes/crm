@@ -1,3 +1,4 @@
+import { JOB_FAILURE_DESCRIPTION } from '../resources/job-failure.js'
 import { catalogText } from '../declarations/builtin.js'
 import { companiesDeclaration } from '../declarations/companies.js'
 import { contactsDeclaration } from '../declarations/contacts.js'
@@ -386,13 +387,14 @@ export const CATALOG: Catalog = {
         progress: 'The running tallies of the purge; internal, never returned.',
         lease_until: "When the current run's lease lapses; internal, never returned.",
         lease_token: 'Identifies the run holding the lease; internal, never returned.',
-        last_error_code: "The class of the last run's failure; internal, never returned.",
-        last_error_at: 'When the last run failed; internal, never returned.',
-        failures: 'How many runs in a row have failed; internal, never returned.',
-        retry_at: 'When the job may be claimed again after a failure; internal, never returned.',
+        last_error_code: "The class of the last run's failure; read as failure.code, internal otherwise.",
+        last_error_at: 'When the last run failed; read as failure.at, internal otherwise.',
+        failures: 'How many runs in a row have failed; read as failure.attempts, internal otherwise.',
+        retry_at: 'When the job may be claimed again after a failure; read as failure.retry_at, internal otherwise.',
         finished_at: 'When the purge finished; null until done.',
         created_by: 'The person who asked for the purge.',
       },
+      derived: { failure: JOB_FAILURE_DESCRIPTION },
     },
     erasures: {
       label: 'Erasures',
@@ -405,13 +407,14 @@ export const CATALOG: Catalog = {
         progress: 'The running state of the erasure; internal, never returned.',
         lease_until: "When the current run's lease lapses; internal, never returned.",
         lease_token: 'Identifies the run holding the lease; internal, never returned.',
-        last_error_code: "The class of the last run's failure; internal, never returned.",
-        last_error_at: 'When the last run failed; internal, never returned.',
-        failures: 'How many runs in a row have failed; internal, never returned.',
-        retry_at: 'When the job may be claimed again after a failure; internal, never returned.',
+        last_error_code: "The class of the last run's failure; read as failure.code, internal otherwise.",
+        last_error_at: 'When the last run failed; read as failure.at, internal otherwise.',
+        failures: 'How many runs in a row have failed; read as failure.attempts, internal otherwise.',
+        retry_at: 'When the job may be claimed again after a failure; read as failure.retry_at, internal otherwise.',
         finished_at: 'When the erasure finished; null until done.',
         created_by: 'The person who asked for the erasure.',
       },
+      derived: { failure: JOB_FAILURE_DESCRIPTION },
     },
     connection_capture_labels: {
       label: 'Connection capture labels',

@@ -6880,6 +6880,20 @@ export interface operations {
                             updated_at: string;
                             /** @description When the purge finished; null until done. */
                             finished_at: string | null;
+                            /** @description Why the last attempt failed, while Vibase keeps retrying: { code, at, attempts, retry_at }, where code is a class (connection_live, not_found, done, drift, foreign_key, object_store, lapsed, internal), at is when the last attempt failed, attempts is how many attempts in a row have failed and retry_at is when the next one may start. Null when the last attempt did not fail and once the record is done. Never a message, a key or an address. Derived, read-only. */
+                            failure?: {
+                                /**
+                                 * @description The class of the last failure; never a message.
+                                 * @enum {string}
+                                 */
+                                code: "connection_live" | "not_found" | "done" | "drift" | "foreign_key" | "object_store" | "lapsed" | "internal";
+                                /** @description When the last attempt failed. */
+                                at: string;
+                                /** @description How many attempts in a row have failed. */
+                                attempts: number;
+                                /** @description When the next attempt may start. */
+                                retry_at: string;
+                            } | null;
                         }[];
                         /** @description Opaque cursor for the next page, or null at the end. Pass it back as after, with the same sort and order. */
                         next_cursor: string | null;
@@ -6958,6 +6972,20 @@ export interface operations {
                         updated_at: string;
                         /** @description When the purge finished; null until done. */
                         finished_at: string | null;
+                        /** @description Why the last attempt failed, while Vibase keeps retrying: { code, at, attempts, retry_at }, where code is a class (connection_live, not_found, done, drift, foreign_key, object_store, lapsed, internal), at is when the last attempt failed, attempts is how many attempts in a row have failed and retry_at is when the next one may start. Null when the last attempt did not fail and once the record is done. Never a message, a key or an address. Derived, read-only. */
+                        failure?: {
+                            /**
+                             * @description The class of the last failure; never a message.
+                             * @enum {string}
+                             */
+                            code: "connection_live" | "not_found" | "done" | "drift" | "foreign_key" | "object_store" | "lapsed" | "internal";
+                            /** @description When the last attempt failed. */
+                            at: string;
+                            /** @description How many attempts in a row have failed. */
+                            attempts: number;
+                            /** @description When the next attempt may start. */
+                            retry_at: string;
+                        } | null;
                     };
                 };
             };
@@ -7021,6 +7049,20 @@ export interface operations {
                             updated_at: string;
                             /** @description When the erasure finished; null until done. */
                             finished_at: string | null;
+                            /** @description Why the last attempt failed, while Vibase keeps retrying: { code, at, attempts, retry_at }, where code is a class (connection_live, not_found, done, drift, foreign_key, object_store, lapsed, internal), at is when the last attempt failed, attempts is how many attempts in a row have failed and retry_at is when the next one may start. Null when the last attempt did not fail and once the record is done. Never a message, a key or an address. Derived, read-only. */
+                            failure?: {
+                                /**
+                                 * @description The class of the last failure; never a message.
+                                 * @enum {string}
+                                 */
+                                code: "connection_live" | "not_found" | "done" | "drift" | "foreign_key" | "object_store" | "lapsed" | "internal";
+                                /** @description When the last attempt failed. */
+                                at: string;
+                                /** @description How many attempts in a row have failed. */
+                                attempts: number;
+                                /** @description When the next attempt may start. */
+                                retry_at: string;
+                            } | null;
                         }[];
                         /** @description Opaque cursor for the next page, or null at the end. Pass it back as after, with the same sort and order. */
                         next_cursor: string | null;
@@ -7087,6 +7129,20 @@ export interface operations {
                         updated_at: string;
                         /** @description When the erasure finished; null until done. */
                         finished_at: string | null;
+                        /** @description Why the last attempt failed, while Vibase keeps retrying: { code, at, attempts, retry_at }, where code is a class (connection_live, not_found, done, drift, foreign_key, object_store, lapsed, internal), at is when the last attempt failed, attempts is how many attempts in a row have failed and retry_at is when the next one may start. Null when the last attempt did not fail and once the record is done. Never a message, a key or an address. Derived, read-only. */
+                        failure?: {
+                            /**
+                             * @description The class of the last failure; never a message.
+                             * @enum {string}
+                             */
+                            code: "connection_live" | "not_found" | "done" | "drift" | "foreign_key" | "object_store" | "lapsed" | "internal";
+                            /** @description When the last attempt failed. */
+                            at: string;
+                            /** @description How many attempts in a row have failed. */
+                            attempts: number;
+                            /** @description When the next attempt may start. */
+                            retry_at: string;
+                        } | null;
                     };
                 };
             };
@@ -7131,6 +7187,20 @@ export interface operations {
                         updated_at: string;
                         /** @description When the erasure finished; null until done. */
                         finished_at: string | null;
+                        /** @description Why the last attempt failed, while Vibase keeps retrying: { code, at, attempts, retry_at }, where code is a class (connection_live, not_found, done, drift, foreign_key, object_store, lapsed, internal), at is when the last attempt failed, attempts is how many attempts in a row have failed and retry_at is when the next one may start. Null when the last attempt did not fail and once the record is done. Never a message, a key or an address. Derived, read-only. */
+                        failure?: {
+                            /**
+                             * @description The class of the last failure; never a message.
+                             * @enum {string}
+                             */
+                            code: "connection_live" | "not_found" | "done" | "drift" | "foreign_key" | "object_store" | "lapsed" | "internal";
+                            /** @description When the last attempt failed. */
+                            at: string;
+                            /** @description How many attempts in a row have failed. */
+                            attempts: number;
+                            /** @description When the next attempt may start. */
+                            retry_at: string;
+                        } | null;
                     };
                 };
             };
@@ -7800,6 +7870,20 @@ export interface operations {
                         updated_at: string;
                         /** @description When the purge finished; null until done. */
                         finished_at: string | null;
+                        /** @description Why the last attempt failed, while Vibase keeps retrying: { code, at, attempts, retry_at }, where code is a class (connection_live, not_found, done, drift, foreign_key, object_store, lapsed, internal), at is when the last attempt failed, attempts is how many attempts in a row have failed and retry_at is when the next one may start. Null when the last attempt did not fail and once the record is done. Never a message, a key or an address. Derived, read-only. */
+                        failure?: {
+                            /**
+                             * @description The class of the last failure; never a message.
+                             * @enum {string}
+                             */
+                            code: "connection_live" | "not_found" | "done" | "drift" | "foreign_key" | "object_store" | "lapsed" | "internal";
+                            /** @description When the last attempt failed. */
+                            at: string;
+                            /** @description How many attempts in a row have failed. */
+                            attempts: number;
+                            /** @description When the next attempt may start. */
+                            retry_at: string;
+                        } | null;
                     };
                 };
             };

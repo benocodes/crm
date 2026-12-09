@@ -14,6 +14,7 @@ import { ContactSearch, type SearchApi } from './search.js'
 import {
   buildPastRows,
   buildPreviewView,
+  JOB_RETRYING,
   LEFT_TO_YOU_TEXT,
   requestBody,
   STATUS_TEXT,
@@ -216,6 +217,7 @@ function OwnersPage({ api, userId, formatDate = defaultFormat }: ErasuresPagePro
                 can leave this page.
               </p>
             )}
+            {current.status === 'queued' && current.failure ? <p>{JOB_RETRYING}</p> : null}
             <Button type="button" variant="secondary" onClick={() => setView({ kind: 'search' })}>
               Erase another person
             </Button>
@@ -248,7 +250,7 @@ function OwnersPage({ api, userId, formatDate = defaultFormat }: ErasuresPagePro
               id: row.id,
               title: row.date,
               status: <StatusBadge tone={row.status === 'Done' ? 'success' : 'neutral'}>{row.status}</StatusBadge>,
-              meta: [row.by],
+              meta: [row.by, ...(row.retrying ? [JOB_RETRYING] : [])],
             }))}
           />
         ) : null}
