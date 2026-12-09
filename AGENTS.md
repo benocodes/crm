@@ -43,7 +43,7 @@ A worktree's `knowledge/` is a link to the main checkout's clone, made by `pnpm 
 ## Workflow (skills)
 
 The lifecycle is issue-driven. Skills live in `knowledge/agent-skills/`; `.agents/skills` and `.claude/skills` are
-links to it. (`knowledge/skills/` holds the public skills for people who use an instance, not these.)
+links to it. (The public skills for people who use an instance are `skills/` at this repo's root, installed with `npx skills add benocodes/crm`.)
 
 Every checkout reads that one working copy, so a saved edit is live for all sessions at once. A skill change that
 is true of `main` today may be made and committed at once. One that describes unmerged code is not made yet: write
