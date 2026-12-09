@@ -127,7 +127,7 @@ order from an up-to-date `main`.
 and as one row each in the decisions log, written by the agent that decided
 (`node scripts/decisions.mjs add --issue <n> --by <role> --stage <stage> "<decision>"`; `find <issue>` reads
 them back with the related specs'), so the user can review and overturn them later. A user ruling is a row
-too (`--by user --stage ruling`). Where a skill says to ask the user, the agent decides and records instead.
+too (`--by user --stage ruling`). Where a skill says to ask the user, the agent decides and records instead, with one exception: a spec follows how HubSpot and Salesforce do the same thing where they agree, and when that consensus is impossible on our design or contradicts our philosophy, the planner reports `needs owner` and the user decides (`spec-author` §3, 1b; user ruling, 2026-12-08).
 
 **Hard stops.** The orchestrator stops, records the situation in SPRINT.md (Position, Open Questions,
 Next Action) and tells the user before any of these, and never works around one:
@@ -140,7 +140,7 @@ Next Action) and tells the user before any of these, and never works around one:
 - **irreversible data changes:** dropping any database other than Vibase's own test databases and `smoked1`'s `vb-` databases (Environments),
   force-pushing, deleting branches the sprint didn't create.
 
-It also stops when the fix loop exhausts its two coder rounds, when an agent is blocked on something no other
+It also stops when a planner reports `needs owner`, when the fix loop exhausts its two coder rounds, when an agent is blocked on something no other
 agent can resolve, and when the backlog is empty.
 
 **Knowledge-repo commits are the orchestrator's job.** It commits and pushes the sprint's knowledge edits

@@ -124,6 +124,8 @@ lines when:
   announcements, irreversible data changes);
 - the fix loop (a failed scenario or requested changes) has run two coder rounds without a passing, approved result;
 - an agent reports `blocked` and the block is not something another agent can resolve;
+- a planner reports `needs owner`: the market's consensus (HubSpot, Salesforce) does not fit our design or
+  philosophy (`spec-author` §3, 1b). Put its question to the user as it stands and record the answer as a ruling;
 - the milestone is too big for its sprint (`decisions status` says `OVERDUE` with rows unfinished): the cut is
   the user's (`/sprint-planning cut`);
 - the milestone is paused: nothing in it can move without the user (`/sprint-wrap-up pause`). **The factory waits**: do not
