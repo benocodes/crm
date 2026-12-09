@@ -6,8 +6,9 @@ import { EXTEND, fileBlobKey, heavyPerson, openErasureKit, type ErasureKit } fro
 import { fakeR2Bucket, type FakeR2Bucket } from '@vibase/api/test/objects'
 import { openD1Engine, runnerWorld, type Engine, type RunnerWorld } from '@vibase/api/test/purge'
 import { makeWorkerdStepShim } from '@vibase/api/test/workerd-boundary'
-import { dispatchJob, type JobInstances, type JobParams } from '@vibase/api'
+import { TickBudget, dispatchJob, type JobInstances, type JobParams } from '@vibase/api'
 import type { D1WorkerEnv } from './compose.js'
+import { countCalls, countD1 } from './count-d1.js'
 import { composeD1Worker } from './test/kit.js'
 
 // [[CORE931]] group 1 ([[CORE919]] D1, D16, P1): the composition's `runJobWorkflow`, the body of the `JobWorkflow` class, driven through the workerd step shim on a composed D1 Worker with `JOBS` and `BODIES`
@@ -267,10 +268,56 @@ describe.each(['purge', 'erasure'] as const)('the composed runJobWorkflow, a %s 
     expect(outside).toEqual([])
   }, 240_000)
 
-  it('a Worker without JOBS or BODIES throws from the step (retryable), not from the class', async () => {
+  it('a Worker without JOBS or without BODIES throws from the step (retryable), not from the class', async () => {
     const params: JobParams = { kind, job_id: uuidv7(new Date(tick.t)), token: 'tok', seq: 0 }
-    await expect(
-      compose(undefined).runJobWorkflow({ payload: params }, makeWorkerdStepShim({ retries: 0 }).step),
-    ).rejects.toThrow(/JOBS Workflow binding is missing/)
+    const run = (w: ReturnType<typeof compose>) =>
+      w.runJobWorkflow({ payload: params }, makeWorkerdStepShim({ retries: 0 }).step)
+    await expect(run(compose(undefined))).rejects.toThrow(/JOBS Workflow binding is missing/)
+    await expect(run(compose(fakeJobs(), { BODIES: undefined }))).rejects.toThrow(/BODIES bucket is missing/)
   })
+
+  // 931.13: the composition does not charge the resolve's reads to the step's budget (`JOB_STEP_RESERVE` is their room), so what keeps a step inside Free's 50 calls is measured here: every
+  // real call on DB, BODIES and JOBS inside one `step.do`, the resolve included, at the default `CRON_TICK_BUDGET`, over a whole job (the objects phase included).
+  it('one step makes at most 50 calls on DB, BODIES and JOBS, resolve included, at the default CRON_TICK_BUDGET', async () => {
+    const jobs = fakeJobs()
+    const params = await claim(jobs)
+    const real = new TickBudget(Number.MAX_SAFE_INTEGER)
+    const bucketMethods = ['list', 'delete', 'get', 'put'] as const
+    const worker = compose(countCalls(jobs, ['create', 'get'], real), {
+      DB: countD1(c.d1, real),
+      BODIES: countCalls(c.bucket, bucketMethods, real),
+    })
+    const perStep: number[] = []
+    const shim = makeWorkerdStepShim()
+    const measured = {
+      ...shim.step,
+      do: ((name: string, a: unknown, b?: () => Promise<unknown>) => {
+        const body = (typeof a === 'function' ? a : b) as () => Promise<unknown>
+        const wrapped = async () => {
+          const before = real.used
+          try {
+            return await body()
+          } finally {
+            perStep.push(real.used - before)
+          }
+        }
+        return typeof a === 'function'
+          ? shim.step.do(name, wrapped as never)
+          : shim.step.do(name, a as never, wrapped as never)
+      }) as typeof shim.step.do,
+    }
+    let p = params
+    for (let i = 0; i < 300; i++) {
+      const out = await worker.runJobWorkflow({ payload: p }, measured, { stepsPerInstance: 200 })
+      if (out.end !== 'chained') {
+        expect(out.end).toBe('done')
+        break
+      }
+      p = jobs.created.at(-1)!.params
+    }
+    expect(await c.record()).toMatchObject({ status: 'done' })
+    expect(perStep.length).toBeGreaterThan(2)
+    expect(Math.max(...perStep)).toBeGreaterThan(10)
+    expect(Math.max(...perStep)).toBeLessThanOrEqual(50)
+  }, 240_000)
 })
