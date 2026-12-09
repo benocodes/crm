@@ -27,7 +27,11 @@ const fixture = applyEdits(
   modify(
     withOther,
     ['env', 'smoked1', 'workflows'],
-    [{ binding: 'GMAIL_SYNC', name: 'vault-smoked1-mail-sync', class_name: 'GmailSyncWorkflow' }],
+    [
+      { binding: 'GMAIL_SYNC', name: 'vault-smoked1-mail-sync', class_name: 'GmailSyncWorkflow' },
+      // [[CORE931]] P2: the block holds the JOBS Workflow beside it, and it is read and refused by the same rules.
+      { binding: 'JOBS', name: 'vault-smoked1-jobs', class_name: 'JobWorkflow' },
+    ],
     fmt,
   ),
 )
@@ -44,11 +48,16 @@ const sameWorkflow = applyEdits(
   fixture,
   modify(fixture, ['env', 'smoked1', 'workflows', 0, 'name'], 'vb-gmail-sync-smoked1', fmt),
 )
+const sameJobs = applyEdits(
+  fixture,
+  modify(fixture, ['env', 'smoked1', 'workflows', 1, 'name'], 'vb-jobs-smoked1', fmt),
+)
 const OLD = {
   worker: 'vault-smoked1',
   d1: 'vault-smoked1',
   r2: 'vault-smoked1-bodies',
   workflow: 'vault-smoked1-mail-sync',
+  jobs: 'vault-smoked1-jobs',
   id: '13f7fb64-d909-44e7-9ce7-cc3c753bb3bc',
 }
 const oldCloud = { d1s: [{ uuid: OLD.id, name: OLD.d1 }], r2s: [OLD.r2] }
@@ -118,6 +127,12 @@ describe('1. refusals before any call (matrix)', () => {
       /derived Workflow name vb-gmail-sync-smoked1 equals the Workflow/,
     ],
     [
+      'JOBS Workflow name equals the record (CORE931 P2)',
+      REPLACE,
+      { configText: sameJobs },
+      /derived Workflow name vb-jobs-smoked1 equals the Workflow/,
+    ],
+    [
       'AUTH_SECRET already assigned in the instance file',
       REPLACE,
       { clerkEnvText: FILE_SECRET },
@@ -182,6 +197,7 @@ describe('2. the plan and the run on the smoked1 shape', () => {
     expect(b.vars.AUTH_PROVIDER).toBe('better-auth')
     expect(b.workflows).toEqual([
       { binding: 'GMAIL_SYNC', name: 'vb-gmail-sync-smoked1', class_name: 'GmailSyncWorkflow' },
+      { binding: 'JOBS', name: 'vb-jobs-smoked1', class_name: 'JobWorkflow' },
     ])
     expect(b.vars.PUBLIC_BASE_URL).toBe(`https://${HOST}`)
     w.logs.length = 0
@@ -192,7 +208,7 @@ describe('2. the plan and the run on the smoked1 shape', () => {
 })
 
 describe('3. nothing old is named', () => {
-  const oldNames = [OLD.worker, OLD.d1, OLD.r2, OLD.id, OLD.workflow]
+  const oldNames = [OLD.worker, OLD.d1, OLD.r2, OLD.id, OLD.workflow, OLD.jobs]
   const manualLine = (w: World) => {
     const at = w.logs.indexOf('manual:')
     return at < 0 ? '' : w.logs.slice(at + 1).join('\n')
@@ -218,6 +234,7 @@ describe('3. nothing old is named', () => {
     expect(manual).toContain(OLD.d1)
     expect(manual).toContain(OLD.r2)
     expect(manual).toContain(OLD.workflow)
+    expect(manual).toContain(OLD.jobs)
     expect(manual).toMatch(/left in place/)
   })
   it('the manual line also lists a recorded control database', async () => {
@@ -237,6 +254,7 @@ describe('4. the record', () => {
     const { workflows, ...rest } = block(w.state.configText)
     expect(workflows).toEqual([
       { binding: 'GMAIL_SYNC', name: 'vb-gmail-sync-smoked1', class_name: 'GmailSyncWorkflow' },
+      { binding: 'JOBS', name: 'vb-jobs-smoked1', class_name: 'JobWorkflow' },
     ])
     expect(rest).toEqual(block(reference.state.configText))
     // outside env.smoked1's value, the text is the fixture's

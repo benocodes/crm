@@ -127,6 +127,7 @@ describe('4. the refusal hands off (OPS241 D5)', () => {
         workflow_name: `vb-gmail-sync-${WORKER}`,
         class_name: 'GmailSyncWorkflow',
       },
+      { type: 'workflow', name: 'JOBS', workflow_name: `vb-jobs-${WORKER}`, class_name: 'JobWorkflow' },
       ...DEFAULT_BINDINGS().filter((b) => ['ASSETS', 'FORM_LIMITER', 'VERSION', 'COMMIT'].includes(b.name as string)),
       plain('AUTH_PROVIDER', 'better-auth'),
       plain('PUBLIC_BASE_URL', `https://${HOST}`),

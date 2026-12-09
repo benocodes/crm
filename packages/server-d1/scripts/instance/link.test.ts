@@ -81,6 +81,8 @@ const EXPECTED_RECORD = {
   control_d1: { name: 'recorded-control', id: CONTROL_UUID },
   r2_bucket: 'recorded-bodies',
   workflow: { name: 'recorded-sync' },
+  // [[CORE931]] P2: the default live Worker has no JOBS binding (a Worker from before it): the record derives vb-jobs-<env>.
+  jobs_workflow: { name: 'vb-jobs-demo' },
   vars: { AUTH_PROVIDER: 'better-auth', PUBLIC_BASE_URL: 'https://api.demo.invalid' },
   repo_notice: true,
 }
@@ -90,6 +92,17 @@ describe('the record (D3)', () => {
     const w = world()
     expect(await link(w), w.all()).toBe(0)
     expect(written(w)).toEqual(EXPECTED_RECORD)
+  })
+
+  it('takes jobs_workflow from the live Worker JOBS binding when it has one (CORE931 P2)', async () => {
+    const w = world({
+      bindings: bindingsWith(
+        [],
+        [{ type: 'workflow', name: 'JOBS', workflow_name: 'recorded-jobs', class_name: 'JobWorkflow' }],
+      ),
+    })
+    expect(await link(w), w.all()).toBe(0)
+    expect(written(w)).toEqual({ ...EXPECTED_RECORD, jobs_workflow: { name: 'recorded-jobs' } })
   })
 
   it('parses with the settings parser and the loader of status and redeploy takes it unchanged', async () => {
@@ -735,6 +748,7 @@ describe('the output (D5, D11)', () => {
       `control database: recorded-control (${CONTROL_UUID})`,
       'bucket: recorded-bodies',
       'workflow: recorded-sync',
+      'jobs workflow: vb-jobs-demo',
       'env: demo (from the deployment marker)',
       'auth_provider: better-auth',
       'vars: AUTH_PROVIDER, PUBLIC_BASE_URL',
@@ -753,7 +767,7 @@ describe('the output (D5, D11)', () => {
     ]
     // migrations come from the captured health body of a real Worker: its counts are its own.
     const m = HEALTH.migrations as { status: string; applied: number; expected: number }
-    order[11] = `migrations: ${m.status} (${m.applied} applied, ${m.expected} expected)`
+    order[12] = `migrations: ${m.status} (${m.applied} applied, ${m.expected} expected)`
     let at = -1
     for (const line of order) {
       const i = out.indexOf(line, at + 1)

@@ -9,6 +9,7 @@ import { readRelease, type ReleaseManifest } from '../../../release/src/manifest
 import { envNameProblem } from '../setup/args.js'
 import { CONTROL_MARKER_SQL, MARKER_SQL, parseControlMarkerOutput, parseMarkerOutput } from '../setup/commands.js'
 import { readSubdomain, WORKERS_DEV_SUFFIX } from '../setup/host.js'
+import { jobsWorkflowName } from '../setup/names.js'
 import type { Credentials } from '../setup/types.js'
 import {
   CfApiError,
@@ -230,6 +231,8 @@ async function readWorker(worker: string, creds: Credentials, secrets: Secrets, 
       control_d1,
       r2_bucket: live.r2.BODIES!,
       workflow: { name: live.workflows.GMAIL_SYNC! },
+      // [[CORE931]] P2: read from the live Worker's bindings when it has the JOBS Workflow; `recordOf` derives it when it has not.
+      ...(live.workflows.JOBS ? { jobs_workflow: { name: live.workflows.JOBS } } : {}),
       vars,
     },
     secretNames: [...live.secrets].sort(),
@@ -242,6 +245,7 @@ const recordOf = (env: string, { version, ...rest }: Found['record'], schema?: s
   version,
   env,
   ...rest,
+  jobs_workflow: rest.jobs_workflow ?? { name: jobsWorkflowName(env) },
   ...(schema === undefined ? {} : { schema }),
 })
 
@@ -433,6 +437,7 @@ async function link(argv: string[], deps: InstanceDeps): Promise<number> {
   deps.out(`control database: ${record.control_d1!.name} (${record.control_d1!.id})`)
   deps.out(`bucket: ${record.r2_bucket}`)
   deps.out(`workflow: ${record.workflow.name}`)
+  deps.out(`jobs workflow: ${record.jobs_workflow!.name}`)
   deps.out(`env: ${env} (${how})`)
   deps.out(`auth_provider: ${marker.authProvider}`)
   deps.out(`vars: ${names(Object.keys(record.vars).sort())}`)

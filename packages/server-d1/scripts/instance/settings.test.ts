@@ -65,6 +65,18 @@ describe('D9 settings validation', () => {
   it.each(['worker', 'r2_bucket'])('refuses a missing %s', (k) =>
     refuses({ ...validSettings(), [k]: undefined }, new RegExp(k)),
   )
+  // [[CORE931]] P3: a record written before the field parses; one that has it is checked as `workflow` is.
+  it('jobs_workflow: absent parses, present is strict (an object with a string name, no unknown key)', () => {
+    const { jobs_workflow: _j, ...old } = validSettings() as Record<string, unknown>
+    expect(parseSettings(JSON.stringify(old), 'demo', '/s.json')).not.toHaveProperty('jobs_workflow')
+    expect(parseSettings(JSON.stringify(validSettings()), 'demo', '/s.json').jobs_workflow).toEqual({
+      name: 'vault-demo-jobs',
+    })
+    refuses(validSettings({ jobs_workflow: { name: 'a', extra: 1 } }), /unknown key "jobs_workflow\.extra"/)
+    refuses(validSettings({ jobs_workflow: {} }), /jobs_workflow\.name/)
+    refuses(validSettings({ jobs_workflow: { name: 3 } }), /jobs_workflow\.name/)
+    refuses(validSettings({ jobs_workflow: 'x' }), /jobs_workflow must be an object/)
+  })
   it('refuses workflow without a name and vars that are not strings', () => {
     refuses(validSettings({ workflow: {} }), /workflow\.name/)
     refuses(validSettings({ vars: { A: 1 } }), /vars\.A/)

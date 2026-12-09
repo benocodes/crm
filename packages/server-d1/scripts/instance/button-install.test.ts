@@ -404,6 +404,8 @@ describe("3. the record equals setup's (D2, D3)", () => {
     const { record } = await preflight({ config: mkClone().config, dryRun: true }, installer.w.deps)
     expect(record).toEqual(setups)
     expect(record.workflow.name).toBe(`vb-gmail-sync-${WORKER}`)
+    // [[CORE931]] P2: the installer records the JOBS Workflow's derived name, as setup does.
+    expect(record.jobs_workflow).toEqual({ name: `vb-jobs-${WORKER}` })
     expect(record).not.toHaveProperty('owner_email')
     expect(record).not.toHaveProperty('schema')
     expect(record).not.toHaveProperty('crons')
@@ -418,6 +420,7 @@ describe("3. the record equals setup's (D2, D3)", () => {
     expect(record.env).toBe('renamed-crm')
     expect(record.api_host).toBe('renamed-crm.team.workers.dev')
     expect(record.workflow.name).toBe('vb-gmail-sync-renamed-crm')
+    expect(record.jobs_workflow).toEqual({ name: 'vb-jobs-renamed-crm' })
     expect(record.vars.PUBLIC_BASE_URL).toBe('https://renamed-crm.team.workers.dev')
   })
   it("with no override the clone's name is the Worker", async () => {

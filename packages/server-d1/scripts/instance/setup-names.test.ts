@@ -47,6 +47,7 @@ describe('a new instance derives vb- names', () => {
       d1: { name: 'vb-crm-demo' },
       r2_bucket: 'vb-bodies-demo',
       workflow: { name: 'vb-gmail-sync-demo' },
+      jobs_workflow: { name: 'vb-jobs-demo' },
     })
     for (const c of configsOf(s)) expect(JSON.stringify(c)).not.toContain('vault')
   })

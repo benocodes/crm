@@ -160,7 +160,11 @@ try {
     d1Persist: false,
     r2Buckets: ['BODIES'],
     // [[CHN141]] D34: the real GmailSyncWorkflow, exported by the real bundle, run by Miniflare's Workflows engine.
-    workflows: { GMAIL_SYNC: { name: 'vb-smoke-gmail-sync', className: 'GmailSyncWorkflow' } },
+    workflows: {
+      GMAIL_SYNC: { name: 'vb-smoke-gmail-sync', className: 'GmailSyncWorkflow' },
+      // [[CORE931]] D1, D16: the bundle's `JobWorkflow`, bound as `wrangler.jsonc` binds it. Dormant: nothing creates an instance (931.4). Miniflare refuses to start if the bundle does not export the class.
+      JOBS: { name: 'vb-smoke-jobs', className: 'JobWorkflow' },
+    },
     assets: {
       directory: assetsDir,
       binding: 'ASSETS',
@@ -265,6 +269,14 @@ try {
     ).results ?? []) as Array<Record<string, any>>
   const controlCount = async (table: string) =>
     Number((await controlRows(`select count(*) as n from "${table}"`))[0]!.n)
+
+  // [[CORE931]] D16: the Workflow binding the bundle's `JobWorkflow` serves is bound (the Worker's env holds `create` and `get`, which `dispatchJob` will use).
+  const jobs = (await mf.getBindings<{ JOBS?: { create?: unknown; get?: unknown } }>()).JOBS
+  check(
+    'JB1 the bundle exports JobWorkflow and the JOBS binding is bound beside GMAIL_SYNC',
+    typeof jobs?.create === 'function' && typeof jobs?.get === 'function',
+    { jobs: typeof jobs },
+  )
 
   // 1-2: before bootstrap
   let res = await call('GET', '/health')

@@ -233,6 +233,11 @@ describe('1. a first install runs every step in order and leaves setup’s insta
     ])
     expect(cfg.r2_buckets).toEqual([{ binding: 'BODIES', bucket_name: BUCKET }])
     expect(cfg.workflows[0].name).toBe(`vb-gmail-sync-${WORKER}`)
+    expect(cfg.workflows.find((x: any) => x.binding === 'JOBS')).toEqual({
+      binding: 'JOBS',
+      name: `vb-jobs-${WORKER}`,
+      class_name: 'JobWorkflow',
+    })
     expect(cfg.vars.PUBLIC_BASE_URL).toBe(URL_BASE)
     expect(snapshot(clone.dir)).toEqual(cloneBefore)
 

@@ -12,7 +12,7 @@ import { createInstance, type JobInstances, type JobParams } from './job-dispatc
 import { finishJob, runJobStep, type JobPhase, type JobStepResult, type JobStepRuntime } from './job-step.js'
 
 /**
- * Run steps one instance takes before it hands over (930.6). Every step an instance can take is under Free's 1,024 with each retried at most its limit:
+ * Run steps one instance takes before it hands over (930.11, 930.22). Every step an instance can take is under Free's 1,024 with each retried at most its limit:
  * `(JOB_STEPS_PER_INSTANCE + 1) * (retries + 1)` (the `+ 1` is the one `finish` or `chain` step; a failure is recorded inside a run step), pinned.
  */
 export const JOB_STEPS_PER_INSTANCE = 200

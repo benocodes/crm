@@ -125,26 +125,41 @@ describe('the callers of the purge runner', () => {
   })
 })
 
-// [[CORE930]] P4 ([[CORE919]] D3): the dispatcher and the orchestrator are built and not called. Outside tests only their own modules and the package entry
-// name them; [[CORE931]] wires the tick, the requests and the Worker's Workflow class, and deletes this describe's pin where it does (it is meant to break there).
-describe('the dispatcher and the orchestrator are dormant (CORE930 P4)', () => {
+// [[CORE930]] P4, [[CORE931]] P4 ([[CORE919]] D3): the dispatcher and the orchestrator are built and the orchestrator reaches the Worker's `JobWorkflow`, but nothing dispatches: no production
+// module calls `dispatchJob`, and the tick's job stage, `purgeKick` and `runNextJob` are the pins above, unchanged. #941 wires the tick and the requests and deletes the dispatcher half of this describe (it is meant to break there).
+describe('the dispatcher is dormant, the orchestrator is reached only by the Worker class (CORE930 P4, CORE931 P4)', () => {
   const DISPATCH = 'api/src/jobs/job-dispatch.ts'
   const STEP = 'api/src/jobs/job-step.ts'
   const WORKFLOW = 'api/src/jobs/workflow-run.ts'
+  /** [[CORE931]] D1: the composition builds the runtime and calls the orchestrator; the class calls the composition's method of the same name. */
+  const KLASS = 'server-d1/src/job-workflow.ts'
   const named = (name: string) => matching(new RegExp(`\\b${name}\\b`)).sort()
-  it('dispatchJob is named by its module and the entry alone', () => {
+  /** The files that call `name(...)` outside the module that declares it. */
+  const callers = (name: string, own: string) =>
+    production()
+      .filter((f) => f !== own)
+      .filter((f) => new RegExp(`\\b${name}\\s*\\(`).test(code(f)))
+      .sort()
+  it('dispatchJob is named by its module and the entry alone, and called by nothing', () => {
     expect(named('dispatchJob')).toEqual([DISPATCH, ENTRY].sort())
+    expect(callers('dispatchJob', DISPATCH)).toEqual([])
   })
-  it('runJobWorkflow is named by its module and the entry alone', () => {
-    expect(named('runJobWorkflow')).toEqual([WORKFLOW, ENTRY].sort())
+  it('runJobWorkflow is named by its module, the entry, the composition and the Worker class; only the composition calls the orchestrator and only the class calls the composition', () => {
+    expect(named('runJobWorkflow')).toEqual([WORKFLOW, ENTRY, COMPOSE, KLASS].sort())
+    expect(callers('runJobWorkflow', WORKFLOW)).toEqual([COMPOSE, KLASS].sort())
+    // The orchestrator is imported from the package, by the composition alone.
+    const importers = production().filter((f) =>
+      /import\s*{[^}]*\brunJobWorkflow\b[^}]*}\s*from\s*'@vibase\/api'/.test(code(f)),
+    )
+    expect(importers).toEqual([COMPOSE])
   })
   it('runJobStep and finishJob are named by the step module, the orchestrator and the entry', () => {
     expect(named('runJobStep')).toEqual([STEP, WORKFLOW, ENTRY].sort())
     expect(named('finishJob')).toEqual([STEP, WORKFLOW, ENTRY].sort())
   })
-  it('nothing outside those modules calls them', () => {
-    const own = new Set([DISPATCH, STEP, WORKFLOW])
-    for (const name of ['dispatchJob', 'runJobWorkflow'])
-      expect(production().filter((f) => !own.has(f) && new RegExp(`\\b${name}\\s*\\(`).test(code(f)))).toEqual([])
+  it('the Worker entry exports the class that the composition serves, and nothing else creates an instance of JOBS', () => {
+    expect(code('server-d1/src/worker.ts')).toContain("export { JobWorkflow } from './job-workflow.js'")
+    // `create` on the binding is reached only through `createInstance` (the dispatcher's and the chain step's), which no production code outside the jobs folder calls.
+    expect(production().filter((f) => !f.startsWith('api/src/jobs/') && /\bcreateInstance\b/.test(code(f)))).toEqual([])
   })
 })

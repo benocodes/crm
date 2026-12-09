@@ -16,7 +16,7 @@ import {
 } from '../remote.js'
 import { oldDomainManual } from './host.js'
 import { atomicityProblem, markerProblem } from './marker-checks.js'
-import { workflowName } from './names.js'
+import { jobsWorkflowName, workflowName } from './names.js'
 import {
   GOOGLE_SECRET_NAMES,
   authSecretKept,
@@ -294,7 +294,9 @@ const configWrite: Step = async (ctx) => {
     workersDev: ctx.opts.workersDev || ctx.opts.recordedHost?.workersDev === true,
     noRoute: ctx.opts.workersDev,
     move: ctx.opts.move !== undefined,
-    ...(ctx.opts.replace ? { replace: true, workflowName: workflowName(ctx.opts.env) } : {}),
+    ...(ctx.opts.replace
+      ? { replace: true, workflowName: workflowName(ctx.opts.env), jobsWorkflowName: jobsWorkflowName(ctx.opts.env) }
+      : {}),
     corsOrigins: ctx.opts.origins.join(','),
     ...(ctx.gmail ? { gmailVars: ctx.gmail.vars } : {}),
     // [[UI30]] D7: the connect page's own origin is an authorized party (never a CORS origin, never a Clerk allowed origin), and the

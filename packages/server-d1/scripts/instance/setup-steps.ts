@@ -131,7 +131,7 @@ export function isWriteArgs(args: readonly string[]): boolean {
   )
 }
 
-import { workflowName } from '../setup/names.js'
+import { jobsWorkflowName, workflowName } from '../setup/names.js'
 
 export { workflowName }
 
@@ -181,6 +181,7 @@ export function desiredSettings(ctx: SetupCtx): InstanceSettings {
     control_d1: { name: opts.controlD1Name, id: control?.uuid ?? PLACEHOLDER_DATABASE_ID },
     r2_bucket: opts.r2Name,
     workflow: { name: ctx.existing?.workflow.name ?? workflowName(opts.env) },
+    jobs_workflow: { name: ctx.existing?.jobs_workflow?.name ?? jobsWorkflowName(opts.env) },
     vars: block.vars as Record<string, string>,
   }
 }

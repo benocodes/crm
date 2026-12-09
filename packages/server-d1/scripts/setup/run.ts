@@ -164,6 +164,7 @@ function replacedLines(opts: SetupOptions): string[] {
     ...(o.controlD1Name ? [`control D1 ${o.controlD1Name}`] : []),
     ...(o.r2Name ? [`R2 ${o.r2Name}`] : []),
     ...(o.workflowName ? [`Workflow ${o.workflowName}`] : []),
+    ...(o.jobsWorkflowName ? [`Workflow ${o.jobsWorkflowName}`] : []),
   ]
 }
 
@@ -184,6 +185,7 @@ export function recordedNames(configText: string, env: string): RecordedNames {
     controlD1Id: named(block.d1_databases, 'binding', 'CONTROL_DB', 'database_id'),
     r2Name: named(block.r2_buckets, 'binding', 'BODIES', 'bucket_name'),
     workflowName: named(block.workflows, 'binding', 'GMAIL_SYNC', 'name'),
+    jobsWorkflowName: named(block.workflows, 'binding', 'JOBS', 'name'),
   }
 }
 

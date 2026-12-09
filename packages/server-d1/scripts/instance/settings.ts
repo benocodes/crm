@@ -27,6 +27,7 @@ const KEYS = [
   'control_d1',
   'r2_bucket',
   'workflow',
+  'jobs_workflow',
   'vars',
   'crons',
   'stage',
@@ -164,6 +165,13 @@ function parseFull(
   if (!isObject(json.workflow)) return fail('workflow must be an object with name')
   for (const k of Object.keys(json.workflow)) if (k !== 'name') fail(`unknown key "workflow.${k}"`)
   const workflow = { name: str(json.workflow.name, 'workflow.name') }
+  // [[CORE931]] P3: absent in every record written before this field; present, it is checked as `workflow` is.
+  let jobs_workflow: { name: string } | undefined
+  if (json.jobs_workflow !== undefined) {
+    if (!isObject(json.jobs_workflow)) return fail('jobs_workflow must be an object with name')
+    for (const k of Object.keys(json.jobs_workflow)) if (k !== 'name') fail(`unknown key "jobs_workflow.${k}"`)
+    jobs_workflow = { name: str(json.jobs_workflow.name, 'jobs_workflow.name') }
+  }
   if (!isObject(json.vars)) return fail('vars must be an object of strings')
   const vars: Record<string, string> = {}
   for (const [k, v] of Object.entries(json.vars)) {
@@ -185,6 +193,7 @@ function parseFull(
     ...(control_d1 ? { control_d1 } : {}),
     r2_bucket,
     workflow,
+    ...(jobs_workflow ? { jobs_workflow } : {}),
     vars,
   }
   if (json.crons !== undefined) {
@@ -297,6 +306,13 @@ export function recordHostMove(settingsPath: string, apiHost: string, vars: Reco
     `${JSON.stringify({ ...json, api_host: apiHost, vars }, null, 2)}
 `,
   )
+}
+
+/** [[CORE931]] P2: records the derived `JOBS` Workflow name in a settings file that lacks one (an atomic replace), changing no other key; a recorded name is kept. */
+export function recordJobsWorkflow(settingsPath: string, name: string): void {
+  const json = JSON.parse(readFileSync(settingsPath, 'utf8')) as Record<string, unknown>
+  if (json.jobs_workflow !== undefined) return
+  writeFileAtomic(settingsPath, `${JSON.stringify({ ...json, jobs_workflow: { name } }, null, 2)}\n`)
 }
 
 /** [[OPS732]] D10: removes `repo_notice` from the settings file (an atomic replace), changing no other key. */
