@@ -42,7 +42,7 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
       migrations are current; 1: not (the plan is printed); 2: refused.
 
   vibase-server init --worker <name> [--env <name>] [--schema <path>] [--package <spec>] [--secrets-file <path>] [--dry-run] [--yes]
-      Attaches a live instance: in an empty folder, reads the deployed Worker and writes the whole folder for it (vibase.json; --schema is copied in as vibase.schema.json, else the empty declaration; .gitignore, package.json, AGENTS.md, CLAUDE.md),
+      Attaches a live instance: in an empty folder, reads the deployed Worker and writes the whole folder for it (vibase.json; --schema is copied in as vibase.schema.json, else the empty declaration; .gitignore, package.json, and the agent entry-point files),
       the machine secrets file when it is missing, then installs. Changes nothing on Cloudflare. Needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN; --schema <path> if the instance has a custom schema; --env for a Clerk instance.
       Exit 0: written, dry run or declined; 2: refused; 3: a write or the install failed.
 

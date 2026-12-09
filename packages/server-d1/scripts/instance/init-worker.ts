@@ -1,5 +1,5 @@
 // `vibase-server init --worker <name>` ([[DX956]] D10, [[OPS732]] D1 to D7, D11): reads a live Vibase Worker and writes an instance folder for it: `vibase.json` (the full record), `vibase.schema.json` (the `--schema` file, or the empty declaration),
-// `.gitignore`, `package.json`, `AGENTS.md` and `CLAUDE.md` through `writeFolderBasics` (the writer every `init` mode uses, 958.7), then installs; and, when it is missing, the machine's secrets file. It changes nothing remote: Cloudflare API GETs, one `/health` GET and the two
+// `.gitignore`, `package.json` and the agent entry-point files through `writeFolderBasics` (the writer every `init` mode uses, 958.7), then installs; and, when it is missing, the machine's secrets file. It changes nothing remote: Cloudflare API GETs, one `/health` GET and the two
 // deployment-marker SELECTs through the package's own wrangler on a generated config. `init.ts` has judged the folder (empty) and the flags before this runs.
 // Exit 0: written, dry run complete, or declined; 2: refused, nothing written; 3: a write began and failed, or the install did.
 import * as fs from 'node:fs'
