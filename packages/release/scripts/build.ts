@@ -36,9 +36,15 @@ export const wranglerEnv = (): NodeJS.ProcessEnv => ({
   WRANGLER_SEND_METRICS: 'false',
 })
 
-export async function buildRelease(
-  opts: { allowDirty?: boolean } = {},
-): Promise<{ client: string; server: string; sdk: string; sums: string; version: string; commit: string }> {
+export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise<{
+  client: string
+  server: string
+  sdk: string
+  template?: string
+  sums: string
+  version: string
+  commit: string
+}> {
   const version = readReleaseVersion(REPO)
   const commit = releaseCommit({ cwd: REPO, allowDirty: opts.allowDirty })
   const wranglerVersion = readWranglerVersion(join(SERVER_D1, 'package.json'))
@@ -118,18 +124,24 @@ export async function buildRelease(
     assertSdkLayout(sdkDir, version)
     console.log(`sdk: ${listFiles(sdkDir).length} files staged, scanned for forbidden content, layout asserted`)
     assertCommit(manifest.commit)
-    // [[OPS784]] D10, P2: the Deploy button's template, staged beside the tarballs with the exact pin; not a release asset.
+    // [[OPS784]] D10, P2: the Deploy button's template, staged beside the tarballs with the exact pin, then packed into a release asset (P5).
     stageTemplate({ srcDir: join(PKG, 'template'), outDir: join(DIST, 'template'), version, databaseIds })
     console.log(`template: staged to ${join(DIST, 'template')} with ${'@vibase/server-d1'} pinned at ${version}`)
-    return { ...packRelease({ clientDir, serverDir, sdkDir, dist: DIST, version }), version, commit }
+    return {
+      ...packRelease({ clientDir, serverDir, sdkDir, dist: DIST, version, templateDir: join(DIST, 'template') }),
+      version,
+      commit,
+    }
   } finally {
     rmSync(work, { recursive: true, force: true })
   }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const { client, server, sdk, sums, version, commit } = await buildRelease({
+  const { client, server, sdk, template, sums, version, commit } = await buildRelease({
     allowDirty: process.argv.includes('--allow-dirty'),
   })
-  console.log(`built ${client}\nbuilt ${server}\nbuilt ${sdk}\nwrote ${sums}\nversion ${version}, commit ${commit}`)
+  console.log(
+    `built ${client}\nbuilt ${server}\nbuilt ${sdk}\nbuilt ${template}\nwrote ${sums}\nversion ${version}, commit ${commit}`,
+  )
 }

@@ -1,4 +1,4 @@
-// The build output ([[OPS210]] D2): three npm tarballs and one SHA256SUMS in `dist`, from the three staged package directories. Nothing is published.
+// The build output ([[OPS210]] D2, [[OPS784]] P5): three npm tarballs, the Deploy button's template tarball and one SHA256SUMS in `dist`, from the staged directories. Nothing is published.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -6,17 +6,31 @@ import { join } from 'node:path'
 
 const sha = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex')
 
-/** `npm pack` each directory into `dist` (npm's own names for the scoped packages), drop every other tarball, and write `SHA256SUMS` over the three in `sha256sum` format. */
+/** Packs the staged template directory into `dist/vibase-template-<version>.tgz` (every file of it at the archive root, so a new template file flows through); returns the path. */
+export function packTemplate(templateDir: string, dist: string, version: string): string {
+  if (!existsSync(join(templateDir, 'package.json'))) throw new Error(`${templateDir} is not a staged template`)
+  mkdirSync(dist, { recursive: true })
+  const out = join(dist, `vibase-template-${version}.tgz`)
+  execFileSync('tar', ['-czf', out, '-C', templateDir, '.'], {
+    env: { ...process.env, COPYFILE_DISABLE: '1' },
+    stdio: ['ignore', 'ignore', 'inherit'],
+  })
+  return out
+}
+
+/** `npm pack` each directory into `dist` (npm's own names for the scoped packages), drop every other tarball, pack `templateDir` too when given, and write `SHA256SUMS` over all of them in `sha256sum` format. */
 export function packRelease(o: {
   clientDir: string
   serverDir: string
   sdkDir: string
   dist: string
   version: string
+  templateDir?: string
 }): {
   client: string
   server: string
   sdk: string
+  template?: string
   sums: string
 } {
   mkdirSync(o.dist, { recursive: true })
@@ -30,9 +44,11 @@ export function packRelease(o: {
   const server = join(o.dist, `vibase-server-d1-${o.version}.tgz`)
   const sdk = join(o.dist, `vibase-sdk-${o.version}.tgz`)
   for (const t of [client, server, sdk]) if (!existsSync(t)) throw new Error(`npm pack did not produce ${t}`)
+  const template = o.templateDir ? packTemplate(o.templateDir, o.dist, o.version) : undefined
   const sums = join(o.dist, 'SHA256SUMS')
-  writeFileSync(sums, [client, server, sdk].map((t) => `${sha(t)}  ${t.slice(o.dist.length + 1)}`).join('\n') + '\n')
-  return { client, server, sdk, sums }
+  const all = template ? [client, server, sdk, template] : [client, server, sdk]
+  writeFileSync(sums, all.map((t) => `${sha(t)}  ${t.slice(o.dist.length + 1)}`).join('\n') + '\n')
+  return { client, server, sdk, ...(template ? { template } : {}), sums }
 }
 
 /** Every disagreement between `SHA256SUMS` and the tarballs beside it: `<file> (mismatch|missing|extra)`; empty means the sums are right and complete. */

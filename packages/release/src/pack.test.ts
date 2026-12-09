@@ -1,13 +1,13 @@
 // [[OPS210]] D2/D3 as built (OPS240): three npm tarballs and one SHA256SUMS in dist, the old single tarball gone.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { sdkSources, sources } from './fixtures.js'
 import { listFiles } from './manifest.js'
-import { packRelease, verifySums } from './pack.js'
+import { packRelease, packTemplate, verifySums } from './pack.js'
 import { stageClient, stageSdk, stageServer } from './stage.js'
 
 const dirs: string[] = []
@@ -107,5 +107,35 @@ describe('the build output, per package (the matrix: client x server)', () => {
     const out = packRelease({ clientDir, serverDir, sdkDir, dist, version: s.version })
     writeFileSync(out.sdk, 'tampered')
     expect(verifySums(dist)).toEqual([`vibase-sdk-${s.version}.tgz (mismatch)`])
+  })
+})
+
+describe('the template tarball (OPS784 P5)', () => {
+  const stagedTemplate = () => {
+    const t = tmp('ops784-tpl-')
+    mkdirSync(join(t, 'deep'))
+    writeFileSync(join(t, 'package.json'), '{}')
+    writeFileSync(join(t, 'vibase.json'), '{}')
+    writeFileSync(join(t, 'deep', 'new.txt'), 'n')
+    return t
+  }
+  it('packs every file of the staged template at the archive root, whatever the file set', () => {
+    const dist = tmp('ops784-dist-')
+    const out = packTemplate(stagedTemplate(), dist, '1.2.3')
+    expect(out).toBe(join(dist, 'vibase-template-1.2.3.tgz'))
+    const files = tarList(out)
+      .map((f) => f.replace(/^\.\//, ''))
+      .filter((f) => f && !f.endsWith('/'))
+    expect(files).toEqual(['deep/new.txt', 'package.json', 'vibase.json'])
+  })
+  it('refuses a directory that is not a staged template', () => {
+    expect(() => packTemplate(tmp('ops784-empty-'), tmp('ops784-dist-'), '1.2.3')).toThrow(/not a staged template/)
+  })
+  it('packRelease lists the template tarball in SHA256SUMS and verifySums accepts it', () => {
+    const { s, clientDir, serverDir, sdkDir, dist } = built()
+    const out = packRelease({ clientDir, serverDir, sdkDir, dist, version: s.version, templateDir: stagedTemplate() })
+    expect(out.template).toBe(join(dist, `vibase-template-${s.version}.tgz`))
+    expect(readFileSync(out.sums, 'utf8')).toContain(`${sha(out.template!)}  vibase-template-${s.version}.tgz`)
+    expect(verifySums(dist)).toEqual([])
   })
 })

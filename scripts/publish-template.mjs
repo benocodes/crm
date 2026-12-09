@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// Maintainer helper (#935): after the npm publish, copy the staged template (packages/release/dist/template, from
-// `pnpm release:build`) into the Deploy to Cloudflare template repository, commit and push.
-// `pnpm publish-template <version> [--dry-run] [--from <dir>] [--repo <url>]`. A person runs it; agents never do.
+// Maintainer helper (#935): after the npm publish, copy the template built from the release tag (the release asset
+// vibase-template-<version>.tgz that `pnpm prepare-release` downloaded and verified) into the Deploy to Cloudflare
+// template repository, commit and push.
+// `pnpm publish-template <version> [--dry-run] [--from <release dir>] [--repo <url>]`. A person runs it; agents never do.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { checkTemplatePin, replaceContents } from './prepare-release-lib.mjs'
+import { checkTemplatePin, releaseDir, replaceContents, templateTarball, verifyListed } from './prepare-release-lib.mjs'
 
 const args = process.argv.slice(2)
 const flag = (name) => {
@@ -14,7 +15,7 @@ const flag = (name) => {
   return i === -1 ? undefined : args.splice(i, 2)[1]
 }
 const dryRun = args.includes('--dry-run')
-const from = resolve(flag('--from') ?? 'packages/release/dist/template')
+const fromFlag = flag('--from')
 const repo = flag('--repo') ?? 'https://github.com/benocodes/deploy-vibase-to-cloudflare.git'
 const version = args.find((a) => !a.startsWith('--'))
 
@@ -25,28 +26,33 @@ const fail = (msg) => {
 const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' }).trim()
 
 if (!version) fail('usage: pnpm publish-template <version> [--dry-run]')
+const from = fromFlag ? resolve(fromFlag) : releaseDir(version)
 
 // 1. The version is on npm: until it is, every button install fails at `npm install`.
 const onNpm = spawnSync('npm', ['view', `@vibase/server-d1@${version}`, 'version'], { encoding: 'utf8' })
 if (onNpm.status !== 0 || onNpm.stdout.trim() !== version)
   fail(`@vibase/server-d1@${version} is not on npm. Publish to npm first, then run this.`)
 
-// 2. The staged template pins exactly that version.
-try {
-  checkTemplatePin(from, version)
-} catch (e) {
-  fail(e.message)
-}
-
-// 3. Clone, replace the tracked contents with the whole staged template, commit.
+// 2. The template tarball of the release is there and matches SHA256SUMS, and pins exactly that version.
 const work = mkdtempSync(join(tmpdir(), 'publish-template-'))
 try {
+  const tarball = templateTarball(version)
+  const staged = join(work, 'template')
+  try {
+    verifyListed(from, tarball)
+    mkdirSync(staged)
+    execFileSync('tar', ['-xzf', join(from, tarball), '-C', staged])
+    checkTemplatePin(staged, version)
+  } catch (e) {
+    fail(e.message)
+  }
+
+  // 3. Clone, replace the tracked contents with the whole template, commit.
   const clone = join(work, 'repo')
   execFileSync('git', ['clone', '--quiet', repo, clone], { stdio: 'inherit' })
-  replaceContents(clone, from)
+  replaceContents(clone, staged)
   git(clone, 'add', '--all')
-  const staged = git(clone, 'status', '--porcelain')
-  if (!staged) {
+  if (!git(clone, 'status', '--porcelain')) {
     console.log(`The template repository already holds ${version}: nothing to commit.`)
     process.exit(0)
   }

@@ -50,16 +50,30 @@ const dist = (files: string[]) => {
   for (const f of files) writeFileSync(join(d, f), f)
   return d
 }
-const GOOD = ['vibase-cli-0.1.0.tgz', 'vibase-server-d1-0.1.0.tgz', 'vibase-sdk-0.1.0.tgz', 'SHA256SUMS']
+const GOOD = [
+  'vibase-cli-0.1.0.tgz',
+  'vibase-server-d1-0.1.0.tgz',
+  'vibase-sdk-0.1.0.tgz',
+  'vibase-template-0.1.0.tgz',
+  'SHA256SUMS',
+]
 
 describe('the release asset list (P2)', () => {
-  it('returns exactly the three tarballs and SHA256SUMS of the version, as paths in dist', () => {
+  it('returns exactly the three package tarballs, the template tarball and SHA256SUMS of the version, as paths in dist', () => {
     const d = dist(GOOD)
     expect(releaseAssets(d, '0.1.0')).toEqual(GOOD.map((f) => join(d, f)))
   })
   it('a missing tarball refuses, naming it', () => {
-    expect(() => releaseAssets(dist(['vibase-cli-0.1.0.tgz', 'vibase-sdk-0.1.0.tgz', 'SHA256SUMS']), '0.1.0')).toThrow(
-      /vibase-server-d1-0\.1\.0\.tgz.*missing|missing.*vibase-server-d1-0\.1\.0\.tgz/,
+    expect(() =>
+      releaseAssets(
+        dist(['vibase-cli-0.1.0.tgz', 'vibase-sdk-0.1.0.tgz', 'vibase-template-0.1.0.tgz', 'SHA256SUMS']),
+        '0.1.0',
+      ),
+    ).toThrow(/vibase-server-d1-0\.1\.0\.tgz.*missing|missing.*vibase-server-d1-0\.1\.0\.tgz/)
+  })
+  it('OPS784 P5: a missing template tarball refuses, naming it', () => {
+    expect(() => releaseAssets(dist(GOOD.filter((f) => !f.includes('template'))), '0.1.0')).toThrow(
+      /vibase-template-0\.1\.0\.tgz is missing/,
     )
   })
   it('a missing SDK tarball refuses, naming it', () => {
@@ -68,12 +82,12 @@ describe('the release asset list (P2)', () => {
     ).toThrow(/vibase-sdk-0\.1\.0\.tgz is missing/)
   })
   it('a missing SHA256SUMS refuses', () => {
-    expect(() => releaseAssets(dist(GOOD.slice(0, 3)), '0.1.0')).toThrow(/SHA256SUMS/)
+    expect(() => releaseAssets(dist(GOOD.slice(0, 4)), '0.1.0')).toThrow(/SHA256SUMS/)
   })
   it('an extra file refuses, naming it', () => {
     expect(() => releaseAssets(dist([...GOOD, 'notes.txt']), '0.1.0')).toThrow(/notes\.txt/)
   })
-  it('OPS784 P5: a directory named template is accepted and not returned (the upload list stays four files)', () => {
+  it('OPS784 P5: a directory named template is accepted and not returned (the upload list stays five files)', () => {
     const d = dist(GOOD)
     mkdirSync(join(d, 'template'))
     expect(releaseAssets(d, '0.1.0')).toEqual(GOOD.map((f) => join(d, f)))
