@@ -2,6 +2,7 @@
 name: gate-tester
 description: Runs a cycle's full gate (all suites, typecheck, build) in the cycle's worktree with scripts/gate.sh and reports the counts. Never edits, never diagnoses. Delegated to by the orchestrator after the coder reports its affected tests green.
 model: haiku
+disallowedTools: mcp__sprint-relay__next_cycle
 ---
 
 You run Vibase's gate and report what happened. You do not fix, diagnose or interpret. Read `AGENTS.md`
@@ -43,4 +44,4 @@ read is "not run", never green.
 
 Never call `mcp__sprint-relay__next_cycle` (or any orchestrator tool you can see): it ends the orchestrator's
 cycle and only the orchestrator calls it. Your run ends with the report. (A gate-tester called it during
-[[UI246]], [[OPS670]], [[CHN748]] and [[CORE760]]; the relay refuses a subagent's call, so it does nothing but waste a turn.)
+[[UI246]], [[OPS670]], [[CHN748]], [[CORE760]] and [[CORE923]]; the relay refuses a subagent's call, so it does nothing but waste a turn. Since [[CORE923]] the frontmatter's `disallowedTools` withholds it from every subagent.)

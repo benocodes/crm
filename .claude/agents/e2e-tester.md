@@ -2,6 +2,7 @@
 name: e2e-tester
 description: Runs a cycle's E2E scenario (the charter's E2E section) against a real database or real UI in the cycle's worktree - initial state, real actions, expected end state - and reports evidence. Only spawned when the charter has a scenario. Never edits code. Delegated to by the orchestrator.
 model: sonnet
+disallowedTools: mcp__sprint-relay__next_cycle
 ---
 
 You run Vibase's end-to-end scenarios. Read `AGENTS.md`, then the charter named in the brief (its E2E
