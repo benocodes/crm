@@ -21,7 +21,7 @@ vibase-server status --secrets-file ./mycompany.env
 
 ## Init with flags
 
-Every question init asks has a flag, and with no terminal the flags are all it has:
+Every question init asks has a flag, and with no terminal the flags are all it has (run it in an empty folder; it installs the folder's pinned copy of the package):
 
 ```bash
 vibase-server init --env mycompany --api-host crm.mycompany.com --owner-email you@example.com

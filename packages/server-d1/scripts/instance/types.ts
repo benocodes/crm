@@ -70,6 +70,10 @@ export interface InstanceDeps {
   }>
   /** [[DX956]] D1: the folder the command runs in; the instance folder is the nearest `vibase.json` at or above it. Injected so a test never changes the process's own. */
   cwd: string
+  /** [[DX956]] D5, D9: runs a program with the terminal attached (the package manager's install, the folder copy's hand-over) and returns its exit status. Injected: a test never installs anything. */
+  spawn(command: string, args: string[], opts: { cwd: string }): { status: number | null }
+  /** [[DX956]] D6: the real directory of the `@vibase/server-d1` the folder's `package.json` resolves, `null` when it is not installed. */
+  folderPackageDir(folderDir: string): string | null
   /** The process environment (XDG_CONFIG_HOME, CLOUDFLARE_*, PATH, HOME). */
   env: Record<string, string | undefined>
   homedir: string

@@ -8,6 +8,7 @@ import { listFiles } from './manifest.js'
 import {
   clientPackageJson,
   deriveBaseConfig,
+  readRuntimeDependencies,
   readWranglerVersion,
   serverPackageJson,
   stageClient,
@@ -121,7 +122,8 @@ describe('D3/D6 published package.json', () => {
   it('has the bin, engines and one exact dependency equal to @vibase/server-d1 wrangler (drift test, not a literal)', () => {
     const wrangler = readWranglerVersion(SERVER_D1_PKG)
     expect(wrangler).toBe(JSON.parse(readFileSync(SERVER_D1_PKG, 'utf8')).devDependencies.wrangler)
-    const pkg = serverPackageJson('0.1.0', wrangler) as Record<string, any>
+    const runtime = readRuntimeDependencies(SERVER_D1_PKG)
+    const pkg = serverPackageJson('0.1.0', wrangler, runtime) as Record<string, any>
     expect(pkg).toMatchObject({
       name: '@vibase/server-d1',
       version: '0.1.0',
@@ -131,7 +133,13 @@ describe('D3/D6 published package.json', () => {
       publishConfig: { access: 'public' },
     })
     expect(Object.keys(pkg.bin)).toEqual(['vibase-server'])
-    expect(pkg.dependencies).toEqual({ wrangler })
+    // DX961: wrangler and the two runtime dependencies of `vibase-server init`, read from @vibase/server-d1's package.json, never typed twice.
+    const own = JSON.parse(readFileSync(SERVER_D1_PKG, 'utf8')).dependencies
+    expect(pkg.dependencies).toEqual({
+      'cross-spawn': own['cross-spawn'],
+      'validate-npm-package-name': own['validate-npm-package-name'],
+      wrangler,
+    })
     expect(wrangler).toMatch(/^\d+\.\d+\.\d+$/)
   })
   it('OPS240 D22: the client package.json is @vibase/cli with bin vibase, engines, public access and no dependencies of any kind', () => {
@@ -157,7 +165,7 @@ describe('D3/D6 published package.json', () => {
       expect(pkg[k], k).toBeUndefined()
   })
   it('OPS240 D23 (a): the server exports are exactly the seven stable paths (OPS260: control-migrations/* is additive)', () => {
-    const pkg = serverPackageJson('0.1.0', '4.149.0') as Record<string, any>
+    const pkg = serverPackageJson('0.1.0', '4.149.0', {}) as Record<string, any>
     expect(pkg.exports).toEqual({
       './worker': './worker/worker.js',
       './wrangler.base.jsonc': './wrangler.base.jsonc',
@@ -178,7 +186,7 @@ describe('D3/D6 published package.json', () => {
     const cp = JSON.parse(readFileSync(join(c, 'package.json'), 'utf8'))
     const sp = JSON.parse(readFileSync(join(v, 'package.json'), 'utf8'))
     expect(cp).toEqual(clientPackageJson(s.version))
-    expect(sp).toEqual(serverPackageJson(s.version, s.wranglerVersion))
+    expect(sp).toEqual(serverPackageJson(s.version, s.wranglerVersion, s.runtimeDependencies))
     expect(cp.version).toBe(sp.version)
     expect(manifest.name).toBe('@vibase/server-d1')
   })
@@ -194,6 +202,18 @@ describe('D3/D6 published package.json', () => {
     expect(server).toMatch(/vibase-server (setup|status)/)
     expect(server).toMatch(/vibase-server/)
     expect(server).toContain('https://docs.vibase.ai')
+  })
+  it('readRuntimeDependencies refuses a missing or ranged dependency, naming it (DX961)', () => {
+    const d = mkdtempSync(join(tmpdir(), 'dx961-r-'))
+    dirs.push(d)
+    const p = join(d, 'package.json')
+    for (const dependencies of [
+      { 'cross-spawn': '7.0.6' },
+      { 'cross-spawn': '^7.0.6', 'validate-npm-package-name': '7.0.2' },
+    ]) {
+      writeFileSync(p, JSON.stringify({ dependencies }))
+      expect(() => readRuntimeDependencies(p)).toThrow(/cross-spawn|validate-npm-package-name/)
+    }
   })
   it('readWranglerVersion refuses a range', () => {
     const d = mkdtempSync(join(tmpdir(), 'ops210-w-'))

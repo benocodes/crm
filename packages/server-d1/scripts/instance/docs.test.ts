@@ -1,9 +1,11 @@
 // [[OPS237]] D20, P4: the two pages of the docs site tell the truth about the programs. Every `vibase-server` line names a subcommand and only flags the shipped
 // parsers accept (asked of the parsers themselves, one flag at a time, not a hand list); every `vibase` line names a real client command (the commands derived
 // from the API's own OpenAPI documents, plus the hand commands of the client's help); the tarball names are D2's; the repo-script path is under "From source".
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { createApp, openApiPath, SURFACES } from '@vibase/api'
 import { deriveCommands, RESERVED_FLAGS, mergeDocuments } from '../../../cli/src/derive.js'
 import { GLOBAL_FLAGS, HAND_COMMANDS } from '../../../cli/src/help.js'
@@ -76,6 +78,11 @@ const SERVER_COMMANDS = [
   'change-host',
   'button-install',
 ]
+// [[DX956]] D6: a command outside a folder is refused before its parser runs, so the probe runs in a folder (its `vibase.json` is never read: the parser judges the flag first) that counts as the running package's own copy.
+const PROBE_PACKAGE = '/nonexistent-package-dir'
+const probeFolder = mkdtempSync(join(tmpdir(), 'dx961-probe-'))
+writeFileSync(join(probeFolder, 'vibase.json'), '{}')
+afterAll(() => rmSync(probeFolder, { recursive: true, force: true }))
 const probes = new Map<string, Promise<boolean>>()
 /** Does the shipped program accept this flag for this command? Asked of its own parser: the flag alone, and only "Unknown option" counts as no. */
 function accepts(command: string, flag: string): Promise<boolean> {
@@ -96,7 +103,8 @@ function accepts(command: string, flag: string): Promise<boolean> {
         await runInstance(
           [command, flag],
           { stdout: () => {}, stderr: (t) => void err.push(t), env: {} },
-          '/nonexistent-package-dir',
+          PROBE_PACKAGE,
+          { cwd: probeFolder, folderPackageDir: () => PROBE_PACKAGE },
         )
         return !/Unknown option/.test(err.join(''))
       })(),

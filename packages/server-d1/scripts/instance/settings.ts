@@ -258,7 +258,7 @@ export function writeFileAtomic(path: string, text: string): void {
 }
 
 /** [[OPS732]] D1: creates the file atomically and only if nothing is at the path: the temp file is hard-linked into place, which fails where a rename would overwrite. */
-export function createFileExclusive(path: string, text: string): void {
+export function createFileExclusive(path: string, text: string | Uint8Array): void {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   const tmp = `${path}.${process.pid}.tmp`
   try {

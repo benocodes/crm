@@ -1,6 +1,7 @@
 // The commands of `cli/server.js` ([[OPS231]] D12, [[OPS240]] D21): `vibase-server <command>`, the bin of the server package `@vibase/server-d1`.
 // It builds the real dependencies (the process, the network, the package's own wrangler) and hands them to the command; `bin.ts` is the process entry.
 import { spawnSync } from 'node:child_process'
+import crossSpawn from 'cross-spawn'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { homedir, tmpdir } from 'node:os'
@@ -16,15 +17,25 @@ import { runChangeHost } from './change-host.js'
 import { runRedeploy, runUpgrade } from './upgrade.js'
 import { runOwnerReset } from './owner-reset.js'
 import { lazyQuestion, makeQuestion } from './prompt.js'
+import { resolveFolderPackage } from './folder-package.js'
+import { FOLDERLESS_COMMANDS, requireFolderCopy } from './local-copy.js'
 import { InstanceRefusal, type InstanceDeps, type RunResult } from './types.js'
 
 export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this server package deploys
 
   vibase-server init [--env <name>] [--api-host <host> | --workers-dev] [--owner-email <email>] [--auth better-auth|clerk|none] [--email gmail|none]
-                     [--gcp-project <id>] [--secrets-file <path>] [--yes]
-      Writes a new instance's vibase.json and an empty vibase.schema.json into the current folder, and its machine secrets file (mode 600, never overwritten): generated secrets in,
-      an empty line for each value you supply; setup then reads host, provider and owner email from vibase.json. Refuses a folder that has a vibase.json. Local only.
-      Asks on a terminal for what the flags leave out, then \`proceed? [Y/n]\` (--yes skips the question); with no terminal it needs --env, --api-host (or --workers-dev) and --owner-email (not with --auth none). Exit 0: written, or declined; 2: refused.
+                     [--gcp-project <id>] [--package <spec>] [--secrets-file <path>] [--yes]
+      Run in an empty folder (a .git, README.md or LICENSE is fine; anything else is refused, nothing written). Writes a new instance's vibase.json and an empty vibase.schema.json, .gitignore and a package.json pinning this
+      version, installs it, and writes the machine secrets file (mode 600, never overwritten): generated secrets in, an empty line for each value you supply; setup then reads host, provider and owner email from vibase.json. Local only.
+      Asks on a terminal for what the flags leave out, then \`proceed? [Y/n]\` (--yes skips it); with no terminal it needs --env, --api-host (or --workers-dev) and --owner-email (not with --auth none). Exit 0: written, or declined; 2: refused; 3: install failed.
+
+  vibase-server init --from <env> [--package <spec>] [--yes]
+      The one-time move of an instance this machine manages (instances/<env>.json) into the empty folder: writes vibase.json (without version and schema), copies the schema file it named into vibase.schema.json,
+      writes .gitignore and package.json, removes <env>.json (<env>.env stays) and installs. Local only; checks everything before it writes.
+
+  vibase-server init     (in an instance folder: a fresh clone)
+      Sets this machine up: installs the folder's pinned copy and hands over to it, then checks it can reach the instance. With no secrets file (and no CLOUDFLARE_* in the environment) it writes the machine file
+      with the two Cloudflare lines empty, and stops: fill it in, run init again. Safe to run again. Exit 0: reachable; 2: refused, unreachable, or the file to fill in.
 
   vibase-server status [--secrets-file <path>]
       Runs in an instance folder (the nearest vibase.json, here or in a parent). Reads vibase.json, vibase.schema.json and the secrets, verifies this package, asks the live instance
@@ -81,10 +92,11 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
   vibase-server --version
       Prints vibase-server/<version> (<commit>) of this package.
 
-Run a pinned version without installing it: npx @vibase/server-d1@<version> <command> ...
+Run init of a pinned version without installing it: npx @vibase/server-d1@<version> init ... (every other command: npx vibase-server <command>, inside the instance folder)
 
-Instance:  vibase.json in the current folder, or the nearest parent that has one (the instance folder); vibase.schema.json beside it
-Secrets:   --secrets-file, else the instance folder's .env when it exists, else $XDG_CONFIG_HOME/vibase/instances/<env>.env (~/.config when unset); one file, mode 600, with CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN (vibase-server init or link writes the machine file)
+Instance:  vibase.json in the current folder, or the nearest parent that has one (the instance folder); vibase.schema.json beside it. Every command but init, link, button-install, help and --version
+           runs only from the folder's own installed copy of this package (its package.json pins the version): npx vibase-server <command>
+Secrets:   --secrets-file, else the instance folder's .env when it exists, else $XDG_CONFIG_HOME/vibase/instances/<env>.env (~/.config when unset); one file, mode 600, with CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN (vibase-server init writes the machine file)
 `
 
 /** The wrangler this package depends on: resolved from the installed package's own dependency tree, never a global and never `pnpm exec`. */
@@ -167,6 +179,11 @@ export function realDeps(
         throw e
       }
     },
+    spawn: (command, args, opts) => {
+      const r = crossSpawn.sync(command, args, { cwd: opts.cwd, stdio: 'inherit', env: io.env })
+      return { status: r.status }
+    },
+    folderPackageDir: resolveFolderPackage,
     cwd: process.cwd(),
     env: io.env,
     homedir: homedir(),
@@ -212,15 +229,33 @@ export async function runInstance(
     return 0
   }
   if (command === '--version') return printVersion(io, packageDir)
-  if (command === 'init') return runInit(rest, { ...realDeps(io, packageDir), ...overrides })
-  if (command === 'link') return runLink(rest, { ...realDeps(io, packageDir), ...overrides })
-  if (command === 'status') return runStatus(rest, { ...realDeps(io, packageDir), ...overrides })
-  if (command === 'upgrade') return runUpgrade(rest, { ...realDeps(io, packageDir), ...overrides })
-  if (command === 'redeploy') return runRedeploy(rest, { ...realDeps(io, packageDir), ...overrides })
-  if (command === 'setup') return runSetup(rest, { ...realDeps(io, packageDir), ...overrides })
-  if (command === 'button-install') return runButtonInstall(rest, { ...realDeps(io, packageDir), ...overrides })
-  if (command === 'change-host') return runChangeHost(rest, { ...realDeps(io, packageDir), ...overrides })
-  if (command === 'owner-reset') return runOwnerReset(rest, { ...realDeps(io, packageDir), ...overrides })
+  const deps = (): InstanceDeps => ({ ...realDeps(io, packageDir), ...overrides })
+  const commands: Record<string, (args: string[], d: InstanceDeps) => Promise<number>> = {
+    init: runInit,
+    link: runLink,
+    status: runStatus,
+    upgrade: runUpgrade,
+    redeploy: runRedeploy,
+    setup: runSetup,
+    'button-install': runButtonInstall,
+    'change-host': runChangeHost,
+    'owner-reset': runOwnerReset,
+  }
+  const run = commands[command]
+  if (run) {
+    const d = deps()
+    // [[DX956]] D6: the folder's own copy, or a refusal before anything else happens.
+    if (!FOLDERLESS_COMMANDS.includes(command)) {
+      try {
+        requireFolderCopy(command, d)
+      } catch (e) {
+        if (!(e instanceof InstanceRefusal)) throw e
+        io.stderr(`vibase-server ${command}: ${e.message}\n`)
+        return EXIT_REFUSED
+      }
+    }
+    return run(rest, d)
+  }
   io.stderr(`vibase-server: unknown command "${command}"\n${INSTANCE_HELP}`)
   return EXIT_REFUSED
 }

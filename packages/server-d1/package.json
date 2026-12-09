@@ -54,10 +54,12 @@
     "@vibase/auth": "workspace:*",
     "@vibase/storage": "workspace:*",
     "@vibase/storage-d1": "workspace:*",
+    "cross-spawn": "7.0.6",
     "kysely": "0.29.9",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-router": "7.18.5"
+    "react-router": "7.18.5",
+    "validate-npm-package-name": "7.0.2"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
@@ -68,9 +70,11 @@
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
     "@testing-library/user-event": "14.6.10",
+    "@types/cross-spawn": "6.0.6",
     "@types/node": "^22",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
+    "@types/validate-npm-package-name": "4.0.2",
     "@vibase/sdk": "workspace:*",
     "@vibase/ui": "workspace:*",
     "@vitejs/plugin-react": "6.1.2",

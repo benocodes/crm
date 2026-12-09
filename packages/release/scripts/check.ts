@@ -198,10 +198,13 @@ export async function checkRelease(
     log(`vibase-server: --help ok; status refuses outside an instance folder (exit 2)`)
     // [[OPS494]]: the installed `init` writes a secrets file (mode 600) into the empty config home, and a second run refuses to overwrite it.
     const initConfig = join(root, 'init-config')
-    // [[DX956]] D1 (interim): init writes `vibase.json` into the current folder, so it runs in a folder of its own.
+    // [[DX956]] D7: init runs in an empty folder of its own.
     const initFolder = empty(root, 'init-folder')
     const initArgs = [
       'init',
+      // [[DX961]]: init pins and installs the version that runs it; this build is not on the registry, so the folder installs the tarball under test.
+      '--package',
+      serverTarball,
       '--env',
       'check',
       '--api-host',
@@ -220,9 +223,15 @@ export async function checkRelease(
       })
     const secretsFile = join(initConfig, 'vibase', 'instances', 'check.env')
     const first = initRun()
-    if (first.status !== 0 || !existsSync(secretsFile) || (statSync(secretsFile).mode & 0o777) !== 0o600)
+    if (
+      first.status !== 0 ||
+      !existsSync(secretsFile) ||
+      (statSync(secretsFile).mode & 0o777) !== 0o600 ||
+      !existsSync(join(initFolder, 'package.json')) ||
+      !existsSync(join(initFolder, 'node_modules', '@vibase', 'server-d1', 'release.json'))
+    )
       throw new ReleaseRefusal(
-        `the installed \`vibase-server init\` did not write ${secretsFile} at mode 600 (exit ${first.status}): ${first.stderr.trim()}`,
+        `the installed \`vibase-server init\` did not write ${secretsFile} at mode 600, the folder's package.json and its installed copy (exit ${first.status}): ${first.stderr.trim()}`,
       )
     // [[OPS501]], [[DX956]]: init also writes `vibase.json` into the folder, marked `stage: "init"`, which setup reads.
     const settingsFile = join(initFolder, 'vibase.json')
@@ -236,7 +245,7 @@ export async function checkRelease(
       )
     if (initRun().status !== 2)
       throw new ReleaseRefusal(
-        'the installed `vibase-server init` overwrote or did not refuse an existing vibase.json and secrets file',
+        'the installed `vibase-server init` overwrote or did not refuse a second run in the instance folder it made',
       )
     log(
       'vibase-server init: writes the secrets file (mode 600) and the settings file (stage init), and refuses to overwrite',
@@ -322,12 +331,16 @@ export async function checkRelease(
       throw new ReleaseRefusal(
         'the installed `vibase-server --help` does not list `setup [--api-host <host> | --workers-dev]`',
       )
-    // [[DX956]]: `setup` reads its env from the folder's `vibase.json`; the init folder above holds one, so the refusal is the missing secrets file's.
-    const noSecretsSetup = spawnSync(serverBin, ['setup', '--auth', 'none'], {
-      cwd: initFolder,
-      env: { ...cleanEnv(), XDG_CONFIG_HOME: emptyConfig },
-      encoding: 'utf8',
-    })
+    // [[DX956]]: `setup` reads its env from the folder's `vibase.json`; the init folder above holds one, so the refusal is the missing secrets file's. [[DX961]] D6: it runs from the folder's own installed copy (the bin init installed), the only copy `setup` accepts there.
+    const noSecretsSetup = spawnSync(
+      join(initFolder, 'node_modules', '.bin', 'vibase-server'),
+      ['setup', '--auth', 'none'],
+      {
+        cwd: initFolder,
+        env: { ...cleanEnv(), XDG_CONFIG_HOME: emptyConfig },
+        encoding: 'utf8',
+      },
+    )
     const expectedSecrets = join(emptyConfig, 'vibase', 'instances', 'check.env')
     if (noSecretsSetup.status !== 2 || !noSecretsSetup.stderr.includes(expectedSecrets))
       throw new ReleaseRefusal(

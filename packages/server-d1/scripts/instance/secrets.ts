@@ -85,3 +85,7 @@ export function loadSecrets(path: string, env: Record<string, string | undefined
     redact: (text) => masked.reduce((t, v) => t.split(v).join('***'), text),
   }
 }
+
+/** [[DX956]] D9: the machine file a second machine starts with: the two Cloudflare lines empty (the generated secrets are the first machine's, and no command needs them for a set-up instance). */
+export const emptySecretsText = (envName: string, host: string): string =>
+  `# Secrets for the Vibase instance "${envName}" (${host}) on this machine. Fill in both values, then run npx vibase-server init again. Mode 600: keep it private.\n# Cloudflare: the account the instance is deployed to, and an API token for it (its scopes are in the @vibase/server-d1 README).\nCLOUDFLARE_ACCOUNT_ID=\nCLOUDFLARE_API_TOKEN=\n`

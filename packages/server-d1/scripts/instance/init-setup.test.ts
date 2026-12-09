@@ -28,10 +28,10 @@ const initFile = async (flags: string[]) => {
   const w = makeWorld({ settings: null, secretsMode: null })
   expect(await runInit(['--env', 'demo', '--api-host', API_HOST, ...flags, '--yes'], w.deps), w.all()).toBe(0)
   const next = w.out
-    .find((l) => l.trim().startsWith('vibase-server setup'))!
+    .find((l) => l.trim().startsWith('npx vibase-server setup'))!
     .trim()
     .split(' ')
-    .slice(2)
+    .slice(3)
   return {
     text: readFileSync(w.secretsPath, 'utf8'),
     path: w.secretsPath,

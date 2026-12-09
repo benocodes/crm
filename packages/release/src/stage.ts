@@ -11,6 +11,8 @@ export interface StageInput {
   commit: string
   builtAt: string
   wranglerVersion: string
+  /** `readRuntimeDependencies`'s answer: published beside wrangler ([[DX961]]). */
+  runtimeDependencies: Record<string, string>
   compatibilityDate: string
   node: string
   /** The bundled client CLI, shipped as `cli/vibase.js` of `@vibase/cli`. */
@@ -45,6 +47,25 @@ export function readWranglerVersion(serverD1PackageJson: string): string {
       `${serverD1PackageJson} must pin wrangler to an exact version, found ${v === undefined ? 'none' : v}`,
     )
   return v
+}
+
+/** The runtime dependencies `@vibase/server-d1` has besides wrangler ([[DX961]]): `vibase-server init` installs with `cross-spawn` and names the folder's package with `validate-npm-package-name`. Their exact versions are read from the server package's `dependencies`. */
+export const SERVER_RUNTIME_DEPENDENCIES = ['cross-spawn', 'validate-npm-package-name'] as const
+
+export function readRuntimeDependencies(serverD1PackageJson: string): Record<string, string> {
+  const deps =
+    (JSON.parse(readFileSync(serverD1PackageJson, 'utf8')) as { dependencies?: Record<string, string> }).dependencies ??
+    {}
+  const out: Record<string, string> = {}
+  for (const name of SERVER_RUNTIME_DEPENDENCIES) {
+    const v = deps[name]
+    if (v === undefined || !/^\d+\.\d+\.\d+$/.test(v))
+      throw new ReleaseRefusal(
+        `${serverD1PackageJson} must pin ${name} to an exact version in dependencies, found ${v === undefined ? 'none' : v}`,
+      )
+    out[name] = v
+  }
+  return out
 }
 
 const ENGINES = { node: '>=22' }
@@ -87,7 +108,11 @@ export const SERVER_EXPORTS: Record<string, string> = {
 }
 
 /** The published `package.json` of `@vibase/server-d1` ([[OPS210]] D3, D6, D22, D23 (a)): the prebuilt Worker and the `vibase-server` bin, wrangler pinned. */
-export function serverPackageJson(version: string, wrangler: string): Record<string, unknown> {
+export function serverPackageJson(
+  version: string,
+  wrangler: string,
+  runtime: Record<string, string>,
+): Record<string, unknown> {
   return {
     name: '@vibase/server-d1',
     version,
@@ -99,7 +124,7 @@ export function serverPackageJson(version: string, wrangler: string): Record<str
     bin: { 'vibase-server': 'cli/server.js' },
     engines: ENGINES,
     publishConfig: PUBLISH_CONFIG,
-    dependencies: { wrangler },
+    dependencies: { ...runtime, wrangler },
     exports: SERVER_EXPORTS,
   }
 }
@@ -162,7 +187,7 @@ export function stageServer(i: StageInput): ReleaseManifest {
   writeFileSync(join(out, 'README.md'), i.serverReadme)
   writeFileSync(
     join(out, 'package.json'),
-    `${JSON.stringify(serverPackageJson(i.version, i.wranglerVersion), null, 2)}\n`,
+    `${JSON.stringify(serverPackageJson(i.version, i.wranglerVersion, i.runtimeDependencies), null, 2)}\n`,
   )
   const manifest = buildReleaseManifest({
     name: '@vibase/server-d1',

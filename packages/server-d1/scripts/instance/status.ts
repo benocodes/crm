@@ -11,6 +11,7 @@ import {
   sameVersionDifferentBuild,
 } from './gate.js'
 import { folderSchemaRun } from './folder.js'
+import { readFolderPin, SERVER_PACKAGE } from './folder-package.js'
 import { folderSchemaFileLine, liveSchemaFileLine } from './schema-file.js'
 import { InstanceRefusal, isRefusal, type InstanceDeps } from './types.js'
 
@@ -45,6 +46,13 @@ export async function runStatus(argv: string[], deps: InstanceDeps): Promise<num
       `instance: ${g.settings.env} at https://${g.settings.api_host} (worker ${g.settings.worker}, settings ${g.settingsPath})`,
     )
     deps.out(`live: version ${g.live.version}${g.live.commit ? `, commit ${g.live.commit}` : ''}`)
+    // [[DX961]]: the folder's pin beside the live version, so an out-of-date pin shows before an upgrade is asked for.
+    const pin = readFolderPin(g.folder.dir)
+    deps.out(
+      pin === null
+        ? `pinned: none (${g.folder.dir}/package.json has no ${SERVER_PACKAGE} dependency)`
+        : `pinned: ${SERVER_PACKAGE} ${pin} in ${g.folder.dir}/package.json`,
+    )
     deps.out(liveSchemaFileLine(g.live.schemaFile))
     deps.out(folderSchemaFileLine(folderSchemaRun(g.folder)))
     for (const n of g.notes) deps.out(`note: ${n}`)

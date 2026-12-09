@@ -21,7 +21,14 @@ import { readReleaseVersion } from '../src/version.js'
 import { packRelease } from '../src/pack.js'
 import { buildSdk } from '../src/sdk-build.js'
 import { stageTemplate } from '../src/template.js'
-import { deriveBaseConfig, readWranglerVersion, stageClient, stageSdk, stageServer } from '../src/stage.js'
+import {
+  deriveBaseConfig,
+  readRuntimeDependencies,
+  readWranglerVersion,
+  stageClient,
+  stageSdk,
+  stageServer,
+} from '../src/stage.js'
 
 const PKG = fileURLToPath(new URL('..', import.meta.url))
 const REPO = join(PKG, '..', '..')
@@ -48,6 +55,7 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
   const version = readReleaseVersion(REPO)
   const commit = releaseCommit({ cwd: REPO, allowDirty: opts.allowDirty })
   const wranglerVersion = readWranglerVersion(join(SERVER_D1, 'package.json'))
+  const runtimeDependencies = readRuntimeDependencies(join(SERVER_D1, 'package.json'))
   const sourceConfig = readFileSync(join(SERVER_D1, 'wrangler.jsonc'), 'utf8')
   const work = mkdtempSync(join(tmpdir(), 'vibase-release-'))
   try {
@@ -83,6 +91,7 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
       commit,
       builtAt: new Date().toISOString(),
       wranglerVersion,
+      runtimeDependencies,
       compatibilityDate: (parse(sourceConfig) as { compatibility_date: string }).compatibility_date,
       node: '>=22',
       cliJs,

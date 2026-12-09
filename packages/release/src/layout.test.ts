@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parse } from 'jsonc-parser'
-import { sources } from './fixtures.js'
+import { RUNTIME_DEPENDENCIES, sources } from './fixtures.js'
 import {
   CLIENT_MARKERS,
   assertClientLayout,
@@ -231,8 +231,17 @@ describe('D8 (2), (3), (4), (9): the server package', () => {
     })
     expect(() => assertServerLayout(dir, s.version)).toThrow(/@vibase\/server-d1/)
   })
-  it('dependencies other than one exact wrangler equal to release.json are refused', () => {
-    for (const deps of [{ wrangler: '^4.149.0' }, { wrangler: '4.149.0', left: '1.0.0' }, { wrangler: '4.0.0' }, {}]) {
+  it('dependencies other than wrangler (equal to release.json) and the two runtime dependencies, each exact, are refused (DX961)', () => {
+    const ok = { wrangler: '4.149.0', ...RUNTIME_DEPENDENCIES }
+    for (const deps of [
+      { ...ok, wrangler: '^4.149.0' },
+      { ...ok, left: '1.0.0' },
+      { ...ok, wrangler: '4.0.0' },
+      { ...ok, 'cross-spawn': '^7.0.6' },
+      { wrangler: '4.149.0' },
+      { 'cross-spawn': '7.0.6', wrangler: '4.149.0' },
+      {},
+    ]) {
       const { dir, s } = server()
       editJson(join(dir, 'package.json'), (o) => {
         o.dependencies = deps

@@ -434,7 +434,13 @@ describe('refusals and failures (the matrix)', () => {
         env: { XDG_CONFIG_HOME: s.w.config, PATH: process.env.PATH, HOME: s.w.deps.homedir },
       },
       pkgDir,
-      { cwd: s.w.folder, fetch: s.w.deps.fetch, now: s.w.deps.now, sleep: s.w.deps.sleep },
+      {
+        cwd: s.w.folder,
+        fetch: s.w.deps.fetch,
+        now: s.w.deps.now,
+        sleep: s.w.deps.sleep,
+        folderPackageDir: () => pkgDir,
+      },
     )
     expect(code).toBe(2)
     expect(err.join('')).toMatch(/vibase-server setup: .*wrangler/)
@@ -656,7 +662,7 @@ describe('the instance entry', () => {
       ['setup', ...seedInit(NONE_ARGS, s.w.folder)],
       { stdout: () => {}, stderr: (t) => void err.push(t), env: { XDG_CONFIG_HOME: xdg, PATH: process.env.PATH } },
       s.w.pkg.dir,
-      { cwd: s.w.folder },
+      { cwd: s.w.folder, folderPackageDir: () => s.w.pkg.dir },
     )
     expect(code).toBe(2)
     expect(err.join('')).toContain(join(xdg, 'vibase', 'instances', 'demo.env'))

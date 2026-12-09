@@ -256,3 +256,30 @@ describe('CORE289 sweep counts', () => {
     expect((await run({ fail: true, behind: true })).code).toBe(1)
   })
 })
+
+describe('DX961: the folder’s pinned version beside the live one', () => {
+  const withPin = (pin: string | null) => async (o: { version: string }) => {
+    const w = makeWorld({ health: healthRes(o.version) })
+    if (pin !== null)
+      writeFileSync(join(w.folder, 'package.json'), JSON.stringify({ dependencies: { '@vibase/server-d1': pin } }))
+    const code = await runStatus([], w.deps)
+    return { w, code }
+  }
+  it('prints the pin and the live version, also when they differ', async () => {
+    for (const [pin, live] of [
+      ['0.1.0', '0.1.0'],
+      ['0.4.2', '0.1.0'],
+      ['/abs/vibase-server-d1-0.6.0.tgz', '0.0.9'],
+    ] as const) {
+      const { w } = await withPin(pin)({ version: live })
+      const out = w.out.join('\n')
+      expect(out, `${pin} / ${live}`).toContain(`pinned: @vibase/server-d1 ${pin} in ${w.folder}/package.json`)
+      expect(out, `${pin} / ${live}`).toContain(`live: version ${live}`)
+    }
+  })
+  it('a folder with no package.json (or no such dependency) says none, and still runs', async () => {
+    const { w, code } = await withPin(null)({ version: '0.1.0' })
+    expect(code).toBe(0)
+    expect(w.out.join('\n')).toContain(`pinned: none (${w.folder}/package.json has no @vibase/server-d1 dependency)`)
+  })
+})

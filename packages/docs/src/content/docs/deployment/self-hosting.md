@@ -47,7 +47,7 @@ Init asks for:
 | Auth provider | Press Enter for Better Auth, the built-in sign-in. |
 | Email providers | `gmail` (the default) or `none`. |
 
-It shows what it will write and asks `proceed? [Y/n]`. Then it writes `vibase.json` (and an empty `vibase.schema.json`) into the current folder, which becomes the instance folder (commit both; they hold no secret), and, outside the folder, the secrets file (`~/.config/vibase/instances/<name>.env`, mode 600) with the secrets it generated. It prints the paths. Run the later commands in that folder.
+It shows what it will write and asks `proceed? [Y/n]`. Then it writes `vibase.json` (and an empty `vibase.schema.json`) into the current folder, which becomes the instance folder (commit both; they hold no secret), and, outside the folder, the secrets file (`~/.config/vibase/instances/<name>.env`, mode 600) with the secrets it generated. It prints the paths. Run `init` in an empty folder of its own (a `.git` or `README.md` is fine): it also writes `.gitignore` and a `package.json` that pins this version, and installs it. Run the later commands in that folder.
 
 Open the secrets file and fill in the two values only you can supply:
 
