@@ -154,6 +154,8 @@ export function listedMailboxes<T extends ConnectionLike>(connections: readonly 
   })
 }
 
+/** [[CORE932]] D12: the line under a job that has a `failure`, the same on the accounts and the erasures pages. */
+export const JOB_RETRYING = 'The last attempt failed. Vibase retries automatically.'
 export const PURGE_TAKES_LONG = 'This can take a while for a large mailbox. You can leave this page.'
 const counted = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
 function removedLine(counts: PurgeCounts): string {
@@ -169,7 +171,7 @@ function removedLine(counts: PurgeCounts): string {
  */
 function purgeStateOf(record: PurgeLike | undefined, disconnectedAt: string | null | undefined) {
   if (!record) return null
-  if (record.status !== 'done') return { kind: 'removing' as const, id: record.id }
+  if (record.status !== 'done') return { kind: 'removing' as const, id: record.id, failing: !!record.failure }
   if (disconnectedAt && record.finished_at && Date.parse(record.finished_at) > Date.parse(disconnectedAt))
     return { kind: 'removed' as const, counts: record.counts }
   return null
@@ -185,7 +187,7 @@ function withPurge(
     return {
       ...model,
       status: { text: 'Removing…', tone: 'warning' },
-      meta: [...model.meta, PURGE_TAKES_LONG],
+      meta: [...model.meta, PURGE_TAKES_LONG, ...(state.failing ? [JOB_RETRYING] : [])],
       actions: model.actions.filter((a) => a !== 'purge'),
       pollPurgeId: state.id,
     }

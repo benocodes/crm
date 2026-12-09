@@ -374,6 +374,11 @@ export const ALLOW: AllowList = {
       count: 1,
       reason: 'collate nocase on the form name duplicate check in a d1Only resource (501 on other engines)',
     },
+    'api/src/resources/job-failure.ts': {
+      count: 1,
+      reason:
+        'json_object builds the `failure` derived field from the record row in two d1Only resources (connection_purges, erasures; [[CORE932]]); no dialect branch',
+    },
     'api/src/schema/catalog.ts': {
       count: 1,
       reason:

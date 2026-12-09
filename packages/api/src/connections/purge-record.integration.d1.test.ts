@@ -21,6 +21,7 @@ const WIRE = [
   'counts',
   'created_at',
   'created_by',
+  'failure',
   'finished_at',
   'id',
   'mailbox',
@@ -102,6 +103,7 @@ const expected = () => ({
   created_at: SEEDED_AT,
   updated_at: SEEDED_AT,
   finished_at: '2026-12-04T13:00:00.000Z',
+  failure: null, // [[CORE932]]: failures is 0 on the seeded row
 })
 const noMachinery = (value: unknown) => {
   const text = JSON.stringify(value)

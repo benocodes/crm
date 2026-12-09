@@ -18,6 +18,8 @@ afterAll(() => e.close())
 
 const AT = '2026-12-05T10:00:00.000Z'
 const DONE_AT = '2026-12-05T10:05:00.000Z'
+// [[CORE932]]: a read also carries the derived `failure`; an event never does.
+const READ = (r: Record<string, unknown>) => ({ ...r, failure: null })
 const WIRE = ['contact_ids', 'created_at', 'created_by', 'finished_at', 'id', 'identity_ids', 'status', 'updated_at']
 const MACHINERY = [
   'contact_id',
@@ -130,13 +132,13 @@ describe('the erasure record (D19)', () => {
     const list = await rest('/meta/v1/erasures')
     expect(list.status, JSON.stringify(list.body)).toBe(200)
     const byId = Object.fromEntries(list.body.data.map((r: any) => [r.id, r]))
-    expect(byId).toEqual({ [queuedId]: expectedQueued(), [doneId]: expectedDone() })
-    for (const row of list.body.data) expect(Object.keys(row).sort()).toEqual(WIRE)
+    expect(byId).toEqual({ [queuedId]: READ(expectedQueued()), [doneId]: READ(expectedDone()) })
+    for (const row of list.body.data) expect(Object.keys(row).sort()).toEqual([...WIRE, 'failure'].sort())
     expect(byId[queuedId].contact_ids[0]).toBe(NAMED)
     noMachinery(list.body)
     for (const [id, expected] of [
-      [queuedId, expectedQueued()],
-      [doneId, expectedDone()],
+      [queuedId, READ(expectedQueued())],
+      [doneId, READ(expectedDone())],
     ] as const) {
       const get = await rest(`/meta/v1/erasures/${id}`)
       expect(get.status).toBe(200)
@@ -149,10 +151,10 @@ describe('the erasure record (D19)', () => {
     const list = await mcp('erasures_list', {})
     expect(list.isError ?? false, JSON.stringify(list)).toBe(false)
     expect(list.structuredContent.data).toHaveLength(2)
-    expect(list.structuredContent.data).toEqual(expect.arrayContaining([expectedQueued(), expectedDone()]))
+    expect(list.structuredContent.data).toEqual(expect.arrayContaining([READ(expectedQueued()), READ(expectedDone())]))
     noMachinery(list)
     const get = await mcp('erasures_get', { id: queuedId })
-    expect(get.structuredContent).toEqual(expectedQueued())
+    expect(get.structuredContent).toEqual(READ(expectedQueued()))
     noMachinery(get)
   })
 

@@ -133,7 +133,9 @@ describe.each<JobKind>(['purge', 'erasure'])('the failure field of a %s', (kind)
       c.advance(3 * 3_600_000)
       const healthy = jobDriver(c.e, c.store, c.t, c.definitions)
       expect((await healthy.dispatch()).outcome).toBe('started')
-      await healthy.step()
+      // one key per call, so the step ends part-way: progress, not the end
+      await healthy.step({ maxKeys: 1 })
+      expect((await c.record()).status).not.toBe('done')
       expect(await failureOf(c)).toBeNull()
       expect(await c.record()).toMatchObject({ failures: 0, retry_at: null })
     })
@@ -162,7 +164,9 @@ describe.each<JobKind>(['purge', 'erasure'])('the failure field of a %s', (kind)
       expect(Object.keys(failure).sort()).toEqual(FAILURE_KEYS)
       expect(JOB_ERROR_CODES as readonly string[]).toContain(failure.code)
       expect(JSON.stringify(failure)).not.toMatch(/boom|orgs\/|@/)
-      // the claim's `.updated` event is on the record; none carries `failure`
+      // finished by a healthy run: the claim's and the finish's `.updated` events are on the record, and none carries `failure`
+      c.advance(3 * 3_600_000)
+      expect(await jobDriver(c.e, c.store, c.t, c.definitions).run()).toMatchObject({ outcome: 'done' })
       const events = await c.events()
       expect(events.length).toBeGreaterThan(0)
       for (const ev of events) {

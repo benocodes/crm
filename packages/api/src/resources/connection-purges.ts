@@ -3,6 +3,7 @@ import { definePreparedResource } from '../storage/definition.js'
 import { withColumnSorts } from '../storage/sorts.js'
 import { withColumnFilters } from '../storage/column-filters.js'
 import { CONNECTION_PROVIDERS } from '../vocabularies.js'
+import { jobFailureDerived, jobFailureSchema } from './job-failure.js'
 
 /** The names of a finished purge's counts ([[CHN857]] D18). The engine tallies them in `progress`; a name absent there is 0. */
 export const PURGE_COUNT_NAMES = [
@@ -45,13 +46,14 @@ const record = z.object({
   created_at: z.string(),
   updated_at: z.string().describe('When the status last changed.'),
   finished_at: z.string().nullable().describe('When the purge finished; null until done.'),
+  failure: jobFailureSchema,
 })
 export type ConnectionPurgeRecord = z.infer<typeof record>
 
 /**
  * The record of a mailbox purge ([[CHN857]] D18, [[CHN860]]): read-only here, under `connections:read`. Its writer is the purge runner
- * (`jobs/job-runner.ts`); the table's `progress`, lease and error columns are machinery, not fields of the record, so no read, filter, sort
- * or event carries them. D1 only.
+ * (`jobs/job-runner.ts`); the table's `progress` and lease columns are machinery, so no read, filter, sort
+ * or event carries them. Four facts of its error columns are the one derived field `failure` ([[CORE932]], `job-failure.ts`): read only, never in an event. D1 only.
  */
 export const connectionPurges = withColumnFilters(
   withColumnSorts(
@@ -68,6 +70,7 @@ export const connectionPurges = withColumnFilters(
         get: 'One mailbox purge; read it again to follow its status. Example: vibase connection-purges get <id>',
       },
       record,
+      derived: { failure: jobFailureDerived },
     }),
     [],
   ),

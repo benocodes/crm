@@ -319,8 +319,8 @@ test('7. Remove on C asks for the address; the row then reads Removing…, also 
   const c = rowOf('Disconnected mailboxes', MAILBOX_C)
   // The request dispatched the job to a Workflow, which may finish before the page is read: the row reads Removing… until then and Removed after, never a button.
   const removing = async () => {
-    await expect(c.getByText(/^(Removing…|Removed)$/)).toBeVisible()
-    if (await c.getByText('Removing…', { exact: true }).count()) await expect(c.getByText(TAKES_LONG)).toBeVisible()
+    // One retrying check over the row's text: a count() then an assertion races a Workflow that finishes between the two reads ([[CORE932]], 942.2).
+    await expect(c).toHaveText(new RegExp(`Removing…[\\s\\S]*${TAKES_LONG}|Removed`))
     await expect(c.getByRole('button')).toHaveCount(0)
   }
   await removing()
