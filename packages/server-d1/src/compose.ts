@@ -219,9 +219,9 @@ export interface D1WorkerEnv {
 }
 
 /**
- * [[CHN870]] P5 (868.16): what a purge request has spent of its invocation before the kick starts, in D1 queries on both databases (a batch is one) plus
- * outbound calls, with room to spare; `purge-kick.test.ts` measures the dearest request against it. The kick's call budget is what `CRON_TICK_BUDGET` (the
- * same per-invocation figure the tick spends) leaves after it.
+ * [[CHN870]] P5 (868.16): what a purge or erasure request has spent of its invocation before its after-commit dispatch starts, in D1 queries on both databases (a batch is one) plus
+ * outbound calls, with room to spare; `job-dispatch-request.test.ts` measures the dearest request against it. The dispatch's call budget is `CRON_TICK_BUDGET` (the
+ * same per-invocation figure the tick spends) less this figure, at least `JOB_DISPATCH_COST`.
  */
 export const PURGE_REQUEST_COST = 24
 
@@ -914,7 +914,7 @@ export function composeD1Worker(
       newId: deps.newId,
       objects: env.BODIES ? r2ObjectStore(env.BODIES) : undefined,
       executions: { transports: transportsFor(binding) },
-      // Without `BODIES` a purge would only fail in its objects phase and hold the lease ([[CHN868]] 868.4): not kicked.
+      // A dispatch is registered only with both `BODIES` and `JOBS`; otherwise the tick's skip line says why (941.5, [[CHN868]] 868.4).
       ...(env.BODIES && env.JOBS ? { jobDispatch: () => requestDispatch(binding) } : {}),
       ...(deps.operations ? { extraOperations: deps.operations } : {}),
       ...(deps.definitions ? { definitions: deps.definitions } : {}),
