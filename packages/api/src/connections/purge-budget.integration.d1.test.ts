@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { D1Binding } from '@vibase/storage'
 import { d1Binding, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
 import { LINK, openD1Engine, type Engine } from '../test/engines.js'
-import { dump } from '../test/purge-kit.js'
+import { all, dump } from '../test/purge-kit.js'
 import { purgeWorld, type PurgeWorld, type RunOver } from '../test/job-workflow-kit.js'
 import { runPurge } from './purge-engine.js'
 import { objectsCallCost } from '../jobs/job-runner.js'
@@ -101,7 +101,14 @@ const kept = async () => expect(await w.record()).toMatchObject({ lease_token: w
 /** A later step, with room, takes it from where it stopped to `done`, and the finish step writes the record. */
 const resumes = async () => {
   engine.after = null
-  for (let i = 0; i < 60; i++) if ((await w.step({ chunkSize: 2, maxKeys: KEYS })).outcome === 'done') break
+  let last: { outcome: string; phase: string } | undefined
+  for (let i = 0; i < 60; i++) {
+    last = await w.step({ chunkSize: 2, maxKeys: KEYS })
+    if (last.outcome === 'done') break
+    expect(last.outcome).toBe('more')
+  }
+  expect(last).toEqual({ outcome: 'done', phase: 'objects' })
+  expect(await all(e, 'select * from connection_purge_objects')).toEqual([])
   expect(await w.finish()).toEqual({ outcome: 'done' })
   expect(await w.record()).toMatchObject({ status: 'done' })
 }
