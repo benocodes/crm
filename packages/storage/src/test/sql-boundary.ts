@@ -342,9 +342,9 @@ export const ALLOW: AllowList = {
         'json_each and json_extract matching the blocked_senders entries inside a connection event before or after, and the set of removed addresses, in the D1-only erasure engine (CORE875 D31); no dialect branch',
     },
     'api/src/erasures/engine-plan.ts': {
-      count: 5,
+      count: 2,
       reason:
-        'json_each and json_extract over the JSON arrays on the erasures row (the person, kept and marked ids) and over the contact ids of a merge chain in the D1-only erasure engine (CORE875, CORE893); no dialect branch',
+        'json_each over the identity ids on the erasures row (the person) and over the contact ids of a merge chain in the D1-only erasure engine (CORE875, CORE893, CORE923); no dialect branch',
     },
     'api/src/custom/ddl.ts': {
       count: 3,

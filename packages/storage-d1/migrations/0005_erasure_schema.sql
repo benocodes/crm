@@ -1,8 +1,8 @@
 -- [[CORE875]] D17: the record of an erasure and its pending R2 keys; the delete guards on `contacts` and `identities`;
 -- FTS5 `secure-delete` on the five search indexes. Nothing writes the new tables or hard-deletes a contact yet (#878, #879).
 
--- One erasure of one person. `contact_id` has no foreign key: the engine hard-deletes the contact and the record stays. The shapes of `kept` and
--- `erased_from_review` entries are the operations' to check. The lease, `progress` and the last error are the engine's machinery.
+-- One erasure of one person. `contact_id` has no foreign key: the engine hard-deletes the contact and the record stays. The lease, `progress` and the
+-- last error are the engine's machinery.
 
 CREATE TABLE erasures (
   id TEXT PRIMARY KEY NOT NULL
@@ -12,8 +12,6 @@ CREATE TABLE erasures (
   contact_ids TEXT NOT NULL CONSTRAINT erasures_contact_ids CHECK (json_valid(contact_ids) AND json_type(contact_ids) = 'array' AND json_array_length(contact_ids) > 0),
   identity_ids TEXT NOT NULL CONSTRAINT erasures_identity_ids CHECK (json_valid(identity_ids) AND json_type(identity_ids) = 'array'),
   status TEXT NOT NULL CONSTRAINT erasures_status CHECK (status IN ('queued', 'done')),
-  kept TEXT NOT NULL DEFAULT '[]' CONSTRAINT erasures_kept CHECK (json_valid(kept) AND json_type(kept) = 'array'),
-  erased_from_review TEXT NOT NULL DEFAULT '[]' CONSTRAINT erasures_erased_from_review CHECK (json_valid(erased_from_review) AND json_type(erased_from_review) = 'array'),
   progress TEXT NOT NULL DEFAULT '{}' CONSTRAINT erasures_progress CHECK (json_valid(progress) AND json_type(progress) = 'object'),
   lease_until TEXT CONSTRAINT erasures_lease_until_timestamp CHECK (lease_until IS NULL OR (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', lease_until) = lease_until, 0))),
   lease_token TEXT,

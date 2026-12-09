@@ -394,14 +394,12 @@ export const CATALOG: Catalog = {
     },
     erasures: {
       label: 'Erasures',
-      description: `One erasure of one person's data, under /meta/v1: which contact and identity ids went, what the owner kept or marked for erasure, who asked and when it finished. Ids only, never a name, address or content. Read-only; an erasure record is never deleted. At most one unfinished erasure per contact. ${OUT_OF_REACH} ${LEFT_TO_YOU}`,
+      description: `One erasure of one person's data, under /meta/v1: which contact and identity ids went, who asked and when it finished. Ids only, never a name, address or content. Read-only; an erasure record is never deleted. At most one unfinished erasure per contact. ${OUT_OF_REACH} ${LEFT_TO_YOU}`,
       columns: {
         contact_id: 'The contact the erasure was asked for; internal, never returned (it is the first of contact_ids).',
         contact_ids: 'The ids of the person’s contacts: the one asked for first, then every contact merged into it.',
         identity_ids: 'The ids of the person’s identities.',
         status: 'queued until the work is finished, done once it is.',
-        kept: 'What the owner chose to keep, as {type, id} entries.',
-        erased_from_review: 'What the owner marked for erasure from the review list, as {type, id} entries.',
         progress: 'The running state of the erasure; internal, never returned.',
         lease_until: "When the current run's lease lapses; internal, never returned.",
         lease_token: 'Identifies the run holding the lease; internal, never returned.',

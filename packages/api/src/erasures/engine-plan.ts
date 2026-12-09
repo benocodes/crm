@@ -1,8 +1,9 @@
-// [[CORE878]], [[CORE893]] ([[CORE875]] D4, D5, D9, D16): what the erasure engine reads to know what is left to do. Reads only; every write is `engine.ts`'s.
+// [[CORE878]], [[CORE893]], [[CORE923]] ([[CORE875]] D4, D5, D16 as amended by 921.10): what the erasure engine reads to know what is left to do. Reads only; every write is `engine.ts`'s.
 //
 // The rules of chunk (2) are the classifier's own (`classify.ts`, P2): D4's required-reference closure, D5's one judgement over its uncut sets, with the
 // team as it stood when the erasure was asked for (878.16). What the engine itself removed is read back from the live links whose record is gone, not
-// remembered ([[CORE879]]: `progress` is bounded), so a record that pointed at something already gone is still judged as it was.
+// remembered ([[CORE879]]: `progress` is bounded), so a record that pointed at something already gone is still judged as it was. The rules alone decide:
+// nothing is kept or erased by id (921.10).
 import { sql, type Expression, type SqlBool } from 'kysely'
 import {
   defineOperation,
@@ -45,7 +46,7 @@ import {
 } from './classify.js'
 
 /**
- * The most conversations, marked messages, records, rows or kept interactions one chunk takes. Every set travels as ONE JSON parameter, which D1 limits to 2 MB.
+ * The most conversations, records, rows or kept interactions one chunk takes. Every set travels as ONE JSON parameter, which D1 limits to 2 MB.
  */
 export const ERASURE_CHUNK_SIZE = 10
 /**
@@ -59,27 +60,17 @@ export const ERASURE_CHUNK_MESSAGES = 25
  */
 export const ERASURE_CHUNK_REFERRERS = 100
 
-/** The most ids `progress.held` keeps ([[CORE879]]). */
-export const ERASURE_HELD_MAX = 1000
 /** `erasures.progress` as stored is never longer than this, whatever the erasure's size ([[CORE879]]). */
 export const ERASURE_PROGRESS_MAX_CHARS = 40_000
 
 /**
- * What the engine has done that the rows no longer say. A fixed set of flags, two counts and `held`, so it stays under `ERASURE_PROGRESS_MAX_CHARS`.
+ * What the engine has done that the rows no longer say. A fixed set of flags and two counts, so it stays under `ERASURE_PROGRESS_MAX_CHARS`.
  */
 export interface Progress {
-  conversations_done?: boolean
   /** From here D5 records are not judged again: what the engine writes next could make a kept one look unlinked. */
   records_done?: boolean
   /** Records that had a live link were removed: the links left naming them are still to soft-delete (`unlinked`). */
   links_pending?: boolean
-  /**
-   * The threads, interactions and files a marked message took that had a live link: unlike what a whole conversation takes (878.17), D5 does not count
-   * them as erased records. Kept until `records_done`, at most `ERASURE_HELD_MAX`.
-   */
-  held?: string[]
-  /** There were more than `ERASURE_HELD_MAX`: D5 counts no missing thread, interaction or file as an erased record, which only keeps more. */
-  held_all?: boolean
   /** [[CHN864]] P5, [[CORE875]] D24: what the erasure adds to the purge mark; raised in the unit that records the keys. */
   messages_removed?: number
   files_removed?: number
@@ -93,9 +84,6 @@ export interface Erasure {
   progressText: string
   identityIds: string[]
   contactIds: string[]
-  kept: RecordRef[]
-  /** `erased_from_review`. */
-  marked: RecordRef[]
   createdBy: string
   foreignKeys: ForeignKeyRow[]
 }
@@ -103,7 +91,7 @@ export interface Erasure {
 export const idsOf = (rows: readonly { id: string }[]) => rows.map((r) => r.id)
 export const unique = <T>(values: readonly T[]) => [...new Set(values)]
 const idOf = (record: string) => record.slice(record.indexOf(':') + 1)
-/** What a conversation or a message takes with it. D5 judges none of these. */
+/** What a conversation takes with it. D5 judges none of these. */
 const CAPTURED = ['threads', 'interactions', 'files']
 export const sortedRefs = (records: readonly RecordRef[]) =>
   [...records].sort((a, b) => (key(a.type, a.id) < key(b.type, b.id) ? -1 : 1))
@@ -117,24 +105,13 @@ export function head(erasureId: string): PreparedOperation<Erasure | null> {
       erasure: readMaybe(
         qc.db
           .selectFrom('erasures')
-          .select([
-            'status',
-            'progress',
-            'identity_ids',
-            'contact_ids',
-            'kept',
-            'erased_from_review',
-            'created_by',
-            'id',
-          ])
+          .select(['status', 'progress', 'identity_ids', 'contact_ids', 'created_by', 'id'])
           .where('erasures.id', '=', erasureId),
       ),
       foreign_keys: readAll(foreignKeysQuery(qc.db)),
     }),
     build: (found) => {
       const row = found.maybe('erasure') as Row | null
-      const refs = (text: unknown): RecordRef[] =>
-        (JSON.parse(text as string) as RecordRef[]).map(({ type, id }) => ({ type, id }))
       const erasure: Erasure | null = row && {
         id: erasureId,
         status: row.status as string,
@@ -142,8 +119,6 @@ export function head(erasureId: string): PreparedOperation<Erasure | null> {
         progressText: row.progress as string,
         identityIds: JSON.parse(row.identity_ids as string) as string[],
         contactIds: JSON.parse(row.contact_ids as string) as string[],
-        kept: refs(row.kept),
-        marked: refs(row.erased_from_review),
         createdBy: row.created_by as string,
         foreignKeys: rowsOf<ForeignKeyRow>(found, 'foreign_keys'),
       }
@@ -157,11 +132,6 @@ export function head(erasureId: string): PreparedOperation<Erasure | null> {
 /** The person's identities: the row's `identity_ids`. */
 const person = (erasureId: string) =>
   sql<string>`(select "value" from "erasures", json_each("erasures"."identity_ids") where "erasures"."id" = ${erasureId})`
-
-/** The ids of one record type the owner kept, or marked for erasure from the review list. */
-const marked = (erasureId: string, column: 'kept' | 'erased_from_review', type: string) =>
-  sql<string>`(select json_extract("value", '$.id') from "erasures", json_each(${sql.ref(`erasures.${column}`)})
-    where "erasures"."id" = ${erasureId} and json_extract("value", '$.type') = ${type})`
 
 /**
  * Someone from outside takes part in an interaction `where` matches (over `i`, the interaction): not the person, and not the team as it stood when the
@@ -181,49 +151,25 @@ const theirs = (qc: QueryContext, erasureId: string) =>
     .innerJoin('interactions', 'interactions.id', 'interaction_participants.interaction_id')
     .where(sql<SqlBool>`"interaction_participants"."identity_id" in ${person(erasureId)}`)
 
-/** D5, rule (B): the threads the person takes part in, only with the team, that the owner did not keep. Selection and judgement are this one query. */
+/** D5, rule (B): the threads the person takes part in, only with the team. Selection and judgement are this one query. */
 export const conversations = (qc: QueryContext, erasureId: string) =>
   theirs(qc, erasureId)
     .select('interactions.thread_id as id')
     .distinct()
     .where('interactions.message_id', 'is not', null)
-    .where(sql<SqlBool>`"interactions"."thread_id" not in ${marked(erasureId, 'kept', 'threads')}`)
     .where(sql<SqlBool>`not ${outsider(erasureId, sql`"i"."thread_id" = "interactions"."thread_id"`)}`)
 
-/** The messages marked for erasure that are still there. One in a kept thread stays: a kept thread is untouched. */
-export const markedMessages = (qc: QueryContext, erasureId: string) =>
-  qc.db
-    .selectFrom('messages')
-    .select(['messages.id', 'messages.thread_id'])
-    .where(sql<SqlBool>`"messages"."id" in ${marked(erasureId, 'erased_from_review', 'messages')}`)
-    .where(sql<SqlBool>`"messages"."thread_id" not in ${marked(erasureId, 'kept', 'threads')}`)
-
-/**
- * D5: the logged interactions only between the person and the team, neither kept nor marked (those are removed with the review items), told from captured
- * ones as the classifier tells them (878.19), live or soft-deleted.
- */
+/** D5: the logged interactions only between the person and the team, told from captured ones as the classifier tells them (878.19), live or soft-deleted. */
 export const loggedOnlyTheirs = (qc: QueryContext, erasureId: string) =>
   theirs(qc, erasureId)
     .select('interactions.id')
     .distinct()
     .where('interactions.message_id', 'is', null)
-    .where(sql<SqlBool>`"interactions"."id" not in ${marked(erasureId, 'kept', 'interactions')}`)
-    .where(sql<SqlBool>`"interactions"."id" not in ${marked(erasureId, 'erased_from_review', 'interactions')}`)
     .where(sql<SqlBool>`not ${outsider(erasureId, sql`"i"."id" = "interactions"."id"`)}`)
-
-/** D9: the logged interactions marked for erasure that are still there, and not kept. */
-const markedLogged = (qc: QueryContext, erasureId: string) =>
-  theirs(qc, erasureId)
-    .select('interactions.id')
-    .distinct()
-    .where('interactions.message_id', 'is', null)
-    .where(sql<SqlBool>`"interactions"."id" in ${marked(erasureId, 'erased_from_review', 'interactions')}`)
-    .where(sql<SqlBool>`"interactions"."id" not in ${marked(erasureId, 'kept', 'interactions')}`)
 
 /**
  * D7: the interactions the erasure keeps that still name the person. A captured one, one of a message (878.19, as the classifier tells them apart), is
- * kept once the conversations are gone. A logged one is kept when the owner kept it, or it is with others and not marked for erasure; the rest are
- * chunk (2)'s to remove.
+ * kept once the conversations are gone. A logged one is kept when it is with others; the rest are chunk (2)'s to remove.
  */
 export const keptInteractions = (qc: QueryContext, erasureId: string) =>
   theirs(qc, erasureId)
@@ -231,9 +177,7 @@ export const keptInteractions = (qc: QueryContext, erasureId: string) =>
     .distinct()
     .where(
       sql<SqlBool>`("interactions"."message_id" is not null
-        or "interactions"."id" in ${marked(erasureId, 'kept', 'interactions')}
-        or ("interactions"."id" not in ${marked(erasureId, 'erased_from_review', 'interactions')}
-          and ${outsider(erasureId, sql`"i"."id" = "interactions"."id"`)}))`,
+        or ${outsider(erasureId, sql`"i"."id" = "interactions"."id"`)})`,
     )
 
 /** The messages of the thread `thread` names: what a chunk that takes or reads it holds (878.18). */
@@ -324,25 +268,21 @@ type Dangling = { a_type: string; a_id: string; b_type: string; b_id: string; a_
 
 /**
  * The removed records that are still erased records to D5 (878.17), by the live links naming them: what whole conversations and logged interactions
- * took, and D4's records. Not what a marked message took (`held`), and not a note, task or custom record D5 removed: those never were.
+ * took, and D4's records. Every captured row the run removes was erased by rule, so none is an exception (921.10). Not a note, task or custom record
+ * D5 removed: those never were.
  */
-function removedTargets(e: Erasure, defs: ErasureDefinitions, links: readonly Dangling[]): string[] {
-  const held = new Set(e.progress.held ?? [])
+function removedTargets(defs: ErasureDefinitions, links: readonly Dangling[]): string[] {
   const d4 = new Set(requiredTables(defs))
-  const counts = (type: string, id: string) =>
-    CAPTURED.includes(type) ? !e.progress.held_all && !held.has(id) : d4.has(type)
+  const counts = (type: string) => CAPTURED.includes(type) || d4.has(type)
   return unique(
     links.flatMap((l) => [
-      ...(l.a_gone && counts(l.a_type, l.a_id) ? [key(l.a_type, l.a_id)] : []),
-      ...(l.b_gone && counts(l.b_type, l.b_id) ? [key(l.b_type, l.b_id)] : []),
+      ...(l.a_gone && counts(l.a_type) ? [key(l.a_type, l.a_id)] : []),
+      ...(l.b_gone && counts(l.b_type) ? [key(l.b_type, l.b_id)] : []),
     ]),
   )
 }
 
 // ---- what is left -----------------------------------------------------------------------------------
-
-/** The types `erased_from_review` can name besides messages, which chunk (1) takes: the records chunk (2) removes. */
-const markedTypes = (defs: ErasureDefinitions) => ['notes', 'tasks', ...defs.definitions.map((d) => String(d.table))]
 
 /** Everything each chunk would select, in one batch. */
 export function selections(e: Erasure, defs: ErasureDefinitions, size: number): PreparedOperation<Found> {
@@ -353,10 +293,8 @@ export function selections(e: Erasure, defs: ErasureDefinitions, size: number): 
     reads: (qc) => {
       const reads: Record<string, Read> = {
         conversations: readAll(conversations(qc, e.id).select(messagesIn('interactions.thread_id')).limit(size)),
-        messages: readAll(markedMessages(qc, e.id).select(messagesIn('messages.thread_id')).limit(size)),
         ...requiredRecords(qc, defs, e.contactIds),
         logged: readAll(loggedOnlyTheirs(qc, e.id)),
-        marked_interactions: readAll(markedLogged(qc, e.id)),
         interactions: readAll(keptInteractions(qc, e.id).limit(size)),
         blocked: readAll(blockedSenders(qc, e).select('blocked_senders.id').limit(size)),
         requests: readAll(
@@ -402,16 +340,6 @@ export function selections(e: Erasure, defs: ErasureDefinitions, size: number): 
       if (e.progress.links_pending) {
         const links = dangling(qc, defs)
         reads.dangling = readAll(e.progress.records_done ? links.limit(size + 1) : links)
-      }
-      for (const type of markedTypes(defs)) {
-        const ids = e.marked.filter((r) => r.type === type).map((r) => r.id)
-        if (ids.length === 0) continue
-        reads[`marked_${type}`] = readAll(
-          qc.db
-            .selectFrom(type as 'tasks')
-            .select(`${type}.id` as 'tasks.id')
-            .where(among(qc, type, 'id', ids)),
-        )
       }
       for (const [table, columns] of contactColumns(defs, true))
         reads[`refs_${table}`] = readAll(
@@ -554,7 +482,7 @@ export async function judgeRecordsLeft(
   const always = new Set([...e.contactIds.map((id) => key('contacts', id)), ...required.map((r) => key(r.type, r.id))])
   const gone =
     e.progress.links_pending && !e.progress.records_done
-      ? removedTargets(e, defs, rowsOf<Dangling>(found, 'dangling'))
+      ? removedTargets(defs, rowsOf<Dangling>(found, 'dangling'))
       : []
   const targets = new Set<string>([
     ...always,
@@ -588,10 +516,7 @@ export async function judgeRecordsLeft(
         )
   const links = around ? rowsOf<LinkRow>(around, 'links') : []
   const referring = around ? rowsOf<RecordRow>(around, 'referring') : []
-  const excluded = new Set([...e.kept, ...e.marked].map((r) => key(r.type, r.id)))
-  const d5Records = unlessKeptRecords(candidates, links, referring, references, always, targets).records.filter(
-    (r) => !excluded.has(key(r.type, r.id)),
-  )
+  const d5Records = unlessKeptRecords(candidates, links, referring, references, always, targets).records
   const d5 = new Set(d5Records.map((r) => key(r.type, r.id)))
   const set = [...d5Records, ...required, ...logged.map((id) => ({ type: 'interactions', id }))]
   const chunk = chooseChunk(
@@ -602,69 +527,4 @@ export async function judgeRecordsLeft(
     size,
   )
   return { required, logged, tables, referencing, candidates, links, referring, chunk, d5 }
-}
-
-/**
- * D9: the notes, tasks, custom records and logged interactions marked for erasure and still there, once D4's and D5's are gone: those no row the erasure
- * keeps refers to (a task or custom record otherwise stays), a referrer before what it refers to.
- */
-export async function judgeMarkedLeft(
-  read: Reader,
-  e: Erasure,
-  defs: ErasureDefinitions,
-  found: Found,
-  size: number,
-): Promise<Judged> {
-  const referencing = recordTables(e.foreignKeys, defs)
-  const references = referencesOf(referencing)
-  const kept = new Set(e.kept.map((r) => key(r.type, r.id)))
-  const set = [...markedTypes(defs), 'interactions'].flatMap((type) =>
-    idsOf(rowsOf<{ id: string }>(found, `marked_${type}`))
-      .map((id) => ({ type, id }))
-      .filter((r) => !kept.has(key(r.type, r.id))),
-  )
-  const around =
-    set.length === 0
-      ? undefined
-      : await read(
-          batch('erasure.marked_references', (qc) =>
-            referringRecords(
-              qc,
-              referencing,
-              set.map((r) => r.id),
-            ),
-          ),
-        )
-  const referring = around ? rowsOf<RecordRow>(around, 'referring') : []
-  const listed = new Set(set.map((r) => key(r.type, r.id)))
-  const gone = new Set([...listed, ...e.contactIds.map((id) => key('contacts', id))])
-  const surviving = new Set<string>()
-  // A marked record that stays keeps what it refers to.
-  for (let grew = true; grew; ) {
-    grew = false
-    for (const row of referring) {
-      const from = key(row.type, row.id)
-      if (gone.has(from) && !surviving.has(from)) continue
-      const values = referenceValues(row)
-      references.get(row.type)!.forEach((reference, i) => {
-        const target = values[i] ? key(reference.target, values[i]!) : ''
-        if (!listed.has(target) || surviving.has(target)) return
-        surviving.add(target)
-        grew = true
-      })
-    }
-  }
-  const removable = set.filter((r) => !surviving.has(key(r.type, r.id)))
-  const chunk = chooseChunk(removable, referring, references, () => true, size)
-  return {
-    required: sortedRefs(rowsOf<RecordRef>(found, 'required').map(({ type, id }) => ({ type, id }))),
-    logged: idsOf(rowsOf<{ id: string }>(found, 'logged')).sort(),
-    tables: judgedTables(defs, references),
-    referencing,
-    candidates: [],
-    links: [],
-    referring,
-    chunk,
-    d5: new Set(),
-  }
 }

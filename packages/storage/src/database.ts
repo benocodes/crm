@@ -555,8 +555,6 @@ export interface ErasuresTable {
   contact_ids: JsonValue
   identity_ids: JsonValue
   status: 'queued' | 'done'
-  kept: ColumnType<unknown, string | undefined, string>
-  erased_from_review: ColumnType<unknown, string | undefined, string>
   progress: ColumnType<unknown, string | undefined, string>
   lease_until: NullableTimestamp
   lease_token: string | null
@@ -699,8 +697,6 @@ export const COLUMN_KINDS = {
     contact_ids: 'json',
     identity_ids: 'json',
     status: 'text',
-    kept: 'json',
-    erased_from_review: 'json',
     progress: 'json',
     lease_until: 'timestamp',
     lease_token: 'text',

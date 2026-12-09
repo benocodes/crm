@@ -228,9 +228,6 @@ function requestUnit(env: PreparedEnv, definitions: ErasureDefinitions, contactI
     contact_ids: [contactId, ...ids(person.contacts).filter((c) => c !== contactId)],
     identity_ids: ids(person.identities),
     status: 'queued',
-    // 921.36: nothing is kept or marked by id; both go with their columns in [[CORE923]].
-    kept: [],
-    erased_from_review: [],
     created_by: env.actor.id,
     created_at: at,
     updated_at: at,
@@ -297,8 +294,6 @@ function requestUnit(env: PreparedEnv, definitions: ErasureDefinitions, contactI
               contact_ids: JSON.stringify(record.contact_ids),
               identity_ids: JSON.stringify(record.identity_ids),
               status: record.status,
-              kept: JSON.stringify(record.kept),
-              erased_from_review: JSON.stringify(record.erased_from_review),
               created_by: record.created_by,
               created_at: at,
               updated_at: at,

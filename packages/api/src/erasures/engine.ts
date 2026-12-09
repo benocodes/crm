@@ -1,11 +1,10 @@
-// [[CORE878]], [[CORE893]] ([[CORE875]] D4, D5, D7, D9, D14 to D16): the erasure engine. DESTRUCTIVE and irreversible.
+// [[CORE878]], [[CORE893]], [[CORE923]] ([[CORE875]] D4, D5, D7, D14 to D16 as amended by 921.10): the erasure engine. DESTRUCTIVE and irreversible.
 // Its one caller is the job runner (`jobs/job-runner.ts`, pinned by `job-runner-callers.test.ts`); `erasures.create` (`request.ts`) queues the record. Given a
 // queued `erasures` row, as the request unit leaves it (the person's contacts and identities soft-deleted), `runErasure` works in D16's order, in
-// bounded chunks:
-//   1. `conversations`: removes whole every captured thread only between the person and the team (D5) that the row's `kept` does not name;
-//      `messages`: then every message of `erased_from_review`, and its thread when it empties;
+// bounded chunks, by the rules alone (nothing is kept or erased by id, 921.10):
+//   1. `conversations`: removes whole every captured thread only between the person and the team (D5);
 //   2. `records`: removes D4's custom records, the logged interactions only theirs and D5's notes, tasks and custom records, then closes D5's judgement;
-//      `listed`: then what `erased_from_review` names of those kinds (D9); `unlinked`: then soft-deletes every live link to what is gone;
+//      `unlinked`: then soft-deletes every live link to what is gone;
 //   3. `interactions`: takes the person's participant rows out of every interaction the erasure keeps, scrubs that interaction's events and writes one
 //      new `interaction.updated` (D7). It never deletes an interaction;
 //   4. `references`: removes the blocked-sender rows holding an address of the person's, scrubs the events of their mailboxes that listed one and writes
@@ -14,10 +13,9 @@
 // Then `runErasureObjects` deletes the R2 objects the chunks recorded.
 //
 // Every chunk reads what is left and judges it (`engine-plan.ts`), so a repeat or a resume is harmless and drift that adds work to an earlier step sends
-// the run back to it. What is gone is read back from the live links that still name it, not listed. What is not re-derivable lives in `progress`, which
-// stays under `ERASURE_PROGRESS_MAX_CHARS`: removing a marked message can leave its thread only between the person and the team, which would then be
-// taken whole (`conversations_done`), and what it took is not an erased record to D5 (`held`); soft-deleting a link or removing a marked record can make
-// a kept record look unlinked, so D5 is judged only until `records_done`. `progress` is the only column of the row the engine writes (878.2); status,
+// the run back to it. What is gone is read back from the live links that still name it, not listed: every captured row the run removes was erased by
+// rule, so a link to a missing one points at an erased record. What is not re-derivable lives in `progress`, which stays under
+// `ERASURE_PROGRESS_MAX_CHARS`: soft-deleting a link can make a kept record look unlinked, so D5 is judged only until `records_done`. `progress` is the only column of the row the engine writes (878.2); status,
 // events of the record and the lease are the runner's.
 //
 // A chunk's reads and its commit are two batches, so each unit begins with its guards: what it judged by is unchanged since the read. A failed guard
@@ -85,7 +83,6 @@ import {
 import {
   ERASURE_CHUNK_MESSAGES,
   ERASURE_CHUNK_SIZE,
-  ERASURE_HELD_MAX,
   among,
   blockedSenders,
   contactColumns,
@@ -94,12 +91,10 @@ import {
   deleteLayers,
   head,
   idsOf,
-  judgeMarkedLeft,
   judgeRecordsLeft,
   keptInteractions,
   liveLinks,
   loggedOnlyTheirs,
-  markedMessages,
   requiredColumn,
   selections,
   unique,
@@ -113,16 +108,13 @@ export {
   ERASURE_CHUNK_MESSAGES,
   ERASURE_CHUNK_REFERRERS,
   ERASURE_CHUNK_SIZE,
-  ERASURE_HELD_MAX,
   ERASURE_PROGRESS_MAX_CHARS,
 } from './engine-plan.js'
 
 /** D16's phases, in order: where the engine stopped is the phase the next chunk would work in, or `rows_done` when nothing is left. */
 export const ERASURE_PHASES = [
   'conversations',
-  'messages',
   'records',
-  'listed',
   'unlinked',
   'interactions',
   'references',
@@ -231,18 +223,6 @@ interface Links extends LinkRow {
   id: string
 }
 
-/**
- * Adds what a marked message took and a link still names. Past `ERASURE_HELD_MAX` the ids are dropped for `held_all` ([[CORE879]]), so the value does
- * not grow with the erasure.
- */
-function holding(progress: Progress, ids: readonly string[]): Progress {
-  if (progress.held_all) return progress
-  const held = unique([...(progress.held ?? []), ...ids])
-  if (held.length <= ERASURE_HELD_MAX) return { ...progress, held }
-  const { held: _dropped, ...rest } = progress
-  return { ...rest, held_all: true }
-}
-
 /** The associations with one of these ids at either end, live or not, and the guard's text of each: which they are and whether each is live. */
 const allLinks = (qc: QueryContext, ids: readonly string[]) =>
   qc.db
@@ -266,7 +246,7 @@ const linkSet = (qc: QueryContext, ids: readonly string[]) =>
 
 const identityFingerprint = sql<string>`json_array("identities"."id", "identities"."own", "identities"."contact_id", "identities"."updated_at")`
 
-// ---- chunk (1): conversations and marked messages -------------------------------------------------------
+// ---- chunk (1): conversations ---------------------------------------------------------------------------
 
 interface MessageRow {
   id: string
@@ -275,15 +255,10 @@ interface MessageRow {
 }
 
 /**
- * Takes the messages of `threads`: all of them for the conversations still only between the person and the team, or, with `only`, those marked
- * messages, a thread going when none of its messages stays. Everything of a thread is read, and guarded, whatever is taken from it.
+ * Takes whole the threads of `threads` still only between the person and the team, every message, interaction and file of each. Everything of a thread
+ * is read, and guarded, whether it is taken or not.
  */
-function conversationChunk(
-  env: InternalEnv,
-  erasureId: string,
-  threads: readonly string[],
-  only: readonly string[] | null,
-): PreparedOperation<void> {
+function conversationChunk(env: InternalEnv, erasureId: string, threads: readonly string[]): PreparedOperation<void> {
   const messagesOf = (qc: QueryContext) =>
     qc.db.selectFrom('messages').where(memberOf(qc, 'messages', 'thread_id', threads))
   const interactionsOf = (qc: QueryContext) =>
@@ -338,11 +313,7 @@ function conversationChunk(
     mutates: true,
     reads: (qc) => ({
       erasure: readMaybe(erasureRow(qc, erasureId)),
-      judged: readAll(
-        only === null
-          ? conversations(qc, erasureId).where(memberOf(qc, 'interactions', 'thread_id', threads))
-          : markedMessages(qc, erasureId).where(memberOf(qc, 'messages', 'id', only)),
-      ),
+      judged: readAll(conversations(qc, erasureId).where(memberOf(qc, 'interactions', 'thread_id', threads))),
       messages: readAll(messagesOf(qc).select(['messages.id', 'messages.thread_id', 'messages.content_key'])),
       messageSet: readAll(messageSet(qc)),
       interactions: readAll(
@@ -417,13 +388,11 @@ function conversationChunk(
       const at = env.now.toISOString()
       const erasure = found.maybe('erasure')!
       const messages = rowsOf<MessageRow>(found, 'messages')
-      const judged = new Set(idsOf(rowsOf(found, 'judged')))
-      const taken = messages.filter((m) => judged.has(only === null ? m.thread_id : m.id))
+      // A thread goes whole, with every message of it.
+      const gone = new Set(idsOf(rowsOf(found, 'judged')))
+      const taken = messages.filter((m) => gone.has(m.thread_id))
       const takenIds = new Set(idsOf(taken))
-      // A thread goes when none of its messages stays.
-      const staying = new Set(messages.filter((m) => !takenIds.has(m.id)).map((m) => m.thread_id))
-      const goneThreads = unique(taken.map((m) => m.thread_id)).filter((t) => !staying.has(t))
-      const gone = new Set(goneThreads)
+      const goneThreads = unique(taken.map((m) => m.thread_id))
       const ofTaken = <T extends { message_id: string }>(key: string) =>
         rowsOf<T>(found, key).filter((r) => takenIds.has(r.message_id))
       const goneInteractions = idsOf(
@@ -490,15 +459,13 @@ function conversationChunk(
           .flatMap((l) => [l.a_id, l.b_id]),
       )
       const linked = removed.filter((r) => named.has(r.id)).map((r) => r.id)
-      let next: Progress = {
+      // A whole conversation stays an erased record to D5 (878.17): the links naming what it took are left for `unlinked`.
+      const next: Progress = {
         ...progress,
         messages_removed: (progress.messages_removed ?? 0) + rows.messages.length,
         files_removed: (progress.files_removed ?? 0) + rows.files.length,
         ...(linked.length > 0 ? { links_pending: true } : {}),
       }
-      // From the first marked message on, no thread is judged again: what is left of one may name nobody but the person and the team. A whole
-      // conversation stays an erased record to D5 (878.17); what a marked message takes does not.
-      if (only !== null) next = { ...(linked.length > 0 ? holding(next, linked) : next), conversations_done: true }
       const recordKeys = (keys: readonly { key: string; sha256?: string }[], kind: 'message_prefix' | 'blob') =>
         step(
           qc.db
@@ -757,8 +724,8 @@ function recordChunk(
   erasure: Erasure,
   defs: ErasureDefinitions,
   judged: Judged,
-  operation: 'erasure.records' | 'erasure.listed',
 ): PreparedOperation<void> {
+  const operation = 'erasure.records'
   const { chunk, d5, referencing } = judged
   const chunkIds = chunk.map((r) => r.id)
   const inChunk = new Set(chunkIds)
@@ -980,8 +947,7 @@ function recordChunk(
 
 /** From here D5 records are not judged again: what follows may take a kept record's last other link or referrer. */
 function closeRecords(erasure: Erasure): PreparedOperation<void> {
-  // D5 is not judged again, so what it needed of marked messages goes.
-  const { held: _held, held_all: _heldAll, ...progress } = erasure.progress
+  const progress = erasure.progress
   return defineOperation<void>({
     name: 'erasure.records_done',
     mutates: true,
@@ -1389,24 +1355,14 @@ async function next(
   const found: Found = await read(selections(erasure, defs, size))
   const rows = <T = { id: string }>(name: string) => rowsOf<T>(found, name)
 
-  const whole = erasure.progress.conversations_done ? [] : rows<{ id: string; size: number }>('conversations')
+  const whole = rows<{ id: string; size: number }>('conversations')
   if (whole.length > 0) {
     const threads = capped(whole.map((t) => ({ thread: t.id, size: t.size })))
-    return { phase: 'conversations', run: (env) => conversationChunk(env, erasureId, threads, null) }
-  }
-  const messages = rows<{ id: string; thread_id: string; size: number }>('messages')
-  if (messages.length > 0) {
-    // Marked messages of a thread not taken are not among those read, so the whole list goes with the capped threads.
-    const threads = capped(messages.map((m) => ({ thread: m.thread_id, size: m.size })))
-    return { phase: 'messages', run: (env) => conversationChunk(env, erasureId, threads, idsOf(messages)) }
+    return { phase: 'conversations', run: (env) => conversationChunk(env, erasureId, threads) }
   }
   const records = await judgeRecordsLeft(read, erasure, defs, found, size)
-  if (records.chunk.length > 0)
-    return { phase: 'records', run: (env) => recordChunk(env, erasure, defs, records, 'erasure.records') }
+  if (records.chunk.length > 0) return { phase: 'records', run: (env) => recordChunk(env, erasure, defs, records) }
   if (!erasure.progress.records_done) return { phase: 'records', run: () => closeRecords(erasure) }
-  const listed = await judgeMarkedLeft(read, erasure, defs, found, size)
-  if (listed.chunk.length > 0)
-    return { phase: 'listed', run: (env) => recordChunk(env, erasure, defs, listed, 'erasure.listed') }
   const dangling = erasure.progress.links_pending ? idsOf(rows('dangling')) : []
   if (dangling.length > 0) {
     const last = dangling.length <= size ? erasure : undefined

@@ -5434,7 +5434,7 @@ export interface paths {
         };
         /**
          * List erasures
-         * @description Erasures of a person's data: which contact and identity ids went, what was kept or marked for erasure, who asked and whether it has finished (queued, done). Ids only, so a copy of the CRM kept elsewhere can erase its own by id. Filter by status. Example: vibase erasures list --status eq.done. Out of reach of an erasure: D1 Time Travel can restore the database to a point before it until its retention lapses (up to 30 days on Workers Paid, 7 on Free), and a restore to before an erasure brings the person back and loses the record of it, so it has to be repeated. The mailbox at Google, agents’ own stores and webhook payloads already delivered are untouched. R2 keeps no versions (the buckets Vibase uses turn none on). A removed row’s bytes may stay in free database pages until reused. Left to you: kept records may still mention the person, and Vibase does not search free text for them, so find and remove mentions of them yourself (in notes, tasks, deals, companies, custom fields and the text of kept messages). Delete the person’s data in Gmail and in every other system that feeds Vibase or holds a copy. Mail left in Gmail can be captured again by a later sync or reconnect, and new mail with them is captured as anyone’s. An opt-out on the contact (do not contact) and a blocked-sender entry for their address are erased with them, so they no longer stop mail or sends. A custom record that requires the person’s contact (a required reference, at any depth) is erased with them, and the preview counts them by type.
+         * @description Erasures of a person's data: which contact and identity ids went, who asked and whether it has finished (queued, done). Ids only, so a copy of the CRM kept elsewhere can erase its own by id. Filter by status. Example: vibase erasures list --status eq.done. Out of reach of an erasure: D1 Time Travel can restore the database to a point before it until its retention lapses (up to 30 days on Workers Paid, 7 on Free), and a restore to before an erasure brings the person back and loses the record of it, so it has to be repeated. The mailbox at Google, agents’ own stores and webhook payloads already delivered are untouched. R2 keeps no versions (the buckets Vibase uses turn none on). A removed row’s bytes may stay in free database pages until reused. Left to you: kept records may still mention the person, and Vibase does not search free text for them, so find and remove mentions of them yourself (in notes, tasks, deals, companies, custom fields and the text of kept messages). Delete the person’s data in Gmail and in every other system that feeds Vibase or holds a copy. Mail left in Gmail can be captured again by a later sync or reconnect, and new mail with them is captured as anyone’s. An opt-out on the contact (do not contact) and a blocked-sender entry for their address are erased with them, so they no longer stop mail or sends. A custom record that requires the person’s contact (a required reference, at any depth) is erased with them, and the preview counts them by type.
          */
         get: operations["erasures.list"];
         put?: never;
@@ -7011,20 +7011,6 @@ export interface operations {
                              * @enum {string}
                              */
                             status: "queued" | "done";
-                            /** @description What the owner chose to keep. */
-                            kept: {
-                                /** @description The record type, as the preview names it: contacts, threads, notes, a custom object and so on. */
-                                type: string;
-                                /** Format: uuid */
-                                id: string;
-                            }[];
-                            /** @description What the owner marked for erasure from the review list. */
-                            erased_from_review: {
-                                /** @description The record type, as the preview names it: contacts, threads, notes, a custom object and so on. */
-                                type: string;
-                                /** Format: uuid */
-                                id: string;
-                            }[];
                             /**
                              * Format: uuid
                              * @description The person who asked for the erasure.
@@ -7091,20 +7077,6 @@ export interface operations {
                          * @enum {string}
                          */
                         status: "queued" | "done";
-                        /** @description What the owner chose to keep. */
-                        kept: {
-                            /** @description The record type, as the preview names it: contacts, threads, notes, a custom object and so on. */
-                            type: string;
-                            /** Format: uuid */
-                            id: string;
-                        }[];
-                        /** @description What the owner marked for erasure from the review list. */
-                        erased_from_review: {
-                            /** @description The record type, as the preview names it: contacts, threads, notes, a custom object and so on. */
-                            type: string;
-                            /** Format: uuid */
-                            id: string;
-                        }[];
                         /**
                          * Format: uuid
                          * @description The person who asked for the erasure.
@@ -7149,20 +7121,6 @@ export interface operations {
                          * @enum {string}
                          */
                         status: "queued" | "done";
-                        /** @description What the owner chose to keep. */
-                        kept: {
-                            /** @description The record type, as the preview names it: contacts, threads, notes, a custom object and so on. */
-                            type: string;
-                            /** Format: uuid */
-                            id: string;
-                        }[];
-                        /** @description What the owner marked for erasure from the review list. */
-                        erased_from_review: {
-                            /** @description The record type, as the preview names it: contacts, threads, notes, a custom object and so on. */
-                            type: string;
-                            /** Format: uuid */
-                            id: string;
-                        }[];
                         /**
                          * Format: uuid
                          * @description The person who asked for the erasure.
