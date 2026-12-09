@@ -1,5 +1,7 @@
 // The two pure parts of `prepare-release.mjs` ([[OPS693]] D8): the release version the three fixed-group packages share, and the publish lines (the SDK first, then the server, then the CLI).
-import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 const PACKAGES = [
@@ -27,4 +29,62 @@ export function publishLines(version) {
     `npm publish vibase-server-d1-${version}.tgz --access public`,
     `npm publish vibase-cli-${version}.tgz --access public`,
   ]
+}
+
+/** The last instruction `prepare-release` prints, after the npm publish lines: the template repository is updated only once the version is on npm ([[OPS784]], #935). */
+export function templateLines(version) {
+  return [
+    `Last, only after all three npm publishes above have succeeded, update the Deploy to Cloudflare template (benocodes/deploy-vibase-to-cloudflare):`,
+    `  pnpm publish-template ${version}   (add --dry-run to see the diff first)`,
+    `Do it after the publish, never before: the template pins @vibase/server-d1@${version}, and until npm has it every button install fails.`,
+  ]
+}
+
+/** Where `prepare-release` downloads a release's assets, and where `publish-template` reads the template tarball from. */
+export function releaseDir(
+  version,
+  root = process.env.VIBASE_RELEASES_DIR ?? join(homedir(), 'code', 'vibase-releases'),
+) {
+  return join(root, `vibase-v${version}`)
+}
+
+/** The template tarball's file name in a release ([[OPS784]] P5). */
+export const templateTarball = (version) => `vibase-template-${version}.tgz`
+
+/** Throws an Error unless `file` is listed in the `SHA256SUMS` beside it and its bytes match. */
+export function verifyListed(dir, file) {
+  const sums = join(dir, 'SHA256SUMS')
+  if (!existsSync(sums)) throw new Error(`${sums} is missing`)
+  const line = readFileSync(sums, 'utf8')
+    .split('\n')
+    .map((l) => /^([0-9a-f]{64}) {2}(\S+)$/.exec(l))
+    .find((m) => m?.[2] === file)
+  if (!line) throw new Error(`${file} is not listed in ${sums}`)
+  if (!existsSync(join(dir, file)))
+    throw new Error(`${join(dir, file)} is missing: run \`pnpm prepare-release\` or download the release`)
+  if (
+    createHash('sha256')
+      .update(readFileSync(join(dir, file)))
+      .digest('hex') !== line[1]
+  )
+    throw new Error(`${file} does not match SHA256SUMS`)
+}
+
+/** Throws an Error unless the template's package.json pins `@vibase/server-d1` at exactly `version`. */
+export function checkTemplatePin(templateDir, version) {
+  const file = join(templateDir, 'package.json')
+  if (!existsSync(file)) throw new Error(`${file} is missing: run \`pnpm release:build\` first`)
+  const pin = JSON.parse(readFileSync(file, 'utf8')).dependencies?.['@vibase/server-d1']
+  if (pin !== version)
+    throw new Error(
+      `the template pins @vibase/server-d1 at ${pin ?? 'nothing'}, not ${version}: run \`pnpm release:build\` at the release tag to restage it`,
+    )
+}
+
+/** Makes `repoDir` hold exactly the files of `templateDir`: everything but `.git` is removed, then every file of the template is copied in (no fixed list). */
+export function replaceContents(repoDir, templateDir) {
+  for (const entry of readdirSync(repoDir))
+    if (entry !== '.git') rmSync(join(repoDir, entry), { recursive: true, force: true })
+  for (const entry of readdirSync(templateDir))
+    cpSync(join(templateDir, entry), join(repoDir, entry), { recursive: true })
 }

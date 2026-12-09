@@ -5,7 +5,14 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { publishLines, releaseVersion } from './prepare-release-lib.mjs'
+import {
+  publishLines,
+  releaseDir,
+  releaseVersion,
+  templateLines,
+  templateTarball,
+  verifyListed,
+} from './prepare-release-lib.mjs'
 
 const dryRun = process.argv.includes('--dry-run')
 const outRoot = process.env.VIBASE_RELEASES_DIR ?? join(homedir(), 'code', 'vibase-releases')
@@ -66,7 +73,7 @@ const later = out('git', ['log', '--format=  %h %s', `${releaseCommit}..${head}`
 if (out('git', ['tag', '--list', tag])) fail(`tag ${tag} already exists`)
 if (out('git', ['ls-remote', '--tags', 'origin', `refs/tags/${tag}`])) fail(`tag ${tag} already exists on origin`)
 
-const dest = join(outRoot, `vibase-${tag}`)
+const dest = releaseDir(version, outRoot)
 if (existsSync(dest) && readdirSync(dest).length) fail(`${dest} already exists and is not empty`)
 
 console.log(`Release ${tag} at ${releaseCommit.slice(0, 7)}; tarballs go to ${dest}`)
@@ -137,7 +144,15 @@ await retrying(
 )
 await retrying('gh', download, byHand)
 run('shasum', ['-a', '256', '-c', 'SHA256SUMS'], { cwd: dest })
+// The template tarball is a release asset too: it must be there and listed, or publish-template has nothing to read.
+try {
+  verifyListed(dest, templateTarball(version))
+} catch (e) {
+  fail(e.message)
+}
 
 console.log(`\nVerified. Publish from ${dest}:`)
 for (const line of publishLines(version)) console.log(`  ${line}`)
 console.log('then publish the draft GitHub Release.')
+console.log()
+for (const line of templateLines(version)) console.log(line)

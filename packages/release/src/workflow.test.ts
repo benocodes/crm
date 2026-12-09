@@ -103,9 +103,9 @@ export function workflowProblems(src: string): string[] {
       .split('\n')
       .map((p) => p.trim())
       .filter(Boolean)
-    for (const want of ['vibase-cli-', 'vibase-server-d1-', 'vibase-sdk-*.tgz', 'SHA256SUMS'])
+    for (const want of ['vibase-cli-', 'vibase-server-d1-', 'vibase-sdk-*.tgz', 'vibase-template-', 'SHA256SUMS'])
       if (!paths.some((p) => p.includes(want))) out.push(`the artifact does not carry ${want}`)
-    if (paths.length !== 4) out.push(`the artifact carries ${paths.length} paths, expected exactly 4`)
+    if (paths.length !== 5) out.push(`the artifact carries ${paths.length} paths, expected exactly 5`)
     if (upload.with?.['retention-days'] !== 7) out.push('retention-days must be 7')
   }
   // The draft release.
@@ -248,6 +248,11 @@ describe('release.yml (D19, D24, P3)', () => {
     'the SDK tarball dropped from the artifact',
     (t) => t.replace(/^ +packages\/release\/dist\/vibase-sdk-\*\.tgz\n/m, ''),
     /vibase-sdk-/,
+  )
+  mutate(
+    'the template tarball dropped from the artifact',
+    (t) => t.replace(/^ +packages\/release\/dist\/vibase-template-\*\.tgz\n/m, ''),
+    /vibase-template-/,
   )
   mutate(
     'the draft notes without the SDK changelog',

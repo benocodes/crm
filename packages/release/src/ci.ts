@@ -25,15 +25,16 @@ export function decideTag(run: { refType?: string; refName?: string }, version: 
   return { mode: 'release', tag }
 }
 
-/** The four files a release carries, as paths in `dist`: the three tarballs and `SHA256SUMS` for this version. Anything missing or extra in `dist` refuses, naming it. */
+/** The five files a release carries, as paths in `dist`: the three package tarballs, the template tarball ([[OPS784]] P5) and `SHA256SUMS` for this version. Anything missing or extra in `dist` refuses, naming it. */
 export function releaseAssets(dist: string, version: string): string[] {
   const want = [
     `vibase-cli-${version}.tgz`,
     `vibase-server-d1-${version}.tgz`,
     `vibase-sdk-${version}.tgz`,
+    `vibase-template-${version}.tgz`,
     'SHA256SUMS',
   ]
-  // [[OPS784]] P5: `release:build` stages the Deploy button's template beside the tarballs; it is not a release asset, so it is accepted here and never returned. Only a directory of that name.
+  // [[OPS784]] P5: `release:build` also leaves the staged template directory beside the tarballs (the tarball is the asset); a directory of that name is accepted here and never returned.
   const found = existsSync(dist)
     ? readdirSync(dist, { withFileTypes: true })
         .filter((e) => !(e.name === 'template' && e.isDirectory()))
