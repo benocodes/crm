@@ -3,9 +3,9 @@ import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-// [[CHN868]], [[CHN870]] (860.18, P6), [[CORE941]] P4 ([[CORE919]] D3): who may run and who may dispatch a purge or an erasure. Outside tests, `dispatchJob` is called from exactly two sites, the job stage of `railScheduled`
-// and the after-commit dispatch a purge or erasure request registers on `waitUntil` (`requestDispatch`); `runNextJob` is called by no production module (it stays, with its suites, until #942); and the engines are
-// reached only through the shared lease loop (`job-runner.ts`, which the step and the runner both drive).
+// [[CHN868]], [[CHN870]] (860.18, P6), [[CORE941]] P4, [[CORE942]] ([[CORE919]] D3): who may run and who may dispatch a purge or an erasure. Outside tests, `dispatchJob` is called from exactly two sites, the job stage of `railScheduled`
+// and the after-commit dispatch a purge or erasure request registers on `waitUntil` (`requestDispatch`); no module defines, exports or names `runNextJob` or `JOB_TICK_MAX_KEYS` (the in-tick runner is gone); and the engines are
+// reached only through the shared lease loop (`job-runner.ts`, which the step drives).
 const PACKAGES = fileURLToPath(new URL('../../../', import.meta.url))
 const ENGINE = 'api/src/connections/purge-engine.ts'
 const RUNNER = 'api/src/jobs/job-runner.ts'
@@ -14,8 +14,8 @@ const ENTRY = 'api/src/index.ts'
 const COMPOSE = 'server-d1/src/compose.ts'
 
 const IMPORT_RUNNER = /(?:from|import)\s*\(?\s*['"][^'"]*job-runner(?:\.js)?['"]/
-const NAME_RUNNER = /\brunNextJob\b/
-const CALL_RUNNER = /\brunNextJob\s*\(/g
+/** [[CORE942]]: the retired runner and its tick slice, by name: defined, exported, imported, called or re-exported. */
+const RETIRED = /\b(?:runNextJob|JOB_TICK_MAX_KEYS)\b/
 const USE_ENGINE = /(?:from|import)\s*\(?\s*['"][^'"]*purge-engine(?:\.js)?['"]|\brunPurge(?:Objects)?\s*\(/
 /** [[CORE900]]: the erasure engine's two calls, which delete rows and R2 objects that cannot be recalled. */
 const ERASURE_ENGINE = 'api/src/erasures/engine.ts'
@@ -55,19 +55,22 @@ const production = () => {
   return files
 }
 const matching = (use: RegExp) => production().filter((f) => use.test(code(f)))
-const callsIn = (file: string) => code(file).match(CALL_RUNNER)?.length ?? 0
+/** Every source, tests and kits included: the retired names live nowhere. This file names them in comments and in its own patterns only. */
+const THIS = 'api/src/jobs/job-runner-callers.test.ts'
+const everywhere = (use: RegExp) => sources().filter((f) => f !== THIS && use.test(code(f)))
 
-describe('the callers of the purge runner', () => {
+describe('the callers of the job runner', () => {
   it('the module is imported by the package entry, which only re-exports it, and by the step and the dispatcher built on its shared parts', () => {
     expect(matching(IMPORT_RUNNER).sort()).toEqual(
       [ENTRY, 'api/src/jobs/job-dispatch.ts', 'api/src/jobs/job-step.ts'].sort(),
     )
-    expect(callsIn(ENTRY)).toBe(0)
   })
 
-  it('only the runner and the entry name runNextJob, and no production module calls it (P4)', () => {
-    expect(matching(NAME_RUNNER).sort()).toEqual([ENTRY, RUNNER].sort())
-    expect(production().filter((f) => f !== RUNNER && callsIn(f) > 0)).toEqual([])
+  it('no module defines, exports, imports or calls runNextJob or JOB_TICK_MAX_KEYS (CORE942, D3)', () => {
+    expect(everywhere(RETIRED)).toEqual([])
+    // The entry, which re-exports the module's names, is the one place a retired export could survive unnoticed.
+    expect(code(ENTRY)).not.toMatch(RETIRED)
+    expect(code(RUNNER)).not.toMatch(RETIRED)
   })
 
   it('the request hook is only ever handed to waitUntil, never awaited by a handler, and only the two requests call it', () => {
@@ -85,7 +88,7 @@ describe('the callers of the purge runner', () => {
     ).toEqual(['api/src/connections/purge-request.ts', 'api/src/erasures/request.ts'].sort())
   })
 
-  it('and the runner is the only caller of the engine', () => {
+  it('and the job runner is the only caller of the engine', () => {
     expect(matching(USE_ENGINE).sort()).toEqual([ENGINE, RUNNER])
   })
 
@@ -98,6 +101,16 @@ describe('the callers of the purge runner', () => {
     )
     expect(importers).toEqual([RUNNER])
     expect(matching(NAME_ERASURE).sort()).toEqual([ERASURE_ENGINE, RUNNER])
+  })
+
+  it.each([
+    ['export { runNextJob } from "./jobs/job-runner.js"'],
+    ['  JOB_TICK_MAX_KEYS,'],
+    ['export const JOB_TICK_MAX_KEYS = 5'],
+    ['export async function runNextJob(options) {'],
+    ['await runNextJob({ binding })'],
+  ])('the retired-name pattern catches %s', (line) => {
+    expect(RETIRED.test(line)).toBe(true)
   })
 
   it.each([

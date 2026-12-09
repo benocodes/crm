@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { UnitDriftError, type D1Binding } from '@vibase/storage'
-import { runNextJob } from '../jobs/job-runner.js'
+import { jobDriver } from '../test/job-workflow-kit.js'
 import { r2ObjectStore } from '../objects/store.js'
 import { createApp } from '../rest/app.js'
 import {
@@ -307,11 +307,8 @@ describe('no visible event names the person', () => {
     const res = await api.create(await api.asked(contact))
     expect(res.status, JSON.stringify(res.body)).toBe(202)
     const objects = r2ObjectStore(fakeR2Bucket())
-    let outcome = ''
-    for (let i = 0; i < 200 && outcome !== 'done'; i++)
-      outcome = (await runNextJob({ binding: kit.e.binding as D1Binding, objects, definitions: kit.definitions }))
-        .outcome
-    expect(outcome).toBe('done')
+    const out = await jobDriver(kit.e, objects, { now: Date.now() }, kit.definitions).run()
+    expect(out.outcome).toBe('done')
     expect(await naming()).toEqual([])
     expect(await kit.all('select id from blocked_senders where value = ?', PAT)).toEqual([])
     expect(await kit.all('select id from identities where value = ?', PAT)).toEqual([])

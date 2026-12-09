@@ -4,11 +4,12 @@ import { d1Binding, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
 import { LINK, openD1Engine, type Engine } from '../test/engines.js'
 import { erasureRecord, queueErasureRow } from '../test/job-kit.js'
 import { CONN1, OTHER, SEEDED_AT, all, dump } from '../test/purge-kit.js'
-import { runnerWorld, type RunnerWorld } from '../test/purge-runner-kit.js'
+import { purgeWorld, type PurgeWorld } from '../test/job-workflow-kit.js'
 import { JOB_LEASE_MS } from './job-runner.js'
 
 // [[CORE929]] ([[CORE919]] D10, D9's `lapsed`, D17; supersedes 900.17): a failing job backs off, younger jobs of either kind pass it, and a run that died
 // without recording anything is noticed as `lapsed` by the claim. Groups: 2 the arithmetic and the reset, 3 passing (a matrix of kinds), 4 `lapsed`.
+// Ported by [[CORE942]] onto `dispatchJob` (the claim, which starts an instance and holds its lease) and the Workflow step.
 type Call = 'rows' | 'objects'
 type Kind = 'purge' | 'erasure'
 const engine = vi.hoisted(() => ({
@@ -42,7 +43,7 @@ vi.mock('../erasures/engine.js', async (importOriginal) => {
 })
 
 let e: Engine
-let w: RunnerWorld
+let w: PurgeWorld
 let purgeUsed: boolean
 beforeAll(async () => {
   e = await openD1Engine()
@@ -51,7 +52,7 @@ afterAll(() => e.close())
 beforeEach(async () => {
   engine.calls = []
   engine.before = null
-  w = await runnerWorld(e)
+  w = await purgeWorld(e)
   purgeUsed = false
 })
 
@@ -60,7 +61,6 @@ const NEWER = '2026-10-25T00:00:00.000Z'
 const MIN = 60_000
 const iso = (ms: number) => new Date(ms).toISOString()
 const TABLE = { purge: 'connection_purges', erasure: 'erasures' } as const
-const claimOnly = { timeBudgetMs: 0 }
 const named = (kind: Kind, id: string) => ({ kind, job_id: id })
 
 /** A queued job of `kind`: the world's purge first, then a second purge of the other mailbox. */
@@ -79,6 +79,10 @@ async function job(kind: Kind, createdAt: string): Promise<string> {
   const [other] = await all(e, 'select account_id from connections where id = ?', OTHER)
   return w.kit.queue({ account_id: other!.account_id, connection_id: OTHER, ...stamp })
 }
+/** Gives the lease of a claimed job up, as an instance that ended would, so the next dispatch claims afresh. */
+const release = (kind: Kind, id: string) =>
+  e.d1!.prepare(`update ${TABLE[kind]} set lease_token = null, lease_until = null where id = ?`).bind(id).run()
+const started = (kind: Kind, id: string) => ({ outcome: 'started', ...named(kind, id) })
 const raw = async (kind: Kind, id: string) => (await all(e, `select * from ${TABLE[kind]} where id = ?`, id))[0]!
 const set = (kind: Kind, id: string, columns: Record<string, string | number | null>) =>
   e
@@ -160,7 +164,7 @@ describe('the back-off arithmetic, both kinds', () => {
     expect(await raw('purge', id)).toMatchObject({ failures: 1, retry_at: iso(w.now + JOB_LEASE_MS + MIN) })
   })
 
-  it('a run that made progress and ends with work left gives the lease up with failures 0 and retry_at null', async () => {
+  it('a step that made progress and ends with work left keeps the lease, with failures 0 and retry_at null', async () => {
     const id = await job('purge', OLDER)
     await backoff('purge', id, 3, iso(w.now - MIN))
     let calls = 0
@@ -168,8 +172,14 @@ describe('the back-off arithmetic, both kinds', () => {
       // The time budget is spent after the first rows call, which a chunk of one row leaves with rows to go.
       if (job === 'purge' && phase === 'rows' && ++calls === 1) w.advance(21_000)
     }
-    expect(await w.run({ chunkSize: 1 })).toEqual({ outcome: 'running', ...named('purge', id) })
-    expect(await raw('purge', id)).toMatchObject({ failures: 0, retry_at: null, lease_token: null, lease_until: null })
+    expect(await w.dispatch()).toMatchObject(started('purge', id))
+    expect(await w.step({ chunkSize: 1 })).toMatchObject({ outcome: 'more' })
+    expect(await raw('purge', id)).toMatchObject({
+      failures: 0,
+      retry_at: null,
+      lease_token: w.params().token,
+      lease_until: iso(w.now + JOB_LEASE_MS),
+    })
   })
 
   it('a failure with no progress at all keeps counting up from the stored count', async () => {
@@ -201,13 +211,15 @@ describe('younger jobs pass a job in back-off, of either kind (D10, supersedes 9
     })
 
     it('the younger runs while the older waits, and the older is taken first again once retry_at has passed', async () => {
-      expect(await w.run(claimOnly)).toEqual({ outcome: 'running', ...named(younger, y) })
+      expect(await w.dispatch()).toMatchObject(started(younger, y))
       expect((await raw(older, o)).retry_at).toBe(retryAt)
+      await release(younger, y)
       w.now = Date.parse(retryAt) - 1
-      expect(await w.run(claimOnly)).toEqual({ outcome: 'running', ...named(younger, y) })
+      expect(await w.dispatch()).toMatchObject(started(younger, y))
+      await release(younger, y)
       // Exactly at retry_at the older job is eligible: null or past.
       w.now = Date.parse(retryAt)
-      expect(await w.run(claimOnly)).toEqual({ outcome: 'running', ...named(older, o) })
+      expect(await w.dispatch()).toMatchObject(started(older, o))
     })
 
     it('nothing is claimed while any lease is live, a kept one included', async () => {
@@ -230,9 +242,10 @@ describe('younger jobs pass a job in back-off, of either kind (D10, supersedes 9
     const o = await job('erasure', OLDER)
     await set('erasure', o, { last_error_code: 'internal', last_error_at: OLDER })
     const y = await job('purge', NEWER)
-    expect(await w.run(claimOnly)).toEqual({ outcome: 'running', ...named('erasure', o) })
+    expect(await w.dispatch()).toMatchObject(started('erasure', o))
+    await release('erasure', o)
     await backoff('erasure', o, 1, iso(w.now - 1))
-    expect(await w.run(claimOnly)).toEqual({ outcome: 'running', ...named('erasure', o) })
+    expect(await w.dispatch()).toMatchObject(started('erasure', o))
     expect((await raw('purge', y)).status).toBe('queued')
   })
 
@@ -241,7 +254,7 @@ describe('younger jobs pass a job in back-off, of either kind (D10, supersedes 9
     await job('purge', NEWER)
     expect(await w.run({ definitions: undefined })).toEqual({ outcome: 'no_definitions', ...named('erasure', o) })
     await backoff('erasure', o, 1, iso(w.now + 5 * MIN))
-    expect(await w.run({ definitions: undefined, ...claimOnly })).toMatchObject({ outcome: 'running', kind: 'purge' })
+    expect(await w.dispatch({ definitions: undefined })).toMatchObject({ outcome: 'started', kind: 'purge' })
   })
 
   it('a younger erasure waits behind nothing: a purge that keeps failing backs off and the erasure runs to done', async () => {
@@ -294,7 +307,7 @@ describe('a lease that lapsed unreleased is a failure with the code lapsed (929.
     const a = await job('erasure', OLDER)
     const b = await job('erasure', NEWER)
     await set('erasure', a, dead(w.now - 1000))
-    expect(await w.run(claimOnly)).toEqual({ outcome: 'running', ...named('erasure', b) })
+    expect(await w.dispatch()).toMatchObject(started('erasure', b))
     expect(await raw('erasure', a)).toMatchObject({
       failures: 1,
       last_error_code: 'lapsed',
@@ -311,7 +324,7 @@ describe('a lease that lapsed unreleased is a failure with the code lapsed (929.
     const a = await job('purge', OLDER)
     await e.update('connection_purges', a, { status: 'running', ...dead(w.now - 2 * MIN) })
     const b = await job('erasure', NEWER)
-    expect(await w.run(claimOnly)).toEqual({ outcome: 'running', ...named('purge', a) })
+    expect(await w.dispatch()).toMatchObject(started('purge', a))
     expect(await raw('purge', a)).toMatchObject({ failures: 1, last_error_code: 'lapsed', retry_at: iso(w.now - MIN) })
     expect((await raw('erasure', b)).failures).toBe(0)
   })
@@ -321,7 +334,7 @@ describe('a lease that lapsed unreleased is a failure with the code lapsed (929.
     const a = await job('erasure', OLDER)
     await set('erasure', a, { ...dead(w.now - 1000), failures: 1, retry_at: iso(w.now - MIN) })
     await job('erasure', NEWER)
-    await w.run(claimOnly)
+    await w.dispatch()
     expect(await raw('erasure', a)).toMatchObject({ failures: 2, retry_at: iso(w.now - 1000 + 2 * MIN) })
   })
 
@@ -356,7 +369,7 @@ describe('a lease that lapsed unreleased is a failure with the code lapsed (929.
     await noPurge()
     const a = await job('erasure', OLDER)
     await set('erasure', a, { lease_token: null, lease_until: null, last_error_code: 'internal' })
-    expect(await w.run(claimOnly)).toEqual({ outcome: 'running', ...named('erasure', a) })
+    expect(await w.dispatch()).toMatchObject(started('erasure', a))
     expect(await raw('erasure', a)).toMatchObject({ failures: 0, last_error_code: 'internal' })
     await set('erasure', a, dead(w.now + MIN))
     const was = await everything()
@@ -393,7 +406,7 @@ describe('a lease that lapsed unreleased is a failure with the code lapsed (929.
         await change()
         left = await everything()
       })
-      expect(await w.run({ binding })).toEqual({ outcome: 'held' })
+      expect(await w.dispatch({ binding })).toEqual({ outcome: 'held' })
       expect(await everything()).toEqual(left)
       expect(engine.calls).toEqual([])
       void b
@@ -407,7 +420,7 @@ describe('a lease that lapsed unreleased is a failure with the code lapsed (929.
         await backoff('erasure', a, 1, iso(w.now + MIN))
         left = await everything()
       })
-      expect(await w.run({ binding })).toEqual({ outcome: 'held' })
+      expect(await w.dispatch({ binding })).toEqual({ outcome: 'held' })
       expect(await everything()).toEqual(left)
     })
   })

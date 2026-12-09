@@ -8,7 +8,7 @@ import { controlCredentials, openD1Engine, type Engine } from '../test/engines.j
 import { SEED_AT } from '../test/insert.js'
 import { recordingObjectStore } from '../test/objects.js'
 import { fakeUserAuthenticator, mintTestUserToken } from '../test/user-auth.js'
-import { runNextJob } from '../jobs/job-runner.js'
+import { jobDriver } from '../test/job-workflow-kit.js'
 import { barrier } from '../test/barrier.js'
 
 // [[CHN870]] groups 2 and 3 ([[CHN857]] D18, D20, P3, P4): the request unit of `connections.purge` on a real D1. Disconnect-first, the queued record,
@@ -137,7 +137,8 @@ const record = (id: string, account: string, over: Record<string, unknown> = {})
   finished_at: null,
   ...over,
 })
-const runner = () => runNextJob({ binding: e.binding as D1Binding, objects: recordingObjectStore() })
+/** The queued record, claimed and run to done through the dispatcher and the Workflow orchestrator ([[CORE942]]). */
+const runner = () => jobDriver(e, recordingObjectStore(), { now: Date.now() }).run()
 
 describe('the request unit (D20, D18)', () => {
   it('a connected row: disconnected as connections.delete does it and a queued record, in one unit; credentials gone after', async () => {

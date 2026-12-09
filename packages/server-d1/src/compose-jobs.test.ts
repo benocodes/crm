@@ -4,13 +4,14 @@ import { openControlDb, writeControlMarker, MIGRATIONS, type D1Like } from '@vib
 import { createMigrationTracker, recordMigrations } from '@vibase/storage-d1/test'
 import { EXTEND, fileBlobKey, heavyPerson, openErasureKit, type ErasureKit } from '@vibase/api/test/erasure'
 import { fakeR2Bucket, type FakeR2Bucket } from '@vibase/api/test/objects'
-import { openD1Engine, runnerWorld, type Engine, type RunnerWorld } from '@vibase/api/test/purge'
+import { openD1Engine, purgeWorld, type Engine, type PurgeWorld } from '@vibase/api/test/purge'
 import { makeWorkerdStepShim } from '@vibase/api/test/workerd-boundary'
 import {
   TickBudget,
   dispatchJob,
   r2ObjectStore,
-  runNextJob,
+  runJobStep,
+  finishJob,
   type JobInstances,
   type JobParams,
   type R2BucketLike,
@@ -73,7 +74,7 @@ afterAll(async () => {
 
 const setups: Record<'purge' | 'erasure', () => Promise<Case>> = {
   async purge() {
-    const w: RunnerWorld = await runnerWorld(engine)
+    const w: PurgeWorld = await purgeWorld(engine)
     await writeControlMarker(openControlDb(engine.control!), engine.organizationId)
     const bucket = fakeR2Bucket()
     for (const p of Object.values(w.fx.parts)) {
@@ -331,10 +332,11 @@ describe.each(['purge', 'erasure'] as const)('the composed runJobWorkflow, a %s 
   }, 240_000)
 })
 
-// [[CORE941]] group 5 ([[CORE919]] D15): the upgrade. A database the old runner left mid-purge or mid-erasure (`runNextJob`, still here, until #942) is taken to `done` by the dispatcher and the Workflow with no conversion: the lease
-// the old run released is not held, `running` and `queued` records with progress are both claimed, and a live lease written by the old runner is honoured until it lapses ([[CORE929]] D9).
+// [[CORE941]] group 5 ([[CORE919]] D15), [[CORE942]]: the upgrade. A database an earlier release left mid-purge or mid-erasure is taken to `done` by the dispatcher and the Workflow with no conversion: the lease
+// the earlier run released is not held, `running` and `queued` records with progress are both claimed, and a live lease written by the earlier release is honoured until it lapses ([[CORE929]] D9). The mid-state is
+// built without the retired runner: the engines driven by a step under a lease, which is then released, as the old run's end left it (942, D15's proof kept).
 describe.each(['purge', 'erasure'] as const)(
-  'the upgrade: a %s the old runner left part-way (CORE941 group 5, D15)',
+  'the upgrade: a %s an earlier release left part-way (CORE941 group 5, D15)',
   (kind) => {
     const table = kind === 'purge' ? 'connection_purges' : 'erasures'
     let c: Case
@@ -368,22 +370,38 @@ describe.each(['purge', 'erasure'] as const)(
       const r = await c.record()
       return { progress: JSON.parse(r.progress as string), counts: r.counts ? JSON.parse(r.counts as string) : null }
     }
-    /** One run of the OLD runner, a small call budget so it makes one call and gives the lease up. */
-    async function oldRun(budget: number) {
+    /**
+     * The state the old runner's run left: the engines driven by one step under a claimed lease on a small call budget (so it makes one call), then the lease
+     * released, which is what that run's end did. The claim also made the record `running`, as it did.
+     */
+    async function midRun(budget: number) {
       const { d1Binding } = await import('@vibase/storage-d1')
       const { readDeployment } = await import('./init-deployment.js')
       const link = (await readDeployment(c.d1))!
       const b = new TickBudget(budget)
       tick.t += 60_000
-      return runNextJob({
-        binding: d1Binding(countD1(c.d1, b), link),
+      const jobs = fakeJobs()
+      const binding = d1Binding(countD1(c.d1, b), link)
+      const definitions = c.definitions ? (c.definitions as never) : undefined
+      const claimed = await dispatchJob({ binding, jobs, definitions, clock: () => new Date(tick.t), budget: b })
+      if (claimed.outcome !== 'started') return claimed.outcome
+      const runtime = {
+        binding,
         objects: r2ObjectStore(countCalls(c.bucket as unknown as R2BucketLike, ['list', 'delete'], b)),
-        ...(c.definitions ? { definitions: c.definitions as never } : {}),
+        definitions,
         clock: () => new Date(tick.t),
         budget: b,
         chunkSize: 2,
         maxKeys: 1,
-      })
+      }
+      const params = jobs.created[0]!.params
+      const out = await runJobStep(runtime, params, 'rows')
+      if (out.outcome === 'done') await finishJob(runtime, params)
+      await c.d1
+        .prepare(`update ${table} set lease_token = null, lease_until = null where id = ? and lease_token = ?`)
+        .bind(params.job_id, params.token)
+        .run()
+      return out.outcome
     }
     async function dispatchAndRun() {
       const jobs = fakeJobs()
@@ -422,18 +440,18 @@ describe.each(['purge', 'erasure'] as const)(
     }
 
     it.each([
-      ['rows', 'the old runner stopped after a rows call'],
-      ['objects', 'the old runner stopped after an objects call'],
+      ['rows', 'the state after a rows call'],
+      ['objects', 'the state after an objects call'],
     ] as const)(
       'mid-%s: %s; the dispatcher claims it and the Workflow takes it to done, with the same progress, counts and every object gone',
       async (where, _why) => {
         const bar = await reference()
         const total = c.bucket.objects.size
-        // The old runner, until the job has moved into the phase asked for and not finished.
-        const budget = where === 'rows' ? (kind === 'purge' ? 10 : 17) : kind === 'purge' ? 16 : 26
+        // Steps under a lease, released each time, until the job has moved into the phase asked for and not finished (the step keeps `JOB_STEP_RESERVE` in hand: 3 more than the old runner needed).
+        const budget = (where === 'rows' ? (kind === 'purge' ? 10 : 17) : kind === 'purge' ? 16 : 26) + 3
         for (let i = 0; i < 400; i++) {
-          const out = await oldRun(budget)
-          expect(['running', 'done']).toContain(out.outcome)
+          const out = await midRun(budget)
+          expect(['more', 'done']).toContain(out)
           const objectsStarted = c.bucket.objects.size < total
           if (where === 'rows' ? Object.keys((await progressOf()).progress).length > 0 : objectsStarted) break
         }
@@ -447,7 +465,7 @@ describe.each(['purge', 'erasure'] as const)(
         } else {
           expect(c.bucket.objects.size).toBe(total)
         }
-        // Brought to this state by the old runner; now the dispatcher and the composition's `runJobWorkflow`.
+        // Brought to this state by steps under a released lease; now the dispatcher and the composition's `runJobWorkflow`.
         await dispatchAndRun()
         expect(await c.record()).toMatchObject({ status: 'done', lease_token: null, lease_until: null })
         expect({ ...(await progressOf()), objects: c.bucket.objects.size }).toEqual(bar)
@@ -456,7 +474,7 @@ describe.each(['purge', 'erasure'] as const)(
       480_000,
     )
 
-    it('a live lease written by the old runner is honoured until it lapses: no instance is created, then one lapsed failure and a claim after its back-off', async () => {
+    it('a live lease written by the earlier release is honoured until it lapses: no instance is created, then one lapsed failure and a claim after its back-off', async () => {
       const jobs = fakeJobs()
       const { d1Binding } = await import('@vibase/storage-d1')
       const { readDeployment } = await import('./init-deployment.js')
@@ -470,7 +488,7 @@ describe.each(['purge', 'erasure'] as const)(
           clock: () => new Date(tick.t),
         })
       const id = (await c.record()).id as string
-      // An old run in flight: it holds the lease for 20 minutes.
+      // An earlier run in flight: it holds the lease for 20 minutes.
       await c.d1
         .prepare(`update ${table} set lease_token = ?, lease_until = ? where id = ?`)
         .bind('old-run', new Date(tick.t + 20 * 60_000).toISOString(), id)

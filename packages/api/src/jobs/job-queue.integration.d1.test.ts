@@ -4,11 +4,12 @@ import { d1Binding, type D1Like, type D1PreparedLike } from '@vibase/storage-d1'
 import { LINK, openD1Engine, type Engine } from '../test/engines.js'
 import { erasureRecord, queueErasureRow } from '../test/job-kit.js'
 import { CONN1, OTHER, SEEDED_AT, all, dump } from '../test/purge-kit.js'
-import { runnerWorld, type RunnerWorld } from '../test/purge-runner-kit.js'
+import { purgeWorld, type PurgeWorld } from '../test/job-workflow-kit.js'
 import { JOB_LEASE_MS } from './job-runner.js'
 
 // [[CORE900]] group 1 ([[CORE875]] D24): purges and erasures are one queue. The oldest unfinished job of either kind is claimed (`created_at`, then
-// `id`), nothing is claimed while a job of either kind holds a live lease, and a run whose lease was replaced writes nothing more.
+// `id`), nothing is claimed while a job of either kind holds a live lease, and a run whose lease was replaced writes nothing more. Ported by [[CORE942]]
+// onto `dispatchJob` (the claim, which starts an instance) and the Workflow step.
 type Call = 'rows' | 'objects'
 const engine = vi.hoisted(() => ({
   calls: [] as { job: 'purge' | 'erasure'; phase: Call }[],
@@ -41,7 +42,7 @@ vi.mock('../erasures/engine.js', async (importOriginal) => {
 })
 
 let e: Engine
-let w: RunnerWorld
+let w: PurgeWorld
 beforeAll(async () => {
   e = await openD1Engine()
 })
@@ -49,7 +50,7 @@ afterAll(() => e.close())
 beforeEach(async () => {
   engine.calls = []
   engine.before = null
-  w = await runnerWorld(e)
+  w = await purgeWorld(e)
 })
 
 const OLDER = '2026-10-20T00:00:00.000Z'
@@ -60,8 +61,6 @@ const jobs = async () => ({
   connection_purges: await all(e, 'select * from connection_purges order by id'),
   erasures: await all(e, 'select * from erasures order by id'),
 })
-/** A claim and no engine work: the run stops right after claiming. */
-const claimOnly = { timeBudgetMs: 0 }
 const purge = (id = w.purgeId) => ({ kind: 'purge' as const, job_id: id })
 const erasure = (id: string) => ({ kind: 'erasure' as const, job_id: id })
 const lease = (table: 'connection_purges' | 'erasures', id: string, token: string | null, until: string | null) =>
@@ -131,8 +130,8 @@ describe('one queue, oldest first (D24)', () => {
     await e.d1!.prepare('delete from connection_purges').run()
     await w.kit.queue({ id: purgeId, created_at: OLDER, updated_at: OLDER })
     await queueErasureRow(e, { id: erasureId, created_at: OLDER, updated_at: OLDER })
-    expect(await w.run(claimOnly)).toEqual({
-      outcome: 'running',
+    expect(await w.dispatch()).toMatchObject({
+      outcome: 'started',
       ...(winner === 'erasure' ? erasure(erasureId) : purge(purgeId)),
     })
   })
@@ -147,13 +146,15 @@ describe('one queue, oldest first (D24)', () => {
       last_error_at: OLDER,
     })
     const untouched = await w.record()
-    expect(await w.run(claimOnly)).toEqual({ outcome: 'running', ...erasure(id) })
+    expect(await w.dispatch()).toMatchObject({ outcome: 'started', ...erasure(id) })
     expect(await w.record()).toEqual(untouched)
+    // The claim holds its lease for the instance: give it up, as an instance that ended would.
+    await lease('erasures', id, null, null)
     await e
       .d1!.prepare('update erasures set failures = 1, retry_at = ? where id = ?')
       .bind(iso(w.now + 60_000), id)
       .run()
-    expect(await w.run(claimOnly)).toEqual({ outcome: 'running', ...purge() })
+    expect(await w.dispatch()).toMatchObject({ outcome: 'started', ...purge() })
   })
 
   it('a younger erasure runs while a purge that keeps failing is in back-off', async () => {
@@ -190,7 +191,7 @@ describe('nothing is claimed while a job of either kind is leased', () => {
       lease_token: 'gone',
       lease_until: iso(w.now - 1),
     })
-    expect(await w.run(claimOnly)).toEqual({ outcome: 'running', ...purge() })
+    expect(await w.dispatch()).toMatchObject({ outcome: 'started', ...purge() })
   })
 
   /** Holds the commits that write a job until `parties` have arrived: each has then read and none has committed. */
@@ -240,8 +241,8 @@ describe('nothing is claimed while a job of either kind is leased', () => {
       await e.update('connection_purges', w.purgeId, { status })
       const gate = barrier(2)
       const binding = gate.binding()
-      const out = await Promise.all([w.run({ binding, ...claimOnly }), w.run({ binding, ...claimOnly })])
-      expect(out.map((o) => o.outcome).sort()).toEqual(['held', 'running'])
+      const out = await Promise.all([w.dispatch({ binding }), w.dispatch({ binding })])
+      expect(out.map((o) => o.outcome).sort()).toEqual(['held', 'started'])
     },
   )
 
@@ -249,24 +250,24 @@ describe('nothing is claimed while a job of either kind is leased', () => {
     const id = await queueErasureRow(e, { created_at: OLDER, updated_at: OLDER })
     const gate = barrier(2)
     const binding = gate.binding()
-    const out = await Promise.all([w.run({ binding, ...claimOnly }), w.run({ binding, ...claimOnly })])
-    expect(out.map((o) => o.outcome).sort()).toEqual(['held', 'running'])
-    expect(out.find((o) => o.outcome === 'running')).toMatchObject(erasure(id))
+    const out = await Promise.all([w.dispatch({ binding }), w.dispatch({ binding })])
+    expect(out.map((o) => o.outcome).sort()).toEqual(['held', 'started'])
+    expect(out.find((o) => o.outcome === 'started')).toMatchObject(erasure(id))
   })
 
   it('claims of two different kinds, read before either committed: one claim, the other held', async () => {
     const gate = barrier(2)
     const binding = gate.binding()
     // The first run reads when the purge is the only job, and waits at its commit.
-    const first = w.run({ binding, ...claimOnly })
+    const first = w.dispatch({ binding })
     await vi.waitFor(() => expect(gate.seen.arrived).toBe(1))
     // An older erasure appears: the second run reads it, with no lease anywhere.
     await queueErasureRow(e, { created_at: OLDER, updated_at: OLDER })
-    const out = await Promise.all([first, w.run({ binding, ...claimOnly })])
-    expect(out.map((o) => o.outcome).sort()).toEqual(['held', 'running'])
+    const out = await Promise.all([first, w.dispatch({ binding })])
+    expect(out.map((o) => o.outcome).sort()).toEqual(['held', 'started'])
     const leased = [...(await jobs()).connection_purges, ...(await jobs()).erasures].filter((r) => r.lease_token)
-    // `claimOnly` releases what it claimed: nothing stays leased.
-    expect(leased).toEqual([])
+    // The one claim holds the lease for its instance; the other wrote nothing.
+    expect(leased).toHaveLength(1)
   })
 })
 
@@ -317,7 +318,7 @@ describe('each guard of the claim: a write between its read and its commit leave
       await change()
       left = { ...(await dump(e)), ...(await jobs()) }
     })
-    expect(await w.run({ binding })).toEqual({ outcome: 'held' })
+    expect(await w.dispatch({ binding })).toEqual({ outcome: 'held' })
     expect({ ...(await dump(e)), ...(await jobs()) }).toEqual(left)
     expect(engine.calls).toEqual([])
   })

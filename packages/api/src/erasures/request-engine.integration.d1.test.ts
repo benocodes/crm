@@ -1,13 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { D1Binding } from '@vibase/storage'
-import { runNextJob } from '../jobs/job-runner.js'
+import { jobDriver } from '../test/job-workflow-kit.js'
 import { r2ObjectStore } from '../objects/store.js'
 import { openEngineKit } from '../test/erasure-engine-kit.js'
 import { MAILBOX_1, type ErasureKit } from '../test/erasure-kit.js'
 import { requests } from '../test/erasure-request-kit.js'
 import { fakeR2Bucket } from '../test/objects.js'
 
-// [[CORE898]] group 5: the record `erasures.create` writes (not the kit's) is driven to `done` by the job runner ([[CORE900]]). [[CORE921]]: the request
+// [[CORE898]] group 5: the record `erasures.create` writes (not the kit's) is driven to `done` by the dispatcher and the Workflow orchestrator ([[CORE900]], [[CORE942]]). [[CORE921]]: the request
 // carries no selection, so the rules alone decide (921.1).
 let kit: ErasureKit
 beforeAll(async () => {
@@ -39,17 +38,8 @@ describe('from the request to done', () => {
     const seq = (await kit.all('select max(seq) as seq from events'))[0]!.seq as number
 
     const store = r2ObjectStore(fakeR2Bucket())
-    let outcome = ''
-    for (let i = 0; i < 20 && outcome !== 'done'; i++) {
-      const out = await runNextJob({
-        binding: kit.e.binding as D1Binding,
-        objects: store,
-        definitions: kit.definitions,
-      })
-      outcome = out.outcome
-      expect(out, JSON.stringify(out)).toMatchObject({ kind: 'erasure', job_id: res.body.id })
-    }
-    expect(outcome).toBe('done')
+    const out = await jobDriver(kit.e, store, { now: Date.now() }, kit.definitions).run()
+    expect(out, JSON.stringify(out)).toMatchObject({ outcome: 'done', kind: 'erasure', job_id: res.body.id })
 
     const ids = async (table: string) => (await kit.all(`select id from "${table}"`)).map((r) => r.id)
     for (const gone of [contact, tombstone]) expect(await ids('contacts')).not.toContain(gone)

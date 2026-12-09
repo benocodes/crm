@@ -1,4 +1,4 @@
-// [[CORE930]] ([[CORE919]] D2): the dispatcher. It claims the next purge or erasure under the existing lease (the same claim the runner makes, one unit,
+// [[CORE930]] ([[CORE919]] D2): the dispatcher. It claims the next purge or erasure under the existing lease (one unit,
 // `COST.claim`) and starts one Workflow instance for it, `job-<token>-0`, on a binding it is given. The instance works the job under that lease
 // (`runJobWorkflow`); the dispatcher itself never runs an engine call. Called by the tick's job stage and by the after-commit dispatch of the two requests ([[CORE941]]).
 //

@@ -1,23 +1,23 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { openD1Engine, type Engine } from '../test/engines.js'
 import { all } from '../test/purge-kit.js'
-import { runnerWorld, type RunnerWorld } from '../test/purge-runner-kit.js'
+import { purgeWorld, type PurgeWorld } from '../test/job-workflow-kit.js'
 import type { ObjectStore } from '../objects/store.js'
 import { JOB_DELETE_MARGIN_MS, JOB_LEASE_MS } from './job-runner.js'
 
-// [[CORE928]] group 2 (D8): through the runner, no R2 delete is sent unless the record still holds this run's token with the margin of lease left,
+// [[CORE928]] group 2 (D8), ported by [[CORE942]] onto the Workflow step: through the step, no R2 delete is sent unless the record still holds this run's token with the margin of lease left,
 // checked from the record immediately before each delete call.
 let e: Engine
-let w: RunnerWorld
+let w: PurgeWorld
 beforeAll(async () => {
   e = await openD1Engine()
 })
 afterAll(() => e.close())
 beforeEach(async () => {
-  w = await runnerWorld(e)
+  w = await purgeWorld(e)
 })
 
-/** The runner's store, with `act` run once just before the n-th call of `op`, and every delete call counted. */
+/** The step's store, with `act` run once just before the n-th call of `op`, and every delete call counted. */
 function interfering(op: 'list' | 'delete', n: number, act: () => Promise<void>) {
   const calls = { list: 0, delete: 0 }
   const store: ObjectStore = {
@@ -49,7 +49,7 @@ describe('the lease is read before each delete call', () => {
     ['the lease lapsed', () => ({ lease_until: iso(w.now - 1) }), {}],
     ['the lease has less than the margin left', () => ({ lease_until: iso(w.now + JOB_DELETE_MARGIN_MS - 1) }), {}],
   ])(
-    '%s: no delete is sent, nothing is forgotten and the run ends lease_lost writing nothing',
+    '%s: no delete is sent, nothing is forgotten and the step ends lease_lost writing nothing',
     async (_n, patch, held) => {
       const interfered = interfering('list', 1, () => e.update('connection_purges', w.purgeId, patch() as never))
       expect(await w.run({ objects: interfered.store })).toEqual({
@@ -70,7 +70,7 @@ describe('the lease is read before each delete call', () => {
     const interfered = interfering('list', 1, () =>
       e.update('connection_purges', w.purgeId, { lease_until: iso(w.now + JOB_DELETE_MARGIN_MS) }),
     )
-    // The write that follows asserts the lease it renewed, which the test replaced: the run ends lease_lost after the delete.
+    // The write that follows asserts the lease it renewed, which the test replaced: the step ends lease_lost after the delete.
     await w.run({ objects: interfered.store })
     expect(interfered.calls.delete).toBe(1)
   })
