@@ -739,3 +739,52 @@ describe('OPS736 group 3: once, and a removal that fails', () => {
     },
   )
 })
+
+// [[CORE931]] P2 (931.2): `upgrade` and `redeploy` derive the `JOBS` Workflow's name for a record from before the field and record it after the deploy; a recorded name is kept (records win).
+describe('CORE931 group 3: jobs_workflow in upgrade and redeploy (matrix: record state x command)', () => {
+  const withoutJobs = () => {
+    const { jobs_workflow: _j, ...rest } = validSettings() as Record<string, unknown>
+    return rest
+  }
+  const jobsOf = (w: World): { binding: string; name: string; class_name: string } | undefined => {
+    const deploy = w.wrangler.find((c) => c.args[0] === 'deploy')
+    const cfg = JSON.parse(deploy!.configText!) as {
+      workflows: Array<{ binding: string; name: string; class_name: string }>
+    }
+    return cfg.workflows.find((x) => x.binding === 'JOBS')
+  }
+  const fileOf = (w: World) => JSON.parse(readFileSync(w.settingsPath, 'utf8')) as Record<string, unknown>
+  for (const mode of ['upgrade', 'redeploy'] as const) {
+    describe(mode, () => {
+      it('a record without it: the deploy config carries the derived vb-jobs-<env> and the file records it, changing nothing else', async () => {
+        const settings = withoutJobs()
+        const { w, code } = await run(mode, sim(), [], { settings })
+        expect(code, w.all()).toBe(0)
+        expect(jobsOf(w)).toEqual({ binding: 'JOBS', name: 'vb-jobs-demo', class_name: 'JobWorkflow' })
+        expect(fileOf(w)).toEqual({ ...settings, jobs_workflow: { name: 'vb-jobs-demo' } })
+        expect(readdirSync(dirname(w.settingsPath)).filter((n) => n.endsWith('.tmp'))).toEqual([])
+      })
+      it('a record holding a different name keeps it: the config uses it and the file is byte-equal', async () => {
+        const settings = validSettings({ jobs_workflow: { name: 'recorded-jobs' } })
+        const w0 = worldFor(sim(), { settings })
+        const before = readFileSync(w0.settingsPath, 'utf8')
+        expect(await runners[mode](['--env', 'demo'], w0.deps), w0.all()).toBe(0)
+        expect(jobsOf(w0)).toEqual({ binding: 'JOBS', name: 'recorded-jobs', class_name: 'JobWorkflow' })
+        expect(readFileSync(w0.settingsPath, 'utf8')).toBe(before)
+      })
+      it('a dry run records nothing; a failed deploy records nothing', async () => {
+        const dry = await run(mode, sim(), ['--dry-run'], { settings: withoutJobs() })
+        expect(fileOf(dry.w)).not.toHaveProperty('jobs_workflow')
+        const failed = await run(mode, sim({ failDeploy: true }), [], { settings: withoutJobs() })
+        expect(failed.code).toBe(3)
+        expect(fileOf(failed.w)).not.toHaveProperty('jobs_workflow')
+      })
+      it('the deploy config holds both Workflows, each by its binding name', async () => {
+        const { w } = await run(mode, sim(), [], { settings: withoutJobs() })
+        const deploy = w.wrangler.find((c) => c.args[0] === 'deploy')!
+        const names = (JSON.parse(deploy.configText!).workflows as Array<{ binding: string }>).map((x) => x.binding)
+        expect(names.sort()).toEqual(['GMAIL_SYNC', 'JOBS'])
+      })
+    })
+  }
+})

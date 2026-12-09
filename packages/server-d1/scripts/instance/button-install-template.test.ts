@@ -54,6 +54,7 @@ describe('OPS784 group 2: the installer on the template', () => {
     expect(record.control_d1).toEqual({ name: 'vibase-control', id: CONTROL_UUID })
     expect(record.r2_bucket).toBe('vibase-bodies')
     expect(record.workflow.name).toBe('vb-gmail-sync-acme-crm')
+    expect(record.jobs_workflow).toEqual({ name: 'vb-jobs-acme-crm' })
     expect(record.worker).toBe('acme-crm')
   })
   it('with no ids it takes the adopt-by-name read', async () => {

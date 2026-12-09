@@ -5,6 +5,8 @@ import { schemaFileText } from './schema-file-text.js'
 
 // The Workflow class named by the `GMAIL_SYNC` binding in wrangler.jsonc ([[CHN5]] D34) must be a named export of the Worker entry. Its module loads the composition only when a run starts.
 export { GmailSyncWorkflow } from './gmail-sync-workflow.js'
+// [[CORE931]] D1: the class the `JOBS` binding names, beside it. Dormant: nothing creates an instance yet (931.4).
+export { JobWorkflow } from './job-workflow.js'
 
 // #522: the composition (`instance.js`: the registry, the operations, Gmail, Better Auth) is loaded by a dynamic import, so a cold request that `earlyAnswer` can answer from the variables alone (the unauthenticated `/mcp` 401 and the discovery documents)
 // never evaluates it or reads a database. The bundler keeps the module lazy: it is evaluated at the first import().

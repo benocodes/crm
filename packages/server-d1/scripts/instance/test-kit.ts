@@ -85,6 +85,8 @@ export const noControlSettings = (over: Record<string, unknown> = {}): Record<st
   d1: { name: 'vault-demo', id: UUID },
   r2_bucket: 'vault-demo-bodies',
   workflow: { name: 'vault-demo-mail-sync' },
+  // [[CORE931]] P2: the record as a release with the JOBS Workflow writes it; a record from before it is `withoutJobs`.
+  jobs_workflow: { name: 'vault-demo-jobs' },
   vars: { AUTH_PROVIDER: '' },
   ...over,
 })

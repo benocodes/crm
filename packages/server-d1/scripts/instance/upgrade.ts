@@ -42,7 +42,8 @@ import {
   type LiveSchemaFile,
   type RemotePlan,
 } from './schema-file.js'
-import { clearRepoNotice, recordSchemaFile } from './settings.js'
+import { clearRepoNotice, recordJobsWorkflow, recordSchemaFile } from './settings.js'
+import { jobsWorkflowName } from '../setup/names.js'
 import { isDnsFailure } from './reach.js'
 import { dnsHint, waitLine } from '../setup/verify-better-auth.js'
 import { isRefusal, InstanceRefusal, type InstanceDeps } from './types.js'
@@ -393,6 +394,16 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
     if (bad.length > 0)
       throw new StepFailure('smoke', `${bad.length} check(s) failed: ${bad.map((b) => b.name).join('; ')}`)
     deps.out(`${redeploy ? 'redeployed' : 'upgraded'} ${settings.env} to ${manifest.version}`)
+    // [[CORE931]] P2: the deploy created the `JOBS` Workflow under the name its config carried (the recorded one, or the derived one for a record from before the field); the record keeps it from now on.
+    if (settings.jobs_workflow === undefined) {
+      try {
+        recordJobsWorkflow(g.settingsPath, jobsWorkflowName(settings.env))
+      } catch (e) {
+        deps.out(
+          `note: could not record jobs_workflow in ${g.settingsPath} (${redact(e instanceof Error ? e.message : 'failed')}): the derived name is used until it is recorded`,
+        )
+      }
+    }
     // [[OPS732]] D10: only here, after deploy, verify and smoke: until then a connected repository may be the only working way to deploy.
     if (settings.repo_notice === true) showRepoNotice(settings.worker, g.settingsPath, deps, redact)
     return EXIT_DONE

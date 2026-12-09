@@ -4,7 +4,7 @@ import { RemoteRefusal } from '../remote.js'
 import { buildSetupOptions, checkNameLengths, envNameProblem, parseSetupFlags } from '../setup/args.js'
 import type { RecordedAuth } from '../setup/better-auth.js'
 import { recordedMode, type HostPointer } from '../setup/host.js'
-import { workflowName } from '../setup/names.js'
+import { jobsWorkflowName, workflowName } from '../setup/names.js'
 import type { SetupOptions } from '../setup/types.js'
 import type { InitSettings } from './types.js'
 
@@ -102,7 +102,7 @@ export function parseInstanceSetupArgs(argv: string[], record?: InstanceRecordLo
     changeHostPointer(env ?? '<env>'),
   )
   // The Workflow's derived name is the longest of the four ([[OPS262]] D5); the settings file records it, so the check lives here.
-  checkNameLengths([workflowName(opts.env)])
+  checkNameLengths([workflowName(opts.env), jobsWorkflowName(opts.env)])
   return {
     opts,
     settingsPath: values.settings as string | undefined,

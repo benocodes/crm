@@ -159,34 +159,39 @@ describe('every run_worker_first list equals the constants the Worker serves (UI
 describe('Gmail sync Workflow and crons (CHN141 D34, D76; AGT8 D54)', () => {
   const CRONS = ['*/15 * * * *', '* * * * *']
   it.each([
-    [undefined, 'vb-gmail-sync', CRONS],
-    ['smoked1', 'vb-gmail-sync-smoked1', CRONS],
-  ] as const)('env %s binds GMAIL_SYNC to %s with crons %j', (env, name, crons) => {
+    [undefined, 'vb-gmail-sync', 'vb-jobs', CRONS],
+    ['smoked1', 'vb-gmail-sync-smoked1', 'vb-jobs-smoked1', CRONS],
+  ] as const)('env %s binds GMAIL_SYNC to %s and JOBS to %s with crons %j', (env, name, jobsName, crons) => {
     const c = unstable_readConfig({ config: CONFIG, env })
     expect(c.workflows).toEqual([
       expect.objectContaining({ binding: 'GMAIL_SYNC', name, class_name: 'GmailSyncWorkflow' }),
+      // [[CORE931]] D16: each Workflow its own name, found by binding.
+      expect.objectContaining({ binding: 'JOBS', name: jobsName, class_name: 'JobWorkflow' }),
     ])
-    expect(c.workflows).toHaveLength(1)
+    expect(c.workflows).toHaveLength(2)
+    expect(name).not.toBe(jobsName)
     expect(c.triggers?.crons ?? []).toEqual(crons)
   })
-  // CORE688 group 5: every Workflow the real config records (top level and each env) is bound GMAIL_SYNC with a class the bundle exports.
-  it('every recorded Workflow is bound GMAIL_SYNC with a class worker.ts exports', () => {
+  // CORE688 group 5, [[CORE931]] D16: every Workflow the real config records (top level and each env) is bound GMAIL_SYNC or JOBS with a class the bundle exports, and each env holds both.
+  it('every recorded Workflow is bound GMAIL_SYNC or JOBS with a class worker.ts exports, in every env', () => {
     const root = parse(readFileSync(CONFIG, 'utf8')) as {
       workflows?: Array<{ binding: string; class_name: string }>
       env?: Record<string, { workflows?: Array<{ binding: string; class_name: string }> }>
     }
-    const entries = [root.workflows, ...Object.values(root.env ?? {}).map((e) => e.workflows)].flatMap((w) => w ?? [])
-    expect(entries.length).toBeGreaterThanOrEqual(2)
+    const lists = [root.workflows, ...Object.values(root.env ?? {}).map((e) => e.workflows)]
+    expect(lists.length).toBeGreaterThanOrEqual(2)
     const worker = readFileSync(fileURLToPath(new URL('./worker.ts', import.meta.url)), 'utf8')
-    for (const e of entries) {
-      expect(e.binding).toBe('GMAIL_SYNC')
-      expect(worker).toMatch(new RegExp(`export \\{[^}]*\\b${e.class_name}\\b[^}]*\\}`))
+    for (const list of lists) {
+      expect((list ?? []).map((e) => e.binding).sort()).toEqual(['GMAIL_SYNC', 'JOBS'])
+      for (const e of list ?? []) expect(worker).toMatch(new RegExp(`export \\{[^}]*\\b${e.class_name}\\b[^}]*\\}`))
     }
   })
-  it('the Worker entry exports the Workflow class the binding names', () => {
-    expect(readFileSync(fileURLToPath(new URL('./worker.ts', import.meta.url)), 'utf8')).toMatch(
-      /export \{[^}]*GmailSyncWorkflow[^}]*\}/,
-    )
+  // [[CORE259]]'s lesson wanted `getPlatformProxy` here, but it cannot bind a Workflow (it lists both as "not available in local development" and leaves them out of `env`, checked 2026-12-09): the real
+  // file is read through wrangler's own resolver above (`unstable_readConfig`, the parser `wrangler deploy` uses), and the bundle meets the binding in `smoke:worker`'s Miniflare (931 decision).
+  it('the Worker entry exports the Workflow classes the bindings name', () => {
+    const worker = readFileSync(fileURLToPath(new URL('./worker.ts', import.meta.url)), 'utf8')
+    expect(worker).toMatch(/export \{[^}]*GmailSyncWorkflow[^}]*\}/)
+    expect(worker).toMatch(/export \{[^}]*JobWorkflow[^}]*\}/)
   })
 })
 

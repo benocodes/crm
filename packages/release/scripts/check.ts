@@ -273,11 +273,27 @@ export async function checkRelease(
       d1: { name: 'vb-check', id: '0f5a1c2e-3b4d-4e6f-8a9b-1c2d3e4f5a6b' },
       r2_bucket: 'vb-check-bodies',
       workflow: { name: 'vb-check-gmail-sync' },
+      // [[CORE931]] P2: the record as this release writes it; the deploy config must carry the JOBS Workflow under it (asserted below).
+      jobs_workflow: { name: 'vb-check-jobs' },
       vars: { AUTH_PROVIDER: '', SAMPLE_SETTING: 'kept-by-var' },
     }
     const dryRun = withGeneratedConfig({ packageDir: installed, settings: sample, tmpRoot: root }, (configPath) =>
       sh(wranglerBin, [...deployArgs(manifest.version, manifest.commit, configPath), '--dry-run'], root, wranglerEnv()),
     )
+    const sampleWorkflows = withGeneratedConfig(
+      { packageDir: installed, settings: sample, tmpRoot: root },
+      (configPath) =>
+        (
+          JSON.parse(readFileSync(configPath, 'utf8')) as {
+            workflows?: Array<{ binding: string; name: string; class_name: string }>
+          }
+        ).workflows ?? [],
+    )
+    const jobsEntry = sampleWorkflows.find((w) => w.binding === 'JOBS')
+    if (jobsEntry?.name !== 'vb-check-jobs' || jobsEntry.class_name !== 'JobWorkflow')
+      throw new ReleaseRefusal(
+        `the installed deploy config does not bind JOBS to JobWorkflow under the record's jobs_workflow (got ${JSON.stringify(sampleWorkflows)})`,
+      )
     for (const needle of [`VERSION`, `COMMIT`, `SAMPLE_SETTING`, `Total Upload`])
       if (!dryRun.includes(needle))
         throw new ReleaseRefusal(
@@ -443,7 +459,11 @@ export async function checkRelease(
       d1Persist: join(persist, 'v3', 'd1'),
       r2Persist: false,
       r2Buckets: ['BODIES'],
-      workflows: { GMAIL_SYNC: { name: 'vibase-check-gmail-sync', className: 'GmailSyncWorkflow' } },
+      workflows: {
+        GMAIL_SYNC: { name: 'vibase-check-gmail-sync', className: 'GmailSyncWorkflow' },
+        // [[CORE931]] D16: the packed bundle's `JobWorkflow`, bound as the deploy binds it (Miniflare refuses to start if the bundle does not export the class).
+        JOBS: { name: 'vibase-check-jobs', className: 'JobWorkflow' },
+      },
       workflowsPersist: false,
       assets: {
         directory: join(installed, 'assets'),

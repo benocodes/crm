@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util'
 import { RemoteRefusal } from '../remote.js'
-import { workflowName } from './names.js'
+import { jobsWorkflowName, workflowName } from './names.js'
 import { PROVIDERS, chooseProvider, type RecordLookup } from './better-auth.js'
 import { SUBDOMAIN_SHAPE, hostChangeRefusal, isWorkersDevHost, recordedMode, type HostPointer } from './host.js'
 import { CLERK_ONLY_STEPS, STEP_NAMES, type SetupOptions, type StepName } from './types.js'
@@ -288,6 +288,7 @@ export const derivedNames = (env: string) => ({
   controlD1Name: `vb-control-${env}`,
   r2Name: `vb-bodies-${env}`,
   workflowName: workflowName(env),
+  jobsWorkflowName: jobsWorkflowName(env),
 })
 
 /** [[OPS262]] D5: Cloudflare names are at most 63 characters; a refusal before any step. */

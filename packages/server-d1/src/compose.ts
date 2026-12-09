@@ -14,7 +14,12 @@ import {
   PURGE_TICK_CHUNK_SIZE,
   JOB_TICK_MAX_KEYS,
   runNextJob,
+  runJobWorkflow,
+  type JobInstances,
+  type JobParams,
   type JobRunResult,
+  type JobWorkflowRuntime,
+  type JobWorkflowSummary,
   googleRecording,
   SCOPE_POLICY,
   createApp,
@@ -211,6 +216,8 @@ export interface D1WorkerEnv {
   FORM_LIMITER?: RateLimiter
   /** The `GmailSyncWorkflow` binding ([[CHN141]] D34). Absent: `connections.sync` answers 501, connect requests no sync, the cron skips Gmail work. */
   GMAIL_SYNC?: GmailSyncInstances
+  /** The `JobWorkflow` binding ([[CORE919]] D1, [[CORE931]] D16): one instance per purge or erasure under a lease. Nothing dispatches to it yet (931.4); absent, jobs run as before. */
+  JOBS?: JobInstances
 }
 
 /**
@@ -399,6 +406,12 @@ export function composeD1Worker(
   fetch(req: Request, ctx?: ExecutionContextLike): Promise<Response>
   scheduled(controller: ScheduledControllerLike): Promise<void>
   runGmailSyncWorkflow(event: WorkflowEventLike<GmailSyncParams>, step: WorkflowStepLike): Promise<GmailSyncSummary>
+  /** [[CORE931]] D1: one job's Workflow instance. `options.stepsPerInstance` is for tests that chain. */
+  runJobWorkflow(
+    event: WorkflowEventLike<JobParams>,
+    step: WorkflowStepLike,
+    options?: { stepsPerInstance?: number },
+  ): Promise<JobWorkflowSummary>
 } {
   const vars: Record<string, string | undefined> = {}
   for (const name of STRING_VARS) vars[name] = typeof env[name] === 'string' ? env[name] : undefined
@@ -998,6 +1011,30 @@ export function composeD1Worker(
   }
 
   /**
+   * [[CORE931]] D1, P1: the runtime of one `JobWorkflow` step, re-resolved by every step (a fresh call budget with it, `CRON_TICK_BUDGET` as for the tick). Nothing here is ever returned from a step, and the
+   * orchestrator calls it only inside `step.do`: it reads the bindings, so a call outside a step would read them on a replay. Throws (retryably) when the database cannot run jobs.
+   */
+  async function jobWorkflowRuntime(): Promise<JobWorkflowRuntime> {
+    if (!env.JOBS) throw new Error('the JOBS Workflow binding is missing')
+    if (!env.BODIES) throw new Error('the BODIES bucket is missing')
+    const budget = new TickBudget(parseTickBudget(vars.CRON_TICK_BUDGET).limit)
+    const found = await syncBinding(countD1(env.DB, budget))
+    if ('why' in found) throw new Error(`jobs cannot run: ${found.why} (migrations_pending or not initialised)`)
+    // The resolve's own reads (the deployment link, the migration state) are what `JOB_STEP_RESERVE` is the room for ([[CORE930]] 930.3): the step's call budget starts after them, or an objects call
+    // sized at the floor of `CRON_TICK_BUDGET` (50) could never fit, `fits` asking for its cost plus that reserve.
+    budget.used = 0
+    return {
+      binding: found.binding,
+      objects: r2ObjectStore(countCalls(env.BODIES, ['list', 'delete'], budget)),
+      ...(erasureDefinitions ? { definitions: erasureDefinitions } : {}),
+      clock,
+      newId,
+      budget,
+      jobs: countCalls(env.JOBS, ['create', 'get'], budget),
+    }
+  }
+
+  /**
    * The per-minute tick ([[AGT8]] D54, [[API7]] D6): the expiry sweep, then the runner sweep, then the job runner (mailbox purges and erasures, [[CHN857]] §E, [[CORE875]] D24), then webhook dispatch ([[API219]]), then the webhook sender
    * ([[API220]]), behind the same gates as the Gmail tick (initialised, not behind its migrations). The stages are independent: one failing does not stop the others, and the first failure is rethrown after all ran. Dispatch needs no
    * CREDENTIALS_KEY (rows are written whatever the key); the sender idles without it. All of them share one budget of D1 queries plus outbound fetches ([[API7]] D24, `CRON_TICK_BUDGET`).
@@ -1278,6 +1315,7 @@ export function composeD1Worker(
       })
       return runGmailSyncWorkflow(event, step, () => gmailSyncRuntime(googleFetch))
     },
+    runJobWorkflow: (event, step, options) => runJobWorkflow(event, step, () => jobWorkflowRuntime(), options),
     async fetch(req, ctx) {
       try {
         const url = new URL(req.url)

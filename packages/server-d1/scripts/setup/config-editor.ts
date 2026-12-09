@@ -33,6 +33,8 @@ export interface DesiredEnv {
   replace?: boolean
   /** [[OPS250]] 250.19: the `GMAIL_SYNC` workflow's name; written only with `replace` (wrangler does not inherit `workflows` into an env). */
   workflowName?: string
+  /** [[CORE931]] P2: the `JOBS` workflow's name, written beside `workflowName`. */
+  jobsWorkflowName?: string
 }
 export interface ReconcileResult {
   text: string
@@ -72,8 +74,14 @@ export function desiredBlock(d: DesiredEnv): Json {
       ...(d.controlD1Name ? [controlEntry(d)] : []),
     ],
     r2_buckets: [{ binding: 'BODIES', bucket_name: d.r2Name }],
+    // [[CORE931]] P2: JOBS goes wherever GMAIL_SYNC goes (a replace only: wrangler does not inherit `workflows` into an env).
     ...(d.replace && d.workflowName
-      ? { workflows: [{ binding: 'GMAIL_SYNC', name: d.workflowName, class_name: 'GmailSyncWorkflow' }] }
+      ? {
+          workflows: [
+            { binding: 'GMAIL_SYNC', name: d.workflowName, class_name: 'GmailSyncWorkflow' },
+            ...(d.jobsWorkflowName ? [{ binding: 'JOBS', name: d.jobsWorkflowName, class_name: 'JobWorkflow' }] : []),
+          ],
+        }
       : {}),
     vars: blockVars(d),
   }

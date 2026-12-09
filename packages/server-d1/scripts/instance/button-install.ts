@@ -12,7 +12,7 @@ import { betterAuthVars } from '../setup/better-auth.js'
 import { parseD1List } from '../setup/commands.js'
 import { blockVars } from '../setup/config-editor.js'
 import { readSubdomain, WORKERS_DEV_SUFFIX } from '../setup/host.js'
-import { workflowName } from '../setup/names.js'
+import { jobsWorkflowName, workflowName } from '../setup/names.js'
 import type { Credentials } from '../setup/types.js'
 import { readWorkerSettings, type WorkerSettings } from './cf-api.js'
 import { runSteps } from './button-install-steps.js'
@@ -237,6 +237,7 @@ export async function preflight(args: ButtonArgs, deps: InstanceDeps): Promise<P
     control_d1: { name: control.name, id: control.id! },
     r2_bucket: clone.bucket,
     workflow: { name: workflowName(clone.worker) },
+    jobs_workflow: { name: jobsWorkflowName(clone.worker) },
     // No web or extra origin: the CORS list is empty, as setup's is.
     vars: blockVars({ authVars: betterAuthVars(host), corsOrigins: '' }),
   }
@@ -283,6 +284,7 @@ export function planLines(p: Preflight, dryRun: boolean): string[] {
     `control database: ${record.control_d1!.name} (${record.control_d1!.id})`,
     `bucket: ${record.r2_bucket}`,
     `workflow: ${record.workflow.name}`,
+    `jobs workflow: ${record.jobs_workflow?.name}`,
     `vars: ${Object.keys(record.vars).sort().join(', ')}`,
     resume
       ? "guard: no owner and no custom schema; the live Worker is this installer's own build"

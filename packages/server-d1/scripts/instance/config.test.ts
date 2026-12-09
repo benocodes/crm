@@ -45,11 +45,41 @@ describe('D11 generated config', () => {
     expect(c.r2_buckets).toEqual([{ binding: 'BODIES', bucket_name: 'vault-demo-bodies' }])
     expect(c.workflows).toEqual([
       { binding: 'GMAIL_SYNC', name: 'vault-demo-mail-sync', class_name: 'GmailSyncWorkflow' },
+      { binding: 'JOBS', name: 'vault-demo-jobs', class_name: 'JobWorkflow' },
     ])
     expect(c.vars).toEqual({ AUTH_PROVIDER: '' })
     expect(c.compatibility_date).toBe(base().compatibility_date)
     expect(c.triggers).toEqual(base().triggers)
     expect(c.env).toBeUndefined()
+  })
+  // [[CORE931]] P2, group 3: each Workflow is found by its binding name, never by position (a first-entry-only build is red here).
+  it('holds both Workflows whichever order the base config lists them, found by binding', () => {
+    const swapped = {
+      ...base(),
+      workflows: [
+        { binding: 'JOBS', name: 'x', class_name: 'JobWorkflow' },
+        { binding: 'GMAIL_SYNC', name: 'y', class_name: 'GmailSyncWorkflow' },
+      ],
+    }
+    expect(generateConfig(swapped, settings(), paths).workflows).toEqual([
+      { binding: 'GMAIL_SYNC', name: 'vault-demo-mail-sync', class_name: 'GmailSyncWorkflow' },
+      { binding: 'JOBS', name: 'vault-demo-jobs', class_name: 'JobWorkflow' },
+    ])
+  })
+  it('a record without jobs_workflow derives vb-jobs-<env>; a recorded name wins', () => {
+    const { jobs_workflow: _j, ...old } = validSettings() as Record<string, unknown>
+    expect(
+      generateConfig(base(), parseSettings(JSON.stringify(old), 'demo', '/s.json'), paths).workflows,
+    ).toContainEqual({
+      binding: 'JOBS',
+      name: 'vb-jobs-demo',
+      class_name: 'JobWorkflow',
+    })
+    expect(generateConfig(base(), settings({ jobs_workflow: { name: 'mine' } }), paths).workflows).toContainEqual({
+      binding: 'JOBS',
+      name: 'mine',
+      class_name: 'JobWorkflow',
+    })
   })
   it("keeps the base config's nodejs_compat flag: the config a deploy uses has it (CORE243 D2)", () => {
     expect(base().compatibility_flags).toContain('nodejs_compat')

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { parse } from 'jsonc-parser'
 import { RemoteRefusal, resolveTarget } from '../remote.js'
 import { isWorkersDevHost } from '../setup/host.js'
+import { jobsWorkflowName } from '../setup/names.js'
 import { EMPTY_SCHEMA_FILE, SCHEMA_FILE_MODULE } from './schema-file.js'
 import type { InstanceSettings } from './types.js'
 
@@ -21,10 +22,14 @@ export function generateConfig(
   paths: InstalledPaths,
 ): Record<string, any> {
   const { env: _env, ...top } = base
-  const workflow = (top.workflows?.[0] ?? { binding: 'GMAIL_SYNC', class_name: 'GmailSyncWorkflow' }) as {
-    binding: string
-    class_name: string
-  }
+  // Each Workflow is found by its binding name, never by position ([[CORE931]]: the base config holds two).
+  const found = (binding: string, class_name: string) =>
+    ((top.workflows ?? []) as Array<{ binding: string; class_name: string }>).find((w) => w.binding === binding) ?? {
+      binding,
+      class_name,
+    }
+  const workflow = found('GMAIL_SYNC', 'GmailSyncWorkflow')
+  const jobs = found('JOBS', 'JobWorkflow')
   return {
     ...top,
     name: settings.worker,
@@ -56,7 +61,15 @@ export function generateConfig(
         : []),
     ],
     r2_buckets: [{ binding: 'BODIES', bucket_name: settings.r2_bucket }],
-    workflows: [{ binding: workflow.binding, name: settings.workflow.name, class_name: workflow.class_name }],
+    workflows: [
+      { binding: workflow.binding, name: settings.workflow.name, class_name: workflow.class_name },
+      // A record from before the field derives its name; `upgrade` and `redeploy` record it ([[CORE931]] P2).
+      {
+        binding: jobs.binding,
+        name: settings.jobs_workflow?.name ?? jobsWorkflowName(settings.env),
+        class_name: jobs.class_name,
+      },
+    ],
     triggers: { crons: settings.crons ?? top.triggers?.crons ?? [] },
     vars: settings.vars,
     // [[CORE315]] D27: the schema file is a Text module staged beside the Worker; `--no-bundle` attaches it by this rule.

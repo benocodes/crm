@@ -17,6 +17,8 @@ export interface InstanceSettings {
   r2_bucket: string
   /** The Gmail sync Workflow's instance name; binding `GMAIL_SYNC` and class `GmailSyncWorkflow` come from the release's base config. */
   workflow: { name: string }
+  /** [[CORE931]] P2: the `JOBS` Workflow's instance name (binding `JOBS`, class `JobWorkflow`). Absent in a record written before it: every command derives `vb-jobs-<env>` for it, and `upgrade` and `redeploy` record it. */
+  jobs_workflow?: { name: string }
   vars: Record<string, string>
   crons?: string[]
   /** [[OPS501]] D4: the address of the owner invitation, written once when `config:write` creates the record; never added to an existing one. */

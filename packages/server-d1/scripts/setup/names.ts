@@ -12,6 +12,8 @@ export interface RecordedNames {
   r2Name?: string
   /** The `GMAIL_SYNC` workflow's name; read only for a replace ([[OPS250]], 250.19). */
   workflowName?: string
+  /** The `JOBS` workflow's name ([[CORE931]] P2); read only for a replace, as the Gmail one is. */
+  jobsWorkflowName?: string
   /** The recorded database ids, only to refuse a record whose control database is the CRM database. */
   d1Id?: string
   controlD1Id?: string
@@ -19,6 +21,9 @@ export interface RecordedNames {
 
 /** [[OPS262]] D5: a new instance's Workflow; shared by `vibase-server setup` (an existing record's name wins there) and a `--replace-instance` block ([[OPS250]]). */
 export const workflowName = (env: string): string => `vb-gmail-sync-${env}`
+
+/** [[CORE931]] D16, P2: the `JOBS` Workflow's derived name, wherever `workflowName` is derived. */
+export const jobsWorkflowName = (env: string): string => `vb-jobs-${env}`
 
 const KINDS = [
   ['workerName', '--worker-name', 'Worker'],
@@ -65,6 +70,11 @@ export function replaceNames(opts: SetupOptions, record: RecordedNames, where: s
   if (record.workflowName !== undefined && record.workflowName === newWorkflow)
     throw new RemoteRefusal(
       `--replace-instance: the derived Workflow name ${newWorkflow} equals the Workflow ${where} records; a replace builds new resources and touches nothing old`,
+    )
+  const newJobs = jobsWorkflowName(opts.env)
+  if (record.jobsWorkflowName !== undefined && record.jobsWorkflowName === newJobs)
+    throw new RemoteRefusal(
+      `--replace-instance: the derived Workflow name ${newJobs} equals the Workflow ${where} records; a replace builds new resources and touches nothing old`,
     )
   return { ...opts, replace: { old: record } }
 }
