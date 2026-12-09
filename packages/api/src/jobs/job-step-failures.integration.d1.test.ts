@@ -112,7 +112,7 @@ describe.each<JobKind>(['purge', 'erasure'])('failures as data, a %s', (kind) =>
   describe('a throw from a write under the lease itself escapes the step', () => {
     it('the renewal', async () => {
       const binding = down(/^\s*update "(connection_purges|erasures)" set "lease_until"/)
-      await expect(workflow({}, { binding }).done).rejects.toThrow('d1 down')
+      await expect(workflow({}, { binding }).done).rejects.toThrow(/\.lease: /)
       expect(spy.calls).toEqual([])
       expect((await c.record()).last_error_code).toBeNull()
     })
@@ -120,14 +120,14 @@ describe.each<JobKind>(['purge', 'erasure'])('failures as data, a %s', (kind) =>
       spy.before = (_job, phase) => {
         if (phase === 'rows') throw new Error('boom')
       }
-      const binding = down(/^\s*update "(connection_purges|erasures)" set "failures"/)
-      await expect(workflow({}, { binding }).done).rejects.toThrow('d1 down')
+      const binding = down(/^\s*update "(connection_purges|erasures)" set "last_error_code"/)
+      await expect(workflow({}, { binding }).done).rejects.toThrow(/\.lease: /)
       expect(await c.record()).toMatchObject({ failures: 0, last_error_code: null })
     })
     it('finish', async () => {
       spy.answer = (_job, phase) => (phase === 'rows' ? 'rows_done' : 'done')
       const binding = down(/^\s*update "(connection_purges|erasures)" set "status"/)
-      await expect(workflow({}, { binding }).done).rejects.toThrow('d1 down')
+      await expect(workflow({}, { binding }).done).rejects.toThrow(/\.finish: /)
       expect((await c.record()).status).not.toBe('done')
     })
     it('and the shim retries it: a write that fails once is retried and the run goes on', async () => {

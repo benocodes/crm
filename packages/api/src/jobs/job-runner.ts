@@ -13,6 +13,9 @@
 //     token is its own with `JOB_DELETE_MARGIN_MS` left ([[CORE928]] D8): a delete that was sent is over, or lands, before the lease lapses;
 //   - an objects phase runs only after the rows phase answered `rows_done`; `progress` is never written here and no job row is deleted (P3).
 //
+// [[CORE930]]: the claim, the lease units, `leaseCheck`, the failure record, the progress rule and `codeOf` are shared with the dispatcher (`job-dispatch.ts`) and the
+// Workflow step (`job-step.ts`); `leaseRun` below is the work under one lease that `runNextJob` and the step both drive (930.4).
+//
 // The lease is kept, not released, after a failed objects call: its R2 delete may still take effect, and a later run that deleted the same key,
 // forgot it and let capture write it again would lose the new object to that late delete. It lapses after `JOB_LEASE_MS`. The failure records the token
 // cleared and `lease_until` kept, so claims stay blocked until it lapses and the failure is never also counted as `lapsed` (929.3). A run whose check
@@ -89,14 +92,14 @@ export const JOB_TICK_MAX_KEYS = 5
  * objects call is what comes before its keys and after them, and for each key a list: one delete call after its check, and the unit that forgets every
  * key (a call of more than a thousand objects would take two more for each further thousand; a message has a few versions).
  */
-const COST = { claim: 2, renew: 1, key: 1, finish: 2, release: 1 }
+export const COST = { claim: 2, renew: 1, key: 1, finish: 2, release: 1 }
 /**
  * Per kind. A purge's rows call is what is next, the chunk's reads, its commit and what is next again. An erasure's, with one chunk, is up to 12
  * queries (893.28, as `engine-driver`'s BATCHES pins); among them the scan for links to removed records, which is one query with no bound on the rows
  * it reads: this table counts D1 queries, not rows. An objects call of a purge costs 7 beside its lists (measured with the real check, `purge-stage.test.ts`): what is next, the pending keys, the
  * lease check (one D1 read), the delete call, the forget unit and what is left. An erasure's costs 8 (`erasure-stage.test.ts`): it also reads the record.
  */
-const STEP_COST = { purge: { rows: 4, objects: 7 }, erasure: { rows: 12, objects: 8 } }
+export const STEP_COST = { purge: { rows: 4, objects: 7 }, erasure: { rows: 12, objects: 8 } }
 
 /** The worst case of one objects call over `keys` recorded keys, in D1 queries plus R2 calls: the runner's model, pinned against the measured call. */
 export const objectsCallCost = (kind: JobKind, keys: number) => STEP_COST[kind].objects + COST.key * keys
@@ -152,7 +155,7 @@ export interface JobRunOptions {
   maxKeys?: number
 }
 
-interface Lease {
+export interface Lease {
   kind: JobKind
   id: string
   token: string
@@ -168,7 +171,7 @@ class ObjectStoreFailed extends Error {
   }
 }
 
-const until = (now: Date) => new Date(now.getTime() + JOB_LEASE_MS).toISOString()
+export const until = (now: Date) => new Date(now.getTime() + JOB_LEASE_MS).toISOString()
 
 const DEFINITIONS: Record<JobKind, PreparedResource> = { purge: connectionPurges, erasure: erasures }
 const OTHER_KIND = { purge: 'erasure', erasure: 'purge' } as const
@@ -225,7 +228,7 @@ const eventsOf = (eventId: string, kind: JobKind, id: string) => {
   return [{ id: eventId, type: `${resource}.updated`, resourceType: resource, resourceId: id }]
 }
 
-type Claim =
+export type Claim =
   | { outcome: 'idle' | 'held' | 'backoff' }
   | { outcome: 'no_definitions'; id: string }
   | { outcome: 'claimed'; lease: Lease }
@@ -239,7 +242,7 @@ type Claim =
  * the code and time, `retry_at` from its `lease_until`, token and lease cleared) before it takes the oldest eligible job by the values it has just
  * written: the lapsed job itself only if its back-off is already over. Every row the unit reads and writes is asserted as it was read.
  */
-function claim(env: InternalEnv, erasuresAllowed: boolean): PreparedOperation<Claim> {
+export function claim(env: InternalEnv, erasuresAllowed: boolean): PreparedOperation<Claim> {
   const now = env.now.toISOString()
   const unfinished = (qc: QueryContext, kind: JobKind) => jobs(qc, kind).where('job.status', '<>', 'done')
   // A lease past its time that still names a token (`lease_until` is never null where there is a token, but a null counts as not lapsed).
@@ -364,13 +367,17 @@ function claim(env: InternalEnv, erasuresAllowed: boolean): PreparedOperation<Cl
 }
 
 /** The lease columns of the record as stored, for the check before an R2 delete call. */
-function leaseView(lease: Lease): PreparedOperation<{ token: string | null; until: string | null } | null> {
-  return defineOperation<{ token: string | null; until: string | null } | null>({
+export type LeaseView = { token: string | null; until: string | null; failures: number }
+/** Takes the record's identity, not a whole lease: a step reads it to learn what lease it holds. */
+function leaseView(lease: Pick<Lease, 'kind' | 'id'>): PreparedOperation<LeaseView | null> {
+  return defineOperation<LeaseView | null>({
     name: `${lease.kind}.lease_view`,
     mutates: false,
     reads: (qc) => ({
       record: readMaybe(
-        jobs(qc, lease.kind).select(['job.lease_token', 'job.lease_until']).where('job.id', '=', lease.id),
+        jobs(qc, lease.kind)
+          .select(['job.lease_token', 'job.lease_until', 'job.failures'])
+          .where('job.id', '=', lease.id),
       ),
     }),
     build: (found) =>
@@ -379,7 +386,13 @@ function leaseView(lease: Lease): PreparedOperation<{ token: string | null; unti
         events: [],
         decode: () => {
           const row = found.maybe('record') as Row | null
-          return row ? { token: row.lease_token as string | null, until: row.lease_until as string | null } : null
+          return row
+            ? {
+                token: row.lease_token as string | null,
+                until: row.lease_until as string | null,
+                failures: row.failures as number,
+              }
+            : null
         },
       }),
   })
@@ -393,7 +406,7 @@ export function leaseCheck(
 ): DeleteCheck {
   const identity = { kind: 'internal', organizationId: binding.organizationId } as const
   return async () => {
-    const view = (await execute(binding, identity, leaseView(lease as Lease))).value
+    const view = (await execute(binding, identity, leaseView(lease))).value
     return (
       view !== null &&
       view.token === lease.token &&
@@ -403,7 +416,7 @@ export function leaseCheck(
   }
 }
 
-type Machinery = Partial<{
+export type Machinery = Partial<{
   lease_until: string | null
   lease_token: string | null
   last_error_code: JobErrorCode
@@ -413,7 +426,7 @@ type Machinery = Partial<{
 }>
 
 /** A write of the lease, error and back-off columns (machinery: no event, `updated_at` unmoved), under the run's lease. */
-function machinery(lease: Lease, set: Machinery): PreparedOperation<void> {
+export function machinery(lease: Lease, set: Machinery): PreparedOperation<void> {
   return defineOperation<void>({
     name: `${lease.kind}.lease`,
     mutates: true,
@@ -431,7 +444,7 @@ function machinery(lease: Lease, set: Machinery): PreparedOperation<void> {
  * P4: `done`, `finished_at` and the event (a purge's counts from `progress` too), in one unit that also gives the lease up and asserts that
  * `progress` is as it was read. Nothing else of the record is written: an erasure's `progress`, ids and choices are the engine's and the request's.
  */
-function finish(env: InternalEnv, lease: Lease): PreparedOperation<void> {
+export function finish(env: InternalEnv, lease: Lease): PreparedOperation<void> {
   const at = env.now.toISOString()
   const { kind, id } = lease
   return defineOperation<void>({
@@ -481,7 +494,7 @@ function finish(env: InternalEnv, lease: Lease): PreparedOperation<void> {
 /** A refusal is thrown before the objects phase touches the store. */
 const refused = (err: unknown) => err instanceof PurgeRefused || err instanceof ErasureRefused
 
-const codeOf = (err: unknown): JobErrorCode => {
+export const codeOf = (err: unknown): JobErrorCode => {
   if (err instanceof PurgeRefused || err instanceof ErasureRefused) return err.code
   if (err instanceof ObjectStoreFailed) return 'object_store'
   // The database's own word for it (900.3).
@@ -490,7 +503,7 @@ const codeOf = (err: unknown): JobErrorCode => {
 }
 
 /** The store with its failures marked as the object store's, for the error code. */
-function marked(objects: ObjectStore): ObjectStore {
+export function marked(objects: ObjectStore): ObjectStore {
   const mark = async <T>(work: Promise<T>): Promise<T> => {
     try {
       return await work
@@ -504,42 +517,121 @@ function marked(objects: ObjectStore): ObjectStore {
   })
 }
 
-/**
- * Does at most one job's work. A failure of the engine or of the done write is not thrown: its code is recorded on the record under the lease
- * and answered. A database failure while claiming or while recording is thrown; the lease then lapses by itself.
- */
-export async function runNextJob(options: JobRunOptions): Promise<JobRunResult> {
-  const { binding, chunkSize, maxKeys, newId, definitions } = options
-  const clock = options.clock ?? (() => new Date())
-  const identity = { kind: 'internal', organizationId: binding.organizationId } as const
-  const env = () => internalEnv({ clock, ...(newId ? { newId } : {}) })
-  const write = async <T>(op: PreparedOperation<T>) => (await execute(binding, identity, op)).value
-  const budget = Math.min(options.timeBudgetMs ?? JOB_RUN_MS, JOB_RUN_MS)
-  const startedAt = clock().getTime()
-  const spent = () => clock().getTime() - startedAt >= budget
-  const fits = (cost: number) => options.budget === undefined || options.budget.remaining() >= cost
+/** What the claim needs of a caller: the binding, the definitions that let it take an erasure, and the call budget it asks first. */
+export type ClaimOptions = Pick<JobRunOptions, 'binding' | 'definitions' | 'clock' | 'newId' | 'budget'>
 
-  // The claim keeps room to give the lease up again.
-  if (!fits(COST.claim + COST.release)) return { outcome: 'deferred' }
-  let claimed: Claim
+export const executeAs = (binding: D1Binding) => ({ kind: 'internal', organizationId: binding.organizationId }) as const
+
+/**
+ * The one claim of a job, shared by `runNextJob` and the dispatcher ([[CORE930]] P3, 930.4): one unit, `COST.claim`, with room kept for `room` more
+ * calls after it (the release, or the release and the create). `deferred` when the budget has no room, nothing read.
+ */
+export async function claimJob(
+  options: ClaimOptions,
+  room: number,
+): Promise<
+  | { outcome: 'idle' | 'held' | 'deferred' | 'backoff' }
+  | { outcome: 'no_definitions'; id: string }
+  | { outcome: 'claimed'; lease: Lease }
+> {
+  const { binding, newId, definitions } = options
+  const clock = options.clock ?? (() => new Date())
+  if (options.budget !== undefined && options.budget.remaining() < COST.claim + room) return { outcome: 'deferred' }
   try {
-    claimed = await write(claim(env(), definitions !== undefined))
+    return (
+      await execute(
+        binding,
+        executeAs(binding),
+        claim(internalEnv({ clock, ...(newId ? { newId } : {}) }), definitions !== undefined),
+      )
+    ).value
   } catch (err) {
     // Another run claimed, or a lease appeared, between the read and the commit.
     if (err instanceof UnitDriftError) return { outcome: 'held' }
     throw err
   }
-  if (claimed.outcome === 'no_definitions') return { outcome: 'no_definitions', kind: 'erasure', job_id: claimed.id }
-  if (claimed.outcome !== 'claimed') return { outcome: claimed.outcome }
-  const lease = claimed.lease
-  const job = { kind: lease.kind, job_id: lease.id }
+}
+
+/** Gives a lease up: one write guarded by the token (and `lease_until`) it holds. False, nothing written, when the record is no longer that. */
+export async function releaseJobLease(binding: D1Binding, lease: Lease): Promise<boolean> {
+  const identity = executeAs(binding)
+  try {
+    await execute(binding, identity, machinery(lease, { lease_until: null, lease_token: null }))
+    return true
+  } catch (err) {
+    if (err instanceof UnitDriftError) return false
+    throw err
+  }
+}
+
+/**
+ * The lease a step holds, read from the record by the token it was given: null when the record is not leased to that token (the lease was released,
+ * lapsed and was claimed, or the job is done), and then the step writes nothing.
+ */
+export async function readLease(binding: D1Binding, kind: JobKind, id: string, token: string): Promise<Lease | null> {
+  const view = (await execute(binding, executeAs(binding), leaseView({ kind, id }))).value
+  if (view === null || view.token !== token || view.until === null) return null
+  return { kind, id, token, until: view.until, failures: view.failures }
+}
+
+export interface RunContext {
+  binding: D1Binding
+  objects: ObjectStore
+  definitions?: ErasureDefinitions | undefined
+  clock: () => Date
+  newId?: (() => string) | undefined
+  budget?: BudgetView | undefined
+  /** Added to every `fits`: what the caller keeps in hand beyond the model. */
+  reserve?: number
+  chunkSize?: number | undefined
+  maxKeys?: number | undefined
+  timeBudgetMs?: number | undefined
+  /**
+   * [[CORE930]] P1: a throw from a write under the lease itself (renewal, failure record) is not classified but escapes, for the step's retries. The runner
+   * keeps today's behaviour: it is classified and recorded like any other failure.
+   */
+  strictWrites?: boolean
+}
+
+export type Drove =
+  | { outcome: 'more'; phase: JobPhase }
+  | { outcome: 'done' }
+  | { outcome: 'lease_lost' }
+  | { outcome: 'failed'; code: JobErrorCode }
+export type JobPhase = 'rows' | 'objects'
+
+/**
+ * What the writes after an engine call must make room for: the write that ends the run or the step (`rows`, after a rows call; `objects`, after an
+ * objects call, which may end in the done write), asked with the call's own cost before it starts.
+ */
+export interface Closing {
+  rows: number
+  objects: number
+}
+
+/**
+ * The work under one lease, shared by `runNextJob` and the step ([[CORE930]] P3): the renewal before each engine call (P2), the calls while the time
+ * budget and the call budget allow, D10's progress rule, and a failure recorded as data under the lease with D10's back-off. It does not release
+ * the lease: the caller ends the run (release) or the step (keeps it) as it needs.
+ */
+export function leaseRun(cx: RunContext, lease: Lease) {
+  const { binding, clock, newId, definitions } = cx
+  const identity = executeAs(binding)
+  const env = () => internalEnv({ clock, ...(newId ? { newId } : {}) })
+  const write = async <T>(op: PreparedOperation<T>) => (await execute(binding, identity, op)).value
+  const budget = Math.min(cx.timeBudgetMs ?? JOB_RUN_MS, JOB_RUN_MS)
+  const startedAt = clock().getTime()
+  const spent = () => clock().getTime() - startedAt >= budget
+  const fits = (cost: number) => cx.budget === undefined || cx.budget.remaining() >= cost + (cx.reserve ?? 0)
 
   /**
-   * Progress (929.7): an engine call that took the job forward: a rows call that left rows to go, or an objects call that left keys to go. A call that
-   * answers `rows_done` is the engine finding nothing left to remove, which every re-run of a job stuck in its objects phase answers too, so it is no
+   * Progress (929.9, 929.13): an engine call that took the job forward: a rows call that left rows to go, or an objects call that left keys to go. A call
+   * that answers `rows_done` is the engine finding nothing left to remove, which every re-run of a job stuck in its objects phase answers too, so it is no
    * progress; counting it would reset the count of a job failing at its objects call on every run.
    */
   let progressed = false
+  /** The failure of the last write under the lease that threw (not a drift): `strictWrites` lets it escape unclassified. */
+  let writeFailure: unknown = null
   /** A write under the lease; false when it is no longer this run's, and then nothing was written. */
   const under = async (set: Machinery) => {
     // D10: a run that made progress sets the count back in its next write, whichever it is; a failure's own count (below) comes after it.
@@ -552,77 +644,120 @@ export async function runNextJob(options: JobRunOptions): Promise<JobRunResult> 
       await write(machinery(lease, write_))
     } catch (err) {
       if (err instanceof UnitDriftError) return false
+      writeFailure = err
       throw err
     }
     if (set.lease_until) lease.until = set.lease_until
     if (write_.failures !== undefined) lease.failures = write_.failures
     return true
   }
-  const release = { lease_until: null, lease_token: null }
-  const engineOptions = { clock, ...(newId ? { newId } : {}), maxChunks: 1 }
-  const objects = marked(options.objects)
+  const objects = marked(cx.objects)
   const check = leaseCheck(binding, lease, clock)
-  const keys = { check, ...(maxKeys ? { maxKeys } : {}) }
+  const keys = { check, ...(cx.maxKeys ? { maxKeys: cx.maxKeys } : {}) }
+  const engineOptions = { clock, ...(newId ? { newId } : {}), maxChunks: 1 }
   const engine =
     lease.kind === 'purge'
       ? {
-          rows: () => runPurge(binding, lease.id, { ...engineOptions, ...(chunkSize ? { chunkSize } : {}) }),
+          rows: () =>
+            runPurge(binding, lease.id, { ...engineOptions, ...(cx.chunkSize ? { chunkSize: cx.chunkSize } : {}) }),
           objects: () => runPurgeObjects(binding, lease.id, objects, keys),
-          keys: maxKeys ?? PURGE_OBJECT_KEYS,
+          keys: cx.maxKeys ?? PURGE_OBJECT_KEYS,
         }
       : {
-          // The claim takes no erasure without definitions.
           rows: () => runErasure(binding, lease.id, definitions!, engineOptions),
           objects: () => runErasureObjects(binding, lease.id, definitions!, objects, keys),
-          keys: maxKeys ?? ERASURE_OBJECT_KEYS,
+          keys: cx.maxKeys ?? ERASURE_OBJECT_KEYS,
         }
   const rowsCost = STEP_COST[lease.kind].rows
   const objectsCost = objectsCallCost(lease.kind, engine.keys)
 
-  let phase: 'rows' | 'objects' = 'rows'
-  let inObjects = false
-  try {
-    while (!spent()) {
-      // The renewal, the call, and the write that ends the run after it (an objects call may end in the done write).
-      const next = phase === 'rows' ? rowsCost + COST.release : objectsCost + COST.finish
-      if (!fits(COST.renew + next)) break
-      if (!(await under({ lease_until: until(clock()) }))) return { outcome: 'lease_lost', ...job }
-      inObjects = phase === 'objects'
-      if (phase === 'rows') {
-        if ((await engine.rows()).phase === 'rows_done') phase = 'objects'
-        else progressed = true
-        continue
+  /** `onDone` is the write a caller makes when the objects call answers `done`, inside the same failure handling (the runner's done write). */
+  async function drive(from: JobPhase, closing: Closing, onDone?: () => Promise<void>): Promise<Drove> {
+    let phase = from
+    let inObjects = false
+    try {
+      // The claim takes no erasure without definitions; a step may meet one when the schema file went invalid since.
+      if (lease.kind === 'erasure' && definitions === undefined) throw new Error('no definitions')
+      while (!spent()) {
+        // The renewal, the call, and the write that ends the run or the step after it.
+        const next = phase === 'rows' ? rowsCost + closing.rows : objectsCost + closing.objects
+        if (!fits(COST.renew + next)) break
+        if (!(await under({ lease_until: until(clock()) }))) return { outcome: 'lease_lost' }
+        inObjects = phase === 'objects'
+        if (phase === 'rows') {
+          if ((await engine.rows()).phase === 'rows_done') phase = 'objects'
+          else progressed = true
+          continue
+        }
+        const answer = await engine.objects()
+        inObjects = false
+        // The check was refused: no delete was sent after it, and the lease is not this run's to write under.
+        if (answer.phase === 'lease_lost') return { outcome: 'lease_lost' }
+        if (answer.phase === 'done') {
+          if (onDone) {
+            if (!fits(COST.finish)) break
+            await onDone()
+          }
+          return { outcome: 'done' }
+        }
+        if (answer.phase === 'objects') progressed = true
+        else phase = 'rows'
       }
-      const answer = await engine.objects()
-      inObjects = false
-      // The check was refused: no delete was sent after it, and the lease is not this run's to write under.
-      if (answer.phase === 'lease_lost') return { outcome: 'lease_lost', ...job }
-      if (answer.phase === 'done') {
-        if (!fits(COST.finish)) break
-        await write(finish(env(), lease))
-        return { outcome: 'done', ...job }
-      }
-      if (answer.phase === 'objects') progressed = true
-      else phase = 'rows'
+    } catch (err) {
+      if (cx.strictWrites && err === writeFailure) throw err
+      const code = codeOf(err)
+      // Any failure of an objects call but a refusal may leave a delete in flight.
+      const keep = inObjects && !refused(err)
+      // D10, 929.2: the back-off counts from when this run's lease ends: its time kept after an objects call, the failure's own when it is given up.
+      const failures = lease.failures + 1
+      const failedAt = clock()
+      const retryAt = new Date(
+        (keep ? Date.parse(lease.until) : failedAt.getTime()) + backoffMs(failures),
+      ).toISOString()
+      // A kept lease clears the token and keeps `lease_until`, so the failure is never also `lapsed` (929.3).
+      const recorded = await under({
+        last_error_code: code,
+        last_error_at: failedAt.toISOString(),
+        failures,
+        retry_at: retryAt,
+        lease_token: null,
+        ...(keep ? {} : { lease_until: null }),
+      })
+      return recorded ? { outcome: 'failed', code } : { outcome: 'lease_lost' }
     }
-  } catch (err) {
-    const code = codeOf(err)
-    // Any failure of an objects call but a refusal may leave a delete in flight.
-    const keep = inObjects && !refused(err)
-    // D10, 929.2: the back-off counts from when this run's lease ends: its time kept after an objects call, the failure's own when it is given up.
-    const failures = lease.failures + 1
-    const failedAt = clock()
-    const retryAt = new Date((keep ? Date.parse(lease.until) : failedAt.getTime()) + backoffMs(failures)).toISOString()
-    // A kept lease clears the token and keeps `lease_until`, so the failure is never also `lapsed` (929.3).
-    const recorded = await under({
-      last_error_code: code,
-      last_error_at: failedAt.toISOString(),
-      failures,
-      retry_at: retryAt,
-      lease_token: null,
-      ...(keep ? {} : { lease_until: null }),
-    })
-    return recorded ? { outcome: 'failed', ...job, code } : { outcome: 'lease_lost', ...job }
+    return { outcome: 'more', phase }
   }
-  return (await under(release)) ? { outcome: 'running', ...job } : { outcome: 'lease_lost', ...job }
+  return {
+    drive,
+    under,
+    env,
+    write,
+    get progressed() {
+      return progressed
+    },
+  }
+}
+
+/**
+ * Does at most one job's work. A failure of the engine or of the done write is not thrown: its code is recorded on the record under the lease
+ * and answered. A database failure while claiming or while recording is thrown; the lease then lapses by itself.
+ */
+export async function runNextJob(options: JobRunOptions): Promise<JobRunResult> {
+  const clock = options.clock ?? (() => new Date())
+  // The claim keeps room to give the lease up again.
+  const claimed = await claimJob(options, COST.release)
+  if (claimed.outcome === 'no_definitions') return { outcome: 'no_definitions', kind: 'erasure', job_id: claimed.id }
+  if (claimed.outcome !== 'claimed') return { outcome: claimed.outcome }
+  const lease = claimed.lease
+  const job = { kind: lease.kind, job_id: lease.id }
+  const run = leaseRun({ ...options, clock }, lease)
+  const drove = await run.drive('rows', { rows: COST.release, objects: COST.finish }, () =>
+    run.write(finish(run.env(), lease)),
+  )
+  if (drove.outcome === 'done') return { outcome: 'done', ...job }
+  if (drove.outcome === 'lease_lost') return { outcome: 'lease_lost', ...job }
+  if (drove.outcome === 'failed') return { outcome: 'failed', ...job, code: drove.code }
+  return (await run.under({ lease_until: null, lease_token: null }))
+    ? { outcome: 'running', ...job }
+    : { outcome: 'lease_lost', ...job }
 }

@@ -207,6 +207,7 @@ export function fakeJobs(budget?: TickBudget): FakeJobs {
       return {}
     },
     async get(id) {
+      budget?.spend(1)
       if (!jobs.existing.has(id)) throw new Error('instance.not_found')
       return {}
     },

@@ -147,18 +147,19 @@ describe.each<JobKind>(['purge', 'erasure'])('dispatchJob, a %s', (kind) => {
   })
 
   describe('worst-case cost, measured through the real claim on the counted binding', () => {
-    it('a start costs at most 4, and a failed create with its release exactly 4', async () => {
+    it('a start costs at most 4, and a failed create with its release 4 when the budget holds no fallback get', async () => {
       let budget = new TickBudget(50)
       jobs = fakeJobs(budget)
       expect((await dispatch({ binding: countedBinding(c.e, budget), budget })).outcome).toBe('started')
       expect(budget.used).toBeLessThanOrEqual(4)
 
       c = await cases.reset()
-      budget = new TickBudget(50)
+      budget = new TickBudget(4)
       jobs = fakeJobs(budget)
       jobs.failCreate = new Error('down')
       expect((await dispatch({ binding: countedBinding(c.e, budget), budget })).outcome).toBe('create_failed')
       expect(budget.used).toBe(4)
+      expect(await c.record()).toMatchObject({ lease_token: null })
     })
 
     it('exactly 4 of budget is enough to start, and the room for the release is kept', async () => {
