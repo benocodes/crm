@@ -176,28 +176,30 @@ export async function checkRelease(
       throw new ReleaseRefusal(`the installed wrangler is ${wranglerVersion}, release.json names ${manifest.wrangler}`)
     log(`${serverVersion}; wrangler ${wranglerVersion}`)
 
-    // 4b. the installed `vibase-server` ([[OPS231]] D12, [[OPS240]] D21): `--help` lists the commands; `status` with an empty config home proves the command runs and refuses at the settings file, before any network call.
+    // 4b. the installed `vibase-server` ([[OPS231]] D12, [[OPS240]] D21, [[DX956]] D1): `--help` lists the commands; `status` outside an instance folder proves the command runs and refuses at the missing `vibase.json`, before any network call.
     const help = sh(serverBin, ['--help'], install)
-    if (!/vibase-server status --env/.test(help))
+    if (!/vibase-server status \[--secrets-file/.test(help))
       throw new ReleaseRefusal('the installed `vibase-server --help` does not print the commands')
     const missing = serverHelpProblems(help)
     if (missing.length > 0)
       throw new ReleaseRefusal(`the installed \`vibase-server --help\` does not list: ${missing.join('; ')}`)
     const emptyConfig = join(root, 'empty-config')
     mkdirSync(emptyConfig)
-    const noSettings = spawnSync(serverBin, ['status', '--env', 'check'], {
+    const noSettings = spawnSync(serverBin, ['status'], {
       cwd: install,
       env: { ...cleanEnv(), XDG_CONFIG_HOME: emptyConfig },
       encoding: 'utf8',
     })
-    const expectedPath = join(emptyConfig, 'vibase', 'instances', 'check.json')
+    const expectedPath = 'no vibase.json in this folder or above'
     if (noSettings.status !== 2 || !noSettings.stderr.includes(expectedPath))
       throw new ReleaseRefusal(
-        `the installed \`vibase-server status\` did not refuse at the missing settings file (exit ${noSettings.status}): ${noSettings.stderr.trim()}`,
+        `the installed \`vibase-server status\` did not refuse at the missing vibase.json (exit ${noSettings.status}): ${noSettings.stderr.trim()}`,
       )
-    log(`vibase-server: --help ok; status refuses at ${expectedPath} (exit 2)`)
+    log(`vibase-server: --help ok; status refuses outside an instance folder (exit 2)`)
     // [[OPS494]]: the installed `init` writes a secrets file (mode 600) into the empty config home, and a second run refuses to overwrite it.
     const initConfig = join(root, 'init-config')
+    // [[DX956]] D1 (interim): init writes `vibase.json` into the current folder, so it runs in a folder of its own.
+    const initFolder = empty(root, 'init-folder')
     const initArgs = [
       'init',
       '--env',
@@ -212,7 +214,7 @@ export async function checkRelease(
     ]
     const initRun = () =>
       spawnSync(serverBin, initArgs, {
-        cwd: install,
+        cwd: initFolder,
         env: { ...cleanEnv(), XDG_CONFIG_HOME: initConfig },
         encoding: 'utf8',
       })
@@ -222,8 +224,8 @@ export async function checkRelease(
       throw new ReleaseRefusal(
         `the installed \`vibase-server init\` did not write ${secretsFile} at mode 600 (exit ${first.status}): ${first.stderr.trim()}`,
       )
-    // [[OPS501]]: init also writes the settings file, marked `stage: "init"`, which setup reads.
-    const settingsFile = join(initConfig, 'vibase', 'instances', 'check.json')
+    // [[OPS501]], [[DX956]]: init also writes `vibase.json` into the folder, marked `stage: "init"`, which setup reads.
+    const settingsFile = join(initFolder, 'vibase.json')
     let written: { stage?: unknown; api_host?: unknown } = {}
     try {
       written = JSON.parse(readFileSync(settingsFile, 'utf8'))
@@ -234,7 +236,7 @@ export async function checkRelease(
       )
     if (initRun().status !== 2)
       throw new ReleaseRefusal(
-        'the installed `vibase-server init` overwrote or did not refuse an existing secrets file',
+        'the installed `vibase-server init` overwrote or did not refuse an existing vibase.json and secrets file',
       )
     log(
       'vibase-server init: writes the secrets file (mode 600) and the settings file (stage init), and refuses to overwrite',
@@ -243,13 +245,13 @@ export async function checkRelease(
     // `upgrade` builds (plus `--dry-run`, which makes no network call) against a config generated from a sample settings file; the settings' vars must survive `--var`.
     // [[OPS487]]: `redeploy` is listed beside `upgrade` (no `--rollback`: `serverHelpProblems` above judged both lines), and refuses at the same missing settings file.
     if (
-      !/vibase-server redeploy --env <name> \[--dry-run\] \[--yes\] \[--schema <path>\]/.test(help) ||
-      /upgrade --env <name> \[--dry-run\] \[--rollback\]/.test(help)
+      !/vibase-server redeploy \[--dry-run\] \[--yes\] \[--schema <path>\]/.test(help) ||
+      /upgrade \[--dry-run\] \[--rollback\]/.test(help)
     )
       throw new ReleaseRefusal(
         'the installed `vibase-server --help` does not list `redeploy [--dry-run] [--yes] [--schema <path>]` and `upgrade [--dry-run]` without `--rollback`',
       )
-    const noSettingsRedeploy = spawnSync(serverBin, ['redeploy', '--env', 'check'], {
+    const noSettingsRedeploy = spawnSync(serverBin, ['redeploy'], {
       cwd: install,
       env: { ...cleanEnv(), XDG_CONFIG_HOME: emptyConfig },
       encoding: 'utf8',
@@ -258,7 +260,7 @@ export async function checkRelease(
       throw new ReleaseRefusal(
         `the installed \`vibase-server redeploy\` did not refuse at the missing settings file (exit ${noSettingsRedeploy.status}): ${noSettingsRedeploy.stderr.trim()}`,
       )
-    const noSettingsUpgrade = spawnSync(serverBin, ['upgrade', '--env', 'check'], {
+    const noSettingsUpgrade = spawnSync(serverBin, ['upgrade'], {
       cwd: install,
       env: { ...cleanEnv(), XDG_CONFIG_HOME: emptyConfig },
       encoding: 'utf8',
@@ -268,7 +270,6 @@ export async function checkRelease(
         `the installed \`vibase-server upgrade\` did not refuse at the missing settings file (exit ${noSettingsUpgrade.status}): ${noSettingsUpgrade.stderr.trim()}`,
       )
     const sample = {
-      version: 1 as const,
       env: 'check',
       worker: 'vb-check',
       api_host: 'api.check.invalid',
@@ -302,7 +303,7 @@ export async function checkRelease(
           `the installed wrangler's deploy --dry-run of the upgrade argument list did not report ${needle}: ${dryRun.trim()}`,
         )
     // [[OPS307]]: `owner-reset` is in the installed bundle and refuses at the same missing settings file (exit 2) before any network call.
-    const noSettingsReset = spawnSync(serverBin, ['owner-reset', '--env', 'check'], {
+    const noSettingsReset = spawnSync(serverBin, ['owner-reset'], {
       cwd: install,
       env: { ...cleanEnv(), XDG_CONFIG_HOME: emptyConfig },
       encoding: 'utf8',
@@ -317,15 +318,16 @@ export async function checkRelease(
 
     // [[OPS232]]: `setup` is in the installed bundle, refuses at the missing secrets file (an empty config home, no Cloudflare values), and the bundle carries the bootstrap
     // program in the one file: no lazy chunk, no root `.env` loader. cli/ holds server.js alone: the client is another package.
-    if (!/vibase-server setup --env <name> \[--api-host <host> \| --workers-dev\]/.test(help))
+    if (!/vibase-server setup \[--api-host <host> \| --workers-dev\]/.test(help))
       throw new ReleaseRefusal(
-        'the installed `vibase-server --help` does not list `setup --env <name> [--api-host <host> | --workers-dev]`',
+        'the installed `vibase-server --help` does not list `setup [--api-host <host> | --workers-dev]`',
       )
-    const noSecretsSetup = spawnSync(
-      serverBin,
-      ['setup', '--env', 'check', '--api-host', 'api.check.invalid', '--auth', 'none'],
-      { cwd: install, env: { ...cleanEnv(), XDG_CONFIG_HOME: emptyConfig }, encoding: 'utf8' },
-    )
+    // [[DX956]]: `setup` reads its env from the folder's `vibase.json`; the init folder above holds one, so the refusal is the missing secrets file's.
+    const noSecretsSetup = spawnSync(serverBin, ['setup', '--auth', 'none'], {
+      cwd: initFolder,
+      env: { ...cleanEnv(), XDG_CONFIG_HOME: emptyConfig },
+      encoding: 'utf8',
+    })
     const expectedSecrets = join(emptyConfig, 'vibase', 'instances', 'check.env')
     if (noSecretsSetup.status !== 2 || !noSecretsSetup.stderr.includes(expectedSecrets))
       throw new ReleaseRefusal(

@@ -1,11 +1,11 @@
-// `vibase-server change-host --env <name> --api-host <host>` ([[OPS723]] D6, D8; planner P1 to P3): moves a deployed instance to another custom domain and changes nothing else. The host rules are
+// `vibase-server change-host --api-host <host>` ([[OPS723]] D6, D8; planner P1 to P3): moves a deployed instance to another custom domain and changes nothing else. The host rules are
 // setup's (`resolveHost`, `moveLines`, `oldDomainManual`, the zone check of `preflight`), the new vars are what setup's desired settings derive from the host, the verify is `upgrade`'s `/health`
 // poll followed by setup's verify step. It deploys only the build that is already live, with the live schema (D8). It reads no owner and leaves [[OPS732]] D10's notice alone.
 // Exit 0: done, nothing to do, dry run complete or declined; 2: refused, nothing written; 3: failed after the deploy began.
 import { dirname } from 'node:path'
 import { parseArgs } from 'node:util'
 import { statusOf } from '../remote.js'
-import { apiHostProblem, buildSetupOptions, envNameProblem } from '../setup/args.js'
+import { apiHostProblem, buildSetupOptions } from '../setup/args.js'
 import { GOOGLE_SECRET_NAMES, providerFromVars, type AuthProvider } from '../setup/better-auth.js'
 import { isWorkersDevHost, moveLines, oldDomainManual, resolveHost } from '../setup/host.js'
 import { preflight } from '../setup/steps.js'
@@ -15,16 +15,16 @@ import { readWorkerSettings } from './cf-api.js'
 import { withGeneratedConfig } from './config.js'
 import { childEnv, databasesCurrent, runGate, sameCommit, type GateOutcome } from './gate.js'
 import { ABORT_LINE, confirmProceed } from './prompt.js'
-import { loadSchemaFile, runDigest, schemaFileLine, schemaFileMatch, type SchemaFileRun } from './schema-file.js'
-import { defaultSecretsPath, loadSecrets, parseDotenv, type Secrets } from './secrets.js'
-import { defaultSettingsPath, loadSettings, recordHostMove } from './settings.js'
+import { runDigest, schemaFileLine, schemaFileMatch, type SchemaFileRun } from './schema-file.js'
+import { findInstanceFolder, folderSchemaRun, secretsPathFor } from './folder.js'
+import { loadSecrets, parseDotenv, type Secrets } from './secrets.js'
+import { COMMIT_LINE, loadSettings, recordHostMove } from './settings.js'
 import { desiredSettings, STEPS, type SetupCtx } from './setup-steps.js'
 import { row } from './setup.js'
 import { InstanceRefusal, isRefusal, type InstanceDeps, type InstanceSettings } from './types.js'
 import { deployArgs, EXIT_DONE, EXIT_FAILED, EXIT_REFUSED, VERIFY_BOUND_MS, verify } from './upgrade.js'
 
-const USAGE =
-  'usage: vibase-server change-host --env <name> --api-host <host> [--dry-run] [--yes] [--settings <path>] [--secrets-file <path>]'
+const USAGE = 'usage: vibase-server change-host --api-host <host> [--dry-run] [--yes] [--secrets-file <path>]'
 
 interface Args {
   env: string
@@ -35,7 +35,10 @@ interface Args {
   yes: boolean
 }
 
-function parse(argv: string[], deps: InstanceDeps): Args {
+/** The flags as typed; the instance folder, and with it the env and the paths, is found after they are judged ([[DX956]] D1, D11). */
+type Flags = { host: string; secretsFlag: string | undefined; dryRun: boolean; yes: boolean }
+
+function parse(argv: string[]): Flags {
   let values: Record<string, string | boolean | undefined>
   try {
     values = parseArgs({
@@ -43,11 +46,9 @@ function parse(argv: string[], deps: InstanceDeps): Args {
       strict: true,
       allowPositionals: false,
       options: {
-        env: { type: 'string' },
         'api-host': { type: 'string' },
         // Accepted only to be refused by name.
         'workers-dev': { type: 'boolean' },
-        settings: { type: 'string' },
         'secrets-file': { type: 'string' },
         'dry-run': { type: 'boolean' },
         yes: { type: 'boolean', short: 'y' },
@@ -56,11 +57,7 @@ function parse(argv: string[], deps: InstanceDeps): Args {
   } catch (e) {
     throw new InstanceRefusal(`${e instanceof Error ? e.message : 'bad arguments'}; ${USAGE}`)
   }
-  const env = values.env as string | undefined
-  if (!env) throw new InstanceRefusal(`--env <name> is required; ${USAGE}`)
-  const envProblem = envNameProblem(env)
-  if (envProblem) throw new InstanceRefusal(`${envProblem}; ${USAGE}`)
-  const again = `vibase-server change-host --env ${env} --api-host <custom host>`
+  const again = 'vibase-server change-host --api-host <custom host>'
   if (values['workers-dev'] === true)
     throw new InstanceRefusal(
       `--workers-dev: change-host moves to a custom domain; moving back to workers.dev is not offered: ${again}`,
@@ -74,10 +71,8 @@ function parse(argv: string[], deps: InstanceDeps): Args {
   const hostProblem = apiHostProblem(host)
   if (hostProblem) throw new InstanceRefusal(`${hostProblem}: ${again}`)
   return {
-    env,
     host,
-    settingsPath: (values.settings as string | undefined) ?? defaultSettingsPath(deps.env, deps.homedir, env),
-    secretsPath: (values['secrets-file'] as string | undefined) ?? defaultSecretsPath(deps.env, deps.homedir, env),
+    secretsFlag: values['secrets-file'] as string | undefined,
     dryRun: values['dry-run'] === true,
     yes: values.yes === true,
   }
@@ -120,15 +115,14 @@ function buildProblem(g: GateOutcome): string | null {
 
 /** D8's schema rule, `upgrade`'s and not setup's: the recorded file goes with the deploy only when it is what the Worker serves now. */
 function liveSchemaRun(g: GateOutcome): SchemaFileRun | null {
-  const fix = `run vibase-server redeploy --env ${g.settings.env} --schema <path> with the file that should be live`
+  const fix =
+    'put the file that should be live in the instance folder as vibase.schema.json (vibase-server redeploy applies it)'
   let run: SchemaFileRun | null = null
-  if (g.settings.schema !== undefined) {
-    try {
-      run = loadSchemaFile(g.settings.schema)
-    } catch (e) {
-      if (!isRefusal(e)) throw e
-      throw new InstanceRefusal(`${e.message}: ${fix}`)
-    }
+  try {
+    run = folderSchemaRun(g.folder)
+  } catch (e) {
+    if (!isRefusal(e)) throw e
+    throw new InstanceRefusal(`${e.message}: ${fix}`)
   }
   if (!schemaFileMatch(g.live.schemaFile, runDigest(run)))
     throw new InstanceRefusal(
@@ -152,38 +146,47 @@ export async function runChangeHost(argv: string[], deps: InstanceDeps): Promise
   let began: { step: string; hint: string } | null = null
   /** What is printed last once the deploy succeeded, whatever happens after it. */
   let closing: string[] = []
+  /** The folder's `vibase.json` was rewritten ([[DX956]] D2). */
+  let recorded = false
   try {
-    const args = parse(argv, deps)
+    const flags = parse(argv)
     // The settings refusals are every command's: an init-written file, or a record with no control database, names `setup`.
-    const record = loadSettings(args.settingsPath, args.env)
+    const folder = findInstanceFolder(deps)
+    const record = loadSettings(folder.settingsPath)
+    const args: Args = {
+      env: record.env,
+      host: flags.host,
+      settingsPath: folder.settingsPath,
+      secretsPath: secretsPathFor(folder, record.env, flags.secretsFlag, deps),
+      dryRun: flags.dryRun,
+      yes: flags.yes,
+    }
     const provider = providerFromVars(record.vars, args.settingsPath)
     if (provider === 'clerk')
       throw new InstanceRefusal(
-        `${args.settingsPath} records a Clerk instance, which change-host does not move (its production domain is Clerk dashboard state): it stays on ${record.api_host} (check it with vibase-server status --env ${args.env})`,
+        `${args.settingsPath} records a Clerk instance, which change-host does not move (its production domain is Clerk dashboard state): it stays on ${record.api_host} (check it with vibase-server status)`,
       )
     // setup's host resolution: no move means the recorded host. A custom host needs no read, so nothing but the record has been read here (P2).
     const opts = await resolveHost(moveOptions(args, record, provider), { accountId: '', apiToken: '' }, deps.fetch)
     if (opts.move === undefined) {
-      say(
-        `plan: nothing to do, the instance is recorded on ${args.host} (check it with vibase-server status --env ${args.env})`,
-      )
+      say(`plan: nothing to do, the instance is recorded on ${args.host} (check it with vibase-server status)`)
       return EXIT_DONE
     }
-    const secrets = loadSecrets(args.secretsPath, deps.env, args.env)
+    const secrets = loadSecrets(args.secretsPath, deps.env)
     redact = secrets.redact
     const creds = { accountId: secrets.CLOUDFLARE_ACCOUNT_ID, apiToken: secrets.CLOUDFLARE_API_TOKEN }
     const zone = await preflight({ creds, opts, deps })
     if (zone.status === 'fail')
       throw new InstanceRefusal(
-        `${zone.detail}\n${(zone.lines ?? []).map((l) => `  ${l}`).join('\n')}\nfix this, then run vibase-server change-host --env ${args.env} --api-host ${args.host} again`,
+        `${zone.detail}\n${(zone.lines ?? []).map((l) => `  ${l}`).join('\n')}\nfix this, then run vibase-server change-host --api-host ${args.host} again`,
       )
     // P3: the gate reads the recorded host, where the instance is live.
-    const g = await runGate({ envName: args.env, settingsPath: args.settingsPath, secretsPath: args.secretsPath }, deps)
+    const g = await runGate({ secretsPath: args.secretsPath }, deps)
     const { manifest } = g
     const wrongBuild = buildProblem(g)
     if (wrongBuild !== null)
       throw new InstanceRefusal(
-        `${wrongBuild}: change-host deploys only the build that is already live: run vibase-server upgrade --env ${args.env} first (or vibase-server redeploy --env ${args.env} for another build of the same version, or an older one)`,
+        `${wrongBuild}: change-host deploys only the build that is already live: run vibase-server upgrade first (or vibase-server redeploy for another build of the same version, or an older one)`,
       )
     const schema = liveSchemaRun(g)
 
@@ -237,8 +240,8 @@ export async function runChangeHost(argv: string[], deps: InstanceDeps): Promise
       return EXIT_DONE
     }
 
-    const again = `vibase-server change-host --env ${args.env} --api-host ${args.host}`
-    const status = `vibase-server status --env ${args.env}`
+    const again = `vibase-server change-host --api-host ${args.host}`
+    const status = 'vibase-server status'
     began = {
       step: 'deploy',
       hint: `${args.settingsPath} is unchanged, still on ${record.api_host}: run ${again} again`,
@@ -264,6 +267,7 @@ export async function runChangeHost(argv: string[], deps: InstanceDeps): Promise
       hint: `${args.host} is deployed but ${args.settingsPath} could not be written: set api_host to ${args.host} in it (and ${rewritten.map(([k]) => `vars.${k}`).join(', ') || 'no var'}), then run ${status}`,
     }
     recordHostMove(args.settingsPath, moved.api_host, moved.vars)
+    recorded = true
 
     const deployed = `${args.host} is deployed and ${args.settingsPath} records it: run ${status} to see where it is`
     began = { step: 'verify', hint: deployed }
@@ -279,6 +283,8 @@ export async function runChangeHost(argv: string[], deps: InstanceDeps): Promise
     say(row(checked))
     say(`changed the host of ${args.env} to ${args.host}`)
     for (const l of closing) say(l)
+    // [[DX956]] D2: the folder's `vibase.json` was rewritten; the last line says so.
+    say(COMMIT_LINE)
     return EXIT_DONE
   } catch (e) {
     if (began === null) {
@@ -290,6 +296,7 @@ export async function runChangeHost(argv: string[], deps: InstanceDeps): Promise
       `vibase-server change-host: ${began.step} failed: ${redact(e instanceof Error ? e.message : 'failed')} (${began.hint})`,
     )
     for (const l of closing) say(l)
+    if (recorded) say(COMMIT_LINE)
     return EXIT_FAILED
   }
 }

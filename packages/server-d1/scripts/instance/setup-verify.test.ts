@@ -8,12 +8,12 @@ import { openWorkerPair, type WorkerPair } from '../../src/test/kit.js'
 import { NO_EMAIL_STATEMENT } from '../setup/verify-better-auth.js'
 import type { BetterAuthScript } from '../setup/test/better-auth-answers.js'
 import { ALL_MIGRATIONS, API_HOST, setupWorld, type SetupWorld, type SetupWorldOptions } from './setup-kit.js'
-import { runSetup } from './setup.js'
+import { runSetup } from './setup-kit.js'
 import { CONTROL_ALL, CONTROL_UUID, PKG_COMMIT, SECRETS_TEXT, UUID, cleanup, controlSettings } from './test-kit.js'
 
 const BASE = `https://${API_HOST}`
 const OWNER = 'owner@example.com'
-const ARGS = ['--env', 'demo', '--api-host', API_HOST, '--owner-email', OWNER]
+const ARGS = ['--api-host', API_HOST, '--owner-email', OWNER]
 const VIBASE_URL = `${BASE}/.well-known/vibase`
 const META_URL = `${BASE}/.well-known/oauth-authorization-server/auth`
 const BA_VARS = { AUTH_PROVIDER: 'better-auth', PUBLIC_BASE_URL: BASE, CORS_ALLOWED_ORIGINS: '' }
@@ -219,7 +219,7 @@ describe('2. the next steps on better-auth (D8)', () => {
     expect(done).toBeGreaterThan(-1)
     expect(claim).toBeGreaterThan(done)
     expect(out.findIndex((l) => l.includes('/app/invite#token='))).toBeGreaterThan(claim)
-    expect(out.at(-1)).toMatch(/owner-reset --env demo/)
+    expect(out.at(-1)).toMatch(/owner-reset/)
     expect(lines(s).join('\n')).not.toContain('/app/invite')
   })
 

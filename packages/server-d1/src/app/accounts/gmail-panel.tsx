@@ -163,8 +163,7 @@ export function KeysMissing({ view }: { view: GmailSettingsView }) {
   return (
     <p className="text-sm">
       This instance is missing {view.instance.missing.join(', ')}. Run{' '}
-      <code className="break-all">vibase-server upgrade --env &lt;env&gt;</code> to add what is missing, then reload
-      this page.
+      <code className="break-all">vibase-server upgrade</code> to add what is missing, then reload this page.
     </p>
   )
 }

@@ -171,7 +171,7 @@ export function world(over: Partial<Sim> = {}, o: WorldOptions = {}): LinkWorld 
   return Object.assign(w, {
     sim: s,
     instances,
-    defaultSettings: join(instances, 'demo.json'),
+    defaultSettings: w.settingsPath,
     defaultSecrets: join(instances, 'demo.env'),
   })
 }

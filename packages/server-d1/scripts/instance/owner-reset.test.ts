@@ -48,7 +48,7 @@ const driver: Driver = {
   failed: 3,
   async run(o) {
     const w = world(o)
-    const argv = ['--env', 'demo', ...(o.email ? ['--email', o.email] : []), ...(o.dryRun ? ['--dry-run'] : [])]
+    const argv = [...(o.email ? ['--email', o.email] : []), ...(o.dryRun ? ['--dry-run'] : [])]
     const code = await runOwnerReset(argv, w.deps)
     return {
       code,
@@ -75,8 +75,8 @@ describe('vibase-server owner-reset: arguments and exit codes', () => {
     return { code, text: w.all(), w }
   }
 
-  it('--env is required, an unknown flag is refused, and each refusal is exit 2 with the usage', async () => {
-    for (const argv of [[], ['--env', 'demo', '--bogus'], ['--env', 'Bad_Name']]) {
+  it('an unknown flag is refused, --env and --settings included (the folder names the instance, DX956 D11), and each refusal is exit 2 with the usage', async () => {
+    for (const argv of [['--bogus'], ['--env', 'demo'], ['--settings', '/x/vibase.json']]) {
       const r = await go(argv, {})
       expect(r.code, argv.join(' ')).toBe(2)
       expect(r.text).toContain('vibase-server owner-reset')
@@ -84,15 +84,15 @@ describe('vibase-server owner-reset: arguments and exit codes', () => {
   })
 
   it('OPS493 D1: CONFIRM_REMOTE is not needed: a real run opens the databases (and a set one is not a substitute for --yes)', async () => {
-    const r = await go(['--env', 'demo'], {})
+    const r = await go([], {})
     expect(r.text).not.toMatch(/CONFIRM_REMOTE/)
     expect(r.w.openD1Calls).toHaveLength(1)
   })
 
-  it('a missing settings file is refused naming the path', async () => {
+  it('no vibase.json in the folder or above is refused naming the lookup', async () => {
     const w = makeWorld({ settings: null })
-    expect(await runOwnerReset(['--env', 'demo'], w.deps)).toBe(2)
-    expect(w.all()).toContain(w.settingsPath)
+    expect(await runOwnerReset([], w.deps)).toBe(2)
+    expect(w.all()).toContain('no vibase.json in this folder or above')
   })
 
   it('a secrets file group- or world-readable is refused (mode 644) and AUTH_SECRET is never printed on any failure', async () => {
@@ -101,7 +101,7 @@ describe('vibase-server owner-reset: arguments and exit codes', () => {
       secretsMode: 0o644,
       secretsText: `${SECRETS_TEXT}AUTH_SECRET=${SECRET}\n`,
     })
-    expect(await runOwnerReset(['--env', 'demo'], w.deps)).toBe(2)
+    expect(await runOwnerReset([], w.deps)).toBe(2)
     expect(w.all()).not.toContain(SECRET)
   })
 
@@ -115,7 +115,7 @@ describe('vibase-server owner-reset: arguments and exit codes', () => {
         throw new Error('stop here')
       },
     })
-    expect(await runOwnerReset(['--env', 'demo', '--email', 'a@x.test'], w.deps)).toBe(2)
+    expect(await runOwnerReset(['--email', 'a@x.test'], w.deps)).toBe(2)
     expect(opened).toHaveLength(1)
     expect(opened[0]).toMatchObject({ remoteBindings: true, persist: false })
     expect(Object.keys((opened[0] as { env: object }).env).sort()).toEqual([
@@ -131,16 +131,18 @@ describe('vibase-server owner-reset: arguments and exit codes', () => {
 })
 
 describe('6. help and routing', () => {
-  it('INSTANCE_HELP lists owner-reset --env <name>', () => {
-    expect(INSTANCE_HELP).toContain('vibase-server owner-reset --env <name>')
+  it('INSTANCE_HELP lists owner-reset [--email <owner>]', () => {
+    expect(INSTANCE_HELP).toContain('vibase-server owner-reset [--email <owner>]')
     expect(INSTANCE_HELP).toMatch(/--dry-run/)
     expect(INSTANCE_HELP).toMatch(/Exit 0[\s\S]*2[\s\S]*3/)
   })
   it("release:check's help assertions pass on the real help text, and each one names what it misses (a help without owner-reset fails)", () => {
     expect(serverHelpProblems(INSTANCE_HELP)).toEqual([])
     expect(
-      serverHelpProblems(INSTANCE_HELP.replace('vibase-server owner-reset --env <name>', 'vibase-server owner-reset')),
-    ).toEqual(['owner-reset --env <name> ... [--dry-run] [--yes]'])
+      serverHelpProblems(
+        INSTANCE_HELP.replace('vibase-server owner-reset [--email <owner>]', 'vibase-server owner-reset'),
+      ),
+    ).toEqual(['owner-reset [--email <owner>] [--dry-run] [--yes]'])
     expect(serverHelpProblems('')).toHaveLength(11)
     expect(serverHelpProblems(`${INSTANCE_HELP}\nNeeds CONFIRM_REMOTE=1. No prompts.`)).toEqual([
       'no CONFIRM_REMOTE',

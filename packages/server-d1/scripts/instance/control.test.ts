@@ -40,7 +40,7 @@ describe('OPS275 status per database (the matrix)', () => {
       health: () => json(200, { ...HEALTH, version }),
       runner: (args) => answer(bindingOf(args) === 'CONTROL_DB' ? (control as Tracker) : crm),
     })
-    return { w, code: await runStatus(['--env', 'demo'], w.deps) }
+    return { w, code: await runStatus([], w.deps) }
   }
   const matrix: [Tracker, Tracker, number][] = [
     [CONTROL_ALL, CRM_ALL, 0],
@@ -104,11 +104,11 @@ describe('settings without control_d1 are refused before any wrangler call', () 
   ] as const
   for (const [name, vars] of providers) {
     for (const command of ['status', 'upgrade'] as const) {
-      it(`${command} with AUTH_PROVIDER ${name}: exit 2, naming vibase-server setup --env demo, zero wrangler calls`, async () => {
+      it(`${command} with AUTH_PROVIDER ${name}: exit 2, naming vibase-server setup, zero wrangler calls`, async () => {
         const w = makeWorld({ settings: noControlSettings({ vars }) })
-        const code = await (command === 'status' ? runStatus : runUpgrade)(['--env', 'demo'], w.deps)
+        const code = await (command === 'status' ? runStatus : runUpgrade)([], w.deps)
         expect(code).toBe(2)
-        expect(w.err.join('\n')).toContain('vibase-server setup --env demo')
+        expect(w.err.join('\n')).toContain('run vibase-server setup')
         expect(w.wrangler).toEqual([])
         expect(w.fetchUrls).toEqual([])
       })
@@ -123,7 +123,7 @@ describe('OPS275 gate refusals reach no write', () => {
       health: () => json(200, { ...HEALTH, version: o.version ?? '0.0.9' }),
       runner: (args) => answer(bindingOf(args) === 'CONTROL_DB' ? control : crm),
     })
-    return { w, code: await runUpgrade(['--env', 'demo'], w.deps) }
+    return { w, code: await runUpgrade([], w.deps) }
   }
   const noWrite = (w: World) => {
     expect(w.wrangler.filter((c) => c.args.join(' ').match(/migrations apply|deploy/))).toEqual([])
@@ -189,7 +189,7 @@ describe('OPS275 upgrade order and failure', () => {
 
   it('control apply, control tracker, crm apply, crm tracker, deploy, each on its own binding in the same generated config', async () => {
     const w = worldFor({ control: 'none', crm: [], deployed: false })
-    expect(await runUpgrade(['--env', 'demo'], w.deps)).toBe(0)
+    expect(await runUpgrade([], w.deps)).toBe(0)
     // The gate reads both trackers first; the writes follow in the documented order.
     expect(steps(w)).toEqual([
       'read:CONTROL_DB',
@@ -216,19 +216,19 @@ describe('OPS275 upgrade order and failure', () => {
   })
   it('a failing control apply is exit 3 naming the step, with no crm apply and no deploy', async () => {
     const w = worldFor({ control: [], crm: [], deployed: false, failControlApply: true })
-    expect(await runUpgrade(['--env', 'demo'], w.deps)).toBe(3)
+    expect(await runUpgrade([], w.deps)).toBe(3)
     expect(w.err.join('\n')).toMatch(/migrate control failed.*control apply blew up/)
     expect(steps(w).filter((x) => x === 'apply:DB' || x === 'deploy:')).toEqual([])
   })
   it('a control tracker still behind after the apply is exit 3 naming the step, with no crm apply and no deploy', async () => {
     const w = worldFor({ control: [], crm: [], deployed: false, controlApplyNoop: true })
-    expect(await runUpgrade(['--env', 'demo'], w.deps)).toBe(3)
+    expect(await runUpgrade([], w.deps)).toBe(3)
     expect(w.err.join('\n')).toMatch(/tracker check control failed.*behind/)
     expect(steps(w).filter((x) => x === 'apply:DB' || x === 'deploy:')).toEqual([])
   })
   it('--dry-run records no write', async () => {
     const w = worldFor({ control: 'none', crm: [], deployed: false })
-    expect(await runUpgrade(['--env', 'demo', '--dry-run'], w.deps)).toBe(0)
+    expect(await runUpgrade(['--dry-run'], w.deps)).toBe(0)
     expect(steps(w)).toEqual(['read:CONTROL_DB', 'read:DB'])
   })
   it('OPS487: redeploy over a newer-schema instance records no migrations apply for either binding', async () => {
@@ -257,7 +257,7 @@ describe('OPS275 upgrade order and failure', () => {
           : answer(bindingOf(args) === 'CONTROL_DB' ? CONTROL_ALL : CRM_ALL)
       },
     })
-    expect(await runRedeploy(['--env', 'demo'], w.deps)).toBe(0)
+    expect(await runRedeploy([], w.deps)).toBe(0)
     expect(w.err).toEqual([])
     expect(w.wrangler.map(step).filter((x) => x.startsWith('apply'))).toEqual([])
     expect(w.wrangler.map(step)).toContain('deploy:')

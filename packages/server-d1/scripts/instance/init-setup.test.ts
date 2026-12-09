@@ -1,12 +1,12 @@
 // [[OPS494]] D4, D6: a file `init` writes is read by setup's own loaders (the round trip), and a Gmail group without the Google client is off, not refused.
 // The `setup:remote` front-end's case of D6 is in `../setup/gmail.test.ts`.
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { openWorkerPair, type WorkerPair } from '../../src/test/kit.js'
 import { runInit } from './init.js'
 import { API_HOST, GMAIL_CREDENTIALS_KEY, NONE_ARGS, setupWorld } from './setup-kit.js'
 import { loadSecrets } from './secrets.js'
-import { runSetup } from './setup.js'
+import { runSetup } from './setup-kit.js'
 import { ACCOUNT, SECRETS_TEXT, TOKEN, cleanup, makeWorld } from './test-kit.js'
 
 const OWNER = 'owner@example.com'
@@ -27,7 +27,6 @@ const world = (secretsText: string) => setupWorld({ d1: pair, control: pair.cont
 const initFile = async (flags: string[]) => {
   const w = makeWorld({ settings: null, secretsMode: null })
   expect(await runInit(['--env', 'demo', '--api-host', API_HOST, ...flags, '--yes'], w.deps), w.all()).toBe(0)
-  const { readFileSync } = await import('node:fs')
   const next = w.out
     .find((l) => l.trim().startsWith('vibase-server setup'))!
     .trim()
@@ -59,7 +58,7 @@ describe('round trip: the file init wrote, read by setup', () => {
   ])('%s', async (name, initFlags) => {
     const { text, path, next, settingsText } = await initFile(initFlags)
     // the printed words, as they are, plus the one flag the test adds so nothing is written
-    expect(next, name).toEqual(['--env', 'demo'])
+    expect(next, name).toEqual([])
     const setupArgs = [...next, '--dry-run']
     // empty Cloudflare values count as unset
     expect(() => loadSecrets(path, {}), name).toThrow(/CLOUDFLARE_ACCOUNT_ID/)
@@ -78,7 +77,7 @@ describe('round trip: the file init wrote, read by setup', () => {
     expect(said).toContain(`auth ${initFlags[initFlags.indexOf('--auth') + 1]}`)
     if (name.startsWith('better-auth')) {
       expect(said).toMatch(/better-auth: .*AUTH_SECRET from .*demo\.env/)
-      expect(s.settings()).toBe(settingsText) // a dry run leaves init's file alone
+      expect(readFileSync(s.w.settingsPath, 'utf8')).toBe(settingsText) // a dry run leaves init's file alone
     }
   })
 })

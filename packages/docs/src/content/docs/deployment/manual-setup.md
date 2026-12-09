@@ -7,15 +7,16 @@ description: Create an instance with flags and files instead of the interactive 
 
 ## Where the files live
 
-An instance has two files outside the package, so upgrading never touches them:
+An instance is a folder. Every `vibase-server` command except `init` runs in it (or in a subfolder), and finds it by the nearest `vibase.json` at or above the current folder:
 
-- Settings: `$XDG_CONFIG_HOME/vibase/instances/<name>.json` (`~/.config` when unset). `setup` writes it.
-- Secrets: `<name>.env` beside it, mode 600, dotenv format. The program refuses a file that other users can read.
+- Settings: `vibase.json` in the instance folder. `init` writes it and `setup` completes it; commit it. It holds no secret.
+- Schema: `vibase.schema.json` beside it ([custom objects and fields](/guides/schema/)).
+- Secrets: the folder's `.env` when you have put one there, otherwise `$XDG_CONFIG_HOME/vibase/instances/<name>.env` (`~/.config` when unset). One file is read, never both. Mode 600, dotenv format: the program refuses a file that other users can read.
 
-To keep them elsewhere, name them on every command:
+To keep the secrets elsewhere, name the file on every command:
 
 ```bash
-vibase-server status --env mycompany --settings ./mycompany.json --secrets-file ./mycompany.env
+vibase-server status --secrets-file ./mycompany.env
 ```
 
 ## Init with flags
@@ -41,15 +42,13 @@ Setup generates a missing `AUTH_SECRET` (the key that signs sessions) and the tw
 
 ## Set up without init
 
-With no settings file from init, give the host and the owner on the first run:
+`setup` takes the instance from the folder's `vibase.json`, which `init` writes first (`init --workers-dev` records a workers.dev instance). The host, the provider and the owner email come from that file, and a flag that differs from them is refused. Without a `vibase.json` here or above, `setup` refuses and names `init`:
 
 ```bash
-vibase-server setup --env mycompany --api-host crm.mycompany.com --owner-email owner@example.com
+vibase-server setup --owner-email owner@example.com
 ```
 
-After init, `setup --env mycompany` is the whole command: the host, the provider and the owner email come from the settings file, and a flag that differs from them is refused.
-
-`setup` installs a new instance or resumes an unfinished install; it refuses once there is an owner or a custom schema. After that, use `status` to look, `upgrade` or `redeploy --schema` to deploy, `change-host` to move to another host, `owner-reset` for a lost owner login, and the API or `vibase` for agents and keys. `--rotate-secrets` and `--operator-agent` act at install only, and `setup` refuses `--change-host` (`change-host` is its own command). On `--auth none` with `--operator-agent`, a run that fails after bootstrap is finished with `vibase-server redeploy --env <name>`: bootstrap wrote the owner, so setup refuses.
+`setup` installs a new instance or resumes an unfinished install; it refuses once there is an owner or a custom schema. After that, use `status` to look, `upgrade` or `redeploy --schema` to deploy, `change-host` to move to another host, `owner-reset` for a lost owner login, and the API or `vibase` for agents and keys. `--rotate-secrets` and `--operator-agent` act at install only, and `setup` refuses `--change-host` (`change-host` is its own command). On `--auth none` with `--operator-agent`, a run that fails after bootstrap is finished with `vibase-server redeploy`: bootstrap wrote the owner, so setup refuses.
 
 ## Skip the questions
 

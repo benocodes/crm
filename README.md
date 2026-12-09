@@ -43,12 +43,12 @@ Cloudflare is the deployment target. Vibase deploys as a Cloudflare Worker with 
 
 ## Quickstart
 
-Stand up an instance. The `init` command belongs to `vibase-server`, the program `@vibase/server-d1` installs, not to `vibase`. With no flags it asks for the instance name, API host, owner email and the sign-in and email providers, writes a settings file and a secrets file outside the package, and prints the command to run next:
+Stand up an instance. The `init` command belongs to `vibase-server`, the program `@vibase/server-d1` installs, not to `vibase`. With no flags it asks for the instance name, API host, owner email and the sign-in and email providers, writes `vibase.json` into the current folder (run it in an empty one) and a secrets file outside the package, and prints the command to run next:
 
 ```bash
 vibase-server init
-vibase-server setup --env <name>     # the command init prints for you
-vibase-server status --env <name>
+vibase-server setup     # the command init prints for you, in the same folder
+vibase-server status
 ```
 
 Then sign in and use it from the command line:

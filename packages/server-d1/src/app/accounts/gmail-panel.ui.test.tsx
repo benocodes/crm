@@ -139,7 +139,7 @@ describe('the four states (group 1: D14, P2)', () => {
   it('instance keys missing: each name and the upgrade command, and no form', async () => {
     show(rig({ GET: ok(keysMissingView()) }))
     const region = await panel()
-    await waitFor(() => expect(region.textContent).toContain('vibase-server upgrade --env <env>'))
+    await waitFor(() => expect(region.textContent).toContain('vibase-server upgrade'))
     expect(region.textContent).toContain('CREDENTIALS_KEY')
     expect(region.textContent).toContain('OAUTH_STATE_SECRET')
     expect(region.querySelectorAll('input')).toHaveLength(0)
@@ -330,7 +330,7 @@ describe('saving (group 3: P3, P5)', () => {
 
   it.each([
     ['set_by_deployment', deploymentView(), 'Set by the deployment'],
-    ['instance_keys_missing', keysMissingView(), 'vibase-server upgrade --env <env>'],
+    ['instance_keys_missing', keysMissingView(), 'vibase-server upgrade'],
   ])('409 %s reads the view again and shows that state', async (code, next, text) => {
     const r = rig({ GET: [ok(setupView()), ok(next)], PUT: refusal(409, code) })
     show(r)

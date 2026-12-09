@@ -1,7 +1,7 @@
-// `vibase-server upgrade [--dry-run] --env <name>` and `vibase-server redeploy [--dry-run] --env <name>` ([[OPS210]] D13, D15, [[OPS234]], [[OPS487]]): from the installed release package, migrate, deploy the
+// `vibase-server upgrade [--dry-run]` and `vibase-server redeploy [--dry-run]` ([[OPS210]] D13, D15, [[OPS234]], [[OPS487]]): from the installed release package, migrate, deploy the
 // package's own prebuilt Worker with `--no-bundle`, put the instance keys the Worker lacks ([[CHN737]] D12), verify `/health` and run the key-less smoke. One runner, two modes: `upgrade` moves forward by version and stops on a same-version, different build;
 // `redeploy` puts this build on the instance whatever is live (a new build of the same version, the same build again, an older package: the rollback) and applies only the migrations the instance lacks.
-// Every wrangler call is the package's own wrangler on the generated config (never `--env`, never `pnpm exec`); the instance is only ever told what is in the package.
+// Every wrangler call is the package's own wrangler on the generated config (never `wrangler --env`, never `pnpm exec`); the instance is only ever told what is in the package.
 import { dirname, join } from 'node:path'
 import { writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
@@ -42,7 +42,8 @@ import {
   type LiveSchemaFile,
   type RemotePlan,
 } from './schema-file.js'
-import { clearRepoNotice, recordJobsWorkflow, recordSchemaFile } from './settings.js'
+import { clearRepoNotice, COMMIT_LINE, recordJobsWorkflow } from './settings.js'
+import { folderSchemaRun } from './folder.js'
 import { jobsWorkflowName } from '../setup/names.js'
 import { isDnsFailure } from './reach.js'
 import { dnsHint, waitLine } from '../setup/verify-better-auth.js'
@@ -59,7 +60,7 @@ export const VERIFY_INTERVAL_MS = 10_000
 
 export type DeployMode = 'upgrade' | 'redeploy'
 const usageOf = (mode: DeployMode): string =>
-  `usage: vibase-server ${mode} --env <name> [--dry-run] [--yes]${mode === 'redeploy' ? ' [--schema <path>]' : ''} [--settings <path>] [--secrets-file <path>]`
+  `usage: vibase-server ${mode} [--dry-run] [--yes]${mode === 'redeploy' ? ' [--schema <path>]' : ''} [--secrets-file <path>]`
 
 /** The exact argument list of the deploy: the release's own version and commit stamped as vars, no bundling. `check.ts` hands the same list to the installed wrangler. */
 export const deployArgs = (version: string, commit: string, configPath: string): string[] => [
@@ -101,14 +102,21 @@ const repoNotice = (worker: string): string =>
   `If a Git repository deploys this Worker (the Deploy to Cloudflare button connects one), disconnect it now: in the Cloudflare dashboard, Workers & Pages > ${worker} > Settings > Builds > Disconnect. Deploy with vibase-server from here on.`
 
 /** Prints the notice once and removes its key. The deploy has succeeded, so a failed removal is a note and the notice shows again next time ([[OPS736]] P3). */
-function showRepoNotice(worker: string, settingsPath: string, deps: InstanceDeps, redact: (t: string) => string): void {
+function showRepoNotice(
+  worker: string,
+  settingsPath: string,
+  deps: InstanceDeps,
+  redact: (t: string) => string,
+): boolean {
   deps.out(repoNotice(worker))
   try {
     clearRepoNotice(settingsPath)
+    return true
   } catch (e) {
     deps.out(
       `note: could not remove repo_notice from ${settingsPath} (${redact(e instanceof Error ? e.message : 'failed')}): the notice will show again`,
     )
+    return false
   }
 }
 
@@ -123,8 +131,6 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
   let redact = (t: string): string => t
   try {
     let values: {
-      env?: string
-      settings?: string
       'secrets-file'?: string
       'dry-run'?: boolean
       yes?: boolean
@@ -139,29 +145,22 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
         strict: true,
         allowPositionals: false,
         options: {
-          env: { type: 'string' },
-          settings: { type: 'string' },
           'secrets-file': { type: 'string' },
           'dry-run': { type: 'boolean' },
           yes: { type: 'boolean', short: 'y' },
-          // [[CORE543]] D26: only `redeploy` attaches a file; `upgrade` uses the path a redeploy recorded.
+          // [[CORE543]] D26, [[DX956]] D4: only `redeploy` takes a file for one run; `upgrade` uses the folder's.
           ...(redeploy ? { schema: { type: 'string' as const } } : {}),
         },
       }).values as typeof values
     } catch (e) {
       throw new InstanceRefusal(`${e instanceof Error ? e.message : 'bad arguments'}; ${USAGE}`)
     }
-    if (!values.env) throw new InstanceRefusal(`--env <name> is required; ${USAGE}`)
-    if (!/^[a-z0-9][a-z0-9-]*$/.test(values.env))
-      throw new InstanceRefusal(`--env ${values.env} is not an environment name (lowercase letters, digits and dashes)`)
 
-    // [[CORE543]] D26, P3: a file given on the command line is validated before anything is read or called; a recorded one right after the settings are loaded.
-    let schemaFileRun: SchemaFileRun | null = values.schema ? loadSchemaFile(values.schema) : null
-    const g = await runGate(
-      { envName: values.env, settingsPath: values.settings, secretsPath: values['secrets-file'], mode },
-      deps,
-    )
-    if (schemaFileRun === null && g.settings.schema !== undefined) schemaFileRun = loadSchemaFile(g.settings.schema)
+    // [[CORE543]] D26, P3: a file given on the command line is validated before anything is read or called; the folder's right after the settings are loaded ([[DX956]] D4).
+    const override: SchemaFileRun | null = values.schema ? loadSchemaFile(values.schema) : null
+    const g = await runGate({ secretsPath: values['secrets-file'], mode }, deps)
+    const folderRun = folderSchemaRun(g.folder)
+    const schemaFileRun: SchemaFileRun | null = override ?? folderRun
     // Every instance key value this run reads or generates is masked too, as this reading parses it.
     const masks: string[] = []
     redact = (t) => masks.reduce((s, v) => s.split(v).join('***'), g.secrets.redact(t))
@@ -176,7 +175,7 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
     for (const l of diffLines(g)) deps.out(l)
 
     // [[CORE543]] D29: refuse before any write when the live Worker has a file this run would drop; the plan names both digests.
-    const guarded = schemaFileGuard(g.live.schemaFile, schemaFileRun, mode, settings.env)
+    const guarded = schemaFileGuard(g.live.schemaFile, schemaFileRun, mode)
     const schemaFileLines = (live: LiveSchemaFile): string[] => [schemaFileLine(live, schemaFileRun)]
     // [[CHN750]] P2: the Worker's secret names are read while the plan is made, so the plan names every key it will put, and a key due on a current build is work to do.
     const readDueKeys = (): DueKey[] => {
@@ -264,9 +263,6 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
       deps.out(ABORT_LINE)
       return EXIT_DONE
     }
-
-    // [[CORE543]] P3: the path is recorded after the question and before the first remote write, so a later run (and `upgrade`) attaches the same file.
-    if (values.schema && schemaFileRun !== null) recordSchemaFile(g.settingsPath, schemaFileRun.path)
 
     // From here on the instance may change: a failure is exit 3 and names its step.
     began = true
@@ -380,7 +376,7 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
     if (seen !== null)
       throw new StepFailure(
         'verify',
-        `${url}/health did not show version ${manifest.version} (commit ${manifest.commit}) with migrations ${accept.join(' or ')} within ${VERIFY_BOUND_MS / 1000}s (${seen})${seen.startsWith('no answer') ? `; ${dnsHint(url, `vibase-server status --env ${settings.env}`)}` : ''}`,
+        `${url}/health did not show version ${manifest.version} (commit ${manifest.commit}) with migrations ${accept.join(' or ')} within ${VERIFY_BOUND_MS / 1000}s (${seen})${seen.startsWith('no answer') ? `; ${dnsHint(url, `vibase-server status`)}` : ''}`,
       )
     deps.out(`verify: ${url}/health is at ${manifest.version}`)
 
@@ -394,10 +390,17 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
     if (bad.length > 0)
       throw new StepFailure('smoke', `${bad.length} check(s) failed: ${bad.map((b) => b.name).join('; ')}`)
     deps.out(`${redeploy ? 'redeployed' : 'upgraded'} ${settings.env} to ${manifest.version}`)
+    // [[DX956]] D4: `--schema` deployed for this run only and recorded nothing, so the folder's file is what the next plain run would apply.
+    if (override !== null && (folderRun === null || folderRun.digest !== override.digest))
+      deps.out(
+        `note: ${override.path} was deployed for this run only; vibase.schema.json in the instance folder differs${folderRun === null ? ' (it is missing)' : ''} and was not changed: update it, or the next ${redeploy ? 'run' : 'upgrade'} applies the folder's file`,
+      )
+    let rewritten = false
     // [[CORE931]] P2: the deploy created the `JOBS` Workflow under the name its config carried (the recorded one, or the derived one for a record from before the field); the record keeps it from now on.
     if (settings.jobs_workflow === undefined) {
       try {
         recordJobsWorkflow(g.settingsPath, jobsWorkflowName(settings.env))
+        rewritten = true
       } catch (e) {
         deps.out(
           `note: could not record jobs_workflow in ${g.settingsPath} (${redact(e instanceof Error ? e.message : 'failed')}): the derived name is used until it is recorded`,
@@ -405,7 +408,9 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
       }
     }
     // [[OPS732]] D10: only here, after deploy, verify and smoke: until then a connected repository may be the only working way to deploy.
-    if (settings.repo_notice === true) showRepoNotice(settings.worker, g.settingsPath, deps, redact)
+    if (settings.repo_notice === true && showRepoNotice(settings.worker, g.settingsPath, deps, redact)) rewritten = true
+    // [[DX956]] D2: the folder's `vibase.json` was rewritten; the owner commits it.
+    if (rewritten) deps.out(COMMIT_LINE)
     return EXIT_DONE
   } catch (e) {
     if (!began) {

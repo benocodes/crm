@@ -1,7 +1,8 @@
 // Test support for `vibase-server setup` ([[OPS232]]): a simulated Cloudflare account behind the instance kit's fake wrangler runner and fake
 // fetch, and a real local D1 behind the bootstrap step. The runner records every call (the kit does); here it also answers the way wrangler's
 // output looks, and a write changes the state the next read sees. Nothing reaches a network, an account or the repo's wrangler.
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { D1Like } from '@vibase/storage-d1'
 import type { WorkerD1 } from '../../src/test/kit.js'
@@ -20,14 +21,42 @@ import {
   type World,
   type WorldOptions,
 } from './test-kit.js'
-import type { OpenD1Options, RunResult } from './types.js'
+import { initSettingsText } from './settings.js'
+import { parseInstanceSetupArgs } from './setup-args.js'
+import { runSetup as runSetupInFolder } from './setup.js'
+import type { InstanceDeps, OpenD1Options, RunResult } from './types.js'
+
+/**
+ * [[DX956]] D11: `setup` takes its instance from the folder's `vibase.json`, which `init` writes first. The suites that run a fresh install by flags keep their argument lists: this stands in for
+ * `init` by writing the init-shape file the flags describe (`--env`, default `demo`, is consumed here; `--api-host` or `--workers-dev`, `--auth` and `--owner-email` are also read from the argv and left in it).
+ * With neither host flag nothing is written, and `setup` refuses for want of the file.
+ */
+export function runSetup(argv: string[], deps: InstanceDeps): Promise<number> {
+  return runSetupInFolder(seedInit(argv, deps.cwd), deps)
+}
+
+/** Writes the init-shape `vibase.json` the flags describe into `cwd` when it has none, and returns the argv without `--env`. */
+export function seedInit(argv: string[], cwd: string): string[] {
+  const file = join(cwd, 'vibase.json')
+  if (existsSync(file)) return argv
+  const flag = (name: string): string | undefined => {
+    const i = argv.indexOf(`--${name}`)
+    return i >= 0 ? argv[i + 1] : undefined
+  }
+  const env = flag('env') ?? 'demo'
+  const apiHost = flag('api-host')
+  const workersDev = argv.includes('--workers-dev')
+  const auth = (flag('auth') ?? 'better-auth') as 'better-auth' | 'clerk' | 'none'
+  const owner = flag('owner-email') ? { owner_email: flag('owner-email') } : {}
+  if (apiHost !== undefined) writeFileSync(file, initSettingsText({ env, api_host: apiHost, auth, ...owner }))
+  else if (workersDev) writeFileSync(file, initSettingsText({ env, workers_dev: true, auth, ...owner }))
+  return argv.flatMap((a, i) => (a === '--env' || argv[i - 1] === '--env' ? [] : [a]))
+}
 
 export const ALL_MIGRATIONS = ['0001_a.sql', '0002_b.sql']
 export const API_HOST = 'api.demo.invalid'
-export const NONE_ARGS = ['--env', 'demo', '--api-host', API_HOST, '--auth', 'none']
+export const NONE_ARGS = ['--api-host', API_HOST, '--auth', 'none']
 export const CLERK_ARGS = [
-  '--env',
-  'demo',
   '--auth',
   'clerk',
   '--api-host',
@@ -476,9 +505,11 @@ export function setupWorld(o: SetupWorldOptions): SetupWorld {
     sim,
     d1: o.d1,
     control,
+    /** The full record `setup` wrote; `null` while there is none: no file, or the init-shape file ([[DX956]]: the folder always holds one first). */
     settings: () => {
       try {
-        return readFileSync(world.settingsPath, 'utf8')
+        const text = readFileSync(world.settingsPath, 'utf8')
+        return (JSON.parse(text) as { stage?: unknown }).stage === 'init' ? null : text
       } catch {
         return null
       }
@@ -487,4 +518,24 @@ export function setupWorld(o: SetupWorldOptions): SetupWorld {
     writes: () => world.wrangler.map((c) => stripConfig(c.args)).filter(isWrite),
     rows,
   }
+}
+
+/** `parseInstanceSetupArgs` for a new instance as `init` would have recorded it from the flags (`--env`, default `demo`, is the file's). */
+export function parseNew(argv: string[]): ReturnType<typeof parseInstanceSetupArgs> {
+  const flag = (name: string): string | undefined => {
+    const i = argv.indexOf(`--${name}`)
+    return i >= 0 ? argv[i + 1] : undefined
+  }
+  const env = flag('env') ?? 'demo'
+  const rest = argv.flatMap((a, i) => (a === '--env' || argv[i - 1] === '--env' ? [] : [a]))
+  return parseInstanceSetupArgs(rest, env, {
+    kind: 'init',
+    init: {
+      env,
+      stage: 'init',
+      api_host: flag('api-host') ?? 'api.demo.invalid',
+      auth: (flag('auth') ?? 'better-auth') as 'better-auth' | 'clerk' | 'none',
+    },
+    where: '/s/vibase.json',
+  })
 }

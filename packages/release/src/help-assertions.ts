@@ -2,38 +2,37 @@
 // The check itself runs the installed bin; the needles live here so a unit test sees them without a tarball.
 export const SERVER_HELP_NEEDLES: ReadonlyArray<{ name: string; pattern: RegExp }> = [
   {
-    name: 'init [--env <name>] [--api-host <host>] ...',
-    pattern: /vibase-server init \[--env <name>\] \[--api-host <host>\]/,
+    name: 'init [--env <name>] [--api-host <host> | --workers-dev] ...',
+    pattern: /vibase-server init \[--env <name>\] \[--api-host <host> \| --workers-dev\]/,
   },
-  { name: 'status --env', pattern: /vibase-server status --env/ },
+  { name: 'status [--secrets-file <path>]', pattern: /vibase-server status \[--secrets-file <path>\]/ },
   {
     name: 'link --worker <name> ... [--schema <path>] [--dry-run] [--yes]',
     pattern: /vibase-server link --worker <name> \[--env <name>\] \[--schema <path>\] \[--dry-run\] \[--yes\]/,
   },
   {
     name: 'upgrade [--dry-run] [--yes] (no --rollback)',
-    pattern: /vibase-server upgrade --env <name> \[--dry-run\] \[--yes\](?! \[--rollback\])/,
+    pattern: /vibase-server upgrade \[--dry-run\] \[--yes\](?! \[--rollback\])/,
   },
   {
     name: 'redeploy [--dry-run] [--yes] [--schema <path>]',
-    pattern: /vibase-server redeploy --env <name> \[--dry-run\] \[--yes\] \[--schema <path>\]/,
+    pattern: /vibase-server redeploy \[--dry-run\] \[--yes\] \[--schema <path>\]/,
   },
   {
-    name: 'setup --env <name> [--api-host <host> | --workers-dev] ... [--dry-run] [--yes]',
-    pattern:
-      /vibase-server setup --env <name> \[--api-host <host> \| --workers-dev\][^\n]*\n[^\n]*\[--dry-run\] \[--yes\]/,
+    name: 'setup [--api-host <host> | --workers-dev] ... [--dry-run] [--yes]',
+    pattern: /vibase-server setup \[--api-host <host> \| --workers-dev\][^\n]*\n[^\n]*\[--dry-run\] \[--yes\]/,
   },
   {
-    name: 'change-host --env <name> --api-host <host> [--dry-run] [--yes]',
-    pattern: /vibase-server change-host --env <name> --api-host <host> \[--dry-run\] \[--yes\]/,
+    name: 'change-host --api-host <host> [--dry-run] [--yes]',
+    pattern: /vibase-server change-host --api-host <host> \[--dry-run\] \[--yes\]/,
   },
   {
-    name: 'init writes the settings file and the secrets file',
-    pattern: /Writes a new instance's settings file and secrets file/,
+    name: 'init writes vibase.json, the empty schema file and the secrets file',
+    pattern: /Writes a new instance's vibase\.json and an empty vibase\.schema\.json/,
   },
   {
-    name: 'owner-reset --env <name> ... [--dry-run] [--yes]',
-    pattern: /vibase-server owner-reset --env <name> \[--email <owner>\] \[--dry-run\] \[--yes\]/,
+    name: 'owner-reset [--email <owner>] [--dry-run] [--yes]',
+    pattern: /vibase-server owner-reset \[--email <owner>\] \[--dry-run\] \[--yes\]/,
   },
   {
     name: 'button-install [--config <path>] [--dry-run]',

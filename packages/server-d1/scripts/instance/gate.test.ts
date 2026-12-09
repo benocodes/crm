@@ -1,4 +1,4 @@
-import { appendFileSync, readdirSync, rmSync } from 'node:fs'
+import { readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { compareSemver, parseSemver, runGate } from './gate.js'
@@ -9,7 +9,6 @@ import {
   trackerJson,
   validSettings,
   crmOnly,
-  crmCallsOf,
   makeWorld,
   type World,
   type WorldOptions,
@@ -25,8 +24,7 @@ const healthRes =
   (over: Record<string, unknown> = {}, status = 200) =>
   () =>
     new Response(JSON.stringify({ ...HEALTH, ...over }), { status, headers: { 'content-type': 'application/json' } })
-const gate = (w: World, extra: { settingsPath?: string; secretsPath?: string } = {}) =>
-  runGate({ envName: 'demo', ...extra }, w.deps)
+const gate = (w: World, extra: { secretsPath?: string } = {}) => runGate({ ...extra }, w.deps)
 const world = (o: WorldOptions = {}) => makeWorld({ health: healthRes({ version: '0.1.0' }), ...o })
 const calls = (w: World) => ({ fetch: w.fetchUrls.length, wrangler: w.wrangler.length, tmp: readdirSync(w.tmpRoot) })
 const refusal = async (p: Promise<unknown>, re: RegExp) => {
@@ -171,9 +169,9 @@ describe('D14 gate matrix', () => {
     expect(readdirSync(w.tmpRoot)).toEqual([])
   })
 
-  it('honours --settings and --secrets-file paths', async () => {
+  it("honours --secrets-file; the settings are the instance folder's vibase.json", async () => {
     const w = world()
-    const g = await gate(w, { settingsPath: w.settingsPath, secretsPath: w.secretsPath })
+    const g = await gate(w, { secretsPath: w.secretsPath })
     expect(g.settingsPath).toBe(w.settingsPath)
   })
 })

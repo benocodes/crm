@@ -1,16 +1,16 @@
 // OPS276: `vibase-server setup` names a new instance vb-<kind>-<env> and never renames a recorded one ([[OPS262]] D5, D6, [[CORE259]] D16, P3).
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { openWorkerD1, type WorkerD1 } from '../../src/test/kit.js'
-import { parseInstanceSetupArgs } from './setup-args.js'
 import {
   ALL_MIGRATIONS,
   API_HOST,
   NONE_ARGS,
+  parseNew,
+  runSetup,
   setupWorld,
   type SetupWorld,
   type SetupWorldOptions,
 } from './setup-kit.js'
-import { runSetup } from './setup.js'
 import { CONTROL_ALL, CONTROL_UUID, cleanup, UUID, noControlSettings } from './test-kit.js'
 
 let d1: WorkerD1
@@ -63,7 +63,7 @@ describe('a new instance derives vb- names', () => {
     expect(JSON.parse(s.settings()!)).toMatchObject({ worker: 'w1', d1: { name: 'd1x' }, r2_bucket: 'r1' })
   })
   it('parses the vb- defaults', () => {
-    expect(parseInstanceSetupArgs(NONE_ARGS).opts).toMatchObject({
+    expect(parseNew(NONE_ARGS).opts).toMatchObject({
       workerName: 'vb-demo',
       d1Name: 'vb-crm-demo',
       r2Name: 'vb-bodies-demo',
@@ -87,11 +87,11 @@ describe('a new instance derives vb- names', () => {
   })
   it('refuses the 50-character env naming vb-gmail-sync-<env>, and accepts 49 (CORE688 P3)', () => {
     const argv = (n: number) => ['--env', long(n), '--api-host', API_HOST, '--auth', 'none']
-    expect(() => parseInstanceSetupArgs(argv(49))).not.toThrow()
-    expect(() => parseInstanceSetupArgs(argv(50))).toThrow(new RegExp(`vb-gmail-sync-${long(50)} is 64 characters`))
+    expect(() => parseNew(argv(49))).not.toThrow()
+    expect(() => parseNew(argv(50))).toThrow(new RegExp(`vb-gmail-sync-${long(50)} is 64 characters`))
   })
   it('accepts names of exactly 63 characters', () => {
-    expect(() => parseInstanceSetupArgs([...NONE_ARGS, '--d1-name', long(63)])).not.toThrow()
+    expect(() => parseNew([...NONE_ARGS, '--d1-name', long(63)])).not.toThrow()
   })
 })
 

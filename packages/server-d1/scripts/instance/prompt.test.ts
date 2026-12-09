@@ -83,10 +83,10 @@ describe('D2 the real reader over a stream', () => {
 
 describe('D1 CONFIRM_REMOTE is inert on the four commands', () => {
   const four = [
-    ['upgrade', runUpgrade, ['--env', 'demo']],
-    ['redeploy', runRedeploy, ['--env', 'demo']],
-    ['setup', runSetup, ['--env', 'demo', '--api-host', 'api.demo.invalid', '--auth', 'none']],
-    ['owner-reset', runOwnerReset, ['--env', 'demo']],
+    ['upgrade', runUpgrade, []],
+    ['redeploy', runRedeploy, []],
+    ['setup', runSetup, ['--api-host', 'api.demo.invalid', '--auth', 'none']],
+    ['owner-reset', runOwnerReset, []],
   ] as const
   it.each(four)(
     '%s: with CONFIRM_REMOTE unset and no terminal it never refuses on the variable',
@@ -99,7 +99,7 @@ describe('D1 CONFIRM_REMOTE is inert on the four commands', () => {
   // CONFIRM_REMOTE=1 on a terminal still asking is asserted where each command reaches its question: upgrade.test.ts, redeploy.test.ts, setup.test.ts and owner-reset group 7.
   it('status takes no --yes: exit 2', async () => {
     const w = makeWorld()
-    expect(await runStatus(['--env', 'demo', '--yes'], w.deps)).toBe(2)
+    expect(await runStatus(['--yes'], w.deps)).toBe(2)
     expect(w.asked).toEqual([])
   })
   it('--yes and -y are accepted by the four commands (not an unknown flag)', async () => {

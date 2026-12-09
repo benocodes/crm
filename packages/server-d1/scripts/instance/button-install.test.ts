@@ -27,8 +27,7 @@ import {
   WORKER,
   world as kitWorld,
 } from './button-install-kit.js'
-import { ALL_MIGRATIONS, isWrite, type SetupWorld } from './setup-kit.js'
-import { runSetup } from './setup.js'
+import { ALL_MIGRATIONS, isWrite, runSetup, type SetupWorld } from './setup-kit.js'
 import { ACCOUNT, cleanup, CONTROL_UUID, mkTmp, TOKEN, UUID } from './test-kit.js'
 import { InstanceRefusal } from './types.js'
 
@@ -394,7 +393,7 @@ describe("3. the record equals setup's (D2, D3)", () => {
   ]
   it('for the same Worker, resources and host: setup --workers-dev --auth better-auth without Gmail writes what the installer holds, but for the owner', async () => {
     const setup = world({ secrets: true })
-    const paths = ['--settings', setup.w.settingsPath, '--secrets-file', setup.w.secretsPath]
+    const paths = ['--secrets-file', setup.w.secretsPath]
     expect(await runSetup([...D1_SETUP_ARGS, ...paths, '--yes'], setup.w.deps), setup.w.all()).toBe(0)
     const written = JSON.parse(setup.settings()!) as Record<string, unknown>
     expect(written.owner_email).toBe('owner@example.com')

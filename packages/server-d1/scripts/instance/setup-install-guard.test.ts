@@ -1,6 +1,7 @@
 // [[OPS745]] ([[OPS723]] D1 to D5, D9): `vibase-server setup` installs, and resumes an unfinished install. It refuses, before any write, an instance with an owner or a custom schema, and one it cannot check.
 // Every case runs against the setup kit's fake wrangler and fake fetch and a real local D1; the schema reads are answered by a real SQLite.
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { ISSUER, PK_TEST } from '../setup/test/clerk-world.js'
 import { makeClerk } from '../setup/test/clerk-world.js'
@@ -20,7 +21,8 @@ import {
   type SetupWorldOptions,
   type Sim,
 } from './setup-kit.js'
-import { runSetup } from './setup.js'
+import { runSetup } from './setup-kit.js'
+import { ext, putFolderSchema } from './schema-file-kit.js'
 import { runStatus } from './status.js'
 import { CONTROL_ALL, CONTROL_UUID, cleanup, controlSettings, noControlSettings, UUID } from './test-kit.js'
 import { runRedeploy, runUpgrade } from './upgrade.js'
@@ -41,7 +43,6 @@ const world = (o: Partial<SetupWorldOptions> = {}): SetupWorld =>
   setupWorld({ d1, terminal: true, answers: ['y', 'y', 'y', 'y'], ...o })
 const run = (s: SetupWorld, argv: string[]) => runSetup(argv, s.w.deps)
 
-const SCHEMA_PATH = '/srv/crm/vibase.schema.json'
 const OBJECT_DDL = 'create table "projects__c" ("id" text primary key)'
 const FIELD_DDL = 'alter table "contacts" add column "tier__c" text'
 const APP_PAGE = `https://${API_HOST}/app/accounts`
@@ -59,7 +60,7 @@ const VARS: Record<Provider, Record<string, string>> = {
   none: { AUTH_PROVIDER: '' },
 }
 const ARGS: Record<Provider, string[]> = {
-  'better-auth': ['--env', 'demo'],
+  'better-auth': [],
   clerk: CLERK_ARGS,
   none: NONE_ARGS,
 }
@@ -81,20 +82,25 @@ interface Case {
   provider: Provider
   owners?: number
   ddl?: string[]
-  schema?: string
+  /** [[DX956]] D4: the instance folder's `vibase.schema.json` declares custom objects. */
+  schema?: true
 }
-const finishedWorld = (c: Case, o: Partial<SetupWorldOptions> = {}): SetupWorld =>
-  world({
+const schemaPathOf = (s: SetupWorld): string => join(s.w.folder, 'vibase.schema.json')
+const finishedWorld = (c: Case, o: Partial<SetupWorldOptions> = {}): SetupWorld => {
+  const s = world({
     controlMarker: 'org-1',
     sim: migrated({
       owners: c.owners ?? 0,
       crmDdl: c.ddl ?? [],
       ...(c.provider === 'clerk' ? { clerk: makeClerk() } : {}),
     }),
-    settings: controlSettings({ vars: VARS[c.provider], ...(c.schema ? { schema: c.schema } : {}) }),
+    settings: controlSettings({ vars: VARS[c.provider] }),
     ...(c.provider === 'clerk' ? { secretsText: CLERK_SECRETS_TEXT } : {}),
     ...o,
   })
+  if (c.schema) putFolderSchema(s.w.folder, ext.a())
+  return s
+}
 
 const files = (s: SetupWorld) => ({ settings: s.settings(), secrets: readFileSync(s.w.secretsPath, 'utf8') })
 const isRead = (args: string[]): boolean => {
@@ -126,7 +132,11 @@ describe('D1, D3: a finished instance is refused, and nothing is written', () =>
     ["an owner on --auth none (the operator's)", { provider: 'none', owners: 1 }, /an owner \(1 /],
     ['a custom object in D1', { provider: 'none', ddl: [OBJECT_DDL] }, /custom objects: projects__c/],
     ['a __c field in D1', { provider: 'none', ddl: [FIELD_DDL] }, /custom fields: contacts\.tier__c/],
-    ['a recorded schema path', { provider: 'none', schema: SCHEMA_PATH }, /recorded schema file: \/srv\/crm/],
+    [
+      'a schema file in the folder',
+      { provider: 'none', schema: true },
+      /schema file in the instance folder: .*vibase\.schema\.json/,
+    ],
   ]
   const MODES: [string, string[]][] = [
     ['a real run', []],
@@ -183,13 +193,13 @@ describe('D1, D3: a finished instance is refused, and nothing is written', () =>
   })
 
   it('every finding is named in one refusal', async () => {
-    const s = finishedWorld({ provider: 'none', owners: 2, ddl: [OBJECT_DDL, FIELD_DDL], schema: SCHEMA_PATH })
+    const s = finishedWorld({ provider: 'none', owners: 2, ddl: [OBJECT_DDL, FIELD_DDL], schema: true })
     await run(s, NONE_ARGS)
     const err = s.w.err.join('\n')
     expect(err).toContain('an owner (2 live owner memberships)')
     expect(err).toContain('custom objects: projects__c')
     expect(err).toContain('custom fields: contacts.tier__c')
-    expect(err).toContain(`a recorded schema file: ${SCHEMA_PATH}`)
+    expect(err).toContain(`a schema file in the instance folder: ${schemaPathOf(s)}`)
   })
 })
 
@@ -261,15 +271,16 @@ describe('an unfinished install resumes (D1, D2, D5)', () => {
     expect(JSON.parse(s.settings()!).control_d1).toBeDefined()
   })
 
-  it('D5: a record with no control_d1 and a recorded schema is refused, and says how to get past the missing control_d1 first', async () => {
-    const s = world({ sim: migrated({ owners: 1 }), settings: noControlSettings({ schema: SCHEMA_PATH }) })
+  it('D5: a record with no control_d1 and a schema file in the folder is refused, and says how to get past the missing control_d1 first', async () => {
+    const s = world({ sim: migrated({ owners: 1 }), settings: noControlSettings() })
+    putFolderSchema(s.w.folder, ext.a())
     const before = files(s)
     nothingWritten(s, await run(s, NONE_ARGS), before)
     const err = s.w.err.join('\n')
-    expect(err).toContain(`a recorded schema file: ${SCHEMA_PATH}`)
+    expect(err).toContain(`a schema file in the instance folder: ${schemaPathOf(s)}`)
     expect(err).not.toMatch(/an owner \(/)
     expect(err).toContain('records no control_d1')
-    expect(err).toContain(`remove "schema" from ${s.w.settingsPath}, run setup again`)
+    expect(err).toContain('empty its define, run setup again')
   })
 
   it('D5: the schema check applies to a record with no control_d1: custom structure in D1 refuses', async () => {
@@ -431,7 +442,7 @@ describe('D4, P2, P3: the refusal names what to run, and only what accepts the i
   const FINDINGS: [string, Omit<Case, 'provider'>][] = [
     ['an owner', { owners: 1 }],
     ['custom structure', { ddl: [OBJECT_DDL, FIELD_DDL] }],
-    ['a recorded schema', { schema: SCHEMA_PATH }],
+    ['a schema file in the folder', { schema: true }],
   ]
   const lines = async (c: Case) => {
     const s = finishedWorld(c)
@@ -442,15 +453,17 @@ describe('D4, P2, P3: the refusal names what to run, and only what accepts the i
     for (const [finding, c] of FINDINGS)
       it(`${provider}, ${finding}`, async () => {
         const { err } = await lines({ provider, ...c })
-        expect(err).toContain('vibase-server status --env demo\n')
-        expect(err).toContain('vibase-server upgrade --env demo\n')
-        expect(err).toContain(`vibase-server redeploy --env demo --schema ${c.schema ?? '<path>'}`)
-        expect(err.includes('vibase-server change-host --env demo --api-host <host>')).toBe(provider !== 'clerk')
+        // [[DX956]] D11: no command carries `--env`; the folder names the instance.
+        expect(err).toContain('vibase-server status\n')
+        expect(err).toContain('vibase-server upgrade\n')
+        expect(err).toContain('vibase-server redeploy\n')
+        expect(err).not.toContain('--env')
+        expect(err.includes('vibase-server change-host --api-host <host>')).toBe(provider !== 'clerk')
         expect(err.includes(APP_PAGE)).toBe(provider !== 'none')
         expect(err.includes('Gmail is set at install only on --auth none')).toBe(provider === 'none')
-        expect(err.includes('vibase-server owner-reset --env demo')).toBe(provider === 'better-auth')
+        expect(err.includes('vibase-server owner-reset')).toBe(provider === 'better-auth')
         // With no owner, owner-reset needs the address to invite.
-        expect(err.includes('owner-reset --env demo --email <address>')).toBe(provider === 'better-auth' && !c.owners)
+        expect(err.includes('owner-reset --email <address>')).toBe(provider === 'better-auth' && !c.owners)
         // A record is on this machine: nothing sends to `link`.
         expect(err).not.toContain('vibase-server link')
         expect(err).not.toContain('--change-host')
@@ -483,36 +496,23 @@ describe('D4, P2, P3: the refusal names what to run, and only what accepts the i
       }
     })
 
-  it('no settings record: it sends to `link` first, with the worker and env', async () => {
-    const s = world({ settings: null, sim: { ...migrated({ owners: 1 }), d1s: [{ uuid: UUID, name: 'vb-crm-demo' }] } })
-    await run(s, NONE_ARGS)
-    const err = s.w.err.join('\n')
-    expect(err).toContain('vibase-server link --worker vb-demo --env demo')
-    expect(err.indexOf('vibase-server link')).toBeLessThan(err.indexOf('vibase-server status'))
-  })
-
   it("init's file is no record: it says to move it aside before `link`", async () => {
     const s = world({
-      settings: { version: 1, env: 'demo', stage: 'init', api_host: API_HOST, auth: 'none' },
+      settings: { env: 'demo', stage: 'init', api_host: API_HOST, auth: 'none' },
       sim: { ...migrated({ owners: 1 }), d1s: [{ uuid: UUID, name: 'vb-crm-demo' }] },
     })
     const before = files(s)
-    nothingWritten(s, await run(s, ['--env', 'demo']), before)
+    nothingWritten(s, await run(s, []), before)
     expect(s.w.err.join('\n')).toContain(`move ${s.w.settingsPath} aside`)
     expect(s.w.err.join('\n')).toContain('vibase-server link --worker vb-demo --env demo')
   })
 
-  it('--settings and --secrets-file are carried onto every command, quoted for a shell', async () => {
+  it('--secrets-file is carried onto every command, quoted for a shell', async () => {
     const s = finishedWorld({ provider: 'better-auth', owners: 1 })
-    expect(await run(s, ['--env', 'demo', '--settings', s.w.settingsPath, '--secrets-file', s.w.secretsPath])).toBe(2)
+    expect(await run(s, ['--secrets-file', s.w.secretsPath])).toBe(2)
     const commands = s.w.err.join('\n').match(/vibase-server (status|upgrade|redeploy|change-host|owner-reset)[^\n]*/g)!
     expect(commands).toHaveLength(5)
-    for (const c of commands) expect(c).toContain(`--settings ${s.w.settingsPath} --secrets-file ${s.w.secretsPath}`)
-  })
-
-  it('a recorded path with a space is quoted', async () => {
-    const { err } = await lines({ provider: 'none', schema: '/srv/my crm/vibase.schema.json' })
-    expect(err).toContain("redeploy --env demo --schema '/srv/my crm/vibase.schema.json'")
+    for (const c of commands) expect(c).toContain(`--secrets-file ${s.w.secretsPath}`)
   })
 })
 
@@ -552,7 +552,7 @@ describe('boundaries', () => {
   })
 
   it('D11: the help says setup installs or resumes, and refuses once there is an owner or a custom schema', () => {
-    const entry = INSTANCE_HELP.split('vibase-server setup --env')[1]!.split('vibase-server change-host --env')[0]!
+    const entry = INSTANCE_HELP.split('vibase-server setup [')[1]!.split('vibase-server change-host --api-host')[0]!
     expect(entry.replace(/\s+/g, ' ')).toContain(
       'Installs, or resumes an unfinished install; refuses once there is an owner or a custom schema',
     )

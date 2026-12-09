@@ -1,9 +1,10 @@
 // [[OPS487]]: `vibase-server redeploy`, and `upgrade` and `status` that tell builds apart. Everything runs against the fake wrangler runner and the fake `fetch` of the kit:
 // no network, no Cloudflare. The failure-stop and secrets groups run for both modes (P2): a hand-written second sequence would be a finding.
-import { chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { statusOf } from '../remote.js'
+import { COMMIT_LINE } from './settings.js'
 import { runStatus } from './status.js'
 import { runRedeploy, runUpgrade } from './upgrade.js'
 import {
@@ -140,7 +141,7 @@ type Mode = 'upgrade' | 'redeploy'
 const runners = { upgrade: runUpgrade, redeploy: runRedeploy }
 const run = async (mode: Mode, s: Sim, extra: string[] = [], o: WorldOptions = {}) => {
   const w = worldFor(s, o)
-  return { w, s, code: await runners[mode](['--env', 'demo', ...extra], w.deps) }
+  return { w, s, code: await runners[mode]([...extra], w.deps) }
 }
 const step = (c: { args: string[] }) =>
   c.args[0] === 'deploy' ? 'deploy' : `${c.args[1] === 'migrations' ? 'apply' : 'read'}:${bindingOf(c.args)}`
@@ -248,19 +249,19 @@ describe('OPS487 D1/D2 redeploy sequence', () => {
   })
   it('missing settings refuse before any call; exit 2', async () => {
     const w = worldFor(sim(), { settings: null })
-    expect(await runRedeploy(['--env', 'demo'], w.deps)).toBe(2)
+    expect(await runRedeploy([], w.deps)).toBe(2)
     expect(w.err.join('\n')).toMatch(/vibase-server redeploy:/)
     expect(w.fetchUrls).toEqual([])
     expect(w.wrangler).toEqual([])
   })
   it('an unreachable /health refuses; exit 2, no write', async () => {
     const w = worldFor(sim({ unreachable: true }))
-    expect(await runRedeploy(['--env', 'demo'], w.deps)).toBe(2)
+    expect(await runRedeploy([], w.deps)).toBe(2)
     expect(w.err.join('\n')).toContain('cannot resolve api.demo.invalid from this machine (DNS)')
     expect(writes(w)).toEqual([])
   })
-  it('arguments: --env required, unknown flags refuse (including --rollback), exit 2 before any call', async () => {
-    for (const argv of [[], ['--env', 'demo', '--bogus'], ['--env', 'demo', '--rollback'], ['--env', 'Bad_Name']]) {
+  it('arguments: unknown flags refuse (including --rollback, --env and --settings: DX956 D11), exit 2 before any call', async () => {
+    for (const argv of [['--bogus'], ['--rollback'], ['--env', 'demo'], ['--settings', '/x/vibase.json']]) {
       const w = worldFor(sim())
       expect(await runRedeploy(argv, w.deps)).toBe(2)
       expect(w.err.join('\n')).toMatch(/vibase-server redeploy:/)
@@ -482,7 +483,7 @@ describe('OPS487 D4/D6 upgrade tells builds apart', () => {
   const stopped = (w: World, code: number, sha: string) => {
     expect(code).toBe(2)
     expect(w.all()).toContain(`same version, different build: live ${sha}, package ${PKG_COMMIT}`)
-    expect(w.all()).toContain('vibase-server redeploy --env demo')
+    expect(w.all()).toContain('vibase-server redeploy')
     expect(writes(w)).toEqual([])
     expect(w.out.join('\n')).not.toMatch(/nothing to do/)
   }
@@ -540,7 +541,7 @@ describe('OPS487 D4/D6 upgrade tells builds apart', () => {
       ['status', runStatus],
     ] as const) {
       const w = worldFor(sim())
-      expect(await fn(['--env', 'demo', '--rollback'], w.deps)).toBe(2)
+      expect(await fn(['--rollback'], w.deps)).toBe(2)
       expect(w.err.join('\n')).toMatch(
         new RegExp(`^vibase-server ${name}: .*--rollback was replaced by vibase-server redeploy`),
       )
@@ -591,7 +592,7 @@ describe('OPS487 D5 verify waits for the build', () => {
 })
 
 describe('OPS487 D7 status tells builds apart', () => {
-  const status = async (s: Sim, argv = ['--env', 'demo']) => {
+  const status = async (s: Sim, argv = []) => {
     const w = worldFor(s)
     return { w, code: await runStatus(argv, w.deps) }
   }
@@ -600,7 +601,7 @@ describe('OPS487 D7 status tells builds apart', () => {
     expect(code).toBe(1)
     const out = w.out.join('\n')
     expect(out).toContain(`same version, different build: live 1111111, package ${PKG_COMMIT}`)
-    expect(out).toContain('vibase-server redeploy --env demo')
+    expect(out).toContain('vibase-server redeploy')
     expect(out).not.toMatch(/nothing to do/)
     expect(writes(w)).toEqual([])
   })
@@ -622,6 +623,8 @@ const NOTICE =
 const linked = (over: Record<string, unknown> = { repo_notice: true }) => validSettings(over)
 const textOfSettings = (w: World) => readFileSync(w.settingsPath, 'utf8')
 const notices = (w: World) => [...w.out, ...w.err].filter((l) => /disconnect it now/i.test(l))
+/** [[DX956]] D2: a rewrite goes to the folder's vibase.json: no settings file is written under the machine's `instances/`. */
+const machineJson = (w: World) => readdirSync(join(w.config, 'vibase', 'instances')).filter((n) => n.endsWith('.json'))
 const beside = (w: World) => readdirSync(dirname(w.settingsPath)).filter((n) => n.endsWith('.tmp'))
 const SUCCESS = { upgrade: /^upgraded demo to 0\.1\.0$/, redeploy: /^redeployed demo to 0\.1\.0$/ }
 const linkedRun = async (
@@ -633,7 +636,7 @@ const linkedRun = async (
 ) => {
   const w = worldFor(s, { ...o, settings })
   const before = textOfSettings(w)
-  const code = await runners[mode](['--env', 'demo', ...extra], w.deps)
+  const code = await runners[mode]([...extra], w.deps)
   return { w, code, before }
 }
 
@@ -667,12 +670,14 @@ describe('OPS736 group 2: the notice matrix', () => {
         expect(notices(w)).toEqual([NOTICE])
         const at = w.out.findIndex((l) => SUCCESS[mode].test(l))
         expect(at).toBeGreaterThan(-1)
-        expect(w.out.slice(at + 1)).toEqual([NOTICE])
+        // [[DX956]] D2: the repo_notice removal rewrote the folder's vibase.json, so the last line says to commit it.
+        expect(w.out.slice(at + 1)).toEqual([NOTICE, COMMIT_LINE])
         const { repo_notice: _r, ...rest } = settings as Record<string, unknown>
         const after = JSON.parse(textOfSettings(w)) as Record<string, unknown>
         expect(after).toEqual(rest)
         expect(Object.keys(after)).toEqual(Object.keys(rest))
         expect(beside(w)).toEqual([])
+        expect(machineJson(w)).toEqual([])
       })
       it.each([...common, ...only[mode]])('%s: no notice, the file byte-equal', async (_n, over, extra, o, exit) => {
         const { w, code, before } = await linkedRun(mode, sim(over), extra, o)
@@ -700,11 +705,11 @@ describe('OPS736 group 3: once, and a removal that fails', () => {
     '%s: a second successful run on the same file prints nothing',
     async (mode) => {
       const w = worldFor(sim(), { settings: linked() })
-      expect(await runRedeploy(['--env', 'demo'], w.deps), w.all()).toBe(0)
+      expect(await runRedeploy([], w.deps), w.all()).toBe(0)
       expect(notices(w)).toHaveLength(1)
       // The same file, a fresh instance to deploy onto: the second world only borrows the first one's settings path.
       const second = worldFor(sim(), { settings: linked() })
-      expect(await runners[mode](['--env', 'demo', '--settings', w.settingsPath], second.deps), second.all()).toBe(0)
+      expect(await runners[mode]([], { ...second.deps, cwd: w.folder }), second.all()).toBe(0)
       expect(notices(second)).toEqual([])
       expect(beside(w)).toEqual([])
     },
@@ -719,7 +724,7 @@ describe('OPS736 group 3: once, and a removal that fails', () => {
       chmodSync(dir, 0o500)
       let code: number
       try {
-        code = await runners[mode](['--env', 'demo'], w.deps)
+        code = await runners[mode]([], w.deps)
       } finally {
         chmodSync(dir, 0o700)
       }
@@ -733,7 +738,7 @@ describe('OPS736 group 3: once, and a removal that fails', () => {
       expect(textOfSettings(w)).toBe(before)
       expect(beside(w)).toEqual([])
       const next = worldFor(sim(), { settings: linked() })
-      expect(await runners[mode](['--env', 'demo', '--settings', w.settingsPath], next.deps), next.all()).toBe(0)
+      expect(await runners[mode]([], { ...next.deps, cwd: w.folder }), next.all()).toBe(0)
       expect(notices(next)).toEqual([NOTICE])
       expect(JSON.parse(textOfSettings(w))).not.toHaveProperty('repo_notice')
     },
@@ -762,13 +767,16 @@ describe('CORE931 group 3: jobs_workflow in upgrade and redeploy (matrix: record
         expect(code, w.all()).toBe(0)
         expect(jobsOf(w)).toEqual({ binding: 'JOBS', name: 'vb-jobs-demo', class_name: 'JobWorkflow' })
         expect(fileOf(w)).toEqual({ ...settings, jobs_workflow: { name: 'vb-jobs-demo' } })
+        // [[DX956]] D2: the folder's file was rewritten, nothing under instances/, and the last line says to commit it.
+        expect(machineJson(w)).toEqual([])
+        expect(w.out.at(-1)).toBe(COMMIT_LINE)
         expect(readdirSync(dirname(w.settingsPath)).filter((n) => n.endsWith('.tmp'))).toEqual([])
       })
       it('a record holding a different name keeps it: the config uses it and the file is byte-equal', async () => {
         const settings = validSettings({ jobs_workflow: { name: 'recorded-jobs' } })
         const w0 = worldFor(sim(), { settings })
         const before = readFileSync(w0.settingsPath, 'utf8')
-        expect(await runners[mode](['--env', 'demo'], w0.deps), w0.all()).toBe(0)
+        expect(await runners[mode]([], w0.deps), w0.all()).toBe(0)
         expect(jobsOf(w0)).toEqual({ binding: 'JOBS', name: 'recorded-jobs', class_name: 'JobWorkflow' })
         expect(readFileSync(w0.settingsPath, 'utf8')).toBe(before)
       })

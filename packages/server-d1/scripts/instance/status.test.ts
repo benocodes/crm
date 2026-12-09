@@ -32,7 +32,7 @@ const healthRes = (version: string) => () =>
   new Response(JSON.stringify({ ...HEALTH, version }), { status: 200, headers: { 'content-type': 'application/json' } })
 const status = async (o: WorldOptions & { version?: string; argv?: string[] } = {}) => {
   const w = makeWorld({ health: healthRes(o.version ?? '0.1.0'), ...o })
-  return { w, code: await runStatus(o.argv ?? ['--env', 'demo'], w.deps) }
+  return { w, code: await runStatus(o.argv ?? [], w.deps) }
 }
 /** The fake runner saw only the tracker read: `d1 execute ... --command select ...`, no write command, no `--env`. */
 const onlyTrackerReads = (w: World) => {
@@ -111,24 +111,22 @@ describe('D15 status', () => {
     expect(code).toBe(2)
   })
 
-  it('--env is required; --rollback is not accepted (it was replaced by redeploy, OPS487 D6); no call is made', async () => {
-    for (const argv of [[], ['--env', 'demo', '--rollback']]) {
+  it('--rollback is not accepted (it was replaced by redeploy, OPS487 D6); neither are --env and --settings (DX956 D11); no call is made', async () => {
+    for (const argv of [['--rollback'], ['--env', 'demo'], ['--settings', '/x/vibase.json']]) {
       const { w, code } = await status({ argv })
       expect(code).toBe(2)
-      expect(w.err.join('\n')).toMatch(/--env|--rollback/)
+      expect(w.err.join('\n')).toMatch(/--env|--settings|--rollback/)
       expect(w.fetchUrls).toEqual([])
       expect(w.wrangler).toEqual([])
     }
   })
 
-  it('--settings and --secrets-file read those files', async () => {
+  it('--secrets-file reads that file', async () => {
     const w = makeWorld({ health: healthRes('0.1.0') })
     // the default location is moved away: only the flags can find the files
     const moved = { ...w.deps, env: { ...w.deps.env, XDG_CONFIG_HOME: '/nonexistent' } }
-    expect(await runStatus(['--env', 'demo'], moved)).toBe(2)
-    expect(
-      await runStatus(['--env', 'demo', '--settings', w.settingsPath, '--secrets-file', w.secretsPath], moved),
-    ).toBe(0)
+    expect(await runStatus([], moved)).toBe(2)
+    expect(await runStatus(['--secrets-file', w.secretsPath], moved)).toBe(0)
   })
 })
 

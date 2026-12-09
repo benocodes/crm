@@ -235,6 +235,13 @@ export function extFile(name: string, content: unknown): string {
   return p
 }
 
+/** [[DX956]] D4: puts `content` in the instance folder as `vibase.schema.json`, the file `redeploy`, `upgrade`, `status`, `change-host` and `setup`'s install guard read. Returns its path. */
+export function putFolderSchema(folder: string, content: unknown): string {
+  const p = join(folder, 'vibase.schema.json')
+  writeFileSync(p, typeof content === 'string' ? content : `${JSON.stringify(content, null, 2)}\n`)
+  return p
+}
+
 export const ext = {
   a: () => ({
     version: 1,

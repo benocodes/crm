@@ -1,20 +1,19 @@
 // The compatibility gate ([[OPS210]] D14, [[OPS231]]): read-only. It verifies the installed package, reads the settings and secrets, asks the live
 // instance's `/health` and reads wrangler's migration tracker, and refuses or reports. It never runs a write command.
 import { dnsRefusal, isDnsFailure } from './reach.js'
-import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readRelease, type ReleaseManifest } from '../../../release/src/manifest.js'
 import { formatMigrationDiff, parseTrackerOutput } from '../remote.js'
 import { readSweepCounts, sweepCountLines, type SweepCounts } from '../sweep-counts.js'
 import { withGeneratedConfig } from './config.js'
-import { defaultSecretsPath, loadSecrets, type Secrets } from './secrets.js'
-import { defaultSettingsPath, loadSettings } from './settings.js'
+import { findInstanceFolder, secretsPathFor, type InstanceFolder } from './folder.js'
+import { loadSecrets, type Secrets } from './secrets.js'
+import { loadSettings } from './settings.js'
 import { liveSchemaFileOf, type LiveSchemaFile } from './schema-file.js'
 import { InstanceRefusal, type InstanceDeps, type InstanceSettings } from './types.js'
 
 export interface GateOptions {
-  envName: string
-  settingsPath?: string
+  /** `--secrets-file` ([[DX956]] D3); the folder's `.env` or the machine's file otherwise. */
   secretsPath?: string
   /** `redeploy` ([[OPS487]] D1) skips (d) and (e) and every version comparison; `upgrade` and `status` (the default) run them. The only place the mode is read. */
   mode?: 'upgrade' | 'redeploy'
@@ -24,6 +23,8 @@ export interface GateOptions {
 export interface GateOutcome {
   manifest: ReleaseManifest
   settings: InstanceSettings
+  /** [[DX956]] D1: the instance folder the settings were found in. */
+  folder: InstanceFolder
   settingsPath: string
   live: { version: string; commit: string | null; schemaFile: LiveSchemaFile }
   /** `null`: no tracker table. */
@@ -162,10 +163,11 @@ export async function runGate(o: GateOptions, deps: InstanceDeps): Promise<GateO
   if (manifest === null) throw new InstanceRefusal(noReleaseJson(deps.packageDir))
 
   // (b) settings and secrets.
-  const settingsPath = o.settingsPath ?? defaultSettingsPath(deps.env, deps.homedir, o.envName)
-  const settings = loadSettings(settingsPath, o.envName)
-  const secretsPath = o.secretsPath ?? defaultSecretsPath(deps.env, deps.homedir, o.envName)
-  const secrets = loadSecrets(secretsPath, deps.env, o.envName)
+  const folder = findInstanceFolder(deps)
+  const settingsPath = folder.settingsPath
+  const settings = loadSettings(settingsPath)
+  const secretsPath = secretsPathFor(folder, settings.env, o.secretsPath, deps)
+  const secrets = loadSecrets(secretsPath, deps.env)
 
   // (c) the live instance answers.
   const live = await readHealth(`https://${settings.api_host}/health`, deps)
@@ -197,7 +199,7 @@ export async function runGate(o: GateOptions, deps: InstanceDeps): Promise<GateO
       notes.push(`live version "${live.version}" is not a release version (a source deploy?): continuing`)
     else if (parseSemver(manifest.version) !== null && compareSemver(live.version, manifest.version) > 0) {
       throw new InstanceRefusal(
-        `the instance runs ${live.version} and this package is ${manifest.version}: the instance is newer, install a newer release, or run \`vibase-server redeploy --env ${settings.env}\` to deploy this older build over it`,
+        `the instance runs ${live.version} and this package is ${manifest.version}: the instance is newer, install a newer release, or run \`vibase-server redeploy\` to deploy this older build over it`,
       )
     }
   }
@@ -212,6 +214,7 @@ export async function runGate(o: GateOptions, deps: InstanceDeps): Promise<GateO
   return {
     manifest,
     settings,
+    folder,
     settingsPath,
     live,
     applied,
@@ -241,7 +244,7 @@ export const sameVersionDifferentBuild = (g: GateOutcome): boolean =>
 /** The two lines of D4's stop and D7's report. */
 export const differentBuildLines = (g: GateOutcome): [string, string] => [
   `same version, different build: live ${g.live.commit ?? 'unknown'}, package ${g.manifest.commit}`,
-  `run vibase-server redeploy --env ${g.settings.env} to deploy this build`,
+  `run vibase-server redeploy to deploy this build`,
 ]
 /** [[OPS487]] D3: printed once by `redeploy`'s plan when either tracker holds migrations the package lacks. */
 export const ROLLBACK_NOTE = 'note: rolling back code; the database schema is newer than this build and is not reversed'

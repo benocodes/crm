@@ -20,11 +20,10 @@ import {
 } from './test-kit.js'
 
 afterEach(cleanup)
-const settings = (over: Record<string, unknown> = {}) =>
-  parseSettings(JSON.stringify(validSettings(over)), 'demo', '/s.json')
+const settings = (over: Record<string, unknown> = {}) => parseSettings(JSON.stringify(validSettings(over)), '/s.json')
 /** Settings as `setup` still loads them before it records the control database ([[CORE326]] P5): the generated config then carries the DB entry alone. */
 const settingsNoControl = (over: Record<string, unknown> = {}) =>
-  parseSettings(JSON.stringify(noControlSettings(over)), 'demo', '/s.json', { allowNoControl: true })
+  parseSettings(JSON.stringify(noControlSettings(over)), '/s.json', { allowNoControl: true })
 const paths = {
   worker: '/pkg/worker/worker.js',
   assets: '/pkg/assets',
@@ -68,9 +67,7 @@ describe('D11 generated config', () => {
   })
   it('a record without jobs_workflow derives vb-jobs-<env>; a recorded name wins', () => {
     const { jobs_workflow: _j, ...old } = validSettings() as Record<string, unknown>
-    expect(
-      generateConfig(base(), parseSettings(JSON.stringify(old), 'demo', '/s.json'), paths).workflows,
-    ).toContainEqual({
+    expect(generateConfig(base(), parseSettings(JSON.stringify(old), '/s.json'), paths).workflows).toContainEqual({
       binding: 'JOBS',
       name: 'vb-jobs-demo',
       class_name: 'JobWorkflow',

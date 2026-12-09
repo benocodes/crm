@@ -78,7 +78,6 @@ export function packageLine(dir: string): string {
 
 /** Valid settings WITHOUT `control_d1`: what `setup` still loads, and what every other command refuses ([[CORE326]] P5). */
 export const noControlSettings = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
-  version: 1,
   env: 'demo',
   worker: 'vault-demo',
   api_host: 'api.demo.invalid',
@@ -146,9 +145,13 @@ export interface WranglerCall {
 }
 export interface World {
   deps: InstanceDeps
+  /** [[DX956]] D1: the instance folder (a temp directory) every command runs in: `deps.cwd`. `settingsPath` is its `vibase.json`. */
+  folder: string
   pkg: PackageFixture
   config: string
   settingsPath: string
+  /** The folder's `vibase.schema.json` (it may not exist). */
+  schemaPath: string
   secretsPath: string
   tmpRoot: string
   fetchUrls: string[]
@@ -165,6 +168,8 @@ export interface World {
   all(): string
 }
 export interface WorldOptions {
+  /** [[DX956]] D4: the content (an object, or the text) of the folder's `vibase.schema.json`; absent: no such file. */
+  folderSchema?: unknown
   settings?: Record<string, unknown> | null
   secretsMode?: number | null
   secretsText?: string
@@ -190,9 +195,16 @@ export function makeWorld(o: WorldOptions = {}): World {
   const config = join(home, 'config')
   const dir = join(config, 'vibase', 'instances')
   mkdirSync(dir, { recursive: true })
-  const settingsPath = join(dir, 'demo.json')
+  // [[DX956]]: the instance is the folder's `vibase.json`; the machine's `instances/` holds the secrets file alone.
+  const folder = mkTmp('dx956-folder-')
+  const settingsPath = join(folder, 'vibase.json')
   const secretsPath = join(dir, 'demo.env')
   if (o.settings !== null) writeFileSync(settingsPath, JSON.stringify(o.settings ?? controlSettings()))
+  if (o.folderSchema !== undefined)
+    writeFileSync(
+      join(folder, 'vibase.schema.json'),
+      typeof o.folderSchema === 'string' ? o.folderSchema : `${JSON.stringify(o.folderSchema, null, 2)}\n`,
+    )
   if (o.secretsMode !== null) {
     writeFileSync(secretsPath, o.secretsText ?? SECRETS_TEXT)
     chmodSync(secretsPath, o.secretsMode ?? 0o600)
@@ -209,6 +221,7 @@ export function makeWorld(o: WorldOptions = {}): World {
   const answers = [...(o.answers ?? [])]
   const deps: InstanceDeps = {
     packageDir: pkg.dir,
+    cwd: folder,
     fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
       fetchUrls.push(String(input))
       fetchCalls.push({ url: String(input), init })
@@ -272,9 +285,11 @@ export function makeWorld(o: WorldOptions = {}): World {
   }
   return {
     deps,
+    folder,
     pkg,
     config,
     settingsPath,
+    schemaPath: join(folder, 'vibase.schema.json'),
     secretsPath,
     tmpRoot,
     fetchUrls,

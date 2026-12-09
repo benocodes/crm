@@ -1,9 +1,7 @@
-// `vibase-server setup --env <name> --api-host <host> [flags]` ([[OPS210]] D17, D18, [[OPS232]] P1-P6): from an installed release package, one guarded run, resumable
+// `vibase-server setup [flags]` ([[OPS210]] D17, D18, [[OPS232]] P1-P6, [[DX956]] D11): run in an instance folder, from an installed release package, one guarded run, resumable
 // until the instance has an owner or a custom schema ([[OPS723]] D1), from nothing (or from an instance deployed from source) to a migrated, bootstrapped, deployed, verified instance. The steps are [[OPS65]]'s (D11 order) over the
-// settings and secrets files; `config:write` writes the settings file and the run goes on. Exit 0: done, or the dry run is complete; 2: refused before the first step;
+// folder's vibase.json and the secrets file; `config:write` rewrites vibase.json and the run goes on. Exit 0: done, or the dry run is complete; 2: refused before the first step;
 // 3: a step failed (named; no later step ran). Nothing here reads a repo path or the process environment.
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { readRelease, type ReleaseManifest } from '../../../release/src/manifest.js'
 import { resolveTarget } from '../remote.js'
 import { applyRecordedNames } from '../setup/names.js'
@@ -17,19 +15,21 @@ import { CLERK_ONLY_STEPS, STEP_NAMES, type Credentials, type EnvFileProbe, type
 import { ABORT_LINE, confirmProceed } from './prompt.js'
 import { readWorkerSettings } from './cf-api.js'
 import { compareSemver, parseSemver, noReleaseJson } from './gate.js'
-import { defaultSecretsPath, loadSecrets } from './secrets.js'
-import { defaultSettingsPath, loadAnySettings } from './settings.js'
-import { parseInstanceSetupArgs } from './setup-args.js'
+import { findInstanceFolder, folderSchemaRun, secretsPathFor, type InstanceFolder } from './folder.js'
+import { isFile } from './schema-file.js'
+import { loadSecrets } from './secrets.js'
+import { COMMIT_LINE, loadAnySettings } from './settings.js'
+import { checkSetupFlags, parseInstanceSetupArgs, type InstanceFile } from './setup-args.js'
 import { installedState, STEPS, type SetupCtx } from './setup-steps.js'
 import { installedRefusal } from './install-guard.js'
-import { InstanceRefusal, isRefusal, type InstanceDeps } from './types.js'
+import { InstanceRefusal, isRefusal, type InitSettings, type InstanceDeps } from './types.js'
 
 export const EXIT_DONE = 0
 export const EXIT_REFUSED = 2
 export const EXIT_FAILED = 3
 
 const USAGE =
-  'usage: vibase-server setup --env <name> [--api-host <host> | --workers-dev] [--auth better-auth|clerk|none] [--owner-email <e>] [--settings <path>] [--secrets-file <path>] [--dry-run] [--yes] [flags]'
+  'usage: vibase-server setup [--api-host <host> | --workers-dev] [--auth better-auth|clerk|none] [--owner-email <e>] [--secrets-file <path>] [--dry-run] [--yes] [flags]'
 export const row = (r: StepResult) => `${r.status.padEnd(7)} ${r.step.padEnd(17)} ${r.detail}`
 
 /** A step's failure that is a refusal (an unresolvable wrangler) before anything was written is a refusal, not a failed step. */
@@ -47,24 +47,28 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
   let manifest: ReleaseManifest
   try {
     let parsed: ReturnType<typeof parseInstanceSetupArgs>
+    // [[DX956]] D1: the instance is the folder's; the removed flags are refused before the folder is looked for.
+    let folder: InstanceFolder
+    let onDisk: ReturnType<typeof loadAnySettings>
     try {
+      checkSetupFlags(argv)
+      folder = findInstanceFolder(deps)
+      onDisk = loadAnySettings(folder.settingsPath, { allowNoControl: true })
       // [[OPS249]] D1: the provider the settings file already records wins; a differing --auth is refused here, before any step (exit 2).
-      parsed = parseInstanceSetupArgs(argv, (env, given) => {
-        const path = given ?? defaultSettingsPath(deps.env, deps.homedir, env)
-        if (!existsSync(path)) return null
-        const file = loadAnySettings(path, env, { allowNoControl: true })
-        if (file.kind === 'init') return { kind: 'init', init: file.init, where: path }
-        const rec = file.settings
-        return {
-          kind: 'full',
-          record: {
-            provider: providerFromVars(rec.vars, path),
-            where: path,
-            host: { apiHost: rec.api_host, workersDev: rec.workers_dev === true },
-          },
-          ...(rec.owner_email ? { ownerEmail: rec.owner_email } : {}),
-        }
-      })
+      const path = folder.settingsPath
+      const rec = onDisk.kind === 'full' ? onDisk.settings : null
+      const file: InstanceFile = rec
+        ? {
+            kind: 'full',
+            record: {
+              provider: providerFromVars(rec.vars, path),
+              where: path,
+              host: { apiHost: rec.api_host, workersDev: rec.workers_dev === true },
+            },
+            ...(rec.owner_email ? { ownerEmail: rec.owner_email } : {}),
+          }
+        : { kind: 'init', init: (onDisk as { init: InitSettings }).init, where: path }
+      parsed = parseInstanceSetupArgs(argv, onDisk.kind === 'full' ? onDisk.settings.env : onDisk.init.env, file)
     } catch (e) {
       if (!isRefusal(e)) throw e
       throw new InstanceRefusal(`${(e as Error).message}; ${USAGE}`)
@@ -78,16 +82,15 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
     manifest = release
 
     // (b) the secrets file (D10: mode refusal) and the settings file, if there is one.
-    const secretsPath = parsed.secretsPath ?? defaultSecretsPath(deps.env, deps.homedir, derived.env)
-    const secrets = loadSecrets(secretsPath, deps.env, derived.env)
+    const secretsPath = secretsPathFor(folder, derived.env, parsed.secretsPath, deps)
+    const secrets = loadSecrets(secretsPath, deps.env)
     redactSecrets = secrets.redact
-    const settingsPath = parsed.settingsPath ?? defaultSettingsPath(deps.env, deps.homedir, derived.env)
-    const onDisk = existsSync(settingsPath)
-      ? loadAnySettings(settingsPath, derived.env, { allowNoControl: true })
-      : null
+    const settingsPath = folder.settingsPath
+    const schemaRun = folderSchemaRun(folder)
+    const folderSchema = isFile(schemaRun) ? schemaRun!.path : undefined
     // [[OPS501]] D3: a file init wrote is no record: the run is a new instance's, and `config:write` adopts the file.
-    const existing = onDisk?.kind === 'full' ? onDisk.settings : null
-    const initWritten = onDisk?.kind === 'init'
+    const existing = onDisk.kind === 'full' ? onDisk.settings : null
+    const initWritten = onDisk.kind === 'init'
     // [[OPS276]]: the names the settings file records win over the derivation; a name flag that differs is refused before any step.
     const named = existing
       ? applyRecordedNames(
@@ -147,6 +150,7 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
       secrets,
       creds,
       settingsPath,
+      ...(folderSchema === undefined ? {} : { folderSchemaPath: folderSchema }),
       initWritten,
       secretsPath,
       existing,
@@ -171,7 +175,7 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
           record: existing,
           settingsPath,
           initWritten,
-          paths: { settings: parsed.settingsPath, secretsFile: parsed.secretsPath },
+          paths: { secretsFile: parsed.secretsPath },
         }),
       )
     if (live !== null && parseSemver(live) === null)
@@ -257,10 +261,12 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
     for (const m of manual) say(`  ${m}`)
   }
   const failed = results.find((r) => r.status === 'fail')
+  const writtenRecord = () =>
+    !opts.dryRun && results.some((r) => r.step === 'config:write' && (r.status === 'create' || r.status === 'update'))
   // [[GH442]] item 5, [[OPS496]] D5, P3: the closing block is the last output of a real run, whatever its outcome: the Claim block, or why there is no invitation, then the DNS line. Console only.
   const claim = () => {
     if (opts.dryRun) return
-    const reset = `vibase-server owner-reset --env ${opts.env}`
+    const reset = 'vibase-server owner-reset'
     if (ctx.ownerInvitation)
       for (const l of claimBlock(
         ctx.ownerInvitation,
@@ -287,10 +293,13 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
   }
   if (failed) {
     say2(`vibase-server setup: ${failed.step} failed: ${failed.detail}`)
+    if (writtenRecord()) say(COMMIT_LINE)
     claim()
     return EXIT_FAILED
   }
   say(opts.dryRun ? 'setup: dry run complete, nothing was changed' : 'setup: done')
+  // [[DX956]] D2: `config:write` rewrote the folder's `vibase.json`. Said before the closing block, which stays the last output of a run ([[GH442]] item 5).
+  if (writtenRecord()) say(COMMIT_LINE)
   claim()
   return EXIT_DONE
 }

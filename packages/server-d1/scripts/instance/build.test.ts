@@ -12,7 +12,7 @@ describe('D12 the instance bundle', () => {
     await buildInstance({ outfile: out })
     // The bundle is a program now (OPS240 D21): it parses its own argv.
     const run = (cmd: string) => spawnSync('node', [out, cmd], { encoding: 'utf8', cwd: mkTmp() })
-    expect(run('help').stdout).toMatch(/vibase-server status --env/)
+    expect(run('help').stdout).toMatch(/vibase-server status \[--secrets-file/)
     // an unknown command exits 2; loading the bundle already ran every module's top level, jsonc-parser's included
     expect(run('nope').status).toBe(2)
   })
@@ -44,7 +44,7 @@ describe('OPS240 D21 the server program as bundled (cli/server.js in a package d
     const { file } = await installed()
     const help = spawnSync('node', [file, '--help'], { encoding: 'utf8', cwd: mkTmp() })
     expect(help.status).toBe(0)
-    for (const c of ['status', 'upgrade', 'setup']) expect(help.stdout).toContain(`vibase-server ${c} --env`)
+    for (const c of ['status', 'upgrade', 'setup']) expect(help.stdout).toContain(`vibase-server ${c} [`)
     const bad = spawnSync('node', [file, 'bogus'], { encoding: 'utf8', cwd: mkTmp() })
     expect(bad.status).toBe(2)
     expect(bad.stderr).toMatch(/unknown command "bogus"/)

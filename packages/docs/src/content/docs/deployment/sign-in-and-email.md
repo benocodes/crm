@@ -22,12 +22,12 @@ An instance installed with the [Deploy to Cloudflare button](/deployment/deploy-
 1. Note the values, and remove these five lines from the secrets file, so nothing puts them back.
 2. Remove the same names from `vars` in the settings file (`<name>.json`).
 3. Delete the Worker secret `GOOGLE_CLIENT_SECRET` (Cloudflare dashboard, the Worker's **Settings**, **Variables and Secrets**).
-4. Run `vibase-server redeploy --env <name>`, which deploys without the removed variables.
+4. Run `vibase-server redeploy`, which deploys without the removed variables.
 5. Enter the values on **Connected accounts**: on the **Channels** card choose **Add**, then **Set up** beside Gmail.
 
 Gmail is off between steps 3 and 5. Connected mailboxes resume when you enter the same client; with a different client, each one has to be reconnected. Do not delete or change `CREDENTIALS_KEY` or `OAUTH_STATE_SECRET`: they are not Gmail settings.
 
-**The instance keys.** Setting Gmail in the app needs two Worker secrets, `CREDENTIALS_KEY` (encrypts stored credentials) and `OAUTH_STATE_SECRET` (signs the connect flow). `init`, `setup` (at install) and [`upgrade`](/deployment/upgrade/#instance-keys) provide them on every instance, with or without Gmail. If the page says one is missing, run `vibase-server upgrade --env <name>`.
+**The instance keys.** Setting Gmail in the app needs two Worker secrets, `CREDENTIALS_KEY` (encrypts stored credentials) and `OAUTH_STATE_SECRET` (signs the connect flow). `init`, `setup` (at install) and [`upgrade`](/deployment/upgrade/#instance-keys) provide them on every instance, with or without Gmail. If the page says one is missing, run `vibase-server upgrade`.
 
 ## Email is off by default
 

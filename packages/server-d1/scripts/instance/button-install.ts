@@ -245,7 +245,6 @@ export async function preflight(args: ButtonArgs, deps: InstanceDeps): Promise<P
 
   // D3: what `setup --workers-dev --auth better-auth` without Gmail records for this env, but for the owner, the schema and the crons.
   const record: InstanceSettings = {
-    version: 1,
     env: clone.worker,
     worker: clone.worker,
     api_host: host,

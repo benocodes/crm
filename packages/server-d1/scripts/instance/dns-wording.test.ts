@@ -38,7 +38,7 @@ describe.each(COMMANDS)('D6 the gate read in %s', (name, run) => {
         throw mk()
       },
     })
-    expect(await run(['--env', 'demo'], w.deps)).toBe(2)
+    expect(await run([], w.deps)).toBe(2)
     const err = w.err.join('\n')
     if (dns) {
       expect(err).toContain('cannot resolve api.demo.invalid from this machine (DNS)')

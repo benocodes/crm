@@ -4,6 +4,7 @@
 // Nothing here reads a repo path or the process environment: every value comes in through `InstanceDeps` and the secrets file. Nothing logs a secret.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { writeFileAtomic } from './settings.js'
 import { OWNERS_SQL } from '@vibase/api'
 import { uuidv7, execute } from '@vibase/storage'
 import { d1Binding, openControlDb, writeControlMarker } from '@vibase/storage-d1'
@@ -80,6 +81,8 @@ export interface SetupCtx extends ClerkCtx {
   secrets: Secrets
   creds: Credentials
   settingsPath: string
+  /** [[DX956]] D4: the instance folder's `vibase.schema.json` when it declares objects or fields: setup only installs, so the install guard refuses on it. */
+  folderSchemaPath?: string
   /** [[OPS501]] D4: the settings file on disk was written by `init`; `config:write` replaces it with the full record. */
   initWritten?: boolean
   secretsPath: string
@@ -172,7 +175,6 @@ export function desiredSettings(ctx: SetupCtx): InstanceSettings {
       : {}),
   })
   return {
-    version: 1,
     env: opts.env,
     worker: opts.workerName,
     api_host: opts.apiHost,
@@ -236,10 +238,10 @@ export async function installedState(ctx: SetupCtx): Promise<Installed | null> {
       if (r.status !== 0) throw new Error(`exit ${r.status ?? 'none'}: ${tail(ctx, r)}`)
       return parseD1List(r.stdout)
     })
-    if (!d1s.some((d) => d.name === ctx.opts.d1Name)) return findInstalled(null, null)
+    if (!d1s.some((d) => d.name === ctx.opts.d1Name)) return findInstalled(null, null, undefined, ctx.folderSchemaPath)
     target = { ...ctx, facts: { d1s, r2s: [] } }
   }
-  return findInstalled((sql) => remoteRows(target, sql), ctx.existing)
+  return findInstalled((sql) => remoteRows(target, sql), ctx.existing, undefined, ctx.folderSchemaPath)
 }
 
 /** One read of the CRM database. A failure carries what D1 said (an unmigrated database names its missing table) and the end of wrangler's stderr, secrets hidden. */
@@ -318,8 +320,8 @@ const configWrite: Step = async (ctx) => {
       ctx.blockedBy = 'config:write'
       return result('config:write', status, `would ${detail}`)
     }
-    mkdirSync(dirname(ctx.settingsPath), { recursive: true })
-    writeFileSync(ctx.settingsPath, textOf(s))
+    // [[DX956]] D2: the folder's `vibase.json`, replaced atomically.
+    writeFileAtomic(ctx.settingsPath, textOf(s))
     ctx.current = s
     ctx.wrote = true
     return result('config:write', status, detail)
@@ -534,7 +536,7 @@ async function betterAuthBootstrap(
       'ok',
       state.kind === 'owner'
         ? `${mark}, an owner exists: nothing to issue${note}`
-        : `${mark}, owner invitation pending for ${state.email} (expires ${state.expiresAt}), a new link: vibase-server owner-reset --env ${opts.env} --email ${state.email}${note}`,
+        : `${mark}, owner invitation pending for ${state.email} (expires ${state.expiresAt}), a new link: vibase-server owner-reset --email ${state.email}${note}`,
     )
   }
   const issue = state.kind === 'none'

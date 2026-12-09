@@ -11,7 +11,7 @@ import { cleanup, mkTmp, stagedPackage, validSettings } from './test-kit.js'
 import { InstanceRefusal } from './types.js'
 
 afterEach(cleanup)
-const settings = () => parseSettings(JSON.stringify(validSettings()), 'demo', '/s.json')
+const settings = () => parseSettings(JSON.stringify(validSettings()), '/s.json')
 const paths = {
   worker: '/pkg/worker/worker.js',
   assets: '/pkg/assets',

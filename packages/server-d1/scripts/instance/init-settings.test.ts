@@ -11,8 +11,9 @@ import { runStatus } from './status.js'
 import { CONTROL_ALL, CONTROL_UUID, SECRETS_TEXT, UUID, cleanup, controlSettings, makeWorld } from './test-kit.js'
 
 const OWNER = 'owner@example.com'
-const INIT = { version: 1, env: 'demo', stage: 'init', api_host: API_HOST, auth: 'better-auth', owner_email: OWNER }
-const SHORT = ['--env', 'demo']
+const INIT = { env: 'demo', stage: 'init', api_host: API_HOST, auth: 'better-auth', owner_email: OWNER }
+// [[DX956]] D11: no `--env`: the instance is the folder's vibase.json.
+const SHORT: string[] = []
 
 let pair: WorkerPair
 beforeAll(async () => {
@@ -48,42 +49,38 @@ describe('2. the parser and the other commands (D1, D4, D5)', () => {
   const full = controlSettings({ vars: { AUTH_PROVIDER: 'better-auth', PUBLIC_BASE_URL: `https://${API_HOST}` } })
   it('stage with a full-record key is refused naming that key', () => {
     for (const key of ['worker', 'd1', 'vars', 'r2_bucket'])
-      expect(() => parseSettings(JSON.stringify({ ...INIT, [key]: full[key] }), 'demo', '/s/demo.json')).toThrow(
+      expect(() => parseSettings(JSON.stringify({ ...INIT, [key]: full[key] }), '/s/vibase.json')).toThrow(
         new RegExp(`"${key}" is not allowed with stage "init"`),
       )
   })
   it('a full record carrying an init-only key (auth) is refused naming the key', () => {
-    expect(() => parseSettings(JSON.stringify({ ...full, auth: 'clerk' }), 'demo', '/s/demo.json')).toThrow(
+    expect(() => parseSettings(JSON.stringify({ ...full, auth: 'clerk' }), '/s/vibase.json')).toThrow(
       /unknown key "auth"/,
     )
   })
   it('an unknown stage value is refused naming it', () => {
-    expect(() => parseSettings(JSON.stringify({ ...INIT, stage: 'later' }), 'demo', '/s/demo.json')).toThrow(
-      /stage "later"/,
-    )
+    expect(() => parseSettings(JSON.stringify({ ...INIT, stage: 'later' }), '/s/vibase.json')).toThrow(/stage "later"/)
   })
   it('a full record with owner_email loads, and keeps it', () => {
-    expect(parseSettings(JSON.stringify({ ...full, owner_email: OWNER }), 'demo', '/s/demo.json').owner_email).toBe(
-      OWNER,
-    )
+    expect(parseSettings(JSON.stringify({ ...full, owner_email: OWNER }), '/s/vibase.json').owner_email).toBe(OWNER)
   })
   it('a full record with owner_email goes through status and owner-reset without a parse refusal', async () => {
     const settings = { ...full, owner_email: OWNER }
     const a = makeWorld({ settings })
-    await runStatus(['--env', 'demo'], a.deps)
+    await runStatus([], a.deps)
     expect(a.all()).not.toMatch(/owner_email|unknown key/)
     const b = makeWorld({ settings })
-    await runOwnerReset(['--env', 'demo', '--dry-run'], b.deps)
+    await runOwnerReset(['--dry-run'], b.deps)
     expect(b.all()).not.toMatch(/owner_email|unknown key/)
   })
   it.each([
-    ['status', (w: ReturnType<typeof makeWorld>) => runStatus(['--env', 'demo'], w.deps)],
-    ['owner-reset', (w: ReturnType<typeof makeWorld>) => runOwnerReset(['--env', 'demo'], w.deps)],
+    ['status', (w: ReturnType<typeof makeWorld>) => runStatus([], w.deps)],
+    ['owner-reset', (w: ReturnType<typeof makeWorld>) => runOwnerReset([], w.deps)],
   ])('%s refuses an init-written file: exit 2, the not-set-up message, no Cloudflare call', async (_n, go) => {
     const w = makeWorld({ settings: INIT })
     expect(await go(w)).toBe(2)
     expect(w.err.join('\n')).toContain(
-      `demo is not set up yet (${w.settingsPath} was written by init): run vibase-server setup --env demo`,
+      `demo is not set up yet (${w.settingsPath} was written by init): run vibase-server setup`,
     )
     expect(w.fetchUrls).toEqual([])
     expect(w.wrangler).toEqual([])
@@ -128,6 +125,15 @@ describe('3. setup reads the init file (D3)', () => {
       await run(s, [...SHORT, '--api-host', API_HOST, '--auth', 'better-auth', '--owner-email', OWNER, '--dry-run']),
       s.w.all(),
     ).toBe(0)
+  })
+  it('an init file with workers_dev (no host) runs as --workers-dev: the host is derived from the account subdomain; --api-host is refused', async () => {
+    const { api_host: _h, ...rest } = { ...INIT, auth: 'none', owner_email: undefined }
+    const s = world({ settings: { ...rest, workers_dev: true }, sim: { subdomain: { subdomain: 'team', puts: [] } } })
+    expect(await run(s, [...SHORT, '--dry-run']), s.w.all()).toBe(0)
+    expect(header(s)).toContain('vb-demo.team.workers.dev (workers.dev)')
+    const t = world({ settings: { ...rest, workers_dev: true } })
+    expect(await run(t, ['--api-host', API_HOST])).toBe(2)
+    expect(t.w.err.join('\n')).toMatch(/--api-host.*workers_dev/)
   })
   it('an auth none file without an owner email plans with none', async () => {
     const s = world({ settings: { ...INIT, auth: 'none', owner_email: undefined } })
@@ -186,7 +192,7 @@ describe('4. config:write adopts the init file (D4)', () => {
   it('a full record with owner_email and a differing --owner-email is refused, pointing at owner-reset', async () => {
     const s = world({ settings: recordedFull({ owner_email: OWNER }), sim: state })
     expect(await run(s, [...SHORT, '--owner-email', 'other@example.com'])).toBe(2)
-    expect(s.w.err.join('\n')).toMatch(/owner_email.*owner-reset --env demo --email/s)
+    expect(s.w.err.join('\n')).toMatch(/owner_email.*owner-reset --email/s)
     expect(s.writes()).toEqual([])
   })
   it('a full record with owner_email takes it as the default', async () => {
@@ -194,10 +200,13 @@ describe('4. config:write adopts the init file (D4)', () => {
     expect(await run(s, SHORT), s.w.all()).toBe(0)
     expect(await invitations()).toEqual([OWNER])
   })
-  it("empty state: no settings file keeps today's rule (a new better-auth instance needs --owner-email)", async () => {
+  it('empty state: no vibase.json in the folder or above is refused naming init, and nothing is written ([[DX956]] D1)', async () => {
     const s = world({ settings: null })
-    expect(await run(s, ['--env', 'demo', '--api-host', API_HOST, '--dry-run'])).toBe(2)
-    expect(s.w.err.join('\n')).toMatch(/--owner-email is required/)
+    expect(await run(s, ['--api-host', API_HOST, '--dry-run'])).toBe(2)
+    expect(s.w.err.join('\n')).toContain('no vibase.json in this folder or above')
+    expect(s.w.err.join('\n')).toContain('vibase-server init')
+    expect(s.w.wrangler).toEqual([])
+    expect(s.w.fetchUrls).toEqual([])
   })
 })
 
@@ -226,11 +235,6 @@ describe('5. the host flags are optional for a recorded instance (D6)', () => {
     })
     expect(await run(s, [...SHORT, '--dry-run']), s.w.all()).toBe(0)
     expect(header(s)).toContain('vb-demo.team.workers.dev (workers.dev)')
-  })
-  it('no settings file is refused as today', async () => {
-    const s = world({ settings: null })
-    expect(await run(s, [...SHORT, '--auth', 'none', '--dry-run'])).toBe(2)
-    expect(s.w.err.join('\n')).toMatch(/give --api-host <host> .* or --workers-dev/)
   })
   it('setup:remote with a recorded env and no host flag still refuses', async () => {
     const { parseSetupArgs } = await import('../setup/args.js')

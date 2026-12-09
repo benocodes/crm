@@ -19,12 +19,12 @@ import {
   type SetupWorld,
   type SetupWorldOptions,
 } from './setup-kit.js'
-import { runSetup } from './setup.js'
+import { runSetup } from './setup-kit.js'
 import { CONTROL_ALL, CONTROL_UUID, SECRETS_TEXT, UUID, cleanup, controlSettings } from './test-kit.js'
 
 const BASE = `https://${API_HOST}`
 const OWNER = 'owner@example.com'
-const ARGS = ['--env', 'demo', '--api-host', API_HOST, '--owner-email', OWNER]
+const ARGS = ['--api-host', API_HOST, '--owner-email', OWNER]
 const SECRET_43 = 'A'.repeat(20) + 'b'.repeat(20) + '-_9'
 
 let pair: WorkerPair
@@ -480,7 +480,7 @@ describe('5. the bootstrap step on better-auth (D6)', () => {
 
   it('a new instance without --owner-email is refused (exit 2) before any step', async () => {
     const s = world()
-    expect(await run(s, ['--env', 'demo', '--api-host', API_HOST])).toBe(2)
+    expect(await run(s, ['--api-host', API_HOST])).toBe(2)
     expect(s.w.err.join('\n')).toContain('--owner-email')
     expect(s.w.wrangler).toEqual([])
   })
@@ -495,7 +495,7 @@ describe('5. the bootstrap step on better-auth (D6)', () => {
     delete rec.owner_email
     writeFileSync(s.w.settingsPath, JSON.stringify(rec))
     before(s)
-    expect(await run(s, ['--env', 'demo', '--api-host', API_HOST])).toBe(3)
+    expect(await run(s, ['--api-host', API_HOST])).toBe(3)
     expect(row(s, 'bootstrap').status).toBe('fail')
     expect(row(s, 'bootstrap').detail).toContain('--owner-email')
     expect(await rowsOf(pair.control, 'select * from invitations')).toEqual([])
@@ -548,7 +548,7 @@ describe('6. re-runs and the one-time link (D7)', () => {
     const b = row(s, 'bootstrap')
     expect(b.status).toBe('ok')
     expect(b.detail).toContain(`owner invitation pending for ${OWNER} (expires ${first!.expires_at})`)
-    expect(b.detail).toContain(`a new link: vibase-server owner-reset --env demo --email ${OWNER}`)
+    expect(b.detail).toContain(`a new link: vibase-server owner-reset --email ${OWNER}`)
     expect(await invitationRows()).toEqual([first])
     expect(await auditRows()).toHaveLength(audits)
     expect(urlLines(s)).toEqual([])
@@ -634,7 +634,7 @@ describe('6. re-runs and the one-time link (D7)', () => {
       before(s)
       expect(await run(s, [...ARGS, '--dry-run'])).toBe(0)
       expect(row(s, 'bootstrap').detail).toContain(`owner invitation pending for ${OWNER}`)
-      expect(row(s, 'bootstrap').detail).toContain(`a new link: vibase-server owner-reset --env demo --email ${OWNER}`)
+      expect(row(s, 'bootstrap').detail).toContain(`a new link: vibase-server owner-reset --email ${OWNER}`)
       expect(await invitationRows()).toEqual(snapshot)
     })
   })

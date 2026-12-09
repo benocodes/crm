@@ -1,7 +1,7 @@
-// The flags of `vibase-server setup` ([[OPS232]] P1): `setup:remote`'s, with `--secrets-file` and `--settings` in place of `--clerk-env-file`.
+// The flags of `vibase-server setup` ([[OPS232]] P1): `setup:remote`'s, with `--secrets-file` in place of `--clerk-env-file`; the instance (its env and record) comes from the folder's `vibase.json` ([[DX956]] D1, D11).
 // Every refusal is a `RemoteRefusal` (exit 2) raised before any step.
 import { RemoteRefusal } from '../remote.js'
-import { buildSetupOptions, checkNameLengths, envNameProblem, parseSetupFlags } from '../setup/args.js'
+import { buildSetupOptions, checkNameLengths, parseSetupFlags } from '../setup/args.js'
 import type { RecordedAuth } from '../setup/better-auth.js'
 import { recordedMode, type HostPointer } from '../setup/host.js'
 import { jobsWorkflowName, workflowName } from '../setup/names.js'
@@ -10,40 +10,45 @@ import type { InitSettings } from './types.js'
 
 export interface InstanceSetupArgs {
   opts: SetupOptions
-  settingsPath?: string
   secretsPath?: string
   /** [[OPS493]] D3: `--yes` / `-y`. */
   yes: boolean
 }
 
 /**
- * What the settings file says about an instance, found by its env and the `--settings` path as given; `null` when there is no settings file. A set-up instance's record
+ * What the folder's `vibase.json` says about the instance. A set-up instance's record
  * ([[OPS249]] D1) carries its provider, host and (once recorded) owner email; the file `init` wrote ([[OPS501]]) carries the three choices setup would otherwise need as flags.
  */
 export type InstanceFile =
   | { kind: 'full'; record: RecordedAuth; ownerEmail?: string }
   | { kind: 'init'; init: InitSettings; where: string }
-export type InstanceRecordLookup = (env: string, settingsPath: string | undefined) => InstanceFile | null
+
+/** [[DX956]] D11: `--env` and `--settings` are gone; the instance is the folder's. Refused as the strict parser refuses any unknown flag. */
+export function refuseRemovedFlags(argv: string[]): void {
+  for (const a of argv) {
+    if (a === '--') break
+    const name = /^(--env|--settings)(=|$)/.exec(a)?.[1]
+    if (name) throw new RemoteRefusal(`Unknown option '${name}': the instance is the one in this folder's vibase.json`)
+  }
+}
 
 type Flags = Record<string, unknown>
 
 /** [[OPS723]] D7: `vibase-server setup` installs and moves no host; the flag is refused naming the command that does. */
-function refuseChangeHost(env: string | undefined, file: InstanceFile | null): never {
+function refuseChangeHost(file: InstanceFile): never {
   throw new RemoteRefusal(
-    file?.kind === 'init'
+    file.kind === 'init'
       ? `--change-host: vibase-server setup moves no host (vibase-server change-host does), and ${file.where} was written by init, so nothing is deployed to move: edit api_host in it`
-      : `--change-host: vibase-server setup moves no host: run vibase-server change-host --env ${env ?? '<env>'} --api-host <host>`,
+      : `--change-host: vibase-server setup moves no host: run vibase-server change-host --api-host <host>`,
   )
 }
 
 /** [[OPS723]] D7, D9: where `vibase-server setup` sends a host that differs from the record. */
-const changeHostPointer =
-  (env: string): HostPointer =>
-  (host, renamed) =>
-    renamed
-      ? // `change-host` takes no workers.dev host (D6), so a renamed subdomain has its own two ways out (723.28).
-        `Here the account's workers.dev subdomain changed from ${renamed.from} to ${renamed.to}, and vibase-server does not follow a renamed subdomain: rename the account's workers.dev subdomain back to ${renamed.from} in the Cloudflare dashboard (Workers & Pages > Overview > Account details > Subdomain), or move to a custom domain with vibase-server change-host --env ${env} --api-host <custom host>`
-      : `To move a deployed instance, run vibase-server change-host --env ${env} --api-host ${host ?? '<host>'}`
+const changeHostPointer: HostPointer = (host, renamed) =>
+  renamed
+    ? // `change-host` takes no workers.dev host (D6), so a renamed subdomain has its own two ways out (723.28).
+      `Here the account's workers.dev subdomain changed from ${renamed.from} to ${renamed.to}, and vibase-server does not follow a renamed subdomain: rename the account's workers.dev subdomain back to ${renamed.from} in the Cloudflare dashboard (Workers & Pages > Overview > Account details > Subdomain), or move to a custom domain with vibase-server change-host --api-host <custom host>`
+    : `To move a deployed instance, run vibase-server change-host --api-host ${host ?? '<host>'}`
 
 /** [[OPS501]] D3: the init file's value is the default of its flag; a flag that differs is refused naming the flag, the value and the file. */
 function applyInitFile(values: Flags, init: InitSettings, where: string): void {
@@ -52,9 +57,14 @@ function applyInitFile(values: Flags, init: InitSettings, where: string): void {
       `${flag}: ${where} (written by init) records ${key} ${recorded}: edit ${key} in ${where} or drop the flag`,
     )
   const host = values['api-host'] as string | undefined
-  if (host !== undefined && host !== init.api_host) throw differs(`--api-host ${host}`, 'api_host', init.api_host)
-  if (values['workers-dev'] === true) throw differs('--workers-dev', 'api_host', init.api_host)
-  values['api-host'] = init.api_host
+  if (init.workers_dev) {
+    if (host !== undefined) throw differs(`--api-host ${host}`, 'workers_dev', 'true')
+    values['workers-dev'] = true
+  } else {
+    if (host !== undefined && host !== init.api_host) throw differs(`--api-host ${host}`, 'api_host', init.api_host!)
+    if (values['workers-dev'] === true) throw differs('--workers-dev', 'api_host', init.api_host!)
+    values['api-host'] = init.api_host
+  }
   const auth = values.auth as string | undefined
   if (auth !== undefined && auth !== init.auth) throw differs(`--auth ${auth}`, 'auth', init.auth)
   values.auth = init.auth
@@ -78,34 +88,35 @@ function applyRecord(values: Flags, file: Extract<InstanceFile, { kind: 'full' }
   const email = values['owner-email'] as string | undefined
   if (email !== undefined && email !== recorded)
     throw new RemoteRefusal(
-      `--owner-email ${email}: ${file.record.where} records owner_email ${recorded}, which setup does not change: use vibase-server owner-reset --env ${values.env as string} --email ${email} for a new address`,
+      `--owner-email ${email}: ${file.record.where} records owner_email ${recorded}, which setup does not change: use vibase-server owner-reset --email ${email} for a new address`,
     )
   values['owner-email'] = recorded
 }
 
-export function parseInstanceSetupArgs(argv: string[], record?: InstanceRecordLookup): InstanceSetupArgs {
-  const values = parseSetupFlags(argv, {
-    settings: { type: 'string' },
-    'secrets-file': { type: 'string' },
-    yes: { type: 'boolean', short: 'y' },
-  })
-  const env = values.env as string | undefined
-  // The env is judged before it names a path.
-  const file = record && env && envNameProblem(env) === null ? record(env, values.settings as string | undefined) : null
-  if (values['change-host'] === true) refuseChangeHost(env, file)
-  if (file?.kind === 'init') applyInitFile(values, file.init, file.where)
-  if (file?.kind === 'full') applyRecord(values, file)
+const INSTANCE_EXTRA = {
+  'secrets-file': { type: 'string' },
+  yes: { type: 'boolean', short: 'y' },
+} as const
+
+/** The flags alone, judged before the instance folder is looked for: an unknown one (and the removed `--env` and `--settings`) is refused as the strict parser refuses it. */
+export function checkSetupFlags(argv: string[]): void {
+  refuseRemovedFlags(argv)
+  parseSetupFlags(argv, INSTANCE_EXTRA)
+}
+
+export function parseInstanceSetupArgs(argv: string[], env: string, file: InstanceFile): InstanceSetupArgs {
+  refuseRemovedFlags(argv)
+  const values = parseSetupFlags(argv, INSTANCE_EXTRA)
+  values.env = env
+  if (values['change-host'] === true) refuseChangeHost(file)
+  if (file.kind === 'init') applyInitFile(values, file.init, file.where)
+  if (file.kind === 'full') applyRecord(values, file)
   // An init-written file is no record: the run is a new instance's, with the defaults above.
-  const opts = buildSetupOptions(
-    values,
-    file?.kind === 'full' ? () => file.record : undefined,
-    changeHostPointer(env ?? '<env>'),
-  )
+  const opts = buildSetupOptions(values, file.kind === 'full' ? () => file.record : undefined, changeHostPointer)
   // The Workflow's derived name is the longest of the four ([[OPS262]] D5); the settings file records it, so the check lives here.
   checkNameLengths([workflowName(opts.env), jobsWorkflowName(opts.env)])
   return {
     opts,
-    settingsPath: values.settings as string | undefined,
     secretsPath: values['secrets-file'] as string | undefined,
     yes: values.yes === true,
   }
