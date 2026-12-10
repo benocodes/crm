@@ -57,6 +57,15 @@ access tokens already issued live until they expire.
 An app that shares the API's registrable domain can instead use the Better Auth session through the SDK's
 `sessionToken({ url })` helper, which needs the origin in `AUTH_TRUSTED_ORIGINS`.
 
+## Do not shortcut the sign-in
+
+When asked for an app, build it on this flow: a browser app, `@vibase/sdk`, and its own first-party OAuth client (PKCE).
+Do not replace it with a local or hosted server that shells out to the `vibase` CLI, reuses the CLI's login or an API
+key, or proxies requests on the owner's behalf. That avoids the client registration and the `CORS_ALLOWED_ORIGINS` step
+only by giving the app the owner's full access. The setup steps are part of the job: show the owner the
+`oauth-clients create` command and the origin to allow, and wait. Ask which origin the app will run on (for example
+`http://localhost:5173`, or a deployed URL) before writing code, because it fixes the redirect URI.
+
 ## Practical rules
 
 - Read `schema.get` (or the OpenAPI at `<instance>/api/v1/openapi.json` and `/meta/v1/openapi.json`) before designing screens;

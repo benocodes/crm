@@ -3,7 +3,7 @@
 import type { AppConfig } from './settings.js'
 
 export const API = 'http://localhost:8787'
-export const APP = 'http://localhost:5180'
+export const APP = 'http://localhost:5173'
 export const CONFIG: AppConfig = { vibaseUrl: API, clientId: 'client-1' }
 export const ISSUER = `${API}/auth`
 

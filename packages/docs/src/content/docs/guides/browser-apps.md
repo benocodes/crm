@@ -18,7 +18,7 @@ A static web page on its own origin (a deals board, a notes taker, a dashboard) 
    }'
    ```
 
-   `http` redirect URIs are accepted only on `localhost` and `127.0.0.1`, so a page under development can use `http://localhost:5180/callback`. A first-party client skips the consent screen.
+   `http` redirect URIs are accepted only on `localhost` and `127.0.0.1`, so a page under development can use `http://localhost:5173/callback`. A first-party client skips the consent screen.
 
 2. **Add the page's origin to `CORS_ALLOWED_ORIGINS`** on the instance (an exact origin such as `https://deals.example.com`, or a wildcard, subject to the wildcard warnings in [OAuth clients](/guides/oauth-clients/#allow-the-apps-origin)). Do **not** add it to `AUTH_TRUSTED_ORIGINS`: that variable grants cookie-based access to the sign-in routes, which a bearer-token page does not need.
 
