@@ -1,6 +1,6 @@
 ---
 title: Google sign-in and email
-description: Turn on Sign in with Google, connect Gmail, and send invitations and password resets by email.
+description: Turn on Sign in with Google and connect Gmail; where transactional email is set up.
 ---
 
 ## Sign in with Google (optional)
@@ -31,45 +31,8 @@ Gmail is off between steps 3 and 5. Connected mailboxes resume when you enter th
 
 ## Transactional email
 
-Vibase sends two messages of its own: an invitation, and the password reset link a person asks for on the sign-in page. It sends them through [Cloudflare Email Service](https://developers.cloudflare.com/email-service/), from one address you choose. This is separate from Gmail, which is for the mail your team reads and writes. It applies to the built-in Better Auth sign-in; on [Clerk](/deployment/clerk/), Clerk sends its own mail.
-
-Email is off until the instance has a sender, and an instance without one works. Setup says what that means:
+Vibase can email its own invitations and password reset links through Cloudflare Email Service, from a sender address you set in `vibase.json`. It is off until you set one, and setup says what that means:
 
 > Email is not configured: there is no self-service password reset. A member who forgets their password gets a reset link from an owner; an owner gets one from `vibase-server owner-reset` (needs this instance's Cloudflare credentials). Invitation links are printed for you to send.
 
-### Before you turn it on
-
-- **The Workers Paid plan**, to send to any address. On the Free plan Cloudflare delivers only to destination addresses you have verified.
-- **The sender's domain is a zone on the same Cloudflare account** as the instance.
-- **The domain is onboarded in Email Service.** In the Cloudflare dashboard: **Compute**, **Email Service**, **Email Sending**, **Onboard Domain**; or run `npx wrangler email sending enable example.com`. Onboarding adds DNS records on `cf-bounce.example.com`, and, if the domain has no DMARC record, a `_dmarc` record with `p=reject`. That asks other mail servers to reject mail from your domain that fails DMARC, so check that whatever else sends as your domain passes it. Vibase never onboards a domain or changes DNS for you.
-
-### Turn it on
-
-A new instance: `init` asks for the sender address (or takes `--transactional-email-from <address>`); leave it blank to keep email off. An existing one: add this to `vibase.json`,
-
-```json
-"transactional_email": { "from": "invites@example.com" }
-```
-
-and deploy it from the instance folder:
-
-```bash
-npx vibase-server redeploy
-```
-
-That one key is the whole setting: the deploy gives the Worker the `EMAIL` send-email binding and the `AUTH_EMAIL_FROM` variable, so set neither by hand. To change the address, edit it and redeploy; to turn email off, remove the key and redeploy. An instance installed with the Deploy to Cloudflare button needs a folder first: see [Turn on email](/deployment/deploy-button/#turn-on-email).
-
-### Check it
-
-`npx vibase-server status` prints one email line, and so does `setup` when the instance has a sender:
-
-| Line | Meaning |
-| --- | --- |
-| `email: off` | `vibase.json` has no sender. |
-| `email: <from>: ready` | The sender's domain is onboarded and enabled. |
-| `email: <from>: not onboarded` | It is not. The line says how to onboard it. |
-| `email: <from>: cannot check (<reason>)` | The API token may not read it, or Cloudflare did not answer. Email may still work. |
-
-`status` adds `email: not deployed yet (run vibase-server redeploy)` when `vibase.json` and the live instance disagree about whether email is on. None of these fails a command: setup deploys either way. The check reads two things from Cloudflare and sends nothing, so `ready` says nothing about your plan or about delivery. If a message cannot be sent, the invitation call fails with `email_send_failed`; create the invitation with `delivery: "link"` to get a link you can send yourself.
-
-For the check, the Cloudflare API token needs two permissions on the sender's zone: **Zone Read** and **Email Sending Read**. They are optional: without them the line says `cannot check` and everything else works.
+To turn it on, see [Send invitations and password resets by email](/deployment/transactional-email/).

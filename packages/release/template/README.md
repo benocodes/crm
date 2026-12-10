@@ -6,6 +6,6 @@ This repository is a template. The Deploy to Cloudflare button copies it to inst
 
 The build installs the instance and ends with its address: open it and create your owner account.
 
-Email is off. To send invitations and password resets by email, attach a folder to the instance (`npx @vibase/server-d1 init --worker <worker>`, with your Worker's name), set `transactional_email.from` in `vibase.json` and run `npx vibase-server redeploy`. The sender's domain has to be onboarded in Cloudflare Email Service first: see [Transactional email](https://docs.vibase.ai/deployment/sign-in-and-email/#transactional-email).
+Email is off. To send invitations and password resets by email, attach a folder to the instance (`npx @vibase/server-d1 init --worker <worker>`, with your Worker's name), set `transactional_email.from` in `vibase.json` and run `npx vibase-server redeploy`. The sender's domain has to be onboarded in Cloudflare Email Service first: see [Send invitations and password resets by email](https://docs.vibase.ai/deployment/transactional-email/).
 
 Documentation: https://docs.vibase.ai

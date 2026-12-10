@@ -23,7 +23,7 @@ The Cloudflare token needs these permissions:
 | --- | --- |
 | Account | Workers Scripts Edit, D1 Edit, Workers R2 Storage Edit, Workers Tail Read, Account Settings Read |
 | The domain's zone | Zone Read, Workers Routes Edit |
-| The email sender's zone (optional) | Zone Read, Email Sending Read: lets `setup` and `status` say whether your [sender can send](/deployment/sign-in-and-email/#transactional-email) |
+| The email sender's zone (optional) | Zone Read, Email Sending Read: lets `setup` and `status` say whether your [sender can send](/deployment/transactional-email/#check-it) |
 
 ## 1. Make the instance folder
 
@@ -42,7 +42,7 @@ npx @vibase/server-d1 init
 | Domain | The domain Vibase is served from, on your Cloudflare account, such as `crm.mycompany.com`. |
 | Owner email | The first owner. |
 | Auth provider | Press Enter for Better Auth, the built-in sign-in. |
-| Sender address | Optional, with Better Auth: the address invitations and password resets are sent from, on a domain [onboarded in Cloudflare Email Service](/deployment/sign-in-and-email/#before-you-turn-it-on). Leave it blank and email is off; you can add it later. |
+| Sender address | Optional, with Better Auth: the address invitations and password resets are sent from, on a domain [onboarded in Cloudflare Email Service](/deployment/transactional-email/#before-you-start). Leave it blank and email is off; you can add it later. |
 | Email providers | `gmail` (the default) or `none`. |
 
 It shows what it will write and asks `proceed? [Y/n]`. It writes the folder's files, then installs them with the package manager you ran it with, and prints the next command. Nothing in it touches Cloudflare yet.
@@ -109,6 +109,7 @@ Now [sign in with the CLI](/getting-started/quickstart/), then [invite your agen
 - [Upgrade, redeploy and roll back](/deployment/upgrade/)
 - [workers.dev and custom domains](/deployment/domains/)
 - [Google sign-in and email](/deployment/sign-in-and-email/)
+- [Send invitations and password resets by email](/deployment/transactional-email/)
 - [Recover the owner](/deployment/recover-owner/)
 - [Attach an existing instance](/deployment/attach/): an instance that is already deployed, with no folder yet
 - [Custom objects and fields](/guides/schema/), deployed with `npx vibase-server redeploy --schema`

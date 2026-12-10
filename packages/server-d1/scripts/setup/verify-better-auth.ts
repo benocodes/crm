@@ -7,7 +7,7 @@ export const NO_EMAIL_STATEMENT =
 
 /** [[DX968]] D6: what the instance folder adds under that statement. The source front-end has no `vibase.json`, so it does not print it. */
 export const TURN_ON_EMAIL_LINE =
-  'to send invitations and password resets by email, set transactional_email.from in vibase.json and run vibase-server redeploy (https://docs.vibase.ai/deployment/sign-in-and-email/#transactional-email)'
+  'to send invitations and password resets by email, set transactional_email.from in vibase.json and run vibase-server redeploy (https://docs.vibase.ai/deployment/transactional-email/)'
 
 /** [[DX968]] D10: the same for a Deploy-button instance, which has no folder yet: the installer's closing output. The template's README says it too. */
 export const buttonTurnOnEmailLine = (worker: string): string =>
