@@ -25,6 +25,10 @@
             "type": "string",
             "maxLength": 2000
           },
+          "taggable": {
+            "type": "boolean",
+            "description": "Records of this object can be put on a tag, and its list filters by tag_id and tag (CORE915). Default false. Turning it off deletes nothing: the tag links are kept, hidden from the API, and shown again when it is turned back on."
+          },
           "fields": {
             "type": "object",
             "propertyNames": {
@@ -53,6 +57,10 @@
                 "values": {},
                 "unique": {
                   "type": "boolean"
+                },
+                "indexed": {
+                  "type": "boolean",
+                  "description": "Builds an index on this field (CORE947): filters on it read the index, not every row. It refuses nothing; the cost is a slower insert and update of the table, and at most 25 fields per object may be indexed. Removing it drops the index and keeps the data."
                 },
                 "target": {
                   "type": "string"
@@ -103,6 +111,10 @@
                 "values": {},
                 "unique": {
                   "type": "boolean"
+                },
+                "indexed": {
+                  "type": "boolean",
+                  "description": "Builds an index on this field (CORE947): filters on it read the index, not every row. It refuses nothing; the cost is a slower insert and update of the table, and at most 25 fields per object may be indexed. Removing it drops the index and keeps the data."
                 },
                 "target": {
                   "type": "string"

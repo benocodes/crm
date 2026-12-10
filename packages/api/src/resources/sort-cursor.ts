@@ -8,7 +8,7 @@ import { ApiError } from '../errors.js'
 export type SortOrder = 'asc' | 'desc'
 export const SORT_ORDERS: readonly SortOrder[] = ['asc', 'desc']
 /** The sortable metadata kinds, and the cursor value each one carries. */
-export type SortKind = 'timestamp' | 'uuid' | 'text' | 'integer'
+export type SortKind = 'timestamp' | 'uuid' | 'text' | 'integer' | 'boolean'
 export type SortValue = string | number | null
 /** Where a sorted page starts after: the last row's sort value (`null` for a row with none) and its id. */
 export interface SortPosition {
@@ -28,13 +28,15 @@ const UUID = z.uuid()
 const ISO = z.iso.datetime()
 const BASE64URL = /^[A-Za-z0-9_-]+$/
 
-/** A cursor value fits the kind of the sorted field: ISO text for a timestamp, a string for text, a whole number for an integer, or null. */
+/** A cursor value fits the kind of the sorted field: ISO text for a timestamp, a string for text, a whole number for an integer, 0 or 1 for a boolean, or null. */
 function valueOf(kind: SortKind, value: unknown): SortValue {
   if (value === null) return null
   if (kind === 'timestamp' && ISO.safeParse(value).success) return value as string
   if (kind === 'uuid' && UUID.safeParse(value).success) return (value as string).toLowerCase()
   if (kind === 'text' && typeof value === 'string') return value
   if (kind === 'integer' && typeof value === 'number' && Number.isSafeInteger(value)) return value
+  // [[CORE949]] D2: a boolean is carried as the stored 0 or 1, never as a JSON boolean, so the keyset compares with what D1 holds.
+  if (kind === 'boolean' && (value === 0 || value === 1)) return value
   throw bad('the value does not fit the sorted field')
 }
 

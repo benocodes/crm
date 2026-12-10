@@ -6,6 +6,8 @@ import {
   createTableStatements,
   extensionColumnDefinition,
   fieldIndexStatements,
+  hasIdIndex,
+  idIndexName,
   ident,
   literal,
 } from './ddl.js'
@@ -13,7 +15,7 @@ import { EXTENSIBLE_OBJECTS, type ExtendDeclarations } from './extend.js'
 
 // Apply ([[CORE315]] D11, D31, D32; [[CORE542]]): makes a D1 database's `__c` tables match the schema file. Three parts (P1): `readLiveSchema` turns a D1 binding into a plain snapshot, `planApply` is a pure function from
 // (declarations, snapshot) to the plan, and `applySchemaFile` runs the plan: the violation reads first, then the DDL as one batch, and nothing at all when anything is refused (P2). The live schema is the only state (P3):
-// nothing is recorded anywhere, and a second run over an applied schema plans nothing. Apply creates and archives only tables whose name ends `__c` (P7); on the four extensible built-ins its only DDL is `ADD COLUMN` and `CREATE INDEX` of `__c` columns ([[CORE555]] P5).
+// nothing is recorded anywhere, and a second run over an applied schema plans nothing. Apply creates and archives only tables whose name ends `__c` (P7); on the four extensible built-ins its only DDL is `ADD COLUMN`, `CREATE INDEX` and (for a flag removed, [[CORE947]] D5) `DROP INDEX` of `__c` columns ([[CORE555]] P5).
 
 /** The columns every custom table has and apply never compares ([[CORE315]] D19; `additional_props` is [[CORE318]]'s, P7). */
 const BOOKKEEPING = ['id', 'created_by', 'created_at', 'updated_at', 'deleted_at', 'additional_props']
@@ -60,7 +62,9 @@ export interface ApplyPlan {
   created: string[]
   added: { object: string; field: string }[]
   indexed: { object: string; index: string }[]
-  /** D31: a `__c` table (no `field`) or column with no declaration. Nothing is dropped. */
+  /** [[CORE947]] D5: a `(field, id)` index of a still-declared field that no longer says `indexed` (and is no reference): dropped after the creates. The column and its values stay. */
+  unindexed: { object: string; index: string }[]
+  /** D31: a `__c` table (no `field`) or column with no declaration. Nothing is dropped: no table, column or data ([[CORE947]] D5 drops only an index). */
   archived: { object: string; field?: string }[]
   refused: Refusal[]
   reads: ViolationRead[]
@@ -69,6 +73,7 @@ export interface ApplyReport {
   created: string[]
   added: { object: string; field: string }[]
   indexed: { object: string; index: string }[]
+  unindexed: { object: string; index: string }[]
   archived: { object: string; field?: string }[]
   refused: Refusal[]
   /** How many DDL statements ran (0 when anything was refused). */
@@ -228,7 +233,17 @@ export function planApply(
   const adds: string[] = []
   const builtinAdds: string[] = []
   const indexes: string[] = []
-  const plan: ApplyPlan = { statements: [], created: [], added: [], indexed: [], archived: [], refused: [], reads: [] }
+  const drops: string[] = []
+  const plan: ApplyPlan = {
+    statements: [],
+    created: [],
+    added: [],
+    indexed: [],
+    unindexed: [],
+    archived: [],
+    refused: [],
+    reads: [],
+  }
   const refuse = (rule: string, object: string, field: string | undefined, message: string) =>
     plan.refused.push({ rule, object, ...(field !== undefined ? { field } : {}), message })
 
@@ -322,11 +337,31 @@ export function planApply(
         plan.indexed.push({ object: key, index: name })
       }
     }
+    planDrops(key, Object.entries(decl.fields), have, plan, drops)
   }
   for (const key of Object.keys(live.tables)) if (objects[key] === undefined) plan.archived.push({ object: key })
-  planBuiltins(live, extend, plan, builtinAdds, indexes, refuse)
-  plan.statements = [...creates, ...adds, ...builtinAdds, ...indexes]
+  planBuiltins(live, extend, plan, builtinAdds, indexes, drops, refuse)
+  plan.statements = [...creates, ...adds, ...builtinAdds, ...indexes, ...drops]
   return plan
+}
+
+/**
+ * [[CORE947]] D5: the `(field, id)` index of a field the file still declares, that is neither a reference nor `indexed`, and that exists live is dropped (`DROP INDEX IF EXISTS`), after the creates. The set comes from the live
+ * index list and the declared fields, never from a name pattern: an undeclared (archived) field keeps its index, a reference keeps its one, a unique field keeps its `_unique` index, and no core index of a built-in is named here.
+ */
+function planDrops(
+  key: string,
+  declared: [string, FieldDeclaration][],
+  have: Set<string>,
+  plan: ApplyPlan,
+  drops: string[],
+): void {
+  for (const [name, f] of declared) {
+    const index = idIndexName(key, name)
+    if (hasIdIndex(f) || !have.has(index)) continue
+    drops.push(`DROP INDEX IF EXISTS ${ident(index)}`)
+    plan.unindexed.push({ object: key, index })
+  }
 }
 
 /**
@@ -339,6 +374,7 @@ function planBuiltins(
   plan: ApplyPlan,
   adds: string[],
   indexes: string[],
+  drops: string[],
   refuse: (rule: string, object: string, field: string | undefined, message: string) => void,
 ): void {
   for (const key of EXTENSIBLE_OBJECTS) {
@@ -433,6 +469,7 @@ function planBuiltins(
           plan.indexed.push({ object: key, index })
         }
       }
+    planDrops(key, Object.entries(declared), have, plan, drops)
   }
 }
 
@@ -449,12 +486,13 @@ export async function applySchemaFile(
       ...violationRefusals(r, ((await d1.prepare(r.sql).all()).results ?? []) as { value: unknown; ids: unknown }[]),
     )
   if (refused.length > 0)
-    return { created: [], added: [], indexed: [], archived: plan.archived, refused, statements: 0 }
+    return { created: [], added: [], indexed: [], unindexed: [], archived: plan.archived, refused, statements: 0 }
   if (plan.statements.length > 0) await d1.batch(plan.statements.map((s) => d1.prepare(s)))
   return {
     created: plan.created,
     added: plan.added,
     indexed: plan.indexed,
+    unindexed: plan.unindexed,
     archived: plan.archived,
     refused: [],
     statements: plan.statements.length,

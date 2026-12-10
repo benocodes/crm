@@ -45,6 +45,7 @@ export function defineCompanies(ext: ExtensionFields | undefined, builtIns: () =
           eventName: 'company',
           table: 'companies',
           associable: true,
+          taggable: true, // [[CORE915]] D2: one of the five tables a tag labels ([[CORE129]] D8)
           customFilters: { tag_id: tagIdFilter('companies'), tag: tagNameFilter('companies') },
           record,
           create,

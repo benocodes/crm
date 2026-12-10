@@ -344,7 +344,11 @@ export function listOperation<R extends { id: string }>(
               encodeCursor(
                 sort.field,
                 sort.order,
-                value === null || value === undefined ? null : sort.kind === 'integer' ? Number(value) : String(value),
+                value === null || value === undefined
+                  ? null
+                  : sort.kind === 'integer' || sort.kind === 'boolean'
+                    ? Number(value)
+                    : String(value),
                 last!.id as string,
               )
             )

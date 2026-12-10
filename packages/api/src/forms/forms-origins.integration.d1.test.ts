@@ -217,7 +217,8 @@ describe('3. forms take and return no tags (CORE806 D13, 806.4)', () => {
     expect(schema.body.tables.map((t: any) => t.name)).not.toContain('form_tags')
     const formTables = schema.body.tables.filter((t: any) => String(t.name).startsWith('form'))
     expect(formTables.length).toBeGreaterThan(0)
-    expect(JSON.stringify(formTables)).not.toMatch(/tag/i)
+    // the `taggable` flag (CORE915) is a table-level capability key, not a record tag: false on forms
+    expect(JSON.stringify(formTables, (k, v) => (k === 'taggable' ? undefined : v))).not.toMatch(/tag/i)
     const doc = (await (await app.request('https://vibase.test/meta/v1/openapi.json')).json()) as any
     const formPaths = Object.entries(doc.paths).filter(([p]) => p.startsWith('/meta/v1/forms'))
     expect(formPaths.length).toBeGreaterThan(0)

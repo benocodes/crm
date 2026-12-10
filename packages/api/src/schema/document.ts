@@ -144,6 +144,11 @@ export const schemaTable = z.object({
   label: z.string(),
   description: z.string().nullable(),
   associable: z.boolean(),
+  taggable: z
+    .boolean()
+    .describe(
+      'True when a record of the table can be put on a tag (an association from a tag) and its list filters by tag_id and tag: the five built-ins that take tags and every custom object declaring taggable. False for any other table and for an archived custom table.',
+    ),
   resource: schemaResource.nullable(),
   columns: z.array(schemaColumn),
   derived: z.array(schemaDerived).describe('Record fields computed from other tables when read; not columns.'),

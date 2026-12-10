@@ -365,6 +365,18 @@ export function deleteInteractionOperation(
   return cascadeDelete({ parent, children: [] }, env, id)
 }
 
+/**
+ * A custom object's `<key>.delete` ([[CORE915]] D6): soft-deletes the record and its live edges (`association.deleted` each, in id order), hidden edges included, whatever the object's current `taggable` flag says. It is the same
+ * cascade as a task's: a record of an associable table never leaves a live edge behind.
+ */
+export function deleteCustomOperation(
+  parent: PreparedResource<any, any>,
+  env: PreparedEnv,
+  id: string,
+): PreparedOperation<void> {
+  return cascadeDelete({ parent, children: [] }, env, id)
+}
+
 /** `notes.delete`: soft-deletes the note and its live edges (`association.deleted` each, in id order). */
 export function deleteNoteOperation(env: PreparedEnv, id: string): PreparedOperation<void> {
   return cascadeDelete({ parent: notes, children: [] }, env, id)

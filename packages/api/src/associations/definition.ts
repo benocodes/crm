@@ -56,15 +56,21 @@ export type EndpointTypes = ReadonlyMap<string, EndpointType>
 
 /** The associable set, derived from the definitions: the registry is the one list of allowed types (D4, D9). */
 export function endpointTypesOf(defs: readonly PreparedResource<any, any>[]): EndpointTypes {
+  // [[CORE915]] D2: the taggable set is read off the whole set of definitions, so a tag definition seen with a registry that serves a custom object has that object as a neighbour.
+  const taggable = defs
+    .filter((d) => d.associable && d.taggable)
+    .map((d) => d.table as string)
+    .sort()
   const out = new Map<string, EndpointType>()
   for (const def of defs) {
     if (!def.associable) continue
     const kinds = columnKindsOf(def)
+    const neighbours = def.taggableNeighbours ? taggable : def.neighbours
     out.set(def.table, {
       type: def.table,
       read: { resource: scopeResourceOf(def), action: readActionOf(def) },
       softDeletes: 'deleted_at' in kinds,
-      ...(def.neighbours ? { neighbours: def.neighbours } : {}),
+      ...(neighbours ? { neighbours } : {}),
     })
   }
   return out

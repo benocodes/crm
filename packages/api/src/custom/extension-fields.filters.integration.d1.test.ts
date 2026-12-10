@@ -102,10 +102,17 @@ describe.each(RESOURCES)('%s', (r: Resource) => {
     expect(f('tier__c')).toMatchObject({ indexed: false })
     expect(f('parent__c')).toMatchObject({ kind: 'uuid', indexed: true })
     expect(f('code__c')).toMatchObject({ kind: 'text', indexed: true })
-    // no sort on an extension field
-    expect(t.resource.sorts.map((s: any) => s.name).filter((n: string) => n.endsWith('__c'))).toEqual([])
-    const sorted = await k.call(owner, 'GET', `${pathOf(r)}?sort=seats__c`)
-    expect(sorted.status).toBe(400)
+    // CORE949 D1, D3: every extension field but a reference is a sort
+    expect(t.resource.sorts.map((s: any) => s.name).filter((n: string) => n.endsWith('__c'))).toEqual([
+      'note__c',
+      'seats__c',
+      'vip__c',
+      'renew__c',
+      'tier__c',
+      'code__c',
+    ])
+    expect((await k.call(owner, 'GET', `${pathOf(r)}?sort=seats__c`)).status).toBe(200)
+    expect((await k.call(owner, 'GET', `${pathOf(r)}?sort=parent__c`)).status).toBe(400)
   })
 
   it('schema.get shows a declared column exposed, with kind, label, description, values and reference target', async () => {

@@ -25,6 +25,8 @@ export interface ContractInput {
   readonly plans: Readonly<Record<string, { readonly temp: boolean }>>
   readonly costs: readonly StatedSortCost[]
   readonly exemptions: readonly SortExemption[]
+  /** [[CORE949]] D2, D7: a custom object's or an extension field's boolean is a sort; the registry's own lists stay without one. */
+  readonly booleanSorts?: boolean
 }
 export type ContractCheck =
   | 'no-sorts'
@@ -83,7 +85,7 @@ export function checkSortContract(input: ContractInput): ContractViolation[] {
         )
         continue
       }
-      if (!SORTABLE.has(kind)) {
+      if (!SORTABLE.has(kind) && !(input.booleanSorts === true && kind === 'boolean')) {
         add('unsortable-kind', l.name, s, `${l.name}.${s} is ${kind}, which has no order`)
         continue
       }

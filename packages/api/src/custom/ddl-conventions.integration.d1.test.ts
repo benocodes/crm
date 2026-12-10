@@ -78,7 +78,15 @@ describe('custom-object and extension DDL meets the conventions', () => {
       { projects__c: PROJECTS, phases__c: PHASES },
       { contacts: shapes(), companies: shapes(), deals: shapes(), tasks: shapes() },
     )
-    expect(again).toEqual({ created: [], added: [], indexed: [], archived: [], refused: [], statements: 0 })
+    expect(again).toEqual({
+      created: [],
+      added: [],
+      indexed: [],
+      unindexed: [],
+      archived: [],
+      refused: [],
+      statements: 0,
+    })
   })
 
   it('names what it writes: no index names the organisation and each kind of CHECK carries its reserved name', async () => {

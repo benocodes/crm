@@ -183,6 +183,7 @@ export function planLines(p: RemotePlan): string[] {
     `  create: ${list(plan.created)}`,
     `  add: ${list(plan.added.map((a) => `${a.object}.${a.field}`))}`,
     `  index: ${list(plan.indexed.map((i) => i.index))}`,
+    `  unindex: ${list(plan.unindexed.map((i) => i.index))}`,
     `  archived: ${list(plan.archived.map((a) => (a.field === undefined ? a.object : `${a.object}.${a.field}`)))}`,
     ...plan.statements.map((s) => `  sql: ${s.replace(/\s+/g, ' ')}`),
   ]

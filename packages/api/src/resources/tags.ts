@@ -32,9 +32,6 @@ const fields = {
 const create = z.strictObject(fields)
 const update = create.partial()
 
-/** The records a tag can label ([[CORE129]] D8); `associations.create` refuses any other neighbour for a tag. */
-export const TAGGABLE = ['companies', 'contacts', 'deals', 'tasks', 'notes'] as const
-
 /**
  * Tags ([[CORE129]]): a named list on the generic CRUD core, shaped like notes. The name is unique among live tags,
  * case-insensitively (the column's NOCASE collation): a live duplicate refuses the write in the plan (`409 tag_exists`),
@@ -48,7 +45,8 @@ export const tags = withColumnFilters(
       eventName: 'tag',
       table: 'tags',
       associable: true,
-      neighbours: TAGGABLE,
+      // [[CORE129]] D8, [[CORE915]] D2: a tag labels the tables whose definitions say `taggable` (the five built-ins, and each custom object that declares it); `endpointTypesOf` derives the list.
+      taggableNeighbours: true,
       override: { delete: (env, id) => deleteTagOperation(env, id as string) },
       record,
       create,

@@ -89,7 +89,7 @@ function sortsOf(def: AnyResource, stated: ReadonlySet<string>) {
   return Object.entries(def.sortKinds ?? {}).map(([name, kind]) => ({
     name,
     kind,
-    indexed: !stated.has(`${def.name}\u0000${name}`),
+    indexed: !stated.has(`${def.name}\u0000${name}`) && def.statedSortCosts?.some((c) => c.sort === name) !== true,
   }))
 }
 
@@ -231,6 +231,7 @@ export function buildSchemaDocument(input: BuildInput): SchemaDocument {
         label: text?.label ?? declared?.label ?? defaultLabel(name),
         description: text?.description ?? declared?.description ?? null,
         associable: def?.associable === true,
+        taggable: def?.taggable === true,
         resource: def ? resourceOf(def, stated, statedFilters) : null,
         columns: rows
           .filter((c) => !UNLISTED_COLUMNS.has(`${name}.${c.name}`))

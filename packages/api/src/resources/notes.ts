@@ -38,6 +38,7 @@ export const notes = withColumnFilters(
       eventName: 'note',
       table: 'notes',
       associable: true,
+      taggable: true, // [[CORE915]] D2: one of the five tables a tag labels ([[CORE129]] D8)
       override: { delete: (env, id) => deleteNoteOperation(env, id as string) },
       record,
       create,

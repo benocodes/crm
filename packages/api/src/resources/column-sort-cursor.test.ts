@@ -74,4 +74,13 @@ describe('typed column cursors (CORE170 D5)', () => {
       expect(() => decodeCursor(envelope(['id', 'asc', value, ID]), 'id', 'asc', 'uuid')).toThrow(/value does not fit/)
     }
   })
+  it('a boolean cursor carries 0 or 1 or null (CORE949 D2), and refuses a JSON boolean or any other kind', () => {
+    for (const value of [0, 1, null])
+      expect(decodeCursor(encodeCursor('flag', 'asc', value, ID), 'flag', 'asc', 'boolean')).toEqual({ value, id: ID })
+    for (const value of [true, false, 2, -1, '1', 0.5, 'true'])
+      expect(() => decodeCursor(envelope(['flag', 'asc', value, ID]), 'flag', 'asc', 'boolean')).toThrow(
+        /value does not fit/,
+      )
+    expect(() => decodeCursor(envelope(['f', 'asc', 1, ID]), 'f', 'asc', 'text')).toThrow(/value does not fit/)
+  })
 })

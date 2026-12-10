@@ -24,12 +24,16 @@ export interface FieldDeclaration {
   values?: string[]
   /** D22: at most one live row holds a value (text and integer only; null never collides). */
   unique?: boolean
+  /** [[CORE947]] D1: the column gets a `(field, id)` index, any kind; it refuses nothing, and costs every write to the table. */
+  indexed?: boolean
   /** A reference's target (D21): a built-in table in `REFERENCE_TARGETS` or a custom object's key. */
   target?: string
 }
 export interface ObjectDeclaration {
   label?: string
   description?: string
+  /** [[CORE915]] D1: records of the object can be put on a tag (`associations.create`), and its list and aggregate filter by `tag_id` and `tag`. Absent means false; only `true` is kept when normalised. */
+  taggable?: boolean
   fields: Record<string, FieldDeclaration>
 }
 
@@ -54,6 +58,8 @@ export const NAME_MAX = 40
 export const KEY_SUFFIX = '__c'
 /** [[CORE542]] P5: D1 allows 100 columns per table; six are bookkeeping, one is `additional_props` ([[CORE318]]), and the rest is headroom for archived columns. */
 export const FIELDS_MAX = 90
+/** [[CORE947]] D3: at most this many fields with `indexed: true` per object (Salesforce's External ID default); every index costs each insert and update. */
+export const INDEXES_MAX = 25
 const LABEL_MAX = 200
 const DESCRIPTION_MAX = 2_000
 const ENUM_VALUE_MAX = 100
@@ -129,6 +135,13 @@ export const fieldSchema = z
     default: z.union([z.string(), z.number(), z.boolean()]).optional(),
     values: z.unknown().optional(),
     unique: z.boolean().optional(),
+    indexed: z
+      .boolean()
+      .meta({
+        description:
+          'Builds an index on this field (CORE947): filters on it read the index, not every row. It refuses nothing; the cost is a slower insert and update of the table, and at most 25 fields per object may be indexed. Removing it drops the index and keeps the data.',
+      })
+      .optional(),
     target: z.string().optional(),
   })
   .superRefine((f, ctx) => {
@@ -197,11 +210,28 @@ const fieldsSchema = z.record(z.string(), fieldSchema).superRefine((fields, ctx)
 })
 
 /** The declaration of one object. Its JSON Schema is part of the one `z.toJSONSchema` of the schema file, published as `vibase.schema.schema.json` ([[CORE542]]). */
-export const objectSchema = z.strictObject({
-  label: z.string().max(LABEL_MAX).optional(),
-  description: z.string().max(DESCRIPTION_MAX).optional(),
-  fields: fieldsSchema,
-})
+export const objectSchema = z
+  .strictObject({
+    label: z.string().max(LABEL_MAX).optional(),
+    description: z.string().max(DESCRIPTION_MAX).optional(),
+    taggable: z
+      .boolean()
+      .meta({
+        description:
+          'Records of this object can be put on a tag, and its list filters by tag_id and tag (CORE915). Default false. Turning it off deletes nothing: the tag links are kept, hidden from the API, and shown again when it is turned back on.',
+      })
+      .optional(),
+    fields: fieldsSchema,
+  })
+  .superRefine((o, ctx) => {
+    if (indexedCount(o.fields) > INDEXES_MAX) refuse(ctx, 'too_many_indexes', tooManyIndexes('an object'))
+  })
+
+/** How many fields say `indexed: true` ([[CORE947]] D3): a reference or unique field counts only when it says so too. */
+export const indexedCount = (fields: Record<string, { indexed?: boolean }>): number =>
+  Object.values(fields).filter((f) => f.indexed === true).length
+export const tooManyIndexes = (what: string): string =>
+  `${what} declares at most ${INDEXES_MAX} fields with indexed: true (each index slows every insert and update)`
 
 /** The rule of the first issue zod found, by its code (a structural failure has no custom rule of its own). */
 function ruleOf(issue: z.core.$ZodIssue, input: unknown): string {
@@ -227,11 +257,12 @@ export function parseObjectDeclaration(key: string, input: unknown, objects?: re
   const d = parsed.data
   const fields: Record<string, FieldDeclaration> = {}
   for (const [name, f] of Object.entries(d.fields)) {
-    const { kind, unique, ...rest } = f
+    const { kind, unique, indexed, ...rest } = f
     fields[name] = {
       kind: kind as FieldKind,
       ...rest,
       ...(unique === true ? { unique: true } : {}),
+      ...(indexed === true ? { indexed: true } : {}),
     } as FieldDeclaration
   }
   // A reference to a custom object names a declared one: only a caller that holds the whole set can say (the set validator); one object alone accepts any well-formed key.
@@ -246,6 +277,7 @@ export function parseObjectDeclaration(key: string, input: unknown, objects?: re
   return {
     ...(d.label !== undefined ? { label: d.label } : {}),
     ...(d.description !== undefined ? { description: d.description } : {}),
+    ...(d.taggable === true ? { taggable: true } : {}),
     fields,
   }
 }
@@ -258,8 +290,13 @@ export function parseField(input: unknown, path: string): FieldDeclaration {
     const rule = issue.code === 'invalid_type' ? 'not_an_object' : ruleOf(issue, input)
     throw new DeclarationError(rule, issue.message, [path, ...issue.path.map(String)].join('.'))
   }
-  const { kind, unique, ...rest } = parsed.data
-  return { kind: kind as FieldKind, ...rest, ...(unique === true ? { unique: true } : {}) } as FieldDeclaration
+  const { kind, unique, indexed, ...rest } = parsed.data
+  return {
+    kind: kind as FieldKind,
+    ...rest,
+    ...(unique === true ? { unique: true } : {}),
+    ...(indexed === true ? { indexed: true } : {}),
+  } as FieldDeclaration
 }
 
 /** Validates a map of declarations by key (P2: the file's envelope is `parseSchemaFile` in `schema-file.ts`, [[CORE542]]). Each key is unique by being a key of the map. */

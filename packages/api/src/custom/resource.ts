@@ -4,11 +4,13 @@ import { z } from 'zod'
 import { readMaybe, type ColumnKind, type Table } from '@vibase/storage'
 import type { Kysely } from 'kysely'
 import { ApiError } from '../errors.js'
+import { deleteCustomOperation } from '../identity/cascades.js'
 import type { AnyResource } from '../registry.js'
 import { additionalPropsInput, additionalPropsRecord } from '../storage/additional-props.js'
 import { withPropertyBag } from '../storage/bag-filter.js'
 import { withAggregate } from '../storage/aggregate.js'
 import { withColumnFilters } from '../storage/column-filters.js'
+import { withColumnSorts } from '../storage/sorts.js'
 import type { Conflict, PreparedResource, ReferenceTarget } from '../storage/definition.js'
 import {
   KEY_SUFFIX,
@@ -17,6 +19,8 @@ import {
   type FieldDeclaration,
   type ObjectDeclaration,
 } from './declaration.js'
+import { isIndexedField } from './ddl.js'
+import { tagIdFilter, tagNameFilter } from '../resources/tag-filter.js'
 
 /** D18: each field kind is read, bound and rendered as an existing storage kind (an enum is text). */
 export const KIND_OF: Record<FieldDeclaration['kind'], ColumnKind> = {
@@ -112,6 +116,8 @@ export function defineCustomObject(key: string, declaration: ObjectDeclaration):
     }),
   )
   const uniques = names.filter((n) => decl.fields[n]!.unique === true)
+  // [[CORE949]] D1, D3: every field of a sortable kind is a sort, in declaration order; a reference has no meaningful order.
+  const sortable = names.filter((n) => isSortableField(decl.fields[n]!))
 
   const def: PreparedResource = {
     surface: 'api',
@@ -125,15 +131,25 @@ export function defineCustomObject(key: string, declaration: ObjectDeclaration):
     create: z.strictObject(createShape),
     update: z.strictObject(updateShape),
     declaration: decl,
-    statedFilterCosts: statedFilterCosts(
-      names.filter((n) => decl.fields[n]!.kind !== 'reference' && decl.fields[n]!.unique !== true),
-    ),
+    statedFilterCosts: statedFilterCosts(names.filter((n) => !isIndexedField(decl.fields[n]!))),
+    statedSortCosts: statedSortCosts([
+      'created_at',
+      'updated_at',
+      ...sortable.filter((n) => !isIndexedSort(decl.fields[n]!)),
+    ]),
+    sortNote: UNINDEXED_SORT_NOTE,
     ...(Object.keys(references).length > 0 ? { references: references as PreparedResource['references'] } : {}),
     ...(uniques.length > 0 ? { conflicts: uniqueConflicts(key, uniques) } : {}),
+    // [[CORE915]] D6: a delete takes the record's live edges with it, as a task's does (the generic delete left them live), hidden ones included.
+    override: { delete: (env, id) => deleteCustomOperation(def, env, id as string) },
+    // [[CORE915]] D2, D4: a taggable object joins the taggable set and takes the two tag filters of the built-ins, with their scopes ([[CORE129]] D12); a non-taggable one has neither.
+    ...(decl.taggable === true
+      ? { taggable: true, customFilters: { tag_id: tagIdFilter(key), tag: tagNameFilter(key) } }
+      : {}),
   }
-  // D33: every record field is a column filter of its kind (a reference as a uuid); the custom list declares no sort.
+  // D33: every record field is a column filter of its kind (a reference as a uuid). [[CORE949]] D1, D6: and every field of a sortable kind is a sort, so the list takes `sort` and `order`.
   // [[CORE549]] D10: the bag filter, a custom filter named `additional_props`.
-  return withPropertyBag(withAggregate(withColumnFilters(def))) as unknown as AnyResource
+  return withPropertyBag(withAggregate(withColumnFilters(withColumnSorts(def, sortable)))) as unknown as AnyResource
 }
 
 /** D21: what a reference field points at: a live row of the target (a principal needs only to exist, P3), or a custom object's. */
@@ -146,10 +162,27 @@ export function referenceSpec(f: FieldDeclaration): ReferenceTarget {
       : { table: target as 'contacts' | 'companies' | 'deals' | 'tasks', live: true }
 }
 
-/** The columns whose `eq` is not served by an index (P1): the bookkeeping columns but `id`, and every declared field that is neither a reference nor unique. */
+/** [[CORE949]] D1, D2, D3: a field is a sort when its kind has an order: text, enum, integer, timestamp and boolean; a reference is not. */
+export const isSortableField = (f: FieldDeclaration): boolean => f.kind !== 'reference'
+
+/** [[CORE949]] D5: a field's sort is served by an index exactly when the field is `indexed` (the `(field, id)` index of [[CORE947]]); a reference never reaches here, and a `unique`-only field is measured costly (its partial unique index does not order by id). */
+export const isIndexedSort = (f: FieldDeclaration): boolean => f.indexed === true
+
+/** [[CORE949]] D9: the sentence a custom or extended list adds to its `sort` parameter. */
+export const UNINDEXED_SORT_NOTE =
+  "A declared field sorts through an index only when it has indexed: true (schema.get reports each sort's indexed); any other sort reads and sorts every live row of the table in a temporary sort."
+
+/** [[CORE949]] D5: the sorts whose plan needs a temporary sort, each with the reason `schema.get` reports. */
+export function statedSortCosts(sorts: string[]): { sort: string; reason: string }[] {
+  const reason =
+    "no (field, id) index (D5): a temporary sort over the table's live rows; declare indexed: true on the field to index it"
+  return sorts.map((sort) => ({ sort, reason }))
+}
+
+/** The columns whose `eq` is not served by an index (P1): the bookkeeping columns but `id`, and every declared field that is neither a reference, unique nor `indexed` ([[CORE947]] D6). */
 function statedFilterCosts(plain: string[]): { filter: string; reason: string }[] {
   const reason =
-    "no index over the column (D12, P1): only reference and unique fields of a custom object are indexed, so eq reads the table's live rows"
+    "no index over the column (D12, P1): only reference, unique and indexed fields of a custom object are indexed, so eq reads the table's live rows"
   return ['created_by', 'created_at', 'updated_at', ...plain].map((filter) => ({ filter, reason }))
 }
 

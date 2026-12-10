@@ -92,6 +92,7 @@ export function defineDeals(ext: ExtensionFields | undefined, builtIns: () => Bu
             createOnly: updateRefusals(dealsDeclaration),
             filters: filterOptions(dealsDeclaration),
             associable: true,
+            taggable: true, // [[CORE915]] D2: one of the five tables a tag labels ([[CORE129]] D8)
             // [[CORE130]] D14: a deal links to the records around it; deal-deal and deal-interaction links are refused (the 400 names this list).
             neighbours: ['companies', 'contacts', 'notes', 'tags', 'tasks', 'threads'],
             override: { delete: (env, id) => deleteDealOperation(env, id as string, builtIns()) },

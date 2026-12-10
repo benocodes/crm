@@ -173,6 +173,7 @@ describe('document shape (D10, D11)', () => {
       'label',
       'description',
       'associable',
+      'taggable',
       'resource',
       'columns',
       'derived',

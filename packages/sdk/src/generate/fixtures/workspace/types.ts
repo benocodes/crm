@@ -1885,8 +1885,8 @@ export interface operations {
                 tier__c?: string | string[];
                 /** @description Filter by referral_source__c (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: referral_source__c=ilike.*acme*. A range is two conditions: referral_source__c=gte.a&referral_source__c=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send referral_source__c=eq.<value> for a literal. */
                 referral_source__c?: string | string[];
-                /** @description Sort by id or created_at or updated_at or name or last_contacted_at or last_interacted_at. Stored columns need only this list's read scope; derived fields need the scopes that show them. null sorts as the lowest value: first in asc, last in desc. Ties break on id in the same direction. Newest first: sort=created_at&order=desc; for mail use sort=occurred_at&order=desc. Without sort the list is in ascending id order with UUID cursors. Paging is by keyset, not a snapshot: values can rise between pages (or fall), so a record may repeat in asc or be missed in desc. In descending mail date order, newly arrived mail ahead of the cursor is not seen; backfilled older mail behind it is. A complete walk uses the default order. An incremental walk also uses the default ascending id order. Mail created_at uses a temporary sort over the workspace's rows; id is indexed and follows capture order. */
-                sort?: "id" | "created_at" | "updated_at" | "name" | "last_contacted_at" | "last_interacted_at";
+                /** @description Sort by id or created_at or updated_at or name or last_contacted_at or last_interacted_at or tier__c or referral_source__c. Stored columns need only this list's read scope; derived fields need the scopes that show them. null sorts as the lowest value: first in asc, last in desc. Ties break on id in the same direction. Newest first: sort=created_at&order=desc; for mail use sort=occurred_at&order=desc. Without sort the list is in ascending id order with UUID cursors. Paging is by keyset, not a snapshot: values can rise between pages (or fall), so a record may repeat in asc or be missed in desc. In descending mail date order, newly arrived mail ahead of the cursor is not seen; backfilled older mail behind it is. A complete walk uses the default order. An incremental walk also uses the default ascending id order. Mail created_at uses a temporary sort over the workspace's rows; id is indexed and follows capture order. A declared field sorts through an index only when it has indexed: true (schema.get reports each sort's indexed); any other sort reads and sorts every live row of the table in a temporary sort. */
+                sort?: "id" | "created_at" | "updated_at" | "name" | "last_contacted_at" | "last_interacted_at" | "tier__c" | "referral_source__c";
                 /** @description Sort direction: asc (default) or desc. Needs sort. */
                 order?: "asc" | "desc";
             };
@@ -4441,6 +4441,7 @@ export interface operations {
     "projects__c.list": {
         parameters: {
             query?: {
+                /** @description Opaque cursor: pass the next_cursor of the previous page back unchanged. With sort it must come from a page with the same sort and order; without sort it is the id of the last record. */
                 after?: string;
                 limit?: number;
                 /** @description Filter by one key of additional_props: additional_props=<key>.<condition>, once per request. Conditions: eq (or a bare value), neq, in, is.null, not.is.null. Example: additional_props=employees.eq.40. A stored string matches by its text and a stored number or boolean by its JSON literal (employees.eq.40 matches 40 and "40", verified.eq.true matches true and "true"), case-sensitively. An absent key matches only is.null: eq, neq and in never match it. Reads every live row of the organisation, whatever the index. Other operators and not. forms are refused; list the keys in use with the property_keys read. */
@@ -4459,6 +4460,10 @@ export interface operations {
                 budget?: string | string[];
                 /** @description Filter by stage (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: stage=ilike.*acme*. A range is two conditions: stage=gte.a&stage=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send stage=eq.<value> for a literal. */
                 stage?: string | string[];
+                /** @description Sort by id or created_at or updated_at or name or budget or stage. Stored columns need only this list's read scope; derived fields need the scopes that show them. null sorts as the lowest value: first in asc, last in desc. Ties break on id in the same direction. Newest first: sort=created_at&order=desc; for mail use sort=occurred_at&order=desc. Without sort the list is in ascending id order with UUID cursors. Paging is by keyset, not a snapshot: values can rise between pages (or fall), so a record may repeat in asc or be missed in desc. In descending mail date order, newly arrived mail ahead of the cursor is not seen; backfilled older mail behind it is. A complete walk uses the default order. An incremental walk also uses the default ascending id order. Mail created_at uses a temporary sort over the workspace's rows; id is indexed and follows capture order. A declared field sorts through an index only when it has indexed: true (schema.get reports each sort's indexed); any other sort reads and sorts every live row of the table in a temporary sort. */
+                sort?: "id" | "created_at" | "updated_at" | "name" | "budget" | "stage";
+                /** @description Sort direction: asc (default) or desc. Needs sort. */
+                order?: "asc" | "desc";
             };
             header?: never;
             path?: never;
@@ -4488,7 +4493,7 @@ export interface operations {
                             budget: number | null;
                             stage: string | null;
                         }[];
-                        /** Format: uuid */
+                        /** @description Opaque cursor for the next page, or null at the end. Pass it back as after, with the same sort and order. */
                         next_cursor: string | null;
                     };
                 };
@@ -4790,6 +4795,7 @@ export interface operations {
     "session_recordings__c.list": {
         parameters: {
             query?: {
+                /** @description Opaque cursor: pass the next_cursor of the previous page back unchanged. With sort it must come from a page with the same sort and order; without sort it is the id of the last record. */
                 after?: string;
                 limit?: number;
                 /** @description Filter by one key of additional_props: additional_props=<key>.<condition>, once per request. Conditions: eq (or a bare value), neq, in, is.null, not.is.null. Example: additional_props=employees.eq.40. A stored string matches by its text and a stored number or boolean by its JSON literal (employees.eq.40 matches 40 and "40", verified.eq.true matches true and "true"), case-sensitively. An absent key matches only is.null: eq, neq and in never match it. Reads every live row of the organisation, whatever the index. Other operators and not. forms are refused; list the keys in use with the property_keys read. */
@@ -4806,6 +4812,10 @@ export interface operations {
                 title?: string | string[];
                 /** @description Filter by length_seconds (integer, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is. Example: length_seconds=gt.500000. A range is two conditions: length_seconds=gte.100&length_seconds=lt.500. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send length_seconds=eq.<value> for a literal. */
                 length_seconds?: string | string[];
+                /** @description Sort by id or created_at or updated_at or title or length_seconds. Stored columns need only this list's read scope; derived fields need the scopes that show them. null sorts as the lowest value: first in asc, last in desc. Ties break on id in the same direction. Newest first: sort=created_at&order=desc; for mail use sort=occurred_at&order=desc. Without sort the list is in ascending id order with UUID cursors. Paging is by keyset, not a snapshot: values can rise between pages (or fall), so a record may repeat in asc or be missed in desc. In descending mail date order, newly arrived mail ahead of the cursor is not seen; backfilled older mail behind it is. A complete walk uses the default order. An incremental walk also uses the default ascending id order. Mail created_at uses a temporary sort over the workspace's rows; id is indexed and follows capture order. A declared field sorts through an index only when it has indexed: true (schema.get reports each sort's indexed); any other sort reads and sorts every live row of the table in a temporary sort. */
+                sort?: "id" | "created_at" | "updated_at" | "title" | "length_seconds";
+                /** @description Sort direction: asc (default) or desc. Needs sort. */
+                order?: "asc" | "desc";
             };
             header?: never;
             path?: never;
@@ -4834,7 +4844,7 @@ export interface operations {
                             title: string;
                             length_seconds: number | null;
                         }[];
-                        /** Format: uuid */
+                        /** @description Opaque cursor for the next page, or null at the end. Pass it back as after, with the same sort and order. */
                         next_cursor: string | null;
                     };
                 };
@@ -9962,6 +9972,8 @@ export interface operations {
                             label: string;
                             description: string | null;
                             associable: boolean;
+                            /** @description True when a record of the table can be put on a tag (an association from a tag) and its list filters by tag_id and tag: the five built-ins that take tags and every custom object declaring taggable. False for any other table and for an archived custom table. */
+                            taggable: boolean;
                             resource: {
                                 name: string;
                                 /** @enum {string} */
