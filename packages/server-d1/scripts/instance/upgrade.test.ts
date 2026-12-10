@@ -297,7 +297,9 @@ describe('D15 failure stops (exit 3, the step named, no later write)', () => {
   it('deploy fails: nothing is verified or smoked', async () => {
     const { w, code } = await run(sim({ failDeploy: true }))
     failed(w, code, /deploy/)
-    expect(w.fetchCalls.map((c) => new URL(c.url).pathname)).toEqual(['/health']) // the gate's only
+    expect(w.fetchCalls.map((c) => new URL(c.url).pathname).filter((p) => !p.endsWith('/settings'))).toEqual([
+      '/health',
+    ]) // the gate's only ([[OPS960]]: and the drift read of the Worker's settings, before the deploy)
   })
   it('verify never sees the version: bounded at 300 s on the injected clock, then fails; no smoke', async () => {
     const { w, code } = await run(sim({ deployNoop: true }))
@@ -347,7 +349,12 @@ describe('D13 pinning and the installed package', () => {
     expect(cfg.d1_databases[0].remote).toBe(true)
     expect(cfg.vars).toEqual({ AUTH_PROVIDER: '' })
     expect(w.fetchUrls.length).toBeGreaterThan(3)
-    for (const u of w.fetchUrls) expect(u.startsWith('https://api.demo.invalid/')).toBe(true)
+    // [[OPS960]]: the instance's own host, and the one Cloudflare API read of the Worker's settings (drift).
+    for (const u of w.fetchUrls)
+      expect(
+        u.startsWith('https://api.demo.invalid/') ||
+          /\/client\/v4\/accounts\/[^/]+\/workers\/scripts\/[^/]+\/settings$/.test(u),
+      ).toBe(true)
     // wrangler is only ever told the package's version, never a download
     expect(w.wrangler.every((c) => !c.args.some((a) => /^https?:/.test(a)))).toBe(true)
   })
@@ -448,7 +455,7 @@ describe('secrets and side effects', () => {
         expect((f.init?.method ?? 'GET').toUpperCase()).toBe('GET')
         expect(f.init?.body).toBeUndefined()
         const auth = (f.init?.headers as Record<string, string> | undefined)?.authorization
-        if (auth !== undefined) expect(['Bearer vk_malformed', 'Bearer a.b.c']).toContain(auth)
+        if (auth !== undefined) expect(['Bearer vk_malformed', 'Bearer a.b.c', `Bearer ${TOKEN}`]).toContain(auth)
       }
     }
   })

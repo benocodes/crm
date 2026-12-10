@@ -12,6 +12,7 @@ import { backupLine, keptInFile, NEVER_REPLACED, newInstanceKey } from '../setup
 import { appendSecrets, keyPlanLines, planInstanceKeys, type DueKey } from './upgrade-keys.js'
 import { keylessChecks } from '../smoke-checks.js'
 import { syncCommitted } from './committed-config.js'
+import { checkDriftFlags, planDrift, type DriftPlan } from './worker-drift.js'
 import { withGeneratedConfig, withGeneratedConfigAsync } from './config.js'
 import {
   childEnv,
@@ -61,7 +62,7 @@ export const VERIFY_INTERVAL_MS = 10_000
 
 export type DeployMode = 'upgrade' | 'redeploy'
 const usageOf = (mode: DeployMode): string =>
-  `usage: vibase-server ${mode} [--dry-run] [--yes]${mode === 'redeploy' ? ' [--schema <path>]' : ''} [--secrets-file <path>]`
+  `usage: vibase-server ${mode} [--dry-run] [--yes]${mode === 'redeploy' ? ' [--schema <path>]' : ''} [--adopt-drift | --discard-drift] [--secrets-file <path>]`
 
 /** The exact argument list of the deploy: the release's own version and commit stamped as vars, no bundling. `check.ts` hands the same list to the installed wrangler. */
 export const deployArgs = (version: string, commit: string, configPath: string): string[] => [
@@ -137,6 +138,8 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
       'dry-run'?: boolean
       yes?: boolean
       schema?: string
+      'adopt-drift'?: boolean
+      'discard-drift'?: boolean
     }
     // [[OPS487]] D6: `upgrade --rollback` was replaced by `redeploy`; the flag is named, not left to parseArgs' generic message.
     if (!redeploy && argv.includes('--rollback'))
@@ -150,6 +153,9 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
           'secrets-file': { type: 'string' },
           'dry-run': { type: 'boolean' },
           yes: { type: 'boolean', short: 'y' },
+          // [[OPS960]] D9: what to do with a Worker setting changed outside the folder.
+          'adopt-drift': { type: 'boolean' },
+          'discard-drift': { type: 'boolean' },
           // [[CORE543]] D26, [[DX956]] D4: only `redeploy` takes a file for one run; `upgrade` uses the folder's.
           ...(redeploy ? { schema: { type: 'string' as const } } : {}),
         },
@@ -158,6 +164,7 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
       throw new InstanceRefusal(`${e instanceof Error ? e.message : 'bad arguments'}; ${USAGE}`)
     }
 
+    checkDriftFlags(values['adopt-drift'] === true, values['discard-drift'] === true, USAGE)
     // [[CORE543]] D26, P3: a file given on the command line is validated before anything is read or called; the folder's right after the settings are loaded ([[DX956]] D4).
     const override: SchemaFileRun | null = values.schema ? loadSchemaFile(values.schema) : null
     const g = await runGate({ secretsPath: values['secrets-file'], mode }, deps)
@@ -234,6 +241,21 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
       }
     }
     for (const l of keyPlanLines(dueKeys, g.secretsPath)) deps.out(l)
+    // [[OPS960]] D8, D9, D10: a run that will deploy reads the live Worker's settings before `--dry-run` returns and before the question; drift in an overridable key is a refusal (exit 2) with nothing written.
+    let drift: DriftPlan = { overrides: g.folderConfig.overrides, write: {}, lines: [], noWorker: true }
+    if (!keysOnly) {
+      drift = await planDrift({
+        folderDir: g.folder.dir,
+        packageDir: deps.packageDir,
+        settings,
+        overrides: g.folderConfig.overrides,
+        creds: { accountId: g.secrets.CLOUDFLARE_ACCOUNT_ID, apiToken: g.secrets.CLOUDFLARE_API_TOKEN },
+        fetch: deps.fetch,
+        adopt: values['adopt-drift'] === true,
+        discard: values['discard-drift'] === true,
+      })
+      for (const l of drift.lines) deps.out(l)
+    }
     // [[CORE543]] D30, P2: the live `__c` schema is read and the apply planned before `--dry-run` returns and before the question, so a refused or violating plan is exit 2 with no remote write.
     let remote: RemotePlan | null = null
     if (schemaFileRun !== null && !keysOnly) {
@@ -326,7 +348,7 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
         settings,
         tmpRoot: deps.tmpRoot,
         schemaFile: schemaFileRun?.bytes,
-        overrides: g.folderConfig.overrides,
+        overrides: drift.overrides,
       },
       (configPath) => {
         // Control first, then CRM ([[OPS275]] D14): each is applied, then its tracker must hold every shipped migration before the next step.
@@ -379,7 +401,7 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
         deps.out(`deploy: ${manifest.version} uploaded`)
         putInstanceKeys(configPath)
         // [[OPS927]] D6: the committed file is written after the last deploy succeeded, never before it.
-        committedLines = syncCommitted(g.folder.dir, deps.packageDir, settings, g.folderConfig.overrides)
+        committedLines = syncCommitted(g.folder.dir, deps.packageDir, settings, drift.overrides, drift.write)
       },
     )
 

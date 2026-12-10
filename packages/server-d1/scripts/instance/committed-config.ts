@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { parse, type ParseError } from 'jsonc-parser'
+import { createScanner, parse, parseTree, SyntaxKind, type ParseError } from 'jsonc-parser'
 import { generateConfig, type InstalledPaths } from './config.js'
 import {
   OVERRIDABLE_KEYS,
@@ -130,6 +130,84 @@ export function committedRefusal(s: CommittedState): string | null {
   ].join('\n')
 }
 
+/** [[OPS960]] D8: the config the last successful deploy generated: the committed file when it is intact (its checksum matches). `null`: no usable baseline. */
+export function readBaseline(folderDir: string): Record<string, any> | null {
+  const path = join(folderDir, COMMITTED_FILE)
+  if (!existsSync(path)) return null
+  try {
+    const text = readFileSync(path, 'utf8')
+    const file = parsedOf(text)
+    return file !== null && checksumLine(text) === checksumOf(file) ? file : null
+  } catch {
+    return null
+  }
+}
+
+/** A JSON value on one line, with the spaces a person would type: `{ "enabled": false }`. */
+function inline(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(inline).join(', ')}]`
+  if (v !== null && typeof v === 'object')
+    return `{ ${Object.entries(v)
+      .map(([k, x]) => `${JSON.stringify(k)}: ${inline(x)}`)
+      .join(', ')} }`.replace('{  }', '{}')
+  return JSON.stringify(v)
+}
+
+/**
+ * [[OPS960]] D5: `values` set in the overrides file's text as key edits, never a rewrite: an existing key's value is replaced where it stands, a new key is inserted after the last one, and every comment, the
+ * layout and every other key stay as they were byte for byte (`jsonc-parser`'s `modify` would reformat the whole object it edits).
+ */
+export function setOverrideKeys(text: string, values: Overrides): string {
+  let out = text
+  for (const [key, value] of Object.entries(values)) {
+    const root = parseTree(out, [], { allowTrailingComma: true })
+    if (root === undefined || root.type !== 'object') throw new Error('the overrides file is not a JSONC object')
+    const props = root.children ?? []
+    const found = props.find((p) => p.children?.[0]?.value === key)
+    const v = found?.children?.[1]
+    if (v !== undefined) {
+      out = `${out.slice(0, v.offset)}${inline(value)}${out.slice(v.offset + v.length)}`
+      continue
+    }
+    const entry = `${JSON.stringify(key)}: ${inline(value)}`
+    const close = root.offset + root.length - 1
+    const last = props.at(-1)
+    if (last === undefined) {
+      // Right after the brace: whatever is inside (a commented-out key) stays below the new one.
+      const inner = out.slice(root.offset + 1, close)
+      out = `${out.slice(0, root.offset + 1)}\n  ${entry}${inner.trim() === '' ? '\n' : inner}${out.slice(close)}`
+      continue
+    }
+    const end = last.offset + last.length
+    const comma = /^\s*,/.exec(out.slice(end))
+    const afterComma = comma ? end + comma[0].length : end
+    if (!out.slice(end, close).includes('\n')) {
+      // `{ "a": 1 }`: one line.
+      out = comma
+        ? `${out.slice(0, afterComma)} ${entry},${out.slice(afterComma)}`
+        : `${out.slice(0, end)}, ${entry}${out.slice(end)}`
+      continue
+    }
+    const lineStart = out.lastIndexOf('\n', last.offset) + 1
+    const indent = /^[ \t]*/.exec(out.slice(lineStart))![0]
+    // The previous key needs its comma; the new key goes after any comment that ends on its line, never inside a comment.
+    const from = comma ? afterComma : end + 1
+    if (!comma) out = `${out.slice(0, end)},${out.slice(end)}`
+    const scan = createScanner(out, false)
+    scan.setPosition(from)
+    let at = from
+    for (let t = scan.scan(); t !== SyntaxKind.EOF; t = scan.scan()) {
+      if (t === SyntaxKind.Trivia) continue
+      if (t === SyntaxKind.LineCommentTrivia) at = scan.getTokenOffset() + scan.getTokenLength()
+      else if (t === SyntaxKind.BlockCommentTrivia && !scan.getTokenValue().includes('\n'))
+        at = scan.getTokenOffset() + scan.getTokenLength()
+      break
+    }
+    out = `${out.slice(0, at)}\n${indent}${entry}${comma ? ',' : ''}${out.slice(at)}`
+  }
+  return out
+}
+
 export interface FolderConfig {
   overrides: Overrides
   /** `null`: no full record to generate from. */
@@ -176,6 +254,8 @@ export function syncCommitted(
   packageDir: string,
   settings: InstanceSettings,
   overrides: Overrides,
+  /** [[OPS960]] D5, D9, D10: the keys the run adopted or seeded, set in the overrides file as key edits (comments kept); `overrides` already carries them. */
+  adopted: Overrides = {},
 ): string[] {
   const lines: string[] = []
   try {
@@ -183,6 +263,11 @@ export function syncCommitted(
     if (!existsSync(overridesPath)) {
       writeFileSync(overridesPath, OVERRIDES_TEMPLATE_TEXT, { flag: 'wx' })
       lines.push(`${OVERRIDES_FILE} is new: commit it`)
+    }
+    const keys = Object.keys(adopted)
+    if (keys.length > 0) {
+      writeFileSync(overridesPath, setOverrideKeys(readFileSync(overridesPath, 'utf8'), adopted))
+      lines.push(`${OVERRIDES_FILE} now holds the live value of ${keys.join(', ')}: commit it`)
     }
     const fresh = generateCommitted(packageDir, settings, overrides)
     const state = inspectCommitted(folderDir, fresh)

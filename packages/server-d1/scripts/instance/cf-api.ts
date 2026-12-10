@@ -21,6 +21,60 @@ export interface WorkerSettings {
   d1: Record<string, string>
   r2: Record<string, string>
   workflows: Record<string, string>
+  /** [[OPS960]] D8: the non-binding settings the drift rule compares, normalised (see `normaliseSetting`): a field the API fills with its own default is absent. */
+  config: LiveConfig
+}
+
+/** The keys of a Worker's configuration that drift is read for ([[OPS960]] D8): the overridable ones and the Vibase-owned `compatibility_*` and `placement`. `vars` are the plain-text bindings, read as `plain`. */
+export const LIVE_CONFIG_KEYS = [
+  'observability',
+  'logpush',
+  'tail_consumers',
+  'limits',
+  'compatibility_date',
+  'compatibility_flags',
+  'placement',
+] as const
+export type LiveConfigKey = (typeof LIVE_CONFIG_KEYS)[number]
+export type LiveConfig = Partial<Record<LiveConfigKey, unknown>>
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** What the settings API fills into `observability` when it was not asked for (probed on `smoked1`, 2026-12-09): dropped, so `{ enabled: true }` is what a config of `{ enabled: true }` reads back as. */
+function pruneObservability(o: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(o)) {
+    if (k === 'head_sampling_rate' && v === 1) continue
+    if (k === 'redact_query_string' && v === false) continue
+    if (k === 'persist' && v === true) continue
+    if (k === 'invocation_logs' && v === true) continue
+    if ((k === 'logs' || k === 'traces') && isRecord(v)) {
+      // `logs.enabled` follows the parent and `traces` is off, unless set otherwise.
+      const inner = pruneObservability(v)
+      if (inner.enabled === (k === 'logs' ? o.enabled : false)) delete inner.enabled
+      if (Object.keys(inner).length > 0) out[k] = inner
+      continue
+    }
+    out[k] = v
+  }
+  return out
+}
+
+/**
+ * The value of one configuration key as the drift rule compares it: `undefined` is "unset", and covers what the settings API answers for a key nothing set (`placement: {}`, `logpush: false`,
+ * `tail_consumers: []`, the fields of `observability` it fills in). A generated or committed config goes through the same function, so the two sides are compared in one form.
+ */
+export function normaliseSetting(key: string, value: unknown): unknown {
+  if (value === undefined || value === null) return undefined
+  if (key === 'observability' && isRecord(value)) {
+    // Disabled reads back from the API as null (probed on smoked1 after a deploy of `{ enabled: false }`), so a disabled config and an unset one are the same value.
+    const pruned = pruneObservability(value)
+    return pruned.enabled === false && Object.keys(pruned).length === 1 ? undefined : pruned
+  }
+  if (key === 'logpush') return value === false ? undefined : value
+  if (Array.isArray(value)) return value.length === 0 ? undefined : value
+  if (isRecord(value)) return Object.keys(value).length === 0 ? undefined : value
+  return value
 }
 
 async function get(creds: Credentials, path: string, f: typeof fetch): Promise<{ status: number; body: any }> {
@@ -50,7 +104,12 @@ export async function readWorkerSettings(
   if (hasCode(body, 10007)) return null
   if (status !== 200 || body?.success === false) throw new CfApiError('Worker settings', status)
   const bindings: Record<string, unknown>[] = body?.result?.bindings ?? []
-  const out: WorkerSettings = { plain: {}, secrets: [], d1: {}, r2: {}, workflows: {} }
+  const out: WorkerSettings = { plain: {}, secrets: [], d1: {}, r2: {}, workflows: {}, config: {} }
+  const result = (body?.result ?? {}) as Record<string, unknown>
+  for (const k of LIVE_CONFIG_KEYS) {
+    const v = normaliseSetting(k, result[k])
+    if (v !== undefined) out.config[k] = v
+  }
   for (const b of bindings) {
     const name = b.name
     if (typeof name !== 'string') continue

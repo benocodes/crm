@@ -38,7 +38,7 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
 
   vibase-server status [--secrets-file <path>]
       Runs in an instance folder (the nearest vibase.json, here or in a parent). Reads vibase.json, vibase.schema.json and the secrets, verifies this package, asks the live instance
-      and prints the upgrade plan. Read-only. Exit 0: the instance is at this release and its
+      and prints the upgrade plan, with any Worker setting changed outside the folder. Read-only. Exit 0: the instance is at this release and its
       migrations are current; 1: not (the plan is printed); 2: refused.
 
   vibase-server init --worker <name> [--env <name>] [--schema <path>] [--package <spec>] [--secrets-file <path>] [--dry-run] [--yes]
@@ -46,22 +46,23 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
       the machine secrets file when it is missing, then installs. Changes nothing on Cloudflare. Needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN; --schema <path> if the instance has a custom schema; --env for a Clerk instance.
       Exit 0: written, dry run or declined; 2: refused; 3: a write or the install failed.
 
-  vibase-server upgrade [--dry-run] [--yes] [--secrets-file <path>]
+  vibase-server upgrade [--dry-run] [--yes] [--adopt-drift | --discard-drift] [--secrets-file <path>]
       Moves the instance forward to this release: migrates its databases, deploys this package's own Worker and assets, verifies /health
       (version and commit) and runs a read-only smoke. Adds CREDENTIALS_KEY and OAUTH_STATE_SECRET if the Worker lacks them (a generated one
       goes into the secrets file: back it up); redeploy does too. Applies the folder's vibase.schema.json.
+      A Worker setting you changed outside the folder (the dashboard) is refused, listed with its live and next values: --adopt-drift keeps the live value in wrangler.overrides.jsonc, --discard-drift deploys over it.
       Exit 0: done, or nothing to do; 2: refused before any change (an older or unknown schema, a newer live version, or the same version
       with a different build: use redeploy); 3: failed after a change began (the instance may be partly upgraded: run status, then upgrade again).
 
-  vibase-server redeploy [--dry-run] [--yes] [--schema <path>] [--secrets-file <path>]
+  vibase-server redeploy [--dry-run] [--yes] [--schema <path>] [--adopt-drift | --discard-drift] [--secrets-file <path>]
       Advanced: puts this package's build on the instance, whatever is live (same version, a new build, or an older package: the rollback).
       No version or schema refusal. Applies missing migrations, never reverses one (an older build runs on the newer schema);
       \`upgrade\` is the normal, guarded path. Applies the folder's vibase.schema.json; --schema <path> applies another file for this run only and records nothing
       (update the folder's file to match). A run with no file is refused while the live Worker carries one.
-      Exit codes as upgrade.
+      Exit codes as upgrade; a Worker setting changed outside the folder is refused as there (--adopt-drift, --discard-drift).
 
   vibase-server setup [--api-host <host> | --workers-dev] [--auth better-auth|clerk|none] [--owner-email <email>] [--operator-agent <name> --key-env <NAME>]
-                        [--dry-run] [--yes] [--only <steps>] [--secrets-file <path>] [more flags: --web-origin, --extra-origin, --org,
+                        [--dry-run] [--yes] [--adopt-drift | --discard-drift] [--only <steps>] [--secrets-file <path>] [more flags: --web-origin, --extra-origin, --org,
                         --worker-name, --d1-name, --control-d1-name, --r2-name, --clerk-publishable-key, --clerk-production, --no-dcr, --rotate-secrets,
                         --register-workers-subdomain <name> (with --workers-dev, only when the account has no subdomain)]
       Installs, or resumes an unfinished install; refuses once there is an owner or a custom schema (it names the command for the job; it checks first, also on a dry run).
@@ -70,17 +71,17 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
       bootstrap, deploy, secrets, verify. The host, provider and owner email default to the folder's vibase.json (init's choices, or the instance's record) (a differing flag is refused; change-host moves a host);
       a vibase.json written by init --worker needs no host flag. Clerk keys, Gmail values and the Cloudflare credentials come from the secrets file; an operator key
       is appended to it as --key-env. Refuses a live instance that is newer than
-      this package. Exit 0: done, or the dry run is complete; 2: refused before the first step; 3: a step failed (it is named; no later step ran).
+      this package, and a Worker setting changed outside the folder when it deploys over one (--adopt-drift, --discard-drift, as upgrade). Exit 0: done, or the dry run is complete; 2: refused before the first step; 3: a step failed (it is named; no later step ran).
 
   vibase-server button-install [--config <path>] [--dry-run]
       The Deploy to Cloudflare button's deploy command: installs a new instance from the button's clone, with no prompt and no file written (Cloudflare credentials from the environment).
       Migrates, bootstraps with no owner (the claim page at /app/setup invites one), deploys this package's Worker and puts the secrets the Worker lacks; run again to resume. It only installs.
       Exit 0: done, or the dry run's plan; 2: refused before any write (an owner or a custom schema exists, or another build is live); 3: a step failed (named; no later step ran).
 
-  vibase-server change-host --api-host <host> [--dry-run] [--yes] [--secrets-file <path>]
+  vibase-server change-host --api-host <host> [--dry-run] [--yes] [--adopt-drift | --discard-drift] [--secrets-file <path>]
       Moves a deployed instance to another custom domain (from workers.dev too): redeploys the live build and live schema on it, then verifies it.
       Everyone signs in again and clients reconnect. Better Auth or --auth none, never back to workers.dev; if the live build is not this package's, upgrade first.
-      Exit 0: done, nothing to do, dry run or declined; 2: refused before any change; 3: failed after the deploy began.
+      A Worker setting changed outside the folder is refused as in upgrade (--adopt-drift, --discard-drift). Exit 0: done, nothing to do, dry run or declined; 2: refused before any change; 3: failed after the deploy began.
 
   vibase-server owner-reset [--email <owner>] [--dry-run] [--yes] [--secrets-file <path>]
       Recovery for an owner who lost their password: prints a one-time owner reset link (once, stored nowhere) for the one Better Auth owner, or for --email

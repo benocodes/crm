@@ -37,7 +37,9 @@ describe('instance entry', () => {
     )
     expect(redeploy).toMatch(/Advanced/)
     expect(redeploy).toMatch(/`upgrade` is the normal, guarded path/)
-    expect(redeploy).toContain('vibase-server redeploy [--dry-run] [--yes] [--schema <path>] [--secrets-file <path>]')
+    expect(redeploy).toContain(
+      'vibase-server redeploy [--dry-run] [--yes] [--schema <path>] [--adopt-drift | --discard-drift] [--secrets-file <path>]',
+    )
   })
   it('DX944: init --worker is in the help, with its flags and a few lines about it; link is not', () => {
     const lines = INSTANCE_HELP.split('\n')

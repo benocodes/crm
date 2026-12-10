@@ -15,6 +15,7 @@ import { folderSchemaRun } from './folder.js'
 import { readFolderPin, SERVER_PACKAGE } from './folder-package.js'
 import { folderSchemaFileLine, liveSchemaFileLine } from './schema-file.js'
 import { InstanceRefusal, isRefusal, type InstanceDeps } from './types.js'
+import { driftStatusLines, readLive } from './worker-drift.js'
 
 /** Exit codes: 0 the instance is at this release and `current`; 1 it is not (a plan or a note was printed); 2 refused. */
 export const EXIT_CURRENT = 0
@@ -57,6 +58,27 @@ export async function runStatus(argv: string[], deps: InstanceDeps): Promise<num
     deps.out(liveSchemaFileLine(g.live.schemaFile))
     deps.out(folderSchemaFileLine(folderSchemaRun(g.folder)))
     deps.out(committedStateLine(g.folderConfig.state))
+    // [[OPS960]] D8: the live Worker's settings against the last deploy, read-only; an unreadable answer is said, never a refusal.
+    try {
+      const live = await readLive(
+        { accountId: g.secrets.CLOUDFLARE_ACCOUNT_ID, apiToken: g.secrets.CLOUDFLARE_API_TOKEN },
+        g.settings.worker,
+        deps.fetch,
+      )
+      for (const l of driftStatusLines(
+        {
+          folderDir: g.folder.dir,
+          packageDir: deps.packageDir,
+          settings: g.settings,
+          overrides: g.folderConfig.overrides,
+        },
+        live,
+      ))
+        deps.out(l)
+    } catch (e) {
+      if (!isRefusal(e)) throw e
+      deps.out(`worker settings: not compared (${e.message.split(':')[0]})`)
+    }
     for (const n of g.notes) deps.out(`note: ${n}`)
     for (const l of diffLines(g)) deps.out(l)
     const sameVersion = g.live.version === g.manifest.version
