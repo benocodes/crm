@@ -1,5 +1,11 @@
 # @vibase/server-d1
 
+## 0.6.1
+
+### Patch Changes
+
+- a68826c: `vibase-server init` no longer fails its install when `CI` is set: the instance folder's `prepare` script runs `skills sync` with `--no-frozen-lockfile`, since a new folder has no `skills-lock.json` yet.
+
 ## 0.6.0
 
 ### Minor Changes
