@@ -239,6 +239,7 @@ describe('2. the drift rule (field class x case)', () => {
       d1: {},
       r2: {},
       workflows: {},
+      sendEmail: [],
       config: { observability: { enabled: true }, compatibility_flags: ['nodejs_compat'] },
     })
     const next = configView({

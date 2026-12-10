@@ -24,6 +24,13 @@ export interface InstanceSettings {
   owner_email?: string
   /** [[OPS732]] D10: set by `link`; the first `upgrade` or `redeploy` that passes prints the disconnect notice and removes it. `false` means no notice. */
   repo_notice?: boolean
+  /** [[DX968]] D1: the sender of invitations and password resets; present, every deploy writes the `EMAIL` binding and `AUTH_EMAIL_FROM`. Absent: email off. `better-auth` only. */
+  transactional_email?: TransactionalEmail
+}
+
+/** [[DX968]] D1: `from` is one bare address, normalised by the Worker's own rule. */
+export interface TransactionalEmail {
+  from: string
 }
 
 /** [[OPS501]] D1: the file `vibase-server init` writes, marked `stage: "init"`; setup's `config:write` replaces it with the full record. */
@@ -36,6 +43,7 @@ export interface InitSettings {
   workers_dev?: true
   auth: 'better-auth' | 'clerk' | 'none'
   owner_email?: string
+  transactional_email?: TransactionalEmail
 }
 
 export interface RunResult {

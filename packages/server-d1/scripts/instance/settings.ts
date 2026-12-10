@@ -1,11 +1,12 @@
 // The instance settings file ([[OPS210]] D9, [[OPS231]]): public values only, validated with errors that name the key or the path.
 import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { normaliseInvitationEmail } from '@vibase/api'
 import { CONTROL_PLACEHOLDER_DATABASE_ID, PLACEHOLDER_DATABASE_ID } from '../remote.js'
 import { apiHostProblem, authProblem, emailProblem, envNameProblem } from '../setup/args.js'
 import type { AuthProvider } from '../setup/better-auth.js'
 import { isWorkersDevHost } from '../setup/host.js'
-import { InstanceRefusal, type InitSettings, type InstanceSettings } from './types.js'
+import { InstanceRefusal, type InitSettings, type InstanceSettings, type TransactionalEmail } from './types.js'
 
 /** The config root of the vibase CLI: `$XDG_CONFIG_HOME`, else `~/.config`. */
 export const configRoot = (env: Record<string, string | undefined>, homedir: string): string =>
@@ -34,11 +35,12 @@ const KEYS = [
   'auth',
   'owner_email',
   'repo_notice',
+  'transactional_email',
 ]
 /** The full record's closed key list: the keys before OPS501 plus `owner_email`; `stage` and `auth` belong to the init shape alone. */
 const FULL_KEYS = KEYS.filter((k) => k !== 'stage' && k !== 'auth')
 /** [[OPS501]] D1: the keys of the init-written shape; every other key belongs to the full record. */
-const INIT_KEYS = ['env', 'stage', 'api_host', 'workers_dev', 'auth', 'owner_email']
+const INIT_KEYS = ['env', 'stage', 'api_host', 'workers_dev', 'auth', 'owner_email', 'transactional_email']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const BARE_HOST = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/i
 
@@ -70,10 +72,33 @@ function envOf(json: Record<string, unknown>, fail: (message: string) => never):
   return env
 }
 
+/** [[DX968]] D2: one source for the sender. The var is checked before anything else about `vars`, so both shapes say where the value goes. */
+function refuseSenderVar(json: Record<string, unknown>, fail: (message: string) => never): void {
+  if (isObject(json.vars) && json.vars.AUTH_EMAIL_FROM !== undefined)
+    fail('vars.AUTH_EMAIL_FROM is Vibase-owned: set transactional_email.from')
+}
+
+/** [[DX968]] D1: the optional sender, judged by the Worker's own address rule ([[CORE248]] D2), so a value the Worker would refuse never deploys. */
+function transactionalEmailOf(
+  value: unknown,
+  auth: unknown,
+  fail: (message: string) => never,
+): TransactionalEmail | undefined {
+  if (value === undefined) return undefined
+  if (!isObject(value)) return fail('transactional_email must be an object with from')
+  for (const k of Object.keys(value)) if (k !== 'from') fail(`unknown key "transactional_email.${k}"`)
+  if (auth !== 'better-auth')
+    fail('transactional_email: transactional email is sent by Better Auth sign-in; on Clerk, Clerk sends its own mail')
+  const from = typeof value.from === 'string' ? normaliseInvitationEmail(value.from) : null
+  if (from === null) return fail('transactional_email.from must be a bare email address such as invites@example.com')
+  return { from }
+}
+
 function parseInit(json: Record<string, unknown>, path: string): InitSettings {
   const fail = (message: string): never => {
     throw new InstanceRefusal(`${path}: ${message}`)
   }
+  refuseSenderVar(json, fail)
   for (const k of Object.keys(json)) if (!KEYS.includes(k)) fail(`unknown key "${k}"`)
   if (json.stage !== 'init') fail(`stage ${JSON.stringify(json.stage)} is not known (only "init")`)
   for (const k of Object.keys(json))
@@ -101,12 +126,14 @@ function parseInit(json: Record<string, unknown>, path: string): InitSettings {
     if (problem) fail(problem)
     owner_email = e
   }
+  const transactional_email = transactionalEmailOf(json.transactional_email, auth, fail)
   return {
     env: envName,
     stage: 'init',
     ...(api_host === undefined ? { workers_dev: true as const } : { api_host }),
     auth: auth as AuthProvider,
     ...(owner_email ? { owner_email } : {}),
+    ...(transactional_email ? { transactional_email } : {}),
   }
 }
 
@@ -170,6 +197,7 @@ function parseFull(text: string, path: string, opts: { allowNoControl?: boolean 
     jobs_workflow = { name: str(json.jobs_workflow.name, 'jobs_workflow.name') }
   }
   if (!isObject(json.vars)) return fail('vars must be an object of strings')
+  refuseSenderVar(json, fail)
   const vars: Record<string, string> = {}
   for (const [k, v] of Object.entries(json.vars)) {
     if (typeof v !== 'string') fail(`vars.${k} must be a string`)
@@ -205,6 +233,8 @@ function parseFull(text: string, path: string, opts: { allowNoControl?: boolean 
     if (problem) fail(problem)
     out.owner_email = json.owner_email as string
   }
+  const transactional_email = transactionalEmailOf(json.transactional_email, vars.AUTH_PROVIDER, fail)
+  if (transactional_email) out.transactional_email = transactional_email
   // [[OPS732]] D10: `link` records it; the first `upgrade` or `redeploy` that passes prints the disconnect notice and removes it.
   if (json.repo_notice !== undefined) {
     if (typeof json.repo_notice !== 'boolean') fail('repo_notice must be true or false')
@@ -239,6 +269,7 @@ export const initSettingsText = (i: Omit<InitSettings, 'stage'>): string =>
       ...(i.workers_dev ? { workers_dev: true } : { api_host: i.api_host }),
       auth: i.auth,
       ...(i.owner_email ? { owner_email: i.owner_email } : {}),
+      ...(i.transactional_email ? { transactional_email: i.transactional_email } : {}),
     },
     null,
     2,

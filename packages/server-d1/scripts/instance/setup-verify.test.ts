@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { openWorkerPair, type WorkerPair } from '../../src/test/kit.js'
-import { NO_EMAIL_STATEMENT } from '../setup/verify-better-auth.js'
+import { NO_EMAIL_STATEMENT, TURN_ON_EMAIL_LINE } from '../setup/verify-better-auth.js'
 import type { BetterAuthScript } from '../setup/test/better-auth-answers.js'
 import { ALL_MIGRATIONS, API_HOST, setupWorld, type SetupWorld, type SetupWorldOptions } from './setup-kit.js'
 import { runSetup } from './setup-kit.js'
@@ -38,9 +38,14 @@ const row = (s: SetupWorld, name: string) => s.rows().find((r) => r.step === nam
 const pkgVersion = (s: SetupWorld): string =>
   (JSON.parse(readFileSync(join(s.w.pkg.dir, 'release.json'), 'utf8')) as { version: string }).version
 /** An instance that is recorded, migrated and deployed at the package's version, so `--only verify` reaches verify's own work. */
-function deployed(o: { ba?: BetterAuthScript; vars?: Record<string, string> } = {}): SetupWorld {
+function deployed(
+  o: { ba?: BetterAuthScript; vars?: Record<string, string>; email?: { from: string } } = {},
+): SetupWorld {
   const s = world({
-    settings: controlSettings({ vars: o.vars ?? BA_VARS }),
+    settings: controlSettings({
+      vars: o.vars ?? BA_VARS,
+      ...(o.email ? { transactional_email: o.email } : {}),
+    }),
     secretsText: SECRETS_TEXT,
     sim: {
       d1s: [
@@ -196,17 +201,18 @@ describe('2. the next steps on better-auth (D8)', () => {
     const s = world()
     expect(await run(s), s.w.all()).toBe(0)
     const l = lines(s)
-    expect(l.slice(0, 5)).toEqual([
+    expect(l.slice(0, 6)).toEqual([
       `API: ${BASE}`,
       CLAIM,
       `vibase login --server ${BASE}`,
       `MCP: ${BASE}/mcp`,
       NO_EMAIL_STATEMENT,
+      TURN_ON_EMAIL_LINE,
     ])
-    expect(l[5]).toMatch(/^no operator key was created in this run/)
+    expect(l[6]).toMatch(/^no operator key was created in this run/)
     // [[OPS757]] D10: the hint names the API for the job, and tells no one to re-run setup (a run that reaches here has bootstrapped, so --operator-agent no longer applies).
-    expect(l[5]).toContain('agents.create and api_keys.create on /meta/v1')
-    expect(l[5]).not.toMatch(/re-run|--operator-agent/)
+    expect(l[6]).toContain('agents.create and api_keys.create on /meta/v1')
+    expect(l[6]).not.toMatch(/re-run|--operator-agent/)
   })
 
   it('GH442 item 5: the invitation URL appears once, in the closing Claim block after "setup: done", never in a step row', async () => {
@@ -288,10 +294,11 @@ describe('4. the no-email statement (D5, P3)', () => {
     await verifyOnly(s)
     expect(stmt(s)).toBe(true)
   })
-  it('the settings file cannot hold the send_email binding, so the statement always prints on better-auth, even with AUTH_EMAIL_FROM set as a variable', async () => {
-    const s = deployed({ vars: { ...BA_VARS, AUTH_EMAIL_FROM: 'invites@example.com' } })
-    await verifyOnly(s)
-    expect(stmt(s)).toBe(true)
+  it('a record with transactional_email does not print it ([[DX968]] D6)', async () => {
+    const s = deployed({ email: { from: 'invites@example.com' } })
+    expect(await verifyOnly(s), s.w.all()).toBe(0)
+    expect(lines(s)).toContain(`MCP: ${BASE}/mcp`)
+    expect(stmt(s)).toBe(false)
   })
   it('never on none', async () => {
     const s = deployed({ vars: { AUTH_PROVIDER: '', CORS_ALLOWED_ORIGINS: '' } })

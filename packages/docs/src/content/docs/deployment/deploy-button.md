@@ -35,6 +35,17 @@ Open `https://<host>/app/setup` and [claim the instance](/deployment/claim/). Un
 
 Gmail is off until Vibase has a Google OAuth client. Sign in as the owner, open **Connected accounts** (`https://<host>/app/accounts`) and set it up there, then connect a mailbox. See [Gmail](/deployment/sign-in-and-email/#gmail). After the claim, Gmail is set in the app, not in the repository.
 
+## Turn on email
+
+Email is off on a new instance: invitation links are shown to you to send, and there is no self-service password reset. To have Vibase send them:
+
+1. Onboard the sender's domain in Cloudflare Email Service ([what that needs](/deployment/sign-in-and-email/#before-you-turn-it-on)).
+2. Attach the instance to a folder, as below (`npx @vibase/server-d1 init --worker <worker>`).
+3. Add `"transactional_email": { "from": "invites@example.com" }` to the folder's `vibase.json`.
+4. Run `npx vibase-server redeploy` there.
+
+The template has no field for it: the setting lives in the instance folder. See [Transactional email](/deployment/sign-in-and-email/#transactional-email).
+
 ## Attach the instance, then disconnect the repository
 
 The template repository only installs. To upgrade, add custom objects or recover the owner, attach the instance: make an empty folder for it and run `init --worker` there:

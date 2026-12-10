@@ -29,6 +29,7 @@ export const VIBASE_OWNED_KEYS: readonly string[] = [
   'r2_buckets',
   'preserve_file_names',
   'ratelimits',
+  'send_email',
 ]
 
 /** D1: an overrides object holding any key off the allowlist is refused (an `InstanceRefusal`, exit 2), naming the key and why. */

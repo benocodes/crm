@@ -552,6 +552,17 @@ describe('5. verify reads /health and /auth/claim', () => {
     expect(s.w.clock.t).toBeGreaterThanOrEqual(300_000)
     expect(s.w.clock.t).toBeLessThan(400_000)
   })
+  /** [[DX968]] D10: how a button instance turns email on, with this Worker's name. */
+  const EMAIL_LINE = `email is off; to turn it on, attach a folder (\`npx @vibase/server-d1 init --worker ${WORKER}\`), set transactional_email.from in vibase.json and run \`npx vibase-server redeploy\``
+  it.each([
+    ['claimable', true],
+    ['already owned', false],
+  ])('%s: the closing output says once how to turn email on ([[DX968]] D10)', async (_n, claim) => {
+    const s = world({ claim })
+    expect(await run(s, mkClone()), s.w.all()).toBe(0)
+    expect(s.w.out.filter((l) => l === EMAIL_LINE)).toHaveLength(1)
+    expect(s.w.out.indexOf(EMAIL_LINE)).toBeGreaterThan(s.w.out.findIndex((l) => l.endsWith(': done')))
+  })
   it('claimable: true prints the setup address last, exit 0', async () => {
     const s = world({ claim: true })
     expect(await run(s, mkClone()), s.w.all()).toBe(0)

@@ -274,3 +274,12 @@ describe('OPS927 C1 group 7: the overrides file in the template, one definition 
     for (const k of ['logpush', 'tail_consumers', 'limits']) expect(src).not.toMatch(new RegExp(`\\b${k}\\b`))
   })
 })
+
+describe('DX968 D10: the template configures no email (the button turns it on through the attached folder)', () => {
+  it('no file of the template has a send_email binding or an AUTH_EMAIL_FROM variable', () => {
+    for (const f of TEMPLATE_FILES) {
+      const text = readFileSync(join(SOURCE, f), 'utf8')
+      expect(text, f).not.toMatch(/send_email|AUTH_EMAIL_FROM/)
+    }
+  })
+})

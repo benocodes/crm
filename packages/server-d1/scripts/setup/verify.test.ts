@@ -9,6 +9,7 @@ import { runSetup } from './run.js'
 import { VERIFY_BOUND_MS } from './steps.js'
 import { NO_EMAIL_STATEMENT } from './verify-better-auth.js'
 import type { BetterAuthScript } from './test/better-auth-answers.js'
+import { isEmailSendingCall } from './test/email-answers.js'
 import {
   EXPECTED_MIGRATIONS,
   FIXTURE_CONFIG_PATH,
@@ -373,5 +374,43 @@ describe('4. the no-email statement (D5, P3)', () => {
       applied: [...EXPECTED_MIGRATIONS],
     })
     expect(stmt(await runSetup([...ACME, '--auth', 'none', '--only', 'verify'], CONFIRM, w.deps))).toBe(false)
+  })
+})
+
+// [[DX969]] group 6 ([[DX968]] D8): `setup:remote` runs the readiness check when its env block has email configured. The kit's Cloudflare answers the zone lookup with `vibase.ai` and every
+// other read with an empty list.
+describe('the email readiness line on setup:remote (DX968 D8)', () => {
+  const ON = { send_email: [{ name: 'EMAIL' }], vars: { ...BA_VARS, AUTH_EMAIL_FROM: 'Invites@vibase.ai' } }
+  const emailLines = (o: Awaited<ReturnType<typeof runSetup>>) =>
+    (step(o, 'verify').lines ?? []).filter((l) => l.startsWith('email:'))
+
+  it('with email configured: one line for its AUTH_EMAIL_FROM, in place of the no-email statement, read-only', async () => {
+    const w = deployed({}, ON)
+    const o = await verifyOnly(w)
+    expect(step(o, 'verify').status, step(o, 'verify').detail).toBe('ok')
+    expect(emailLines(o)).toEqual([
+      expect.stringContaining('email: invites@vibase.ai: not onboarded; onboard vibase.ai'),
+    ])
+    expect(step(o, 'verify').lines).not.toContain(NO_EMAIL_STATEMENT)
+    expect(w.fetched.filter(isEmailSendingCall).length).toBeGreaterThan(0)
+  })
+
+  it('cannot check does not fail verify', async () => {
+    const w = deployed({ denied: ['zones'] }, ON)
+    const o = await verifyOnly(w)
+    expect(step(o, 'verify').status, step(o, 'verify').detail).toBe('ok')
+    expect(emailLines(o)).toEqual([expect.stringMatching(/cannot check \(.*Zone \/ Zone \/ Read/)])
+  })
+
+  it.each<[string, Record<string, unknown>]>([
+    ['neither', { vars: BA_VARS }],
+    ['the var alone', { vars: ON.vars }],
+    ['the binding alone', { send_email: ON.send_email, vars: BA_VARS }],
+  ])('not configured (%s): no email line and no Email Sending read', async (_n, b) => {
+    const w = deployed({}, b)
+    const o = await verifyOnly(w)
+    expect(emailLines(o)).toEqual([])
+    expect(step(o, 'verify').lines).toContain(NO_EMAIL_STATEMENT)
+    expect(w.fetched.filter(isEmailSendingCall)).toEqual([])
   })
 })
