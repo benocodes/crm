@@ -12,8 +12,9 @@ export const SERVER_PACKAGE = '@vibase/server-d1'
 export const PACKAGE_JSON = 'package.json'
 /** [[DX958]] D4: the `skills` CLI the folder's `prepare` runs, at an exact version (npm 2026-12-09; bumped like any dependency). */
 export const SKILLS_VERSION = '1.10.1'
-/** [[DX958]] D4, 958.19: every install copies the skills the pinned server package ships into the folder: `.agents/skills/` (Codex and the other `.agents` agents) and `.claude/skills/` (Claude Code), and writes `skills-lock.json`. */
-export const SKILLS_PREPARE = 'skills sync -a claude-code -a codex --copy -y'
+/** [[DX958]] D4, 958.19: every install copies the skills the pinned server package ships into the folder: `.agents/skills/` (Codex and the other `.agents` agents) and `.claude/skills/` (Claude Code), and writes `skills-lock.json`.
+ * `--no-frozen-lockfile`: with `CI` set, `skills` defaults to a frozen lockfile, and a new folder has none, so init's install failed in CI (the v0.6.0 release check). */
+export const SKILLS_PREPARE = 'skills sync -a claude-code -a codex --copy -y --no-frozen-lockfile'
 /** What the folder keeps out of git: the owner's secrets, the installed packages, wrangler's local state. */
 export const GITIGNORE_LINES = ['.env', 'node_modules/', '.wrangler/']
 

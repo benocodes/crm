@@ -126,7 +126,7 @@ describe('2. a new instance’s files (D8)', () => {
       name: 'my-crm',
       private: true,
       engines: { node: '>=22' },
-      scripts: { prepare: 'skills sync -a claude-code -a codex --copy -y' },
+      scripts: { prepare: 'skills sync -a claude-code -a codex --copy -y --no-frozen-lockfile' },
       dependencies: { '@vibase/server-d1': releaseVersion(w) },
       devDependencies: { skills: '1.10.1' },
     })
@@ -242,7 +242,7 @@ describe('3. the package manager and the pin (D5)', () => {
       name: 'a',
       private: true,
       engines: { node: '>=22' },
-      scripts: { prepare: 'skills sync -a claude-code -a codex --copy -y' },
+      scripts: { prepare: 'skills sync -a claude-code -a codex --copy -y --no-frozen-lockfile' },
       dependencies: { '@vibase/server-d1': '1.2.3' },
       devDependencies: { skills: '1.10.1' },
     })
