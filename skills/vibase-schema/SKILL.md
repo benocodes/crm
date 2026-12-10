@@ -1,6 +1,6 @@
 ---
 name: vibase-schema
-description: Design and change a Vibase instance's schema file (vibase.schema.json) - extension fields on contacts, companies, deals and tasks, and custom objects of your own - and ship it with vibase-server redeploy. Covers deciding between a field, a custom object, an identity, a tag and the additional_props bag, naming, field kinds and options (required, default, unique, indexed, taggable), which changes a redeploy refuses, and checking the result with schema get. Use when asked to add a field or an object to the CRM, to model something the built-ins do not hold, or to edit vibase.schema.json.
+description: Design and change a Vibase instance's schema file (vibase.schema.json) - extension fields on contacts, companies, deals and tasks, and custom objects of your own - and ship it with vibase-server redeploy. Covers deciding between a field, a custom object, an identity, a tag and the additional_props bag, naming, object options (taggable), field kinds and options (required, default, unique, indexed), which changes a redeploy refuses, and checking the result with schema get. Use when asked to add a field or an object to the CRM, to model something the built-ins do not hold, or to edit vibase.schema.json.
 ---
 
 # Change a Vibase schema
@@ -74,6 +74,17 @@ dropped). When you add something, add it to the existing file; never write a fil
 - REST and the CLI spell an object with hyphens (`campaign-members__c`), the SDK camelCases it (`campaignMembers__c`);
   scopes, events and MCP tools keep the key as written (`campaign_members__c`).
 
+## Object options
+
+A `define` object takes `fields` and, optionally, `label`, `description` and `taggable`. Built-ins under `extend` take
+`fields` only.
+
+- **`taggable: true`** lets a record of the object go on a tag (`associations create`) and gives its list and aggregate
+  `--tag` and `--tag-id`, like contacts. Use it when people keep lists of these records. Default false; without it,
+  tagging a record of the object is refused. Turning it off hides the existing tag links and deletes nothing; turning it
+  on again shows them. The redeploy plan prints no line for it, because no table changes.
+- **`label` and `description`**: always write them. Agents read them in `schema get`.
+
 ## Field kinds and options
 
 Kinds: `text`, `integer`, `boolean`, `timestamp`, `enum` (with `values`), `reference` (with `target`: `contacts`,
@@ -85,7 +96,6 @@ Kinds: `text`, `integer`, `boolean`, `timestamp`, `enum` (with `values`), `refer
 | `default` | most records start with the same value | Not on a `timestamp` or a `reference`. Cannot be changed later. |
 | `unique` | a business key (customer number, external id) | `text` and `integer` only. On a built-in, not together with `default`. |
 | `indexed` | you filter or sort on the field often | At most 25 per object. References and unique fields are indexed already. |
-| `taggable` (object, not field) | people keep lists of these records | `define` objects only. |
 | `label`, `description` | always: agents read them in `schema get` | |
 
 How to choose:
@@ -95,15 +105,13 @@ How to choose:
   tier), not on free text.
 - **Every field but a reference can be sorted on** (`--sort due_at --order desc`); `schema get` reports each sort's and
   each filter's `indexed`.
-- **`taggable: true`** lets a record go on a tag (`associations create`) and gives the list `--tag` and `--tag-id`.
-  Turning it off hides the links and deletes nothing.
 - Use an `enum` over `text` when the values are a closed set: agents read the values in `schema get`.
 - `extend.contacts` cannot reference contacts: relate two people with an association.
 
 ## Changing an existing schema
 
 Safe: adding objects and optional fields, adding enum values, adding or removing `indexed` (removing drops the index and
-keeps the data), turning `taggable` on or off, editing labels and descriptions, removing a field (archived; it still
+keeps the data), turning an object's `taggable` on or off, editing labels and descriptions, removing a field (archived; it still
 counts towards the table's column limit).
 
 Refused by the plan, with nothing changed: changing a field's kind or a reference's target, making a field required or
@@ -125,7 +133,7 @@ command refuses: do not look for one; ask the person to run it. Commit the file 
 
 After the deploy:
 
-1. `vibase schema get` shows the new fields and objects, their filters and sorts with `indexed`, and `taggable`.
+1. `vibase schema get` shows the new fields and objects, their filters and sorts with `indexed`, and each table's `taggable`.
 2. An owner grants agents the new objects' scopes (`projects__c:read`, `projects__c:write`): a new object starts with
    no agent access.
 3. An app on `@vibase/sdk` regenerates its types (`vibase gen types`): https://docs.vibase.ai/guides/sdk.md.
