@@ -9098,6 +9098,8 @@ export interface operations {
                             label: string;
                             description: string | null;
                             associable: boolean;
+                            /** @description True when a record of the table can be put on a tag (an association from a tag) and its list filters by tag_id and tag: the five built-ins that take tags and every custom object declaring taggable. False for any other table and for an archived custom table. */
+                            taggable: boolean;
                             resource: {
                                 name: string;
                                 /** @enum {string} */

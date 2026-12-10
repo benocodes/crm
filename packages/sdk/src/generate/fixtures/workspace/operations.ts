@@ -5061,7 +5061,9 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "updated_at": "query",
       "name": "query",
       "budget": "query",
-      "stage": "query"
+      "stage": "query",
+      "sort": "query",
+      "order": "query"
     },
     "body": false,
     "output": "json",
@@ -5366,7 +5368,9 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "created_at": "query",
       "updated_at": "query",
       "title": "query",
-      "length_seconds": "query"
+      "length_seconds": "query",
+      "sort": "query",
+      "order": "query"
     },
     "body": false,
     "output": "json",
