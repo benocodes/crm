@@ -1,5 +1,13 @@
 # @vibase/cli
 
+## 0.6.0
+
+### Minor Changes
+
+- d4364b4: `vibase` run inside an instance folder (a folder with a `vibase.json`, or below one) now talks to that folder's instance with no `--server`, under the machine's login for it: `--server`, `VIBASE_SERVER` and an explicit profile still win, and the folder beats the default profile. `vibase login` and `vibase logout` there act on that instance, and a `vibase.json` that is invalid or not set up yet is refused with its path. Nothing is written into the folder.
+- bbbf760: `vibase instance …` still only says where the instance commands went, now in commands the server package accepts: `npx @vibase/server-d1@<version> init` in an empty folder, then `npx vibase-server <command>` in that folder.
+- 5fbc02f: In an instance folder, with the server taken from the folder, the warning after an owner's device login names the folder (commands run there, an agent's included, act as the owner) instead of telling the owner to give the agent its own identity first; the routes below it, stdout and the exit code are unchanged. With `--server`, `VIBASE_SERVER` or outside a folder the warning is as before.
+
 ## 0.5.0
 
 No changes in this release.
