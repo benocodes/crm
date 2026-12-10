@@ -7,7 +7,11 @@ export const NO_EMAIL_STATEMENT =
 
 /** [[DX968]] D6: what the instance folder adds under that statement. The source front-end has no `vibase.json`, so it does not print it. */
 export const TURN_ON_EMAIL_LINE =
-  'to send invitations and password resets by email, set transactional_email.from in vibase.json and run vibase-server redeploy (https://docs.vibase.ai/deployment/sign-in-and-email/)'
+  'to send invitations and password resets by email, set transactional_email.from in vibase.json and run vibase-server redeploy (https://docs.vibase.ai/deployment/sign-in-and-email/#transactional-email)'
+
+/** [[DX968]] D10: the same for a Deploy-button instance, which has no folder yet: the installer's closing output. The template's README says it too. */
+export const buttonTurnOnEmailLine = (worker: string): string =>
+  `email is off; to turn it on, attach a folder (\`npx @vibase/server-d1 init --worker ${worker}\`), set transactional_email.from in vibase.json and run \`npx vibase-server redeploy\``
 
 export const DISCOVERY_BOUND_MS = 300_000
 export const DISCOVERY_INTERVAL_MS = 10_000
@@ -156,6 +160,8 @@ export interface NextStepsInput {
   /** Discovery's `sign_in_methods` contains `google`. */
   google: boolean
   emailConfigured: boolean
+  /** With email configured: the readiness line for its sender ([[DX968]] D8), where the no-email statement would be. */
+  emailLine?: string
   /** The line that follows the no-email statement, from a front-end that can say how to turn email on ([[DX968]] D6). */
   turnOnEmail?: string
   /** Today's operator-key hint lines, unchanged. */
@@ -170,7 +176,11 @@ export function betterAuthNextSteps(i: NextStepsInput): string[] {
     `vibase login --server ${i.url}`,
     `MCP: ${i.url}/mcp`,
     ...(i.google ? [`manual add the redirect URI ${i.url}/auth/callback/google to the Google OAuth client`] : []),
-    ...(i.emailConfigured ? [] : [NO_EMAIL_STATEMENT, ...(i.turnOnEmail ? [i.turnOnEmail] : [])]),
+    ...(i.emailConfigured
+      ? i.emailLine
+        ? [i.emailLine]
+        : []
+      : [NO_EMAIL_STATEMENT, ...(i.turnOnEmail ? [i.turnOnEmail] : [])]),
     ...i.hint,
   ]
 }

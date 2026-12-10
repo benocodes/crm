@@ -73,6 +73,7 @@ import {
   TURN_ON_EMAIL_LINE,
   type OwnerInvitation,
 } from '../setup/verify-better-auth.js'
+import { checkEmailReadiness, emailLine } from '../setup/email-readiness.js'
 import type { Overrides } from './overrides.js'
 import type { InstanceDeps, InstanceSettings, RunResult, TransactionalEmail } from './types.js'
 
@@ -1142,7 +1143,10 @@ const verifyStep: Step = async (ctx) => {
     ? `agents use the operator key in ${ctx.secretsPath} (${ctx.opts.keyEnv}) as a Bearer token`
     : 'no operator key was created in this run; create agents and keys through agents.create and api_keys.create on /meta/v1'
   if (ctx.opts.auth === 'better-auth') {
-    // [[DX968]] D6: email is on exactly when the record holds a sender; off, the folder says how to turn it on.
+    // [[DX968]] D6, D8: email is on exactly when the record holds a sender, and then the line says whether its domain can send (a read, never a failure); off, the folder says how to turn it on.
+    const from = ctx.current!.transactional_email?.from
+    const readiness =
+      from === undefined ? undefined : emailLine(from, await checkEmailReadiness(ctx.creds, from, ctx.deps.fetch))
     return result(
       'verify',
       'ok',
@@ -1151,7 +1155,8 @@ const verifyStep: Step = async (ctx) => {
         url,
         claimLink: ctx.ownerLinkIssued === true,
         google: signInMethods.includes('google') || (!reached && ctx.betterAuth?.google !== undefined),
-        emailConfigured: ctx.current!.transactional_email !== undefined,
+        emailConfigured: from !== undefined,
+        emailLine: readiness,
         turnOnEmail: TURN_ON_EMAIL_LINE,
         hint: [hint],
       }),

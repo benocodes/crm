@@ -75,6 +75,7 @@ import {
   waitLine,
   type OwnerInvitation,
 } from './verify-better-auth.js'
+import { checkEmailReadiness, emailLine } from './email-readiness.js'
 
 const EXPECTED = MIGRATIONS.map((m) => m.name)
 const CONTROL_EXPECTED = CONTROL_MIGRATIONS.map((m) => m.name)
@@ -976,6 +977,12 @@ const verify: Step = async (ctx) => {
     const root = parse(ctx.deps.readConfigText(), [], { allowTrailingComma: true }) as
       | { env?: Record<string, Parameters<typeof emailConfigured>[0]> }
       | undefined
+    const block = root?.env?.[ctx.opts.env]
+    const configured = emailConfigured(block)
+    // [[DX968]] D8: with email configured, whether its sender's domain can send. `emailConfigured` has checked that the var is a non-empty string.
+    const from = configured ? String(block!.vars!.AUTH_EMAIL_FROM).trim().toLowerCase() : undefined
+    const readiness =
+      from === undefined ? undefined : emailLine(from, await checkEmailReadiness(ctx.creds, from, ctx.deps.fetch))
     return result(
       'verify',
       'ok',
@@ -984,7 +991,8 @@ const verify: Step = async (ctx) => {
         url: `https://${ctx.opts.apiHost}`,
         claimLink: ctx.ownerLinkIssued === true,
         google: signInMethods.includes('google'),
-        emailConfigured: emailConfigured(root?.env?.[ctx.opts.env]),
+        emailConfigured: configured,
+        emailLine: readiness,
         hint,
       }),
     )

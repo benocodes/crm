@@ -1,6 +1,7 @@
 // `vibase-server button-install [--config <path>] [--dry-run]` ([[OPS241]] D1 to D9): the Deploy to Cloudflare button's installer. It reads the button's clone and the account, builds `setup`'s settings
 // record in memory, runs the install-only guard and either refuses (exit 2, nothing written), prints its plan (`--dry-run`) or runs the steps ([[OPS783]]): migrate, bootstrap, deploy, secrets, verify, each resumable.
 // Credentials come only from the environment, nothing is asked and no file is written (the generated config of a read is deleted after it). Output holds names and outcomes only, never a secret value.
+import { buttonTurnOnEmailLine } from '../setup/verify-better-auth.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -366,6 +367,8 @@ export async function runButtonInstall(argv: string[], deps: InstanceDeps): Prom
   }
   const host = p.record.api_host
   say(`${PROGRAM}: done`)
+  // [[DX968]] D10: the button installs without email. Before the endings below, so the claim address stays the last line.
+  say(buttonTurnOnEmailLine(p.record.worker))
   if (run.claimable === true) {
     // The address alone on the last line: a person reading a build log has to find it and know what it is for.
     say('Vibase is installed. One step is left: open this address and create your owner account.')

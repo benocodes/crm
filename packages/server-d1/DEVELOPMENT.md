@@ -151,7 +151,8 @@ invitation exists). Both `AUTH_GOOGLE_CLIENT_ID` and `AUTH_GOOGLE_CLIENT_SECRET`
 program can do. Verify checks that `/.well-known/vibase` reports `better-auth` with the issuer `<PUBLIC_BASE_URL>/auth` and that
 `/.well-known/oauth-authorization-server/auth` names it too (a 5xx is retried inside the 300 s bound, a wrong answer fails at
 once), then prints the next steps (the claim line only in the run that issued the link, `vibase login --server <url>`,
-`<url>/mcp`). Email is not configured by setup, and setup says so:
+`<url>/mcp`). Email is not configured by setup: with the `send_email` binding `EMAIL` and `AUTH_EMAIL_FROM` already in the env block, verify says whether the sender's
+domain can send; without them setup says so:
 
 > Email is not configured: there is no self-service password reset. A member who forgets their password gets a reset link from an owner; an owner gets one from `vibase-server owner-reset` (needs this instance's Cloudflare credentials). Invitation links are printed for you to send.
 
