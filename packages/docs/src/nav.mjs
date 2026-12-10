@@ -59,6 +59,7 @@ export const sections = [
     items: [
       { label: 'workers.dev and custom domains', slug: 'deployment/domains' },
       { label: 'Google sign-in and email', slug: 'deployment/sign-in-and-email' },
+      { label: 'Send invitations and password resets by email', slug: 'deployment/transactional-email' },
       { label: 'Recover the owner', slug: 'deployment/recover-owner' },
       { label: 'Attach an existing instance', slug: 'deployment/attach' },
       { label: 'Set up without init, or in CI', slug: 'deployment/manual-setup' },

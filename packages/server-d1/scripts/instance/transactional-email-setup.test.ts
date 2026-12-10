@@ -13,7 +13,7 @@ import { cleanup, SECRETS_TEXT } from './test-kit.js'
 const FROM = 'invites@example.com'
 const OWNER = 'owner@example.com'
 const TURN_ON =
-  'to send invitations and password resets by email, set transactional_email.from in vibase.json and run vibase-server redeploy (https://docs.vibase.ai/deployment/sign-in-and-email/#transactional-email)'
+  'to send invitations and password resets by email, set transactional_email.from in vibase.json and run vibase-server redeploy (https://docs.vibase.ai/deployment/transactional-email/)'
 
 let pair: WorkerPair
 beforeAll(async () => {
