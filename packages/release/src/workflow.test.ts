@@ -132,7 +132,10 @@ export function versionWorkflowProblems(src: string): string[] {
     jobs?: Record<string, Job>
   }
   const on = wf.on ?? {}
-  if (Object.keys(on).join() !== 'workflow_dispatch' || (on.workflow_dispatch != null && Object.keys(on.workflow_dispatch).length))
+  if (
+    Object.keys(on).join() !== 'workflow_dispatch' ||
+    (on.workflow_dispatch != null && Object.keys(on.workflow_dispatch).length)
+  )
     out.push(`version.yml must trigger on workflow_dispatch only (run by hand), found ${JSON.stringify(on)}`)
   const jobs = Object.values(wf.jobs ?? {})
   if (jobs.length !== 1) out.push(`version.yml has ${jobs.length} jobs, expected 1`)
