@@ -70,10 +70,11 @@ import {
   betterAuthNextSteps,
   checkBetterAuthIssuer,
   secretsKeptSentence,
+  TURN_ON_EMAIL_LINE,
   type OwnerInvitation,
 } from '../setup/verify-better-auth.js'
 import type { Overrides } from './overrides.js'
-import type { InstanceDeps, InstanceSettings, RunResult } from './types.js'
+import type { InstanceDeps, InstanceSettings, RunResult, TransactionalEmail } from './types.js'
 
 export interface SetupCtx extends ClerkCtx {
   opts: SetupOptions
@@ -92,6 +93,8 @@ export interface SetupCtx extends ClerkCtx {
   driftWrite?: Overrides
   /** [[OPS501]] D4: the settings file on disk was written by `init`; `config:write` replaces it with the full record. */
   initWritten?: boolean
+  /** [[DX968]] D3: the sender that init-written file holds, for the record `config:write` creates. A full record keeps its own. */
+  initEmail?: TransactionalEmail
   secretsPath: string
   /** The settings file as it was read, `null` when there is none yet. */
   existing: InstanceSettings | null
@@ -192,6 +195,7 @@ export function desiredSettings(ctx: SetupCtx): InstanceSettings {
     workflow: { name: ctx.existing?.workflow.name ?? workflowName(opts.env) },
     jobs_workflow: { name: ctx.existing?.jobs_workflow?.name ?? jobsWorkflowName(opts.env) },
     vars: block.vars as Record<string, string>,
+    ...(ctx.initEmail ? { transactional_email: ctx.initEmail } : {}),
   }
 }
 
@@ -1138,7 +1142,7 @@ const verifyStep: Step = async (ctx) => {
     ? `agents use the operator key in ${ctx.secretsPath} (${ctx.opts.keyEnv}) as a Bearer token`
     : 'no operator key was created in this run; create agents and keys through agents.create and api_keys.create on /meta/v1'
   if (ctx.opts.auth === 'better-auth') {
-    // The settings file holds variables only, never a `send_email` binding, so email is never recorded here and the statement always prints (OPS306 D5).
+    // [[DX968]] D6: email is on exactly when the record holds a sender; off, the folder says how to turn it on.
     return result(
       'verify',
       'ok',
@@ -1147,7 +1151,8 @@ const verifyStep: Step = async (ctx) => {
         url,
         claimLink: ctx.ownerLinkIssued === true,
         google: signInMethods.includes('google') || (!reached && ctx.betterAuth?.google !== undefined),
-        emailConfigured: false,
+        emailConfigured: ctx.current!.transactional_email !== undefined,
+        turnOnEmail: TURN_ON_EMAIL_LINE,
         hint: [hint],
       }),
     )

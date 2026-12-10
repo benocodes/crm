@@ -33,6 +33,8 @@ export function generateConfig(
     }
   const workflow = found('GMAIL_SYNC', 'GmailSyncWorkflow')
   const jobs = found('JOBS', 'JobWorkflow')
+  // [[DX968]] D3: the binding and the sender var only make sense together, so the one key makes both, or neither.
+  const email = settings.transactional_email
   return {
     ...top,
     // [[OPS927]] D4: Workers Logs on by default; an `observability` override replaces it whole (D3).
@@ -76,7 +78,8 @@ export function generateConfig(
       },
     ],
     triggers: { crons: settings.crons ?? top.triggers?.crons ?? [] },
-    vars: settings.vars,
+    ...(email ? { send_email: [{ name: 'EMAIL' }] } : {}),
+    vars: email ? { ...settings.vars, AUTH_EMAIL_FROM: email.from } : settings.vars,
     // [[CORE315]] D27: the schema file is a Text module staged beside the Worker; `--no-bundle` attaches it by this rule.
     rules: [{ type: 'Text', globs: [SCHEMA_FILE_MODULE], fallthrough: true }],
     // [[OPS927]] D3: the user's overridable keys, last, each replacing the generated value whole.

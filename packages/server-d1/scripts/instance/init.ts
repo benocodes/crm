@@ -15,7 +15,7 @@ import { getPkgManager } from './package-manager.js'
 import { createSecretsFile } from './secrets-file.js'
 import { EMPTY_SCHEMA_FILE } from './schema-file.js'
 import { parseArgs } from 'node:util'
-import { CALLBACK_PATH, isValidPushVar } from '@vibase/api'
+import { CALLBACK_PATH, isValidPushVar, normaliseInvitationEmail } from '@vibase/api'
 import {
   apiHostProblem,
   authProblem,
@@ -32,7 +32,7 @@ import { createFileExclusive, initSettingsText, SETTINGS_FILE } from './settings
 import { InstanceRefusal, isRefusal, type InstanceDeps } from './types.js'
 
 export const USAGE =
-  'usage: vibase-server init [--env <name>] [--api-host <host> | --workers-dev] [--owner-email <email>] [--auth better-auth|clerk|none] [--email gmail|none] [--gcp-project <id>] [--package <spec>] [--secrets-file <path>] [--yes]  |  init --from <env> [--package <spec>] [--yes]  |  init --worker <name> [--env <name>] [--schema <path>] [--package <spec>] [--secrets-file <path>] [--dry-run] [--yes]'
+  'usage: vibase-server init [--env <name>] [--api-host <host> | --workers-dev] [--owner-email <email>] [--auth better-auth|clerk|none] [--transactional-email-from <address>] [--email gmail|none] [--gcp-project <id>] [--package <spec>] [--secrets-file <path>] [--yes]  |  init --from <env> [--package <spec>] [--yes]  |  init --worker <name> [--env <name>] [--schema <path>] [--package <spec>] [--secrets-file <path>] [--dry-run] [--yes]'
 
 export interface InitInputs {
   env: string
@@ -43,6 +43,8 @@ export interface InitInputs {
   gmail: boolean
   gcpProject?: string
 }
+
+const SENDER_FLAG = 'transactional-email-from'
 
 /** `--email`: a comma-separated list of `gmail`, or `none`. */
 function emailProvidersProblem(v: string): { gmail: boolean } | string {
@@ -162,6 +164,7 @@ async function init(argv: string[], deps: InstanceDeps): Promise<number> {
         'workers-dev': { type: 'boolean' },
         'owner-email': { type: 'string' },
         auth: { type: 'string' },
+        [SENDER_FLAG]: { type: 'string' },
         email: { type: 'string' },
         'gcp-project': { type: 'string' },
         from: { type: 'string' },
@@ -187,6 +190,7 @@ async function init(argv: string[], deps: InstanceDeps): Promise<number> {
     'workers-dev',
     'owner-email',
     'auth',
+    SENDER_FLAG,
     'email',
     'gcp-project',
     'from',
@@ -211,6 +215,11 @@ async function init(argv: string[], deps: InstanceDeps): Promise<number> {
   if (conflicts.length > 0)
     throw new InstanceRefusal(
       `${deps.cwd} is not empty (${conflicts.join(', ')}): run init in an empty folder (a new instance or --from), or in an instance folder to set this machine up; nothing was written`,
+    )
+  // [[DX968]] D4: an existing instance's sender comes from its source (D5), and is changed in the file.
+  if (flag(SENDER_FLAG) !== undefined && (flag('from') !== undefined || flag('worker') !== undefined))
+    throw new InstanceRefusal(
+      `--${SENDER_FLAG} is for a new instance only: run without it, then edit ${SETTINGS_FILE} (transactional_email.from); ${USAGE}`,
     )
   if (flag('from') !== undefined) {
     const others = MODE_FLAGS.filter((k) => k !== 'from' && k !== 'package' && v[k] !== undefined)
@@ -334,6 +343,27 @@ async function init(argv: string[], deps: InstanceDeps): Promise<number> {
   if (auth === ABORTED) return bail()
   if (ownerEmail === undefined && auth !== 'none')
     throw new InstanceRefusal(`--owner-email is required with --auth ${auth} (the first owner is invited); ${USAGE}`)
+  // [[DX968]] D4: one optional question, on Better Auth only, once the auth choice is known; blank (or no terminal and no flag) leaves email off.
+  if (auth !== 'better-auth' && flag(SENDER_FLAG) !== undefined)
+    throw new InstanceRefusal(
+      `--${SENDER_FLAG} only applies with --auth better-auth: transactional email is sent by Better Auth sign-in; on Clerk, Clerk sends its own mail`,
+    )
+  const sender =
+    auth === 'better-auth'
+      ? await input<string | undefined>({
+          flag: SENDER_FLAG,
+          prompt:
+            'Sender address for invitations and password resets (blank: email off; the domain must be onboarded in Cloudflare Email Service): ',
+          judge: (x) => {
+            const from = normaliseInvitationEmail(x)
+            return from === null
+              ? { problem: `--${SENDER_FLAG} must be a bare email address such as invites@example.com` }
+              : { ok: from }
+          },
+          optional: true,
+        })
+      : undefined
+  if (sender === ABORTED) return bail()
   const mail = await input<{ gmail: boolean }>({
     flag: 'email',
     prompt: 'email providers (gmail, none) [gmail]: ',
@@ -351,6 +381,7 @@ async function init(argv: string[], deps: InstanceDeps): Promise<number> {
     if (!isValidPushVar('GMAIL_TOPIC_NAME', probe))
       throw new InstanceRefusal(`--gcp-project ${gcpProject}: not a Google Cloud project id`)
   }
+  const transactional_email = sender === undefined ? undefined : { from: sender }
   const inputs: InitInputs = { env, apiHost, ownerEmail, auth, gmail: mail.gmail, gcpProject }
 
   // Every refusal runs before the summary and the question.
@@ -371,7 +402,7 @@ async function init(argv: string[], deps: InstanceDeps): Promise<number> {
   for (const f of agentFiles) deps.out(`init: will write ${f}`)
   deps.out(`init: will install with ${pm}`)
   deps.out(
-    `  env ${env}, api host ${apiHost ?? '(workers.dev, derived at setup)'}, owner email ${ownerEmail ?? '(none)'}, auth ${auth}, email ${mail.gmail ? 'gmail' : 'none'}`,
+    `  env ${env}, api host ${apiHost ?? '(workers.dev, derived at setup)'}, owner email ${ownerEmail ?? '(none)'}, auth ${auth}, email ${mail.gmail ? 'gmail' : 'none'}${sender === undefined ? '' : `, transactional email ${sender}`}`,
   )
   if (!(await confirmProceed(deps, v.yes === true))) {
     deps.out(ABORT_LINE)
@@ -388,8 +419,8 @@ async function init(argv: string[], deps: InstanceDeps): Promise<number> {
       settingsPath,
       initSettingsText(
         apiHost === null
-          ? { env, workers_dev: true, auth, owner_email: ownerEmail }
-          : { env, api_host: apiHost, auth, owner_email: ownerEmail },
+          ? { env, workers_dev: true, auth, owner_email: ownerEmail, transactional_email }
+          : { env, api_host: apiHost, auth, owner_email: ownerEmail, transactional_email },
       ),
     )
     undo.push(() => fs.rmSync(settingsPath, { force: true }))

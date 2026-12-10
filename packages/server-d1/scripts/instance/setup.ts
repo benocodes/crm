@@ -166,6 +166,9 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
       folderDir: folder.dir,
       overrides: folderConfig.overrides,
       initWritten,
+      ...(onDisk.kind === 'init' && onDisk.init.transactional_email
+        ? { initEmail: onDisk.init.transactional_email }
+        : {}),
       secretsPath,
       existing,
       current: existing ?? undefined,

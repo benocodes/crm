@@ -14,13 +14,15 @@ export class CfApiError extends Error {
   }
 }
 
-/** The Worker as its settings show it: its plain-text bindings, the names of its secrets, and what its D1, R2 and Workflow bindings point at, by binding name. */
+/** The Worker as its settings show it: its plain-text bindings, the names of its secrets and email bindings, and what its D1, R2 and Workflow bindings point at, by binding name. */
 export interface WorkerSettings {
   plain: Record<string, string>
   secrets: string[]
   d1: Record<string, string>
   r2: Record<string, string>
   workflows: Record<string, string>
+  /** [[DX968]] D5: the names of its `send_email` bindings. */
+  sendEmail: string[]
   /** [[OPS960]] D8: the non-binding settings the drift rule compares, normalised (see `normaliseSetting`): a field the API fills with its own default is absent. */
   config: LiveConfig
 }
@@ -104,7 +106,7 @@ export async function readWorkerSettings(
   if (hasCode(body, 10007)) return null
   if (status !== 200 || body?.success === false) throw new CfApiError('Worker settings', status)
   const bindings: Record<string, unknown>[] = body?.result?.bindings ?? []
-  const out: WorkerSettings = { plain: {}, secrets: [], d1: {}, r2: {}, workflows: {}, config: {} }
+  const out: WorkerSettings = { plain: {}, secrets: [], d1: {}, r2: {}, workflows: {}, sendEmail: [], config: {} }
   const result = (body?.result ?? {}) as Record<string, unknown>
   for (const k of LIVE_CONFIG_KEYS) {
     const v = normaliseSetting(k, result[k])
@@ -115,6 +117,7 @@ export async function readWorkerSettings(
     if (typeof name !== 'string') continue
     if (b.type === 'plain_text' && typeof b.text === 'string') out.plain[name] = b.text
     if (b.type === 'secret_text') out.secrets.push(name)
+    if (b.type === 'send_email') out.sendEmail.push(name)
     // A D1 binding's id: `database_id`, or the older `id` it replaced.
     const target = (map: Record<string, string>, v: unknown) => {
       if (typeof v === 'string' && v !== '') map[name] = v

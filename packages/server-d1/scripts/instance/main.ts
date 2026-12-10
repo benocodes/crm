@@ -23,9 +23,9 @@ import { InstanceRefusal, type InstanceDeps, type RunResult } from './types.js'
 export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this server package deploys
 
   vibase-server init [--env <name>] [--api-host <host> | --workers-dev] [--owner-email <email>] [--auth better-auth|clerk|none] [--email gmail|none]
-                     [--gcp-project <id>] [--package <spec>] [--secrets-file <path>] [--yes]
+                     [--transactional-email-from <address>] [--gcp-project <id>] [--package <spec>] [--secrets-file <path>] [--yes]
       Run in an empty folder (a .git, README.md or LICENSE is fine; anything else is refused, nothing written). Writes a new instance's vibase.json and an empty vibase.schema.json, .gitignore and a package.json pinning this
-      version, installs it, and writes the machine secrets file (mode 600, never overwritten): generated secrets in, an empty line for each value you supply; setup then reads host, provider and owner email from vibase.json. Local only.
+      version, installs it, and writes the machine secrets file (mode 600, never overwritten): generated secrets in, an empty line for each value you supply; setup then reads host, provider and owner email from vibase.json. Local only. --transactional-email-from (better-auth) sends invitations and password resets; else email is off.
       Asks on a terminal for what the flags leave out, then \`proceed? [Y/n]\` (--yes skips it); with no terminal it needs --env, --api-host (or --workers-dev) and --owner-email (not with --auth none). Exit 0: written, or declined; 2: refused; 3: install failed.
 
   vibase-server init --from <env> [--package <spec>] [--yes]

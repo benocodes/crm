@@ -11,6 +11,7 @@ import { EXIT_DONE, EXIT_FAILED, installFolder, nextLines, pinFor } from './init
 import { getPkgManager } from './package-manager.js'
 import { dirname, join } from 'node:path'
 import { parse } from 'jsonc-parser'
+import { normaliseInvitationEmail } from '@vibase/api'
 import { readRelease, type ReleaseManifest } from '../../../release/src/manifest.js'
 import { envNameProblem } from '../setup/args.js'
 import { CONTROL_MARKER_SQL, MARKER_SQL, parseControlMarkerOutput, parseMarkerOutput } from '../setup/commands.js'
@@ -122,6 +123,8 @@ interface Found {
   record: Omit<InstanceSettings, 'env'>
   secretNames: string[]
   crons: string[]
+  /** [[DX968]] D5: the live Worker has some email configuration that is not recorded, so the next deploy removes it. */
+  emailIncomplete: boolean
 }
 
 /** D5: what makes a Worker a Vibase one, as the names it lacks. */
@@ -133,6 +136,18 @@ const missingBindings = (w: WorkerSettings): string[] =>
     ['GMAIL_SYNC (workflow)', w.workflows.GMAIL_SYNC],
     ['VERSION (var)', w.plain.VERSION],
   ].flatMap(([name, value]) => (value ? [] : [name!]))
+
+/**
+ * [[DX968]] D5: the sender the live Worker really sends with: the `EMAIL` binding and a valid `AUTH_EMAIL_FROM`, on Better Auth (the only provider the settings accept one for). A blank var counts as unset,
+ * as the Worker reads it. `incomplete`: something is there, and it is not that.
+ */
+function liveSender(w: WorkerSettings): { from: string } | 'none' | 'incomplete' {
+  const binding = w.sendEmail.includes('EMAIL')
+  const raw = (w.plain.AUTH_EMAIL_FROM ?? '').trim()
+  if (!binding && raw === '') return 'none'
+  const from = normaliseInvitationEmail(raw)
+  return binding && from !== null && w.plain.AUTH_PROVIDER === 'better-auth' ? { from } : 'incomplete'
+}
 
 /** D3 "Host": `PUBLIC_BASE_URL`'s host must be one of the Worker's hosts; without it there must be exactly one. */
 function chooseHost(publicBaseUrl: string | undefined, candidates: string[]): string {
@@ -179,9 +194,13 @@ async function readWorker(worker: string, creds: Credentials, secrets: Secrets, 
       `${worker} has zone routes (${routes.join(', ')}): the CLI deploys custom domains only, so its next deploy would remove them; replace them with a custom domain first`,
     )
   // `VERSION` and `COMMIT` are stamped by every deploy; a recorded blank would read as a mismatch to `config:write`.
+  // `AUTH_EMAIL_FROM` is never a recorded var ([[DX968]] D2, D5): a sender is recorded as `transactional_email`.
   const vars = Object.fromEntries(
-    Object.entries(live.plain).filter(([k, v]) => k !== 'VERSION' && k !== 'COMMIT' && v.trim() !== ''),
+    Object.entries(live.plain).filter(
+      ([k, v]) => k !== 'VERSION' && k !== 'COMMIT' && k !== 'AUTH_EMAIL_FROM' && v.trim() !== '',
+    ),
   )
+  const sender = liveSender(live)
   const api_host = chooseHost(vars.PUBLIC_BASE_URL, candidates)
   const crons = await cf(SCRIPTS, secrets, () => readSchedules(creds, worker, f))
   return {
@@ -196,9 +215,11 @@ async function readWorker(worker: string, creds: Credentials, secrets: Secrets, 
       // [[CORE931]] P2: read from the live Worker's bindings when it has the JOBS Workflow; `recordOf` derives it when it has not.
       ...(live.workflows.JOBS ? { jobs_workflow: { name: live.workflows.JOBS } } : {}),
       vars,
+      ...(typeof sender === 'object' ? { transactional_email: sender } : {}),
     },
     secretNames: [...live.secrets].sort(),
     crons,
+    emailIncomplete: sender === 'incomplete',
   }
 }
 
@@ -402,13 +423,22 @@ async function initWorker(flags: WorkerFlags, deps: InstanceDeps): Promise<numbe
   deps.out(`env: ${env} (${how})`)
   deps.out(`auth_provider: ${marker.authProvider}`)
   deps.out(`vars: ${names(Object.keys(record.vars).sort())}`)
+  if (record.transactional_email) deps.out(`transactional email: ${record.transactional_email.from}`)
   deps.out(`secrets on the Worker: ${names(found.secretNames)}`)
   deps.out(
     `live: version ${health.version}, commit ${health.commit ?? 'none'}; package: vibase-server/${manifest.version} (${manifest.commit})`,
   )
   deps.out(`migrations: ${health.migrations}`)
   deps.out(liveSchemaFileLine(health.schemaFile))
-  for (const note of [newerNote(health.version, manifest), schemaNote, cronNote(found.crons, deps.packageDir)])
+  const emailNote = found.emailIncomplete
+    ? "the live Worker's email configuration is incomplete (Vibase sends with Better Auth, an EMAIL send_email binding and a bare address in AUTH_EMAIL_FROM): none is recorded, and the next deploy removes it"
+    : null
+  for (const note of [
+    newerNote(health.version, manifest),
+    schemaNote,
+    cronNote(found.crons, deps.packageDir),
+    emailNote,
+  ])
     if (note !== null) deps.out(`note: ${note}`)
   deps.out(
     'repo_notice: recorded; the first upgrade or redeploy that passes prints a one-time note about a connected Git repository',

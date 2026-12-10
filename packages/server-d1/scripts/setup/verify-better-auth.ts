@@ -5,6 +5,10 @@
 export const NO_EMAIL_STATEMENT =
   "Email is not configured: there is no self-service password reset. A member who forgets their password gets a reset link from an owner; an owner gets one from `vibase-server owner-reset` (needs this instance's Cloudflare credentials). Invitation links are printed for you to send."
 
+/** [[DX968]] D6: what the instance folder adds under that statement. The source front-end has no `vibase.json`, so it does not print it. */
+export const TURN_ON_EMAIL_LINE =
+  'to send invitations and password resets by email, set transactional_email.from in vibase.json and run vibase-server redeploy (https://docs.vibase.ai/deployment/sign-in-and-email/)'
+
 export const DISCOVERY_BOUND_MS = 300_000
 export const DISCOVERY_INTERVAL_MS = 10_000
 
@@ -134,7 +138,7 @@ export async function checkBetterAuthIssuer(base: string, r: DiscoveryReads): Pr
 
 /**
  * [[OPS249]] D5: email is configured when the record holds the `send_email` binding named `EMAIL` and a non-empty `AUTH_EMAIL_FROM`; one without the other is not. `block` is the env block of
- * wrangler.jsonc (`setup:remote`); `vibase-server`'s settings file cannot hold a binding, so it never calls this and always prints the statement.
+ * wrangler.jsonc (`setup:remote`); `vibase-server` reads its settings file's `transactional_email` instead ([[DX968]] D6).
  */
 export function emailConfigured(block: { send_email?: unknown; vars?: Record<string, unknown> } | undefined): boolean {
   const binding =
@@ -152,6 +156,8 @@ export interface NextStepsInput {
   /** Discovery's `sign_in_methods` contains `google`. */
   google: boolean
   emailConfigured: boolean
+  /** The line that follows the no-email statement, from a front-end that can say how to turn email on ([[DX968]] D6). */
+  turnOnEmail?: string
   /** Today's operator-key hint lines, unchanged. */
   hint: string[]
 }
@@ -164,7 +170,7 @@ export function betterAuthNextSteps(i: NextStepsInput): string[] {
     `vibase login --server ${i.url}`,
     `MCP: ${i.url}/mcp`,
     ...(i.google ? [`manual add the redirect URI ${i.url}/auth/callback/google to the Google OAuth client`] : []),
-    ...(i.emailConfigured ? [] : [NO_EMAIL_STATEMENT]),
+    ...(i.emailConfigured ? [] : [NO_EMAIL_STATEMENT, ...(i.turnOnEmail ? [i.turnOnEmail] : [])]),
     ...i.hint,
   ]
 }
