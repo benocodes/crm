@@ -14,7 +14,7 @@ https://docs.vibase.ai/concepts/operations.md, https://docs.vibase.ai/concepts/p
 1. `me get`: who you are and which scopes you hold. Only what you may do is offered; a refusal names the missing scope.
 2. `schema get`: this workspace's real tables, columns, relationships, operators per field and which fields can be
    aggregated. This instance may have **custom objects** (`projects__c`) and **custom fields** (`referral_source__c`) that no
-   documentation lists. Never assume the field set; read it.
+   documentation lists. Never assume the field set; read it. To add a field or an object, use the `vibase-schema` skill.
 
 ## Rules of good CRM work
 
@@ -51,7 +51,8 @@ vibase deals aggregate --group-by stage_id,currency --sum amount_minor
 ```
 
 Summing across currencies is refused; group by `currency` or filter to one. Lists page with `after=<next_cursor>`; the CLI's
-`--all` follows it. Use `sort` and `order` for ordering.
+`--all` follows it. Order with `--sort <field> --order asc|desc`; `__c` fields sort too. `schema get` marks each filter and
+sort `indexed`: on a large list, narrow and order by indexed ones, since the others read every row.
 
 ## Acting within authority
 
@@ -72,7 +73,7 @@ interactions Vibase records.
 ### 1. Declare the objects
 
 This is a whole schema file. If the instance already has one, add the two keys to its `define`: a file that leaves an
-object out stops serving it.
+object out stops serving it. The `vibase-schema` skill covers the file, its options and the redeploy.
 
 ```json
 {
@@ -93,12 +94,13 @@ object out stops serving it.
         "contact": { "kind": "reference", "target": "contacts" },
         "company": { "kind": "reference", "target": "companies" },
         "angle": { "kind": "text" },
-        "next_touch_at": { "kind": "timestamp" },
+        "next_touch_at": { "kind": "timestamp", "indexed": true },
         "stage": {
           "kind": "enum",
           "values": ["queued", "researched", "contacted", "accepted", "replied", "engaged", "closed"],
           "required": true,
-          "default": "queued"
+          "default": "queued",
+          "indexed": true
         }
       }
     }

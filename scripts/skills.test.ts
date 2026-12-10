@@ -37,6 +37,7 @@ describe('public skills', () => {
         'vibase-crm',
         'vibase-build-app',
         'vibase-deploy',
+        'vibase-schema',
         'claiming-an-agent-invite',
       ]),
     )

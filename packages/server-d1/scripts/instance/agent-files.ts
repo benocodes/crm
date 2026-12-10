@@ -6,7 +6,7 @@ import { createFileExclusive } from './settings.js'
 export const AGENTS_FILE = 'AGENTS.md'
 export const CLAUDE_FILE = 'CLAUDE.md'
 /** The public skills `AGENTS.md` points at; each is `skills/<name>/` in the repository and ships in the server package ([[DX958]] D3). */
-export const AGENT_SKILLS = ['vibase-crm', 'vibase-connect', 'vibase-build-app'] as const
+export const AGENT_SKILLS = ['vibase-crm', 'vibase-connect', 'vibase-build-app', 'vibase-schema'] as const
 
 /** Static on purpose: no instance name, host or version (those are in `vibase.json` and `package.json`), so nothing in it goes stale. */
 export const AGENTS_MD = `# Working in this folder
@@ -27,7 +27,7 @@ If \`vibase\` is not installed, run \`npm i -g @vibase/cli\`. If it says there i
 
 ## Changing the instance
 
-Edit \`vibase.schema.json\` or the version in \`package.json\`, then run \`npx vibase-server redeploy\` or \`npx vibase-server upgrade\`,
+Edit \`vibase.schema.json\` (read \`${AGENT_SKILLS[3]}\` first) or the version in \`package.json\`, then run \`npx vibase-server redeploy\` or \`npx vibase-server upgrade\`,
 only when the person asks for that change: these deploy to their Cloudflare account. Without a Cloudflare token on this
 machine or in \`.env\` they refuse; do not look for one.
 
