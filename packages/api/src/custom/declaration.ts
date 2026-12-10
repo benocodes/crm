@@ -32,6 +32,8 @@ export interface FieldDeclaration {
 export interface ObjectDeclaration {
   label?: string
   description?: string
+  /** [[CORE915]] D1: records of the object can be put on a tag (`associations.create`), and its list and aggregate filter by `tag_id` and `tag`. Absent means false; only `true` is kept when normalised. */
+  taggable?: boolean
   fields: Record<string, FieldDeclaration>
 }
 
@@ -212,6 +214,13 @@ export const objectSchema = z
   .strictObject({
     label: z.string().max(LABEL_MAX).optional(),
     description: z.string().max(DESCRIPTION_MAX).optional(),
+    taggable: z
+      .boolean()
+      .meta({
+        description:
+          'Records of this object can be put on a tag, and its list filters by tag_id and tag (CORE915). Default false. Turning it off deletes nothing: the tag links are kept, hidden from the API, and shown again when it is turned back on.',
+      })
+      .optional(),
     fields: fieldsSchema,
   })
   .superRefine((o, ctx) => {
@@ -268,6 +277,7 @@ export function parseObjectDeclaration(key: string, input: unknown, objects?: re
   return {
     ...(d.label !== undefined ? { label: d.label } : {}),
     ...(d.description !== undefined ? { description: d.description } : {}),
+    ...(d.taggable === true ? { taggable: true } : {}),
     fields,
   }
 }

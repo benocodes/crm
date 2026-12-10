@@ -7,7 +7,7 @@ import { canonicalId } from '../storage/prepare.js'
 import { selectRecord, toRecord } from '../storage/crud.js'
 import { projectRecord } from '../storage/projection.js'
 import type { PreparedEnv, PreparedResource } from '../storage/definition.js'
-import { listItem, orientedEdges, readableTypes, type AssociationListItem } from './operations.js'
+import { linkableTypes, listItem, orientedEdges, readableTypes, type AssociationListItem } from './operations.js'
 import type { EndpointTypes } from './definition.js'
 
 // `include=associations` on `get` ([[CORE62]] D6, decided in [[CORE74]]): the record plus its newest live edges in the same read unit.
@@ -38,7 +38,7 @@ export function getWithAssociations<R extends { id: string }>(
     throw new ApiError(403, 'insufficient_scope', `requires ${formatScope(ASSOCIATIONS_READ)} to include associations`)
   }
   const id = canonicalId(def, rawId)
-  const readable = readableTypes(env, types)
+  const readable = linkableTypes(types, def.table, readableTypes(env, types))
   return defineOperation({
     name: `${def.name}.get`,
     mutates: false,

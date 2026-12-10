@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { readMaybe, type ColumnKind, type Table } from '@vibase/storage'
 import type { Kysely } from 'kysely'
 import { ApiError } from '../errors.js'
+import { deleteCustomOperation } from '../identity/cascades.js'
 import type { AnyResource } from '../registry.js'
 import { additionalPropsInput, additionalPropsRecord } from '../storage/additional-props.js'
 import { withPropertyBag } from '../storage/bag-filter.js'
@@ -18,6 +19,7 @@ import {
   type ObjectDeclaration,
 } from './declaration.js'
 import { isIndexedField } from './ddl.js'
+import { tagIdFilter, tagNameFilter } from '../resources/tag-filter.js'
 
 /** D18: each field kind is read, bound and rendered as an existing storage kind (an enum is text). */
 export const KIND_OF: Record<FieldDeclaration['kind'], ColumnKind> = {
@@ -129,6 +131,12 @@ export function defineCustomObject(key: string, declaration: ObjectDeclaration):
     statedFilterCosts: statedFilterCosts(names.filter((n) => !isIndexedField(decl.fields[n]!))),
     ...(Object.keys(references).length > 0 ? { references: references as PreparedResource['references'] } : {}),
     ...(uniques.length > 0 ? { conflicts: uniqueConflicts(key, uniques) } : {}),
+    // [[CORE915]] D6: a delete takes the record's live edges with it, as a task's does (the generic delete left them live), hidden ones included.
+    override: { delete: (env, id) => deleteCustomOperation(def, env, id as string) },
+    // [[CORE915]] D2, D4: a taggable object joins the taggable set and takes the two tag filters of the built-ins, with their scopes ([[CORE129]] D12); a non-taggable one has neither.
+    ...(decl.taggable === true
+      ? { taggable: true, customFilters: { tag_id: tagIdFilter(key), tag: tagNameFilter(key) } }
+      : {}),
   }
   // D33: every record field is a column filter of its kind (a reference as a uuid); the custom list declares no sort.
   // [[CORE549]] D10: the bag filter, a custom filter named `additional_props`.

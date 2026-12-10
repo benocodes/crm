@@ -205,10 +205,35 @@ export function createAssociation(
   })
 }
 
-/** The edges the caller may see: both endpoint types readable (D13: otherwise the edge is as good as absent). */
+/**
+ * [[CORE915]] D5: the neighbour types of `anchor` the current rules allow (`mayLink`), among `readable`. An edge the rules forbid (a tag on a custom object whose `taggable` was turned off, or a pair a neighbour list never allowed)
+ * is as good as absent to every read, the way an unreadable type is ([[CORE62]] D13); nothing is deleted, so allowing the pair again shows it again. One rule, `mayLink`, whichever read asks.
+ */
+export const linkableTypes = (types: EndpointTypes, anchor: string, readable: readonly string[]): string[] => {
+  const a = types.get(anchor)
+  return a ? readable.filter((t) => mayLink(a, types.get(t)!)) : []
+}
+
+/**
+ * The same rule as a predicate over an edge's two types, for the reads that start from an edge id: for each type that lists neighbours, an edge whose one end is that type must have the other end among the neighbours the registry
+ * serves. Names come from the registry, never input, so they are inlined (a registry with many custom objects would otherwise pass the bound-parameter limit).
+ */
+const pairAllowed = (types: EndpointTypes): Expression<SqlBool> => {
+  const lit = (names: readonly string[]) => sql.join(names.map((n) => sql.lit(n)))
+  const clauses = [...types.values()]
+    .filter((t) => t.neighbours)
+    .map((t) => {
+      const allowed = t.neighbours!.filter((n) => types.has(n) && mayLink(t, types.get(n)!))
+      const rest = (col: string) => (allowed.length === 0 ? sql`1 = 1` : sql`${A(col)} not in (${lit(allowed)})`)
+      return sql<SqlBool>`not ((${A('a_type')} = ${sql.lit(t.type)} and ${rest('b_type')}) or (${A('b_type')} = ${sql.lit(t.type)} and ${rest('a_type')}))`
+    })
+  return clauses.length === 0 ? sql<SqlBool>`1 = 1` : sql<SqlBool>`${sql.join(clauses, sql` and `)}`
+}
+
+/** The edges the caller may see: both endpoint types readable (D13: otherwise the edge is as good as absent) and the pair allowed by the neighbour rules (CORE915 D5). */
 const visible = (env: PreparedEnv, types: EndpointTypes) => {
   const readable = readableTypes(env, types)
-  return [inTypes('a_type', readable), inTypes('b_type', readable)]
+  return [inTypes('a_type', readable), inTypes('b_type', readable), pairAllowed(types)]
 }
 
 export function getAssociation(
@@ -330,7 +355,11 @@ export function listAssociations(
   const anchor: Endpoint = { type: anchorType.type, id: lower(q.id) }
   const limit = q.limit ?? 50
   const after = q.after === undefined ? null : lower(q.after)
-  const readable = readableTypes(env, types).filter((t) => q.neighbour_type === undefined || t === q.neighbour_type)
+  const readable = linkableTypes(
+    types,
+    anchorType.type,
+    readableTypes(env, types).filter((t) => q.neighbour_type === undefined || t === q.neighbour_type),
+  )
   return defineOperation({
     name: 'associations.list',
     mutates: false,

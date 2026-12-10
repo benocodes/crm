@@ -231,6 +231,7 @@ export function buildSchemaDocument(input: BuildInput): SchemaDocument {
         label: text?.label ?? declared?.label ?? defaultLabel(name),
         description: text?.description ?? declared?.description ?? null,
         associable: def?.associable === true,
+        taggable: def?.taggable === true,
         resource: def ? resourceOf(def, stated, statedFilters) : null,
         columns: rows
           .filter((c) => !UNLISTED_COLUMNS.has(`${name}.${c.name}`))

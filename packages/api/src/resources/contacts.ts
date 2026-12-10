@@ -47,6 +47,7 @@ export function defineContacts(ext: ExtensionFields | undefined, builtIns: () =>
           eventName: 'contact',
           table: 'contacts',
           associable: true,
+          taggable: true, // [[CORE915]] D2: one of the five tables a tag labels ([[CORE129]] D8)
           customFilters: { tag_id: tagIdFilter('contacts'), tag: tagNameFilter('contacts'), ...contactActivityFilters },
           derived: contactDerived,
           record,

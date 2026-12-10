@@ -34,6 +34,7 @@
                 "label": "Action executions",
                 "description": "The durable run of an operation that talks to the outside world (an enqueued operation), created when a direct call or an approved action request authorises it. Vibase runs it with retries and reconciliation; the row holds its status, final arguments and outcome. Read through action_executions.list and .get, which show you the executions whose operation you may read.",
                 "associable": false,
+                "taggable": false,
                 "resource": {
                   "name": "action_executions",
                   "surface": "api",
@@ -553,6 +554,7 @@
                 "label": "Action requests",
                 "description": "A proposed change awaiting review: a registered operation with its arguments, who proposed it and why. A person or agent with write on the target resource approves it (the operation then runs as the approver), rejects it, or the proposer withdraws it.",
                 "associable": false,
+                "taggable": false,
                 "resource": {
                   "name": "action_requests",
                   "surface": "api",
@@ -1175,6 +1177,7 @@
                 "label": "Agents",
                 "description": "Software principals that read Vibase and propose actions, each with a fixed list of scopes and its own API keys.",
                 "associable": false,
+                "taggable": false,
                 "resource": {
                   "name": "agents",
                   "surface": "meta",
@@ -1477,6 +1480,7 @@
                 "label": "Association relations",
                 "description": "The kinds of link between two records: one row per relation the deployment accepts, referenced by associations.relation. Reference data added only by migrations; no operation reads or writes it.",
                 "associable": false,
+                "taggable": false,
                 "resource": null,
                 "columns": [
                   {
@@ -1503,6 +1507,7 @@
                 "label": "Associations",
                 "description": "Links between any two records of associable tables (a file links to a contact or a company this way), stored once and undirected. Each end is a table name plus a record id (there is no foreign key; Vibase checks both ends exist). The record_links view reads any link from either side: association_id, type, record_id, linked_type, linked_id, relation, created_by, created_at.",
                 "associable": false,
+                "taggable": false,
                 "resource": null,
                 "columns": [
                   {
@@ -1669,6 +1674,7 @@
                 "label": "Blocked senders",
                 "description": "The blocklist: addresses and domains whose mail is not captured, for the whole instance (connection_id null; applied to every connection and every form) or for one mailbox (connection_id set; applied to that connection's capture only). Instance-wide entries are set by an owner, a mailbox's by the person who owns it; lifted entries stay as history.",
                 "associable": false,
+                "taggable": false,
                 "resource": {
                   "name": "blocked_senders",
                   "surface": "meta",
@@ -1907,6 +1913,7 @@
                 "label": "Channels",
                 "description": "The channels a conversation can arrive through: one row per channel the deployment accepts, referenced by threads.channel, messages.channel and interactions.channel. Reference data added only by migrations; no operation reads or writes it.",
                 "associable": false,
+                "taggable": false,
                 "resource": null,
                 "columns": [
                   {
@@ -1933,6 +1940,7 @@
                 "label": "Companies",
                 "description": "An organisation the workspace deals with. Contacts point at their primary company and deals at their main company; further links are associations.",
                 "associable": true,
+                "taggable": true,
                 "resource": {
                   "name": "companies",
                   "surface": "api",
@@ -2213,6 +2221,7 @@
                 "label": "Connection capture labels",
                 "description": "The Gmail label ids a connection captures, one row each: INBOX and SENT by default, never none. They are part of the connection record (capture_labels), which embeds them sorted; a connection's settings rows stay with it when it is disconnected.",
                 "associable": false,
+                "taggable": false,
                 "resource": null,
                 "columns": [
                   {
@@ -2290,6 +2299,7 @@
                 "label": "Connection providers",
                 "description": "The providers an account can be connected through: one row per provider the deployment accepts, referenced by connections.provider. Reference data added only by migrations; no operation reads or writes it.",
                 "associable": false,
+                "taggable": false,
                 "resource": null,
                 "columns": [
                   {
@@ -2316,6 +2326,7 @@
                 "label": "Connection purges",
                 "description": "One removal of a mailbox and the mail only it brought, under /meta/v1: which account, who asked, how far it is and, once done, how much went (counts, never content). Read-only; a purge record is never deleted. At most one unfinished purge per account.",
                 "associable": false,
+                "taggable": false,
                 "resource": {
                   "name": "connection_purges",
                   "surface": "meta",
@@ -2716,6 +2727,7 @@
                 "label": "Connections",
                 "description": "A mailbox connected to Vibase through its owner's Google account, under /meta/v1. Read it and disconnect it; connecting happens in the browser (connections.authorize). Sync state is read from syncing, last_synced_at and last_error_code.",
                 "associable": false,
+                "taggable": false,
                 "resource": {
                   "name": "connections",
                   "surface": "meta",
@@ -3150,6 +3162,7 @@
                 "label": "Contacts",
                 "description": "A person the organisation deals with. Addresses live in identities.",
                 "associable": true,
+                "taggable": true,
                 "resource": {
                   "name": "contacts",
                   "surface": "api",
@@ -3575,6 +3588,7 @@
                 "label": "Deals",
                 "description": "A potential sale (also called an opportunity): a name, an optional amount and expected close date, an owner and a main company (company_id), sitting in one stage of one pipeline. Change the stage with deals.move_stage; link further companies and contacts through associations.",
                 "associable": true,
+                "taggable": true,
                 "resource": {
                   "name": "deals",
                   "surface": "api",
@@ -4078,6 +4092,7 @@
                 "label": "Erasures",
                 "description": "One erasure of one person's data, under /meta/v1: which contact and identity ids went, who asked and when it finished. Ids only, never a name, address or content. Read-only; an erasure record is never deleted. At most one unfinished erasure per contact. Out of reach of an erasure: D1 Time Travel can restore the database to a point before it until its retention lapses (up to 30 days on Workers Paid, 7 on Free), and a restore to before an erasure brings the person back and loses the record of it, so it has to be repeated. The mailbox at Google, agents’ own stores and webhook payloads already delivered are untouched. R2 keeps no versions (the buckets Vibase uses turn none on). A removed row’s bytes may stay in free database pages until reused. Left to you: kept records may still mention the person, and Vibase does not search free text for them, so find and remove mentions of them yourself (in notes, tasks, deals, companies, custom fields and the text of kept messages). Delete the person’s data in Gmail and in every other system that feeds Vibase or holds a copy. Mail left in Gmail can be captured again by a later sync or reconnect, and new mail with them is captured as anyone’s. An opt-out on the contact (do not contact) and a blocked-sender entry for their address are erased with them, so they no longer stop mail or sends. A custom record that requires the person’s contact (a required reference, at any depth) is erased with them, and the preview counts them by type.",
                 "associable": false,
+                "taggable": false,
                 "resource": {
                   "name": "erasures",
                   "surface": "meta",
@@ -4398,6 +4413,7 @@
                 "label": "Events",
                 "description": "The outbox: one row per change to a record, written in the same unit as the change. Append-only, with one exception: when a mailbox is purged, the content of the events of its removed records is emptied, leaving their id, type and time. Hooks and the agent cursor read it; no operation lists it yet.",
                 "associable": false,
+                "taggable": false,
                 "resource": null,
                 "columns": [
                   {
@@ -4540,6 +4556,7 @@
                 "label": "Files",
                 "description": "A stored file (an attachment or an upload). The bytes live in the object store; this row describes them.",
                 "associable": true,
+                "taggable": false,
                 "resource": {
                   "name": "files",
                   "surface": "api",
@@ -4752,6 +4769,7 @@
                 "label": "Form allowed origins",
                 "description": "The browser origins (scheme, host and port, no path) allowed to post to a form, one row each; none by default, which admits no browser origin. Carried in the form record as allowed_origins, replaced whole by forms.create and forms.update.",
                 "associable": false,
+                "taggable": false,
                 "resource": null,
                 "columns": [
                   {
@@ -4829,6 +4847,7 @@
                 "label": "Forms",
                 "description": "A website form the workspace accepts submissions from: its name, the public id a site embeds, whether it is enabled, which submitted field is the email, the phone and the contact's name, and the consent text shown beside it. Each form is also an agent (the row of agents with the same id) that every capture from the form is attributed to; it holds no scopes and no credential. Set up by a workspace owner, signed in; deleted forms stay as history and their public id is never reused.",
                 "associable": false,
+                "taggable": false,
                 "resource": {
                   "name": "forms",
                   "surface": "meta",
@@ -5162,6 +5181,7 @@
                 "label": "Identities",
                 "description": "An address (email, phone or a public profile) that resolves to a contact's, to the organisation itself when own, or to nobody yet when unattached (captured but not given a contact).",
                 "associable": false,
+                "taggable": false,
                 "resource": {
                   "name": "identities",
                   "surface": "api",
@@ -5428,6 +5448,7 @@
                 "label": "Identity kinds",
                 "description": "The kinds of address an identity may hold: one row per kind the deployment accepts, referenced by identities.kind. Reference data added only by migrations; no operation reads or writes it.",
                 "associable": false,
+                "taggable": false,
                 "resource": null,
                 "columns": [
                   {
@@ -5454,6 +5475,7 @@
                 "label": "Interaction kinds",
                 "description": "The kinds of interaction on a timeline: one row per kind the deployment accepts, referenced by interactions.kind. Reference data added only by migrations; no operation reads or writes it.",
                 "associable": false,
+                "taggable": false,
                 "resource": null,
                 "columns": [
                   {
@@ -5480,6 +5502,7 @@
                 "label": "Interaction participants",
                 "description": "Who took part in an interaction, by identity and role, with the display name the channel gave for the address.",
                 "associable": false,
+                "taggable": false,
                 "resource": null,
                 "columns": [
                   {
@@ -5618,6 +5641,7 @@
                 "label": "Interactions",
                 "description": "Something that happened between the organisation and others, on a timeline. Captured rows come from a connected channel and never change (today messages and reactions); logged rows are touches an agent or a person recorded.",
                 "associable": true,
+                "taggable": false,
                 "resource": {
                   "name": "interactions",
                   "surface": "api",
@@ -6037,6 +6061,7 @@
                 "label": "Memberships",
                 "description": "Which users belong to the organisation, and with which role. Kept in step with the sign-in provider.",
                 "associable": false,
+                "taggable": false,
                 "resource": {
                   "name": "memberships",
                   "surface": "meta",
@@ -6239,6 +6264,7 @@
                 "label": "Message attachments",
                 "description": "The attachments of a message, in order, with the state of fetching each file.",
                 "associable": false,
+                "taggable": false,
                 "resource": null,
                 "columns": [
                   {
@@ -6481,6 +6507,7 @@
                 "label": "Message categories",
                 "description": "What a message being sent is: one row per category the deployment accepts, outreach or service. Reference data added only by migrations; no operation reads or writes it.",
                 "associable": false,
+                "taggable": false,
                 "resource": null,
                 "columns": [
                   {
@@ -6507,6 +6534,7 @@
                 "label": "Message kinds",
                 "description": "The kinds of captured message: one row per kind the deployment accepts, referenced by messages.kind. Reference data added only by migrations; no operation reads or writes it.",
                 "associable": false,
+                "taggable": false,
                 "resource": null,
                 "columns": [
                   {
@@ -6533,6 +6561,7 @@
                 "label": "Messages",
                 "description": "One captured message (or reaction) in a thread. The body is not in the database: content_key points at stored content.",
                 "associable": false,
+                "taggable": false,
                 "resource": {
                   "name": "messages",
                   "surface": "api",
@@ -6887,6 +6916,7 @@
                 "label": "Notes",
                 "description": "A Markdown note: research, context or a record of a conversation. A note belongs to nothing by itself; link it to other records through associations.",
                 "associable": true,
+                "taggable": true,
                 "resource": {
                   "name": "notes",
                   "surface": "api",
@@ -7083,6 +7113,7 @@
                 "label": "Organizations",
                 "description": "The organisation this workspace database belongs to. A D1 deployment holds exactly one.",
                 "associable": false,
+                "taggable": false,
                 "resource": null,
                 "columns": [
                   {
@@ -7183,6 +7214,7 @@
                 "label": "Pipeline stages",
                 "description": "One step of a pipeline. Its kind says whether a deal in it is open, won or lost; its position orders the stages. Configuration under /meta/v1, covered by the pipelines scopes.",
                 "associable": false,
+                "taggable": false,
                 "resource": {
                   "name": "pipeline_stages",
                   "surface": "meta",
@@ -7443,6 +7475,7 @@
                 "label": "Pipelines",
                 "description": "A named sales process of the organisation, configuration under /meta/v1. It holds ordered stages; deals sit in one of them.",
                 "associable": false,
+                "taggable": false,
                 "resource": {
                   "name": "pipelines",
                   "surface": "meta",
@@ -7624,6 +7657,7 @@
                 "label": "Principals",
                 "description": "Everyone and everything that can act and be recorded as an actor: users, agents and the system. Read through the users and agents resources; no operation lists principals directly.",
                 "associable": false,
+                "taggable": false,
                 "resource": null,
                 "columns": [
                   {
@@ -7676,6 +7710,7 @@
                 "label": "Tags",
                 "description": "A named list. Records join a list through associations; a tag holds no members itself.",
                 "associable": true,
+                "taggable": false,
                 "resource": {
                   "name": "tags",
                   "surface": "api",
@@ -7872,6 +7907,7 @@
                 "label": "Tasks",
                 "description": "Something to do, optionally assigned and with a due date. Completion is derived from status.",
                 "associable": true,
+                "taggable": true,
                 "resource": {
                   "name": "tasks",
                   "surface": "api",
@@ -8220,6 +8256,7 @@
                 "label": "Threads",
                 "description": "A conversation: the messages that belong together, on one channel.",
                 "associable": true,
+                "taggable": false,
                 "resource": {
                   "name": "threads",
                   "surface": "api",
@@ -8388,6 +8425,7 @@
                 "label": "Users",
                 "description": "People who can sign in. Listed by the users operations (members:read); membership in the organisation is in memberships.",
                 "associable": false,
+                "taggable": false,
                 "resource": null,
                 "columns": [
                   {

@@ -58,6 +58,7 @@ export function defineTasks(ext: ExtensionFields | undefined, builtIns: () => Bu
           eventName: 'task',
           table: 'tasks',
           associable: true,
+          taggable: true, // [[CORE915]] D2: one of the five tables a tag labels ([[CORE129]] D8)
           customFilters: { tag_id: tagIdFilter('tasks'), tag: tagNameFilter('tasks') },
           override: { delete: (env, id) => deleteTaskOperation(env, id as string, builtIns()) },
           record,

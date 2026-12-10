@@ -256,6 +256,13 @@ export interface PreparedResource<T extends CrudTable = CrudTable, R extends { i
    * either end declares a list that does not contain the other (`400 validation_error`); the names are checked against the associable set at registry load.
    */
   readonly neighbours?: readonly string[]
+  /**
+   * [[CORE915]] D2: records of the table can be put on a tag. The taggable set is derived from the definitions that say so (the five built-ins of [[CORE129]] D8 and every custom object declaring `taggable`);
+   * the tag definition's `neighbours` are computed from it (`taggableNeighbours`), so there is no second copy of the set.
+   */
+  readonly taggable?: boolean
+  /** [[CORE915]] D2: set on the tag definition only: its neighbours are the registry's taggable associable tables, derived where the endpoint types are (`endpointTypesOf`), whatever the registry holds. */
+  readonly taggableNeighbours?: boolean
   readonly agentWritable?: readonly string[]
   readonly filters?: { readonly [K in ColumnOf<T>]?: Filter }
   /**

@@ -22,7 +22,9 @@ https://docs.vibase.ai/concepts/operations.md, https://docs.vibase.ai/concepts/p
   domain filter. Update what exists. Do not create a second copy.
 - **Link, do not embed.** A contact's `company_id` is its primary company and a task's `assignee_id` its assignee.
   Everything else (a note about a deal, a deal's contacts, a task's contact) is an **association**
-  (`associations create`). A list is a tag; a record joins it through an association.
+  (`associations create`). A list is a tag; a record joins it through an association. A
+  custom object can be put on a tag only when its definition says `taggable: true` (`schema.get` shows `taggable` per table);
+  then its list takes `--tag` and `--tag-id` like contacts. Turning it off hides its tag links, it does not delete them.
 - **Record where a fact came from** as a note linked to the record it is about.
 - **Deals** sit in one pipeline stage. Change stage with `deals move_stage`, not by editing the deal. Amounts are integers
   in minor units (cents) and need a currency.
