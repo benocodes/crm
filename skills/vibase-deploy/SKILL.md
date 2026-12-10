@@ -25,11 +25,15 @@ Ask the person for these. Never guess them:
 2. The **domain** the instance is served from, on their Cloudflare account (such as `crm.mycompany.com`), or that they have none and want workers.dev (`--workers-dev`).
 3. The **owner email**: the first owner, who gets the invitation.
 4. That the Cloudflare account is on the **Workers Paid plan**.
+5. Optional: a **sender address** for invitations and password resets (such as `invites@mail.mycompany.com`). Its domain
+   must be a zone on the same Cloudflare account, onboarded in Email Service by the person. Blank leaves email off; it can
+   be turned on later (https://docs.vibase.ai/deployment/sign-in-and-email.md).
 
 ## The steps
 
 1. Make an empty folder for the instance and run `npx @vibase/server-d1 init` there, passing the answers as flags
-   (`--env`, `--api-host` or `--workers-dev`, `--owner-email`; `--yes` skips its question once the person agrees to what it prints).
+   (`--env`, `--api-host` or `--workers-dev`, `--owner-email`, and `--transactional-email-from` when the person gave a
+   sender; `--yes` skips its question once the person agrees to what it prints).
    It writes the instance folder and a secrets file outside it, and prints both paths. Nothing is installed globally.
 2. Tell the person to open the secrets file `init` named and put in their Cloudflare account ID and API token themselves.
 3. Run `npx vibase-server setup --dry-run` in the folder. Show the person the plan: it creates resources in their Cloudflare
