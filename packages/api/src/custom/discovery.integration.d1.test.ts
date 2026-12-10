@@ -97,10 +97,12 @@ describe('D33: every declared field is a column filter of its kind', () => {
     expect((await call('GET', `${PATH}?owner=ilike.a`)).status).toBe(400)
     expect((await call('GET', `${PATH}?colour=red`)).status).toBe(400)
   })
-  it('a custom list declares no sorts and stays ordered by id', async () => {
+  it('a custom list stays ordered by id without sort, and sorts by a declared field (CORE949 D1, D6)', async () => {
     const all = (await call('GET', PATH)).body.data as Array<{ id: string }>
     expect(all.map((r) => r.id)).toEqual(all.map((r) => r.id).sort())
-    expect((await call('GET', `${PATH}?sort=name`)).status).toBe(400)
+    const byName = (await call('GET', `${PATH}?sort=name&order=desc`)).body.data as Array<{ name: string }>
+    expect(byName.map((r) => r.name)).toEqual(['gamma', 'beta', 'alpha'])
+    expect((await call('GET', `${PATH}?sort=owner`)).status).toBe(400)
   })
 })
 
@@ -215,8 +217,19 @@ describe('D31, P2: schema.get', () => {
       path: PATH,
       read_scope: `${PROJECTS_KEY}:read`,
       write_scope: `${PROJECTS_KEY}:write`,
-      sorts: [],
     })
+    expect(t.resource.sorts.map((x: any) => x.name)).toEqual([
+      'id',
+      'created_at',
+      'updated_at',
+      'name',
+      'budget',
+      'active',
+      'start_date',
+      'stage',
+      'code',
+      'seq',
+    ])
     const filter = (n: string) => t.resource.filters.find((f: any) => f.name === n)
     expect(filter('code')).toMatchObject({ kind: 'text', custom: false, indexed: true })
     expect(filter('seq')).toMatchObject({ kind: 'integer', indexed: true })

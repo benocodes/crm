@@ -69,7 +69,6 @@ describe('column sort metadata (CORE170 D3/D11)', () => {
     ['unknown column', ['missing'], /missing.*unknown/],
     ['record-only field', ['ghost'], /ghost.*unknown/],
     ['non-record column', ['secret'], /secret.*record/],
-    ['boolean', ['flag'], /flag.*boolean/],
     ['json', ['payload'], /payload.*json/],
     ['array', ['labels'], /labels.*string_array/],
     ['duplicate', ['launch_count', 'launch_count'], /launch_count.*twice/],
@@ -77,6 +76,9 @@ describe('column sort metadata (CORE170 D3/D11)', () => {
   ] as const) {
     it(`refuses ${title} at load`, () => expect(() => resolveSorts({ ...metadata, sorts })).toThrow(error))
   }
+  it('accepts a stored boolean column as a sort (CORE949 D2), and still refuses a derived boolean', () => {
+    expect(resolveSorts({ ...metadata, sorts: ['flag'] })).toMatchObject({ flag: 'boolean' })
+  })
   it('checks convention kinds and projection, derived kinds and record presence too', () => {
     expect(() => resolveSorts({ ...metadata, columns: { ...metadata.columns, id: 'json' } })).toThrow(/id.*json/)
     expect(() => resolveSorts({ ...metadata, record: { shape: { id: {} } } })).toThrow(/created_at.*record/)

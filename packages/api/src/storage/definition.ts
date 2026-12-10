@@ -304,6 +304,8 @@ export interface PreparedResource<T extends CrudTable = CrudTable, R extends { i
    */
   readonly declaration?: ObjectDeclaration
   readonly statedFilterCosts?: readonly { readonly filter: string; readonly reason: string }[]
+  /** [[CORE949]] D5: the sorts of a custom object or an extended built-in whose plan needs a temporary sort, derived from the declaration; `schema.get` reads them beside `STATED_SORT_COSTS`. */
+  readonly statedSortCosts?: readonly { readonly sort: string; readonly reason: string }[]
   /**
    * [[CORE559]] D1: set only on a built-in that carries extension fields (`extendDefinition`): the declarations of its `<name>__c` columns (kind, label, description, enum values), for `schema.get`. The definition then carries its own
    * `columnKinds` (core plus extension), so no generic path reads `COLUMN_KINDS` for it.

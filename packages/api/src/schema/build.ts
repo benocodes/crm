@@ -89,7 +89,7 @@ function sortsOf(def: AnyResource, stated: ReadonlySet<string>) {
   return Object.entries(def.sortKinds ?? {}).map(([name, kind]) => ({
     name,
     kind,
-    indexed: !stated.has(`${def.name}\u0000${name}`),
+    indexed: !stated.has(`${def.name}\u0000${name}`) && def.statedSortCosts?.some((c) => c.sort === name) !== true,
   }))
 }
 

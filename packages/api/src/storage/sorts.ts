@@ -25,9 +25,11 @@ export function resolveSorts(metadata: SortMetadata): Readonly<Record<string, So
         if (!kind) throw new Error(`sorts "${name}" is unknown (${metadata.name})`)
         if (!Object.hasOwn(metadata.record.shape, name))
           throw new Error(`sorts "${name}" is not a field of the record (${metadata.name})`)
-        if (kind !== 'timestamp' && kind !== 'uuid' && kind !== 'text' && kind !== 'integer')
+        // [[CORE949]] D2: a stored boolean column is a sort (false before true); a derived boolean still has no order.
+        const storedBoolean = kind === 'boolean' && Object.hasOwn(metadata.columns, name)
+        if (kind !== 'timestamp' && kind !== 'uuid' && kind !== 'text' && kind !== 'integer' && !storedBoolean)
           throw new Error(`sorts "${name}" has unsupported kind ${kind} (${metadata.name})`)
-        return [name, kind]
+        return [name, kind as SortKind]
       }),
     ),
   )
@@ -38,10 +40,16 @@ export function withColumnSorts<T extends PreparedResource>(
   def: T,
   names: readonly string[] = def.sorts ?? [],
 ): T & { readonly sortKinds: Readonly<Record<string, SortKind>>; readonly sorts: readonly string[] } {
+  // [[CORE949]] D1: the sorts an extended built-in carries from its extension fields (`extendDefinition`) follow the ones the caller names.
   const sortKinds = resolveSorts({
     ...def,
     columns: columnKindsOf(def),
-    sorts: names,
+    sorts: [
+      ...names,
+      ...(def.sorts ?? []).filter(
+        (n) => !names.includes(n) && def.extensionFields && Object.hasOwn(def.extensionFields, n),
+      ),
+    ],
   })
   for (const key of ['sort', 'order']) {
     if (key in (def.filters ?? {}) || key in (def.customFilters ?? {}))
