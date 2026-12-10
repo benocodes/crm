@@ -32,7 +32,13 @@ const INTERNAL = [
 describe('public skills', () => {
   it('finds the skills', () => {
     expect(skills).toEqual(
-      expect.arrayContaining(['vibase-connect', 'vibase-crm', 'vibase-build-app', 'claiming-an-agent-invite']),
+      expect.arrayContaining([
+        'vibase-connect',
+        'vibase-crm',
+        'vibase-build-app',
+        'vibase-deploy',
+        'claiming-an-agent-invite',
+      ]),
     )
   })
 

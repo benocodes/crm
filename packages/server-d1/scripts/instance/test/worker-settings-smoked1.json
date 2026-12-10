@@ -1,0 +1,27 @@
+{
+  "_note": "Recorded read-only from smoked1's GET accounts/<id>/workers/scripts/vb-smoked1/settings on 2026-12-09 (OPS960 probe); bindings reduced to the plain-text names, values illustrative. Nothing else was edited.",
+  "result": {
+    "bindings": [
+      { "type": "plain_text", "name": "AUTH_PROVIDER", "text": "better-auth" },
+      { "type": "plain_text", "name": "COMMIT", "text": "abc1234" },
+      { "type": "plain_text", "name": "CORS_ALLOWED_ORIGINS", "text": "" },
+      { "type": "plain_text", "name": "PUBLIC_BASE_URL", "text": "https://api.smoked1.vibase.ai" },
+      { "type": "plain_text", "name": "VERSION", "text": "0.1.0" }
+    ],
+    "placement": {},
+    "compatibility_date": "2026-07-30",
+    "compatibility_flags": ["nodejs_compat"],
+    "usage_model": "standard",
+    "tags": [],
+    "tail_consumers": [],
+    "logpush": false,
+    "observability": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "redact_query_string": false,
+      "logs": { "enabled": true, "head_sampling_rate": 1, "persist": true, "invocation_logs": true },
+      "traces": { "enabled": false, "persist": true, "head_sampling_rate": 1 }
+    },
+    "annotations": { "workers/triggered_by": "version_upload" }
+  }
+}

@@ -60,7 +60,7 @@ export const sections = [
       { label: 'workers.dev and custom domains', slug: 'deployment/domains' },
       { label: 'Google sign-in and email', slug: 'deployment/sign-in-and-email' },
       { label: 'Recover the owner', slug: 'deployment/recover-owner' },
-      { label: 'Connect the CLI to an existing instance', slug: 'deployment/link' },
+      { label: 'Attach an existing instance', slug: 'deployment/attach' },
       { label: 'Set up without init, or in CI', slug: 'deployment/manual-setup' },
       { label: 'Install from a release tarball', slug: 'deployment/release-tarball' },
       { label: 'Use Clerk instead of Better Auth', slug: 'deployment/clerk' },

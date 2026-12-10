@@ -3,7 +3,7 @@ title: Deploy from source
 description: Deploy a checkout of the repository instead of a release, for development or a change that is not released yet.
 ---
 
-For development, or to deploy a change that is not in a release, work from a clone. This path deploys your checkout and keeps its configuration in `packages/server-d1/wrangler.jsonc`. It needs pnpm 10.7 and Git.
+For development, or to deploy a change that is not in a release, work from a clone. This path deploys your checkout and keeps its configuration in `packages/server-d1/wrangler.jsonc`; it has no instance folder, so the `vibase-server` commands of [Deploy Vibase](/deployment/self-hosting/) do not apply to it (to manage a source-deployed instance with them, [attach it](/deployment/attach/)). It needs pnpm 10.7 and Git.
 
 ```bash
 git clone https://github.com/benocodes/crm.git

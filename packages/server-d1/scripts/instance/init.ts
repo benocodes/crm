@@ -7,6 +7,7 @@ import { agentFilesToWrite } from './agent-files.js'
 import { folderConflicts } from './empty-folder.js'
 import { FOLDER_SCHEMA_FILE } from './folder.js'
 import { folderPackageName, isVibaseFolder, writeFolderBasics, PACKAGE_JSON } from './folder-package.js'
+import { runInitWorker } from './init-worker.js'
 import { setUpThisMachine } from './init-existing.js'
 import { moveInto } from './init-from.js'
 import { EXIT_DONE, EXIT_REFUSED, installFolder, nextLines, pinFor } from './init-install.js'
@@ -31,7 +32,7 @@ import { createFileExclusive, initSettingsText, SETTINGS_FILE } from './settings
 import { InstanceRefusal, isRefusal, type InstanceDeps } from './types.js'
 
 export const USAGE =
-  'usage: vibase-server init [--env <name>] [--api-host <host> | --workers-dev] [--owner-email <email>] [--auth better-auth|clerk|none] [--email gmail|none] [--gcp-project <id>] [--package <spec>] [--secrets-file <path>] [--yes]  |  init --from <env> [--package <spec>] [--yes]'
+  'usage: vibase-server init [--env <name>] [--api-host <host> | --workers-dev] [--owner-email <email>] [--auth better-auth|clerk|none] [--email gmail|none] [--gcp-project <id>] [--package <spec>] [--secrets-file <path>] [--yes]  |  init --from <env> [--package <spec>] [--yes]  |  init --worker <name> [--env <name>] [--schema <path>] [--package <spec>] [--secrets-file <path>] [--dry-run] [--yes]'
 
 export interface InitInputs {
   env: string
@@ -164,6 +165,9 @@ async function init(argv: string[], deps: InstanceDeps): Promise<number> {
         email: { type: 'string' },
         'gcp-project': { type: 'string' },
         from: { type: 'string' },
+        worker: { type: 'string' },
+        schema: { type: 'string' },
+        'dry-run': { type: 'boolean' },
         package: { type: 'string' },
         'secrets-file': { type: 'string' },
         yes: { type: 'boolean', short: 'y' },
@@ -186,6 +190,9 @@ async function init(argv: string[], deps: InstanceDeps): Promise<number> {
     'email',
     'gcp-project',
     'from',
+    'worker',
+    'schema',
+    'dry-run',
     'package',
   ]
   if (isVibaseFolder(deps.cwd)) {
@@ -214,6 +221,30 @@ async function init(argv: string[], deps: InstanceDeps): Promise<number> {
       )
     return moveInto({ package: flag('package'), yes: v.yes === true }, flag('from')!, deps)
   }
+  if (flag('worker') !== undefined) {
+    // [[DX956]] D10: the Worker's own record decides the rest; what a new instance asks for is refused, not ignored.
+    const WORKER_FLAGS = ['worker', 'env', 'schema', 'package', 'dry-run', 'secrets-file', 'yes']
+    const others = [...MODE_FLAGS, 'secrets-file'].filter((k) => !WORKER_FLAGS.includes(k) && v[k] !== undefined)
+    if (others.length > 0)
+      throw new InstanceRefusal(
+        `--worker attaches an instance that is already deployed and takes only --env, --schema, --package, --secrets-file, --dry-run and --yes (not ${others.map((k) => `--${k}`).join(', ')}); ${USAGE}`,
+      )
+    return runInitWorker(
+      {
+        worker: flag('worker')!,
+        env: flag('env'),
+        schema: flag('schema'),
+        secretsFile: flag('secrets-file'),
+        package: flag('package'),
+        dryRun: v['dry-run'] === true,
+        yes: v.yes === true,
+      },
+      deps,
+    )
+  }
+  const onlyWorker = ['schema', 'dry-run'].filter((k) => v[k] !== undefined)
+  if (onlyWorker.length > 0)
+    throw new InstanceRefusal(`${onlyWorker.map((k) => `--${k}`).join(', ')} only apply with --worker; ${USAGE}`)
 
   // One input: from its flag (a bad value is a refusal naming it), else asked on a terminal (a bad answer prints the rule and asks again), else its default or a refusal.
   async function input<T>(o: {

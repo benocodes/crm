@@ -7,8 +7,8 @@ export const SERVER_HELP_NEEDLES: ReadonlyArray<{ name: string; pattern: RegExp 
   },
   { name: 'status [--secrets-file <path>]', pattern: /vibase-server status \[--secrets-file <path>\]/ },
   {
-    name: 'link --worker <name> ... [--schema <path>] [--dry-run] [--yes]',
-    pattern: /vibase-server link --worker <name> \[--env <name>\] \[--schema <path>\] \[--dry-run\] \[--yes\]/,
+    name: 'init --worker <name> ... [--schema <path>] [--dry-run] [--yes]',
+    pattern: /vibase-server init --worker <name> \[--env <name>\] \[--schema <path>\][^\n]*\[--dry-run\] \[--yes\]/,
   },
   {
     name: 'upgrade [--dry-run] [--yes] (no --rollback)',
@@ -45,6 +45,7 @@ export const SERVER_HELP_NEEDLES: ReadonlyArray<{ name: string; pattern: RegExp 
 export const SERVER_HELP_FORBIDDEN: ReadonlyArray<{ name: string; pattern: RegExp }> = [
   { name: 'no CONFIRM_REMOTE', pattern: /CONFIRM_REMOTE/ },
   { name: 'no "No prompts"', pattern: /No prompts/ },
+  { name: 'no link command ([[DX944]]: init --worker replaced it)', pattern: /vibase-server link\b/ },
 ]
 
 /** The usage lines the help text lacks, by name. */

@@ -150,7 +150,9 @@ const steps = (w: World) => w.wrangler.filter((c) => !instanceKeysListed(c.args)
 const writes = (w: World) => steps(w).filter((x) => !x.startsWith('read:'))
 const noTemp = (w: World) => expect(readdirSync(w.tmpRoot)).toEqual([])
 const noteCount = (w: World) => w.out.filter((l) => l === NOTE).length
-const URL_PATHS = (w: World) => w.fetchCalls.map((c) => new URL(c.url).pathname)
+/** The instance host's paths; [[OPS960]]'s one Cloudflare read of the Worker's settings (drift) is `settingsReads`'s, so these lists stay about `/health`. */
+const URL_PATHS = (w: World) =>
+  w.fetchCalls.map((c) => new URL(c.url).pathname).filter((p) => !/\/workers\/scripts\/[^/]+\/settings$/.test(p))
 
 describe('OPS487 D1/D2 redeploy sequence', () => {
   const READS = ['read:CONTROL_DB', 'read:DB']
@@ -407,7 +409,7 @@ describe('OPS487 secrets and side effects, both modes', () => {
           expect((f.init?.method ?? 'GET').toUpperCase()).toBe('GET')
           expect(f.init?.body).toBeUndefined()
           const auth = (f.init?.headers as Record<string, string> | undefined)?.authorization
-          if (auth !== undefined) expect(['Bearer vk_malformed', 'Bearer a.b.c']).toContain(auth)
+          if (auth !== undefined) expect(['Bearer vk_malformed', 'Bearer a.b.c', `Bearer ${TOKEN}`]).toContain(auth)
         }
       }
     })

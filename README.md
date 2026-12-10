@@ -29,11 +29,10 @@ To install from the command line instead, see below.
 
 ## Install
 
-The command line is `@vibase/cli` (the `vibase` program); running an instance is the separate package `@vibase/server-d1` (the `vibase-server` program). Both need Node 22 or newer.
+The command line is `@vibase/cli` (the `vibase` program); running an instance is the separate package `@vibase/server-d1` (the `vibase-server` program, run with `npx` from the instance folder). Both need Node 22 or newer.
 
 ```bash
 npm install -g @vibase/cli
-npm install -g @vibase/server-d1
 vibase --version
 ```
 
@@ -46,10 +45,13 @@ Cloudflare is the deployment target. Vibase deploys as a Cloudflare Worker with 
 Stand up an instance. The `init` command belongs to `vibase-server`, the program `@vibase/server-d1` installs, not to `vibase`. With no flags it asks for the instance name, API host, owner email and the sign-in and email providers, writes `vibase.json` into the current folder (run it in an empty one) and a secrets file outside the package, and prints the command to run next:
 
 ```bash
-vibase-server init
-vibase-server setup     # the command init prints for you, in the same folder
-vibase-server status
+mkdir my-crm && cd my-crm
+npx @vibase/server-d1 init
+npx vibase-server setup     # the command init prints for you, in the same folder
+npx vibase-server status
 ```
+
+The folder pins `@vibase/server-d1` in its `package.json`: that pinned copy is what runs every later command, so nothing is installed globally.
 
 Then sign in and use it from the command line:
 

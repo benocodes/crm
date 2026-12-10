@@ -13,6 +13,7 @@ import type { Credentials, SetupOptions } from '../setup/types.js'
 import { dnsHint } from '../setup/verify-better-auth.js'
 import { readWorkerSettings } from './cf-api.js'
 import { loadFolderConfig, syncCommitted } from './committed-config.js'
+import { checkDriftFlags, planDrift } from './worker-drift.js'
 import { withGeneratedConfig } from './config.js'
 import { childEnv, databasesCurrent, runGate, sameCommit, type GateOutcome } from './gate.js'
 import { ABORT_LINE, confirmProceed } from './prompt.js'
@@ -25,7 +26,8 @@ import { row } from './setup.js'
 import { InstanceRefusal, isRefusal, type InstanceDeps, type InstanceSettings } from './types.js'
 import { deployArgs, EXIT_DONE, EXIT_FAILED, EXIT_REFUSED, VERIFY_BOUND_MS, verify } from './upgrade.js'
 
-const USAGE = 'usage: vibase-server change-host --api-host <host> [--dry-run] [--yes] [--secrets-file <path>]'
+const USAGE =
+  'usage: vibase-server change-host --api-host <host> [--dry-run] [--yes] [--adopt-drift | --discard-drift] [--secrets-file <path>]'
 
 interface Args {
   env: string
@@ -37,7 +39,14 @@ interface Args {
 }
 
 /** The flags as typed; the instance folder, and with it the env and the paths, is found after they are judged ([[DX956]] D1, D11). */
-type Flags = { host: string; secretsFlag: string | undefined; dryRun: boolean; yes: boolean }
+type Flags = {
+  host: string
+  secretsFlag: string | undefined
+  dryRun: boolean
+  yes: boolean
+  adopt: boolean
+  discard: boolean
+}
 
 function parse(argv: string[]): Flags {
   let values: Record<string, string | boolean | undefined>
@@ -53,6 +62,8 @@ function parse(argv: string[]): Flags {
         'secrets-file': { type: 'string' },
         'dry-run': { type: 'boolean' },
         yes: { type: 'boolean', short: 'y' },
+        'adopt-drift': { type: 'boolean' },
+        'discard-drift': { type: 'boolean' },
       },
     }).values as typeof values
   } catch (e) {
@@ -63,6 +74,7 @@ function parse(argv: string[]): Flags {
     throw new InstanceRefusal(
       `--workers-dev: change-host moves to a custom domain; moving back to workers.dev is not offered: ${again}`,
     )
+  checkDriftFlags(values['adopt-drift'] === true, values['discard-drift'] === true, USAGE)
   const host = values['api-host'] as string | undefined
   if (host === undefined) throw new InstanceRefusal(`--api-host <host> is required; ${USAGE}`)
   if (isWorkersDevHost(host))
@@ -76,6 +88,8 @@ function parse(argv: string[]): Flags {
     secretsFlag: values['secrets-file'] as string | undefined,
     dryRun: values['dry-run'] === true,
     yes: values.yes === true,
+    adopt: values['adopt-drift'] === true,
+    discard: values['discard-drift'] === true,
   }
 }
 
@@ -234,6 +248,18 @@ export async function runChangeHost(argv: string[], deps: InstanceDeps): Promise
     // setup makes no DNS or custom-domain delete call, so a custom domain the move leaves behind is the operator's to detach.
     const manual =
       opts.move.fromMode === 'custom' ? ['manual:', `  ${oldDomainManual(record.api_host, 'change-host')}`] : []
+    // [[OPS960]] D8, D9: the deploy runs over the live Worker; a setting changed outside the folder is refused (also on a dry run) until adopted or discarded.
+    const drift = await planDrift({
+      folderDir: folder.dir,
+      packageDir: deps.packageDir,
+      settings: moved,
+      overrides: folderConfig.overrides,
+      creds,
+      fetch: deps.fetch,
+      adopt: flags.adopt,
+      discard: flags.discard,
+    })
+    for (const l of drift.lines) say(l)
     if (args.dryRun) {
       for (const l of manual) say(l)
       say('dry run: nothing was changed')
@@ -256,7 +282,7 @@ export async function runChangeHost(argv: string[], deps: InstanceDeps): Promise
         settings: moved,
         tmpRoot: deps.tmpRoot,
         schemaFile: schema?.bytes,
-        overrides: folderConfig.overrides,
+        overrides: drift.overrides,
       },
       (configPath) =>
         deps.runWrangler(deployArgs(manifest.version, manifest.commit, configPath), {
@@ -270,7 +296,7 @@ export async function runChangeHost(argv: string[], deps: InstanceDeps): Promise
       )
     say(`deploy: ${manifest.version} uploaded`)
     // [[OPS927]] D6: after the deploy succeeded, with the moved host's routes.
-    committedLines = syncCommitted(folder.dir, deps.packageDir, moved, folderConfig.overrides)
+    committedLines = syncCommitted(folder.dir, deps.packageDir, moved, drift.overrides, drift.write)
     closing = [...manual, `It can take a few minutes for DNS to propagate before ${url} is reachable.`]
 
     // P1: the record changes only now, after the deploy succeeded.

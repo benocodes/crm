@@ -73,7 +73,7 @@ describe('DX958 D3: the public skills ship in the server package', () => {
   })
   it('the real repository skills are the ones listed (every skills/<name>/SKILL.md of the repo)', () => {
     const names = listSkillNames(new URL('../../../skills', import.meta.url).pathname)
-    expect(names).toEqual(expect.arrayContaining(['vibase-crm', 'vibase-connect', 'vibase-build-app']))
+    expect(names).toEqual(expect.arrayContaining(['vibase-crm', 'vibase-connect', 'vibase-build-app', 'vibase-deploy']))
   })
 })
 

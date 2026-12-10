@@ -1,4 +1,4 @@
-// [[DX961]] group 4 ([[DX956]] D6): every command but init, link (interim), button-install, help and --version runs only from the instance folder's installed copy. The folder's
+// [[DX961]] group 4 ([[DX956]] D6): every command but init, button-install, help and --version runs only from the instance folder's installed copy. The folder's
 // package is a real symlink in a real `node_modules`, resolved the way Node resolves it (nothing is injected but the folder and the network).
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -99,9 +99,16 @@ describe('4. commands run only from the folder’s copy (D6)', () => {
     expect((await f.run(['status'], b.dir)).err).toMatch(OTHER_COPY)
     expect((await f.run(['status'], a.dir)).err).not.toMatch(OTHER_COPY)
   })
-  it('init, link, button-install, help and --version run outside any folder and never meet the D6 refusals', async () => {
+  it('init, button-install, help and --version run outside any folder and never meet the D6 refusals', async () => {
     const cwd = mkTmp()
-    for (const argv of [['init'], ['link'], ['button-install', '--bogus'], ['help'], ['--version'], ['--help']]) {
+    for (const argv of [
+      ['init'],
+      ['init', '--worker', 'vb-demo'],
+      ['button-install', '--bogus'],
+      ['help'],
+      ['--version'],
+      ['--help'],
+    ]) {
       const w = makeWorld({ settings: null })
       const out: string[] = []
       const err: string[] = []

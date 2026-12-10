@@ -137,6 +137,7 @@ export function world(over: Partial<Sim> = {}, o: WorldOptions = {}): LinkWorld 
   const w = makeWorld({
     settings: null,
     secretsMode: null,
+    ownSettings: true,
     processEnv: { CLOUDFLARE_ACCOUNT_ID: ACCOUNT, CLOUDFLARE_API_TOKEN: TOKEN },
     ...o,
     fetch: (url) => {

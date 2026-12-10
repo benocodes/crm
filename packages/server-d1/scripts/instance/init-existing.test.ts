@@ -130,7 +130,10 @@ describe('5. the second machine (D9)', () => {
     const { w } = clone({ installedAs: 'self', health: undefined })
     w.deps.fetch = (async (u: string) => (w.fetchUrls.push(String(u)), healthOf(w)())) as typeof fetch
     expect(await runInit([], w.deps), w.all()).toBe(0)
-    expect(w.fetchUrls).toEqual(['https://api.demo.invalid/health'])
+    // status's reads: `/health`, and [[OPS960]]'s one read of the Worker's settings through the Cloudflare API (the drift line).
+    expect(w.fetchUrls.filter((u) => !/\/workers\/scripts\/[^/]+\/settings$/.test(u))).toEqual([
+      'https://api.demo.invalid/health',
+    ])
     expect(w.out.join('\n')).toMatch(/this machine reaches demo/)
     expect(w.spawned).toEqual([])
     expect(await runInit([], w.deps)).toBe(0)

@@ -1,5 +1,5 @@
-// [[OPS241]] cycle 1, obligation 4: the installer's refusal hands off to commands that accept the instance. The refusal names `link`, `upgrade` and `owner-reset`; this suite runs each as named, on the instance the
-// refusal describes (a real pair of D1s the way the button's bootstrap leaves them: the deployment and control markers, no human, no owner), and checks that `link` succeeds and that the others pass their own
+// [[OPS241]] cycle 1, obligation 4: the installer's refusal hands off to commands that accept the instance. The refusal names `init --worker`, `upgrade` and `owner-reset` ([[DX944]]); this suite runs each as named, on the instance the
+// refusal describes (a real pair of D1s the way the button's bootstrap leaves them: the deployment and control markers, no human, no owner), and checks that `init --worker` succeeds in an empty folder and that the others pass their own
 // record and provider checks on the record it wrote. The refusal's Found lines are the same function setup's refusal prints.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -9,7 +9,7 @@ import { bootstrapD1 } from '../../src/bootstrap-d1.js'
 import { openWorkerPair, type WorkerPair } from '../../src/test/kit.js'
 import { runButtonInstall } from './button-install.js'
 import { plain, sim as linkSim, world as linkWorld, DEFAULT_BINDINGS, loadHealth, secret } from './link-kit.js'
-import { runLink } from './link.js'
+import { runInit } from './init.js'
 import { runOwnerReset } from './owner-reset.js'
 import { ALL_MIGRATIONS, setupWorld, type SetupWorld } from './setup-kit.js'
 import { ACCOUNT, cleanup, CONTROL_UUID, mkTmp, TOKEN, UUID } from './test-kit.js'
@@ -89,12 +89,12 @@ const clone = () => {
   return config
 }
 
-/** The commands a refusal prints on a line of their own, as the words after `vibase-server`. */
+/** The commands a refusal prints on a line of their own, as the words after `npx vibase-server` or `npx @vibase/server-d1@<version>`. */
 const named = (text: string): string[][] =>
-  [...text.matchAll(/^\s+vibase-server (.+)$/gm)].map((m) => m[1]!.trim().split(/\s+/))
+  [...text.matchAll(/^\s+npx (?:vibase-server|@vibase\/server-d1@\S+) (.+)$/gm)].map((m) => m[1]!.trim().split(/\s+/))
 
 describe('4. the refusal hands off (OPS241 D5)', () => {
-  it('names link, upgrade and owner-reset, each of which accepts the instance the refusal describes', async () => {
+  it('names init --worker, upgrade and owner-reset, each of which accepts the instance the refusal describes', async () => {
     const { organizationId } = await bootstrapped()
     // The installer: rule 2 refuses (a var differs), and nothing in the databases is an owner.
     const s = installerWorld({
@@ -107,10 +107,12 @@ describe('4. the refusal hands off (OPS241 D5)', () => {
     const refusal = s.w.err.join('\n')
     expect(refusal).toContain(PROGRAM)
     const commands = named(refusal)
-    expect(commands.map((c) => c[0])).toEqual(['link', 'upgrade', 'owner-reset'])
+    expect(commands.map((c) => c[0])).toEqual(['init', 'upgrade', 'owner-reset'])
     expect(refusal).toContain('CORS_ALLOWED_ORIGINS')
 
-    // `link`, as named, on that instance's Worker.
+    // The folder flow, as named: `init --worker` in an empty folder, then the others from it. The first line pins this package's version.
+    expect(refusal).toMatch(/npx @vibase\/server-d1@\d[^ ]* init --worker btn-crm\n/)
+    expect(refusal).not.toMatch(/vibase-server link|--env/)
     const marker = {
       organization_id: organizationId,
       auth_provider: 'better-auth',
@@ -150,19 +152,19 @@ describe('4. the refusal hands off (OPS241 D5)', () => {
         openD1: async () => ({ d1: pair.d1, control: pair.control, dispose: async () => {} }),
       },
     )
-    const [link, upgrade, ownerReset] = commands as [string[], string[], string[]]
-    expect(link).toEqual(['link', '--worker', WORKER])
-    expect(await runLink(link.slice(1), w.deps), w.all()).toBe(0)
+    const [attach, upgrade, ownerReset] = commands as [string[], string[], string[]]
+    expect(attach).toEqual(['init', '--worker', WORKER])
+    expect(await runInit(attach.slice(1), w.deps), w.all()).toBe(0)
     const written = JSON.parse(readFileSync(w.settingsPath, 'utf8')) as Record<string, any>
-    // The env `link` found in the marker is the one the refusal's next commands name.
+    // The env `init --worker` found in the marker is the one the refusal's next commands name.
     expect(written.env).toBe(WORKER)
-    // [[DX956]] D11: the commands carry no `--env`; `link` wrote vibase.json into the folder they run in.
+    // [[DX956]] D11: the commands carry no `--env`; `init --worker` wrote the folder they run in.
     expect(upgrade).toEqual(['upgrade'])
     expect(ownerReset.slice(0, 1)).toEqual(['owner-reset'])
     // No owner was found, so the refusal asks for the address.
     expect(ownerReset).toContain('--email')
 
-    // `upgrade` and `owner-reset`, as named (with the address filled in, and read-only), on the record `link` wrote.
+    // `upgrade` and `owner-reset`, as named (with the address filled in, and read-only), on the record `init --worker` wrote.
     w.out.length = w.err.length = 0
     expect(await runUpgrade([...upgrade.slice(1), '--dry-run'], w.deps), w.all()).toBe(0)
     expect(w.err).toEqual([])
@@ -190,7 +192,7 @@ describe('4. the refusal hands off (OPS241 D5)', () => {
     expect(refusal).toContain(`Workers & Pages > ${WORKER} > Settings > Builds > Disconnect`)
     expect(refusal).toContain(`https://${HOST}/app/accounts`)
     expect(refusal).toMatch(/only installs/)
-    expect(refusal).not.toMatch(/vibase-server (setup|status|redeploy|change-host|init)/)
+    expect(refusal).not.toMatch(/vibase-server (setup|status|redeploy|change-host|init|link)/)
     expect(refusal).not.toContain('--settings')
     expect(refusal).not.toContain('--secrets-file')
   })

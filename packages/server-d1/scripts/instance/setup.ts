@@ -13,15 +13,17 @@ import { loadInstanceKeys } from '../setup/instance-keys.js'
 import { claimBlock } from '../setup/verify-better-auth.js'
 import { CLERK_ONLY_STEPS, STEP_NAMES, type Credentials, type EnvFileProbe, type StepResult } from '../setup/types.js'
 import { ABORT_LINE, confirmProceed } from './prompt.js'
-import { readWorkerSettings } from './cf-api.js'
+import { readWorkerSettings, type WorkerSettings } from './cf-api.js'
 import { compareSemver, parseSemver, noReleaseJson } from './gate.js'
 import { findInstanceFolder, folderSchemaRun, secretsPathFor, type InstanceFolder } from './folder.js'
+import { releaseVersion } from './folder-package.js'
 import { isFile } from './schema-file.js'
 import { loadSecrets } from './secrets.js'
 import { loadFolderConfig } from './committed-config.js'
+import { planDrift } from './worker-drift.js'
 import { COMMIT_LINE, loadAnySettings } from './settings.js'
 import { checkSetupFlags, parseInstanceSetupArgs, type InstanceFile } from './setup-args.js'
-import { committedLinesOf, installedState, STEPS, type SetupCtx } from './setup-steps.js'
+import { committedLinesOf, deployWanted, desiredSettings, installedState, STEPS, type SetupCtx } from './setup-steps.js'
 import { installedRefusal } from './install-guard.js'
 import { InstanceRefusal, isRefusal, type InitSettings, type InstanceDeps } from './types.js'
 
@@ -30,7 +32,7 @@ export const EXIT_REFUSED = 2
 export const EXIT_FAILED = 3
 
 const USAGE =
-  'usage: vibase-server setup [--api-host <host> | --workers-dev] [--auth better-auth|clerk|none] [--owner-email <e>] [--secrets-file <path>] [--dry-run] [--yes] [flags]'
+  'usage: vibase-server setup [--api-host <host> | --workers-dev] [--auth better-auth|clerk|none] [--owner-email <e>] [--secrets-file <path>] [--dry-run] [--yes] [--adopt-drift | --discard-drift] [flags]'
 export const row = (r: StepResult) => `${r.status.padEnd(7)} ${r.step.padEnd(17)} ${r.detail}`
 
 /** A step's failure that is a refusal (an unresolvable wrangler) before anything was written is a refusal, not a failed step. */
@@ -45,6 +47,7 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
   const err = (l: string) => deps.err(redact(l))
   let ctx: SetupCtx
   let yes = false
+  let driftLines: string[] = []
   let manifest: ReleaseManifest
   try {
     let parsed: ReturnType<typeof parseInstanceSetupArgs>
@@ -140,7 +143,8 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
     // (c) P2: a live instance that is a newer release refuses before any write; no answer or a non-semver version (a source deploy) proceeds.
     // [[OPS496]] D4: the live build is read from the Worker's settings through the API, never from the host (a lookup before its record exists poisons the machine's DNS cache).
     // A missing Worker is no live instance; an unreadable one proceeds (verify names the refused read later).
-    const live = await readLiveVersion(creds, opts.workerName, deps)
+    const liveSettings = await readLiveSettings(creds, opts.workerName, deps)
+    const live = liveSettings?.plain.VERSION ?? null
     if (
       live !== null &&
       parseSemver(live) !== null &&
@@ -186,8 +190,27 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
           settingsPath,
           initWritten,
           paths: { secretsFile: parsed.secretsPath },
+          version: releaseVersion(deps.packageDir),
         }),
       )
+    // [[OPS960]] D8 to D10: a run that will deploy over an existing Worker checks it for settings changed outside the folder (exit 2 on an overridable one, also on a dry run, before any step); an unreadable
+    // answer proceeds here as it does above. The overrides every wrangler call of the run carries are the adopted or seeded ones.
+    if (liveSettings !== null && deployWanted(ctx, liveSettings)) {
+      const drift = await planDrift({
+        folderDir: folder.dir,
+        packageDir: deps.packageDir,
+        settings: ctx.current ?? desiredSettings(ctx),
+        overrides: ctx.overrides ?? {},
+        creds,
+        fetch: deps.fetch,
+        adopt: parsed.adoptDrift,
+        discard: parsed.discardDrift,
+        live: liveSettings,
+      })
+      ctx.overrides = drift.overrides
+      ctx.driftWrite = drift.write
+      driftLines = drift.lines
+    }
     if (live !== null && parseSemver(live) === null)
       out(`note: live version "${live}" is not a release version (a source deploy?): continuing`)
   } catch (e) {
@@ -204,6 +227,7 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
     `setup: env ${opts.env}, auth ${opts.auth}, api host ${opts.apiHost}${opts.workersDev ? ' (workers.dev)' : ''}, settings ${ctx.settingsPath}${ctx.initWritten ? ' (written by init)' : ''}${opts.dryRun ? ' (dry run: reads only)' : ''}`,
   )
   for (const n of opts.hostNotes ?? []) say(n)
+  for (const l of driftLines) say(l)
   if (ctx.keys)
     say(
       `clerk instance: ${ctx.keys.kind}${ctx.keys.kind === 'development' ? " (warning: a development instance is a test instance, with Clerk's user cap and dev-browser handshake)" : ''}, issuer ${ctx.keys.issuer}, keys from ${ctx.secretsPath}`,
@@ -316,10 +340,14 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
   return EXIT_DONE
 }
 
-/** The live version from the Worker's `VERSION` binding, or `null` when there is no Worker or it cannot be read. */
-async function readLiveVersion(creds: Credentials, worker: string, deps: InstanceDeps): Promise<string | null> {
+/** The Worker's settings, or `null` when there is no Worker or it cannot be read. */
+async function readLiveSettings(
+  creds: Credentials,
+  worker: string,
+  deps: InstanceDeps,
+): Promise<WorkerSettings | null> {
   try {
-    return (await readWorkerSettings(creds, worker, deps.fetch))?.plain.VERSION ?? null
+    return await readWorkerSettings(creds, worker, deps.fetch)
   } catch {
     return null
   }

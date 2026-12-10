@@ -83,10 +83,10 @@ function globals(argv: string[]) {
   }
 }
 
-/** `vibase instance …` ([[OPS240]] D12): the instance commands live in `@vibase/server-d1` (`vibase-server`); the client only says where. Touches nothing. */
+/** `vibase instance …` ([[OPS240]] D12, [[DX944]]): the instance commands live in `@vibase/server-d1` (`vibase-server`); the client only says where, in commands that program accepts: `init` runs from the pinned package in an empty folder, every other command from the instance folder's own copy ([[DX956]] D6). Touches nothing. */
 async function instanceMoved(deps: Deps): Promise<number> {
   await deps.stderr.write(
-    `instance commands moved to the server package: npx @vibase/server-d1@${deps.version} <command> …\n`,
+    `instance commands moved to the server package: in an empty folder run npx @vibase/server-d1@${deps.version} init, then in that folder npx vibase-server <command> …\n`,
   )
   return 2
 }

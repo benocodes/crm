@@ -16,6 +16,7 @@ import {
   CONTROL_ALL,
   makeWorld,
   NO_TRACKER_JSON,
+  noDriftFields,
   SECRETS_TEXT,
   trackerJson,
   type World,
@@ -119,6 +120,8 @@ export interface Sim {
   /** [[OPS496]] The Cloudflare API reads of verify and the deploy skip (decision 496.8's shapes). Default: everything present, at what `deployed` shows, with the recorded vars and the standard secret names. */
   /** The Worker's plain-text vars as deployed; default: the settings file's vars (what a deploy of the record would carry). */
   deployedVars?: Record<string, string>
+  /** [[OPS960]]: the Worker's configuration fields as deployed, over the no-drift defaults (a dashboard edit): `observability`, `limits`, `compatibility_date`, ... */
+  deployedConfig?: Record<string, unknown>
   /** The Worker's `secret_text` names; default: `secrets` plus every name a configuration may manage. */
   apiSecrets?: string[]
   /** The custom domains attached to the Worker; default: the settings file's `api_host`, once deployed. */
@@ -307,7 +310,7 @@ export function setupWorld(o: SetupWorldOptions): SetupWorld {
           name,
         })),
       ]
-      return json(200, { success: true, errors: [], result: { bindings } })
+      return json(200, { success: true, errors: [], result: { ...noDriftFields(), ...sim.deployedConfig, bindings } })
     }
     if (rest.startsWith('workers/domains'))
       return json(200, {
@@ -326,6 +329,7 @@ export function setupWorld(o: SetupWorldOptions): SetupWorld {
   }
   const world = makeWorld({
     settings: null,
+    ownSettings: true,
     ...o,
     processEnv: { ...o.processEnv },
     fetch: (url, init) => {

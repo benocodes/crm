@@ -13,6 +13,9 @@ export interface InstanceSetupArgs {
   secretsPath?: string
   /** [[OPS493]] D3: `--yes` / `-y`. */
   yes: boolean
+  /** [[OPS960]] D9: `--adopt-drift` / `--discard-drift`. */
+  adoptDrift: boolean
+  discardDrift: boolean
 }
 
 /**
@@ -96,6 +99,8 @@ function applyRecord(values: Flags, file: Extract<InstanceFile, { kind: 'full' }
 const INSTANCE_EXTRA = {
   'secrets-file': { type: 'string' },
   yes: { type: 'boolean', short: 'y' },
+  'adopt-drift': { type: 'boolean' },
+  'discard-drift': { type: 'boolean' },
 } as const
 
 /** The flags alone, judged before the instance folder is looked for: an unknown one (and the removed `--env` and `--settings`) is refused as the strict parser refuses it. */
@@ -107,6 +112,8 @@ export function checkSetupFlags(argv: string[]): void {
 export function parseInstanceSetupArgs(argv: string[], env: string, file: InstanceFile): InstanceSetupArgs {
   refuseRemovedFlags(argv)
   const values = parseSetupFlags(argv, INSTANCE_EXTRA)
+  if (values['adopt-drift'] === true && values['discard-drift'] === true)
+    throw new RemoteRefusal('--adopt-drift and --discard-drift cannot be used together: choose one')
   values.env = env
   if (values['change-host'] === true) refuseChangeHost(file)
   if (file.kind === 'init') applyInitFile(values, file.init, file.where)
@@ -119,5 +126,7 @@ export function parseInstanceSetupArgs(argv: string[], env: string, file: Instan
     opts,
     secretsPath: values['secrets-file'] as string | undefined,
     yes: values.yes === true,
+    adoptDrift: values['adopt-drift'] === true,
+    discardDrift: values['discard-drift'] === true,
   }
 }

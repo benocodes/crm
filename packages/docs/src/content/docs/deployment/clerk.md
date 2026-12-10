@@ -55,7 +55,7 @@ On Clerk the consent screen is accept or deny of exactly what the client asks fo
 Run the read-only setup plan, then read what it prints. The dry run reads configuration and the Clerk keys, and changes nothing:
 
 ```bash
-vibase-server setup --auth clerk --api-host crm.mycompany.com --owner-email owner@example.com --dry-run
+npx vibase-server setup --auth clerk --api-host crm.mycompany.com --owner-email owner@example.com --dry-run
 ```
 
 **For production Clerk keys, add `--clerk-production` to every setup command, including dry runs.** Finish Clerk's Frontend API and Account Portal domain configuration before proceeding. The device verification page must be reachable on the Account Portal domain.
@@ -81,7 +81,7 @@ The CLI client ID is written to `AUTH_CLI_CLIENT_ID` in the instance configurati
 After addressing the checklist, run the same command without `--dry-run`:
 
 ```bash
-vibase-server setup --auth clerk --api-host crm.mycompany.com --owner-email owner@example.com
+npx vibase-server setup --auth clerk --api-host crm.mycompany.com --owner-email owner@example.com
 ```
 
 Setup creates or adopts the Cloudflare resources, configures Clerk, writes the settings file, migrates the database, bootstraps the owner, deploys the Worker, sets its secrets and verifies it. It stops at the first failed step and names it; run the same command again after correcting the problem: setup installs or resumes an unfinished install, and refuses once there is an owner or a custom schema. Existing matching configuration is retained.

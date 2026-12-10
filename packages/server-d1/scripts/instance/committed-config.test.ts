@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { unstable_readConfig } from 'wrangler'
 import { runButtonInstall } from './button-install.js'
-import { runChangeHost } from './change-host.js'
+import { changeHostHarness, PKG_VERSION, upgradeHarness, type Harness } from './deploy-harness-kit.js'
+import { json } from './deploy-harness-kit.js'
 import {
   COMMITTED_FILE,
   canonical,
@@ -19,26 +20,19 @@ import { withGeneratedConfig } from './config.js'
 import { OVERRIDES_FILE, OVERRIDES_TEMPLATE_TEXT } from './overrides.js'
 import { parseSettings } from './settings.js'
 import { runStatus } from './status.js'
-import { runRedeploy, runUpgrade } from './upgrade.js'
 import { mkClone, world as buttonWorld } from './button-install-kit.js'
-import { ALL_MIGRATIONS, API_HOST, setupWorld, type SetupWorld } from './setup-kit.js'
-import { healthOfModule } from './schema-file-kit.js'
+import { ALL_MIGRATIONS } from './setup-kit.js'
 import {
   CONTROL_ALL,
-  CONTROL_UUID,
-  SECRETS_TEXT,
-  UUID,
   bindingOf,
   captureHealthBody,
   cleanup,
-  controlSettings,
   instanceKeysListed,
   makeWorld,
   mkTmp,
   stagedPackage,
   trackerJson,
   validSettings,
-  type World,
 } from './test-kit.js'
 import { openWorkerPair, type WorkerPair } from '../../src/test/kit.js'
 
@@ -67,139 +61,9 @@ const LIMITS = '{ "limits": { "cpu_ms": 77 } }'
 
 // ---- the paths that deploy ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-const PKG_VERSION = '0.1.0'
-const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
-
-interface Harness {
-  folder: string
-  /** Files the world's folder holds before the run. */
-  run(): Promise<number>
-  /** The wrangler `deploy` call's generated config, `null` when none ran. */
-  deployed(): Record<string, any> | null
-  /** What reached the network or a child process. */
-  touched(): number
-  out(): string
-  err(): string
-  /** The next deploy fails. */
-  failDeploy(): void
-  /** The deploy succeeds but `/health` never shows the new version. */
-  failVerify?(): void
-}
-
-/** upgrade and redeploy: a behind instance on the staged package. */
-function upgradeHarness(mode: 'upgrade' | 'redeploy', argv: string[] = []): Harness {
-  let deployed = false
-  let failing = false
-  let stuck = false
-  let applied = ['0001_a.sql']
-  const w: World = makeWorld({
-    fetch: (url) => {
-      const path = new URL(url).pathname
-      if (path === '/health')
-        return json(200, {
-          ...HEALTH,
-          initialised: true,
-          version: deployed && !stuck ? PKG_VERSION : '0.0.9',
-          migrations: { ...HEALTH.migrations, status: applied.length >= 2 ? 'current' : 'behind' },
-        })
-      if (path === '/openapi.json') return json(404, { error: { code: 'not_found', message: 'not found' } })
-      return json(401, { error: { code: 'unauthorized', message: 'unauthorized' } })
-    },
-    runner: (args) => {
-      const listed = instanceKeysListed(args)
-      if (listed) return listed
-      const sub = args.slice(0, 3).join(' ')
-      if (bindingOf(args) === 'CONTROL_DB')
-        return sub.startsWith('d1 execute')
-          ? { status: 0, stdout: trackerJson(CONTROL_ALL), stderr: '' }
-          : { status: 0, stdout: 'applied', stderr: '' }
-      if (sub.startsWith('d1 execute')) return { status: 0, stdout: trackerJson(applied), stderr: '' }
-      if (sub.startsWith('d1 migrations apply')) {
-        applied = [...ALL_MIGRATIONS]
-        return { status: 0, stdout: 'applied', stderr: '' }
-      }
-      if (sub.startsWith('deploy')) {
-        if (failing) return { status: 1, stdout: '', stderr: 'deploy blew up' }
-        deployed = true
-        return { status: 0, stdout: 'deployed', stderr: '' }
-      }
-      return { status: 1, stdout: '', stderr: `unexpected wrangler call ${args.join(' ')}` }
-    },
-  })
-  const start = mode === 'upgrade' ? runUpgrade : runRedeploy
-  return {
-    folder: w.folder,
-    run: () => start([...argv, '--yes'], w.deps),
-    deployed: () => {
-      const c = w.wrangler.find((x) => x.args[0] === 'deploy')
-      return c?.configText ? (JSON.parse(c.configText) as Record<string, any>) : null
-    },
-    touched: () => w.fetchCalls.length + w.wrangler.length,
-    out: () => w.out.join('\n'),
-    err: () => w.err.join('\n'),
-    failDeploy: () => void (failing = true),
-    failVerify: () => void (stuck = true),
-  }
-}
-
-/** change-host: a recorded Better Auth instance moved to a second custom host. */
-function changeHostHarness(argv: string[] = []): Harness {
-  const OLD = API_HOST
-  const NEW = 'api2.demo.invalid'
-  let s: SetupWorld
-  const vars = (base: string) => ({
-    AUTH_PROVIDER: 'better-auth',
-    PUBLIC_BASE_URL: base,
-    CORS_ALLOWED_ORIGINS: 'https://app.demo.invalid',
-  })
-  s = setupWorld({
-    d1: {} as never,
-    secretsText: SECRETS_TEXT,
-    settings: controlSettings({ vars: vars(`https://${OLD}`) }),
-    interceptFetch: (url) => {
-      if (!url.endsWith('/health') || s.sim.deployed === null) return undefined
-      const deploy =
-        s.sim.failDeploy || s.sim.deployNoop ? undefined : s.w.wrangler.filter((c) => c.args[0] === 'deploy').at(-1)
-      return json(200, {
-        status: 'ok',
-        version: s.sim.deployed.version,
-        commit: s.sim.deployed.commit,
-        initialised: true,
-        migrations: { status: 'current' },
-        schema: deploy ? healthOfModule(deploy.staged!.module) : null,
-      })
-    },
-    sim: {
-      d1s: [
-        { uuid: UUID, name: 'vault-demo' },
-        { uuid: CONTROL_UUID, name: 'ctl-recorded-name' },
-      ],
-      r2s: ['vault-demo-bodies'],
-      applied: [...ALL_MIGRATIONS],
-      controlApplied: [...CONTROL_ALL],
-      apiSecrets: ['AUTH_SECRET', 'GOOGLE_CLIENT_SECRET', 'OAUTH_STATE_SECRET', 'CREDENTIALS_KEY'],
-    },
-  })
-  const m = JSON.parse(readFileSync(`${s.w.pkg.dir}/release.json`, 'utf8')) as { version: string; commit: string }
-  s.sim.deployed = { version: m.version, commit: m.commit }
-  return {
-    folder: s.w.folder,
-    run: () => runChangeHost(['--api-host', NEW, '--yes', ...argv], s.w.deps),
-    deployed: () => {
-      const c = s.w.wrangler.find((x) => x.args[0] === 'deploy')
-      return c?.configText ? (JSON.parse(c.configText) as Record<string, any>) : null
-    },
-    touched: () => s.w.fetchCalls.length + s.w.wrangler.length,
-    out: () => s.w.out.join('\n'),
-    err: () => s.w.err.join('\n'),
-    failDeploy: () => void (s.sim.failDeploy = true),
-  }
-}
-
 const PATHS: [string, (argv?: string[]) => Harness][] = [
-  ['upgrade', (a) => upgradeHarness('upgrade', a)],
-  ['redeploy', (a) => upgradeHarness('redeploy', a)],
+  ['upgrade', (a) => upgradeHarness(HEALTH, 'upgrade', a)],
+  ['redeploy', (a) => upgradeHarness(HEALTH, 'redeploy', a)],
   ['change-host', (a) => changeHostHarness(a)],
 ]
 
@@ -207,7 +71,8 @@ describe('1. the folder override reaches every CLI deploy', () => {
   it.each(PATHS)(
     '%s: a limits override is in the deployed config; no file is the D4 default; an off-list key refuses with no network call',
     async (_n, make) => {
-      const withFile = make()
+      // [[OPS960]]: a folder with an overrides file but no committed file has no baseline, so the live Worker (no limits) differs from the file's `limits`: the run says which way it goes.
+      const withFile = make(['--discard-drift'])
       put(withFile.folder, OVERRIDES_FILE, `// mine\n${LIMITS}\n`)
       expect(await withFile.run(), withFile.err()).toBe(0)
       expect(withFile.deployed()!.limits).toEqual({ cpu_ms: 77 })
@@ -244,7 +109,7 @@ describe('2. the overrides file is created, never rewritten', () => {
       expect(read(fresh.folder, OVERRIDES_FILE)).toBe(OVERRIDES_TEMPLATE_TEXT)
       expect(fresh.out()).toContain(`${OVERRIDES_FILE} is new: commit it`)
 
-      const mine = make()
+      const mine = make(['--discard-drift'])
       const text = `// my comment\n{\n  "limits": { "cpu_ms": 5, }, // tight\n}\n`
       put(mine.folder, OVERRIDES_FILE, text)
       expect(await mine.run(), mine.err()).toBe(0)
@@ -394,7 +259,7 @@ describe('5. the edit check (matrix)', () => {
     expect(snapshot(dir)).toEqual(before)
   })
   it('an edited file refuses a whole command (exit 2) with vibase.json, the overrides file and wrangler.jsonc byte-identical', async () => {
-    const h = upgradeHarness('upgrade')
+    const h = upgradeHarness(HEALTH, 'upgrade')
     put(h.folder, OVERRIDES_FILE, '{}\n')
     const edited = written('').replace('"workers_dev": false', '"workers_dev": true')
     put(h.folder, WRANGLER_JSONC, edited)
@@ -439,7 +304,7 @@ describe('6. wired into each writing command', () => {
   it.each(['upgrade', 'redeploy'] as const)(
     '%s: a verify failing after the deploy still announces the files it wrote (exit 3)',
     async (mode) => {
-      const h = upgradeHarness(mode)
+      const h = upgradeHarness(HEALTH, mode)
       h.failVerify!()
       expect(await h.run()).toBe(3)
       expect(existsSync(join(h.folder, WRANGLER_JSONC))).toBe(true)

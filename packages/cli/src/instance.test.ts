@@ -12,7 +12,8 @@ const setup = () => {
   rigs.push(r)
   return r
 }
-const REDIRECT = 'instance commands moved to the server package: npx @vibase/server-d1@0.0.0-test <command> …\n'
+const REDIRECT =
+  'instance commands moved to the server package: in an empty folder run npx @vibase/server-d1@0.0.0-test init, then in that folder npx vibase-server <command> …\n'
 
 describe('D12 redirect', () => {
   it("prints the moved line with the client's own version on stderr and exits 2, for `instance`, `instance --help` and `instance status --env demo`", async () => {
@@ -23,6 +24,13 @@ describe('D12 redirect', () => {
       expect(res.stderr, argv.join(' ')).toBe(REDIRECT)
       expect(res.stdout, argv.join(' ')).toBe('')
     }
+  })
+  it('DX944: names only commands the server package accepts where it says to run them: init from the pinned package, any other from the instance folder (DX956 D6)', () => {
+    // The pinned `npx @vibase/server-d1@<version> <word>` form is `init` alone (the folderless commands are init and button-install; no `link`); `npx vibase-server <command>` is the folder's own copy.
+    const viaPackage = [...REDIRECT.matchAll(/npx @vibase\/server-d1@\S+ ([a-z-]+)/g)].map((m) => m[1])
+    expect(viaPackage).toEqual(['init'])
+    expect(REDIRECT).toContain('then in that folder npx vibase-server <command>')
+    expect(REDIRECT).not.toMatch(/\blink\b/)
   })
   it('touches no network, whatever follows `instance`', async () => {
     const r = setup()

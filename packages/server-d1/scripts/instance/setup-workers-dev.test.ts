@@ -292,7 +292,9 @@ describe('3. the record, the generated config, status and upgrade (D12)', () => 
     })
     await runStatus([], w.deps)
     expect(w.out.join('\n')).toContain(`at ${WD_BASE}`)
-    expect(w.fetchUrls.every((u) => u.startsWith(`${WD_BASE}/`))).toBe(true)
+    expect(w.fetchUrls.filter((u) => !u.includes('/workers/scripts/')).every((u) => u.startsWith(`${WD_BASE}/`))).toBe(
+      true,
+    )
   })
   it('upgrade on a workers.dev settings file: its generated config has no route, and it reads the derived host', async () => {
     const HEALTH = await captureHealthBody()
@@ -303,7 +305,9 @@ describe('3. the record, the generated config, status and upgrade (D12)', () => 
     await runUpgrade(['--dry-run'], w.deps)
     expect(w.out.join('\n')).toContain(WD_BASE)
     expect(w.fetchUrls.length).toBeGreaterThan(0)
-    expect(w.fetchUrls.every((u) => u.startsWith(`${WD_BASE}/`))).toBe(true)
+    expect(w.fetchUrls.filter((u) => !u.includes('/workers/scripts/')).every((u) => u.startsWith(`${WD_BASE}/`))).toBe(
+      true,
+    )
     const cfg = w.wrangler.flatMap((c) => (c.configText ? [JSON.parse(c.configText) as Record<string, any>] : []))
     expect(cfg.length).toBeGreaterThan(0)
     for (const c of cfg) {

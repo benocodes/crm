@@ -35,7 +35,7 @@ Rules for writing them:
 | `vibase-connect` | an agent or person getting access to an instance (CLI login, API key, MCP, agent accounts) | draft |
 | `vibase-crm` | an agent doing CRM work: discover, search before create, link, filter, aggregate, propose, run outreach campaigns | draft |
 | `vibase-build-app` | a developer or coding agent building a dashboard or front end with `@vibase/sdk` and first-party OAuth | draft |
+| `vibase-deploy` | an agent setting up a new instance for a person in their Cloudflare account (`vibase-server init`, `setup`), without touching the token or the owner link | draft |
 | `claiming-an-agent-invite` | an agent claiming its own agent account from an invite link, then signing the CLI in as that agent (macOS) | draft |
 
-Next candidates: `vibase-schema` (custom objects and `__c` fields), `vibase-deploy` (`vibase-server` setup and upgrade),
-webhooks and forms.
+Next candidates: `vibase-schema` (custom objects and `__c` fields), webhooks and forms.

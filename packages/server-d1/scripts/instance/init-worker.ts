@@ -1,10 +1,15 @@
-// `vibase-server link --worker <name>` ([[OPS732]] D1 to D7, D11): reads a live Vibase Worker and writes what every other command reads: `vibase.json` (and the `--schema` file as `vibase.schema.json`) in the current folder ([[DX956]] interim, until `init --worker`) and, when it is missing,
-// the machine's secrets file. It changes nothing remote: Cloudflare API GETs, one `/health` GET and the two deployment-marker SELECTs through the package's own wrangler on a generated config.
-// Exit 0: written, dry run complete, or declined; 2: refused, nothing written; 3: a write began and failed.
+// `vibase-server init --worker <name>` ([[DX956]] D10, [[OPS732]] D1 to D7, D11): reads a live Vibase Worker and writes an instance folder for it: `vibase.json` (the full record), `vibase.schema.json` (the `--schema` file, or the empty declaration),
+// `.gitignore`, `package.json` and the agent entry-point files through `writeFolderBasics` (the writer every `init` mode uses, 958.7), then installs; and, when it is missing, the machine's secrets file. It changes nothing remote: Cloudflare API GETs, one `/health` GET and the two
+// deployment-marker SELECTs through the package's own wrangler on a generated config. `init.ts` has judged the folder (empty) and the flags before this runs.
+// Exit 0: written, dry run complete, or declined; 2: refused, nothing written; 3: a write began and failed, or the install did.
+import * as fs from 'node:fs'
 import { lstatSync, readFileSync } from 'node:fs'
 import { FOLDER_SCHEMA_FILE } from './folder.js'
+import { folderPackageName, writeFolderBasics, PACKAGE_JSON } from './folder-package.js'
+import { agentFilesToWrite } from './agent-files.js'
+import { EXIT_DONE, EXIT_FAILED, installFolder, nextLines, pinFor } from './init-install.js'
+import { getPkgManager } from './package-manager.js'
 import { dirname, join } from 'node:path'
-import { parseArgs } from 'node:util'
 import { parse } from 'jsonc-parser'
 import { readRelease, type ReleaseManifest } from '../../../release/src/manifest.js'
 import { envNameProblem } from '../setup/args.js'
@@ -24,12 +29,13 @@ import {
 } from './cf-api.js'
 import { withGeneratedConfig } from './config.js'
 import { childEnv, compareSemver, noReleaseJson, parseSemver } from './gate.js'
-import { createSecretsFile } from './init.js'
+import { createSecretsFile } from './secrets-file.js'
 import { ABORT_LINE, confirmProceed } from './prompt.js'
 import { dnsRefusal, readOnce } from './reach.js'
 import {
   liveSchemaFileLine,
   liveSchemaFileOf,
+  EMPTY_SCHEMA_FILE,
   loadSchemaFile,
   runDigest,
   schemaFileMatch,
@@ -41,12 +47,6 @@ import { defaultSecretsPath, loadSecrets, type Secrets } from './secrets.js'
 import { createFileExclusive, parseSettings, SETTINGS_FILE } from './settings.js'
 import { InstanceRefusal, isRefusal, type InstanceDeps, type InstanceSettings } from './types.js'
 
-const EXIT_DONE = 0
-const EXIT_REFUSED = 2
-const EXIT_FAILED = 3
-
-const USAGE =
-  'usage: vibase-server link --worker <name> [--env <name>] [--schema <path>] [--dry-run] [--yes] [--secrets-file <path>]'
 const WORKER_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
 const SCRIPTS = 'Account / Workers Scripts / Edit'
 const D1 = 'Account / D1 / Edit'
@@ -54,51 +54,24 @@ const D1 = 'Account / D1 / Edit'
 /** A write that began and failed: exit 3, naming the file. */
 class WriteFailure extends Error {}
 
-interface Flags {
+/** What `init --worker` takes ([[DX956]] D10); `init.ts` parses and refuses every other flag. */
+export interface WorkerFlags {
   worker: string
   env?: string
   schema?: string
   secretsFile?: string
+  package?: string
   dryRun: boolean
   yes: boolean
 }
 
-function parseFlags(argv: string[]): Flags {
-  let v: Record<string, string | boolean | undefined>
-  try {
-    v = parseArgs({
-      args: argv,
-      strict: true,
-      allowPositionals: false,
-      options: {
-        worker: { type: 'string' },
-        env: { type: 'string' },
-        schema: { type: 'string' },
-        'secrets-file': { type: 'string' },
-        'dry-run': { type: 'boolean' },
-        yes: { type: 'boolean', short: 'y' },
-      },
-    }).values
-  } catch (e) {
-    throw new InstanceRefusal(`${e instanceof Error ? e.message : 'bad arguments'}; ${USAGE}`)
-  }
-  const str = (k: string) => v[k] as string | undefined
-  const worker = str('worker')
-  if (!worker) throw new InstanceRefusal(`--worker <name> is required; ${USAGE}`)
-  if (!WORKER_NAME.test(worker)) throw new InstanceRefusal(`--worker ${worker} is not a Worker name`)
+/** The checks on the values, before any read. */
+export function judgeWorkerFlags(f: WorkerFlags): void {
+  if (!WORKER_NAME.test(f.worker)) throw new InstanceRefusal(`--worker ${f.worker} is not a Worker name`)
   // `resolveTarget` reserves the name of the repository's local-only top level.
-  if (worker === 'vb') throw new InstanceRefusal('--worker vb is reserved: it names no deployed instance')
-  const env = str('env')
-  const problem = env === undefined ? null : envNameProblem(env)
+  if (f.worker === 'vb') throw new InstanceRefusal('--worker vb is reserved: it names no deployed instance')
+  const problem = f.env === undefined ? null : envNameProblem(f.env)
   if (problem) throw new InstanceRefusal(problem)
-  return {
-    worker,
-    env,
-    schema: str('schema'),
-    secretsFile: str('secrets-file'),
-    dryRun: v['dry-run'] === true,
-    yes: v.yes === true,
-  }
 }
 
 /** True when anything (a file, a link, a dangling link) is at the path. */
@@ -111,29 +84,6 @@ function present(path: string): boolean {
   }
 }
 
-/** D1: a settings file of either shape is never overwritten. */
-function refuseExistingSettings(path: string): void {
-  if (present(path))
-    throw new InstanceRefusal(
-      `${path} already exists, and link never overwrites a settings file: run it in a folder without a ${SETTINGS_FILE}, or move the file aside`,
-    )
-}
-
-/** [[DX956]] D4 (interim): `--schema` is copied into the folder as `vibase.schema.json`; a different file already there is never overwritten. */
-function refuseDifferentSchemaFile(path: string, bytes: Buffer): void {
-  if (!present(path)) return
-  let same = false
-  try {
-    same = readFileSync(path).equals(bytes)
-  } catch {
-    same = false
-  }
-  if (!same)
-    throw new InstanceRefusal(
-      `${path} already exists with other content, and link never overwrites it: move it aside, or drop --schema to keep it`,
-    )
-}
-
 /** D2: the two Cloudflare values by `loadSecrets`' rules. `path` is the secrets file when it is known already (a flag, or the env's default). */
 function loadCredentials(path: string | undefined, deps: InstanceDeps): Secrets {
   if (path !== undefined && present(path)) return loadSecrets(path, deps.env)
@@ -142,7 +92,7 @@ function loadCredentials(path: string | undefined, deps: InstanceDeps): Secrets 
       `set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in the environment (${
         path === undefined
           ? 'or pass --secrets-file <path>, or --env <name>, naming an existing secrets file'
-          : `there is no secrets file at ${path}; link writes it from these two`
+          : `there is no secrets file at ${path}; init --worker writes it from these two`
       })`,
     )
   // No file to read: `loadSecrets` takes both values from the environment.
@@ -366,12 +316,12 @@ function checkSchema(live: LiveSchemaFile, run: SchemaFileRun | null): string | 
   }
   if (broken)
     throw new InstanceRefusal(
-      `the live Worker carries a schema file it could not load (digest ${live.digest}), which no file can be checked against: run link without --schema, then redeploy --schema <path> with a valid file`,
+      `the live Worker carries a schema file it could not load (digest ${live.digest}), which no file can be checked against: run init --worker without --schema, then redeploy --schema <path> with a valid file`,
     )
   if (schemaFileMatch(live, runDigest(run))) return null
   if (live === null)
     throw new InstanceRefusal(
-      `the live Worker carries no schema file and ${run.path} is not empty: run link without --schema, then add the schema with redeploy --schema <path>`,
+      `the live Worker carries no schema file and ${run.path} is not empty: run init --worker without --schema, then add the schema with redeploy --schema <path>`,
     )
   throw new InstanceRefusal(
     `${run.path} does not match the live schema: live digest ${live.digest}, this file ${run.digest}. The digest is of the file's bytes, so a reformatted copy does not match: pass the exact file that was deployed`,
@@ -397,7 +347,7 @@ const newerNote = (live: string, manifest: ReleaseManifest): string | null =>
 
 /** D2: the secrets file `link` writes: a comment line and exactly the two Cloudflare values. */
 const secretsText = (env: string, s: Secrets): string =>
-  `# Cloudflare credentials of the Vibase instance "${env}", written by vibase-server link. Mode 600: keep it private.\nCLOUDFLARE_ACCOUNT_ID=${s.CLOUDFLARE_ACCOUNT_ID}\nCLOUDFLARE_API_TOKEN=${s.CLOUDFLARE_API_TOKEN}\n`
+  `# Cloudflare credentials of the Vibase instance "${env}", written by vibase-server init --worker. Mode 600: keep it private.\nCLOUDFLARE_ACCOUNT_ID=${s.CLOUDFLARE_ACCOUNT_ID}\nCLOUDFLARE_API_TOKEN=${s.CLOUDFLARE_API_TOKEN}\n`
 
 function writing(path: string, secrets: Secrets, write: () => void): void {
   try {
@@ -407,18 +357,17 @@ function writing(path: string, secrets: Secrets, write: () => void): void {
   }
 }
 
-async function link(argv: string[], deps: InstanceDeps): Promise<number> {
-  const flags = parseFlags(argv)
+async function initWorker(flags: WorkerFlags, deps: InstanceDeps): Promise<number> {
+  judgeWorkerFlags(flags)
   const manifest = readRelease(deps.packageDir)
   if (manifest === null) throw new InstanceRefusal(noReleaseJson(deps.packageDir))
-  // [[DX956]] interim: the current folder only (no walking up); `init --worker` replaces this in the next cycle.
-  const settingsPath = join(deps.cwd, SETTINGS_FILE)
-  const schemaPath = join(deps.cwd, FOLDER_SCHEMA_FILE)
+  // `init.ts` has judged the folder: empty, so none of these files exists (an exclusive create still refuses a race).
+  const dir = deps.cwd
+  const settingsPath = join(dir, SETTINGS_FILE)
+  const schemaPath = join(dir, FOLDER_SCHEMA_FILE)
   const secretsAt = (env: string) => flags.secretsFile ?? defaultSecretsPath(deps.env, deps.homedir, env)
-  // Refused before any read when the flags already name the file; otherwise once the marker names the env.
-  refuseExistingSettings(settingsPath)
+  const pin = pinFor(deps, flags.package)
   const schema = flags.schema === undefined ? null : loadSchemaFile(flags.schema)
-  if (schema !== null) refuseDifferentSchemaFile(schemaPath, schema.bytes)
   const knownSecrets = flags.secretsFile ?? (flags.env === undefined ? undefined : secretsAt(flags.env))
   let secrets = loadCredentials(knownSecrets, deps)
   const creds: Credentials = { accountId: secrets.CLOUDFLARE_ACCOUNT_ID, apiToken: secrets.CLOUDFLARE_API_TOKEN }
@@ -439,6 +388,8 @@ async function link(argv: string[], deps: InstanceDeps): Promise<number> {
   const text = `${JSON.stringify(record, null, 2)}\n`
   // What the other commands will load: a value they would refuse is refused now, before anything is written.
   parseSettings(text, settingsPath)
+  const pm = getPkgManager(deps.env.npm_config_user_agent, dir, 'agent')
+  const agentFiles = agentFilesToWrite(dir).map((f) => join(dir, f))
 
   const names = (n: string[]) => (n.length === 0 ? 'none' : n.join(', '))
   deps.out(`worker: ${record.worker}`)
@@ -463,18 +414,28 @@ async function link(argv: string[], deps: InstanceDeps): Promise<number> {
     'repo_notice: recorded; the first upgrade or redeploy that passes prints a one-time note about a connected Git repository',
   )
   deps.out(`will write ${settingsPath}`)
-  if (schema !== null) deps.out(`will write ${schemaPath} (a copy of ${schema.path})`)
+  deps.out(
+    schema !== null
+      ? `will write ${schemaPath} (a copy of ${schema.path})`
+      : `will write ${schemaPath} (the empty declaration)`,
+  )
+  deps.out(`will write ${join(dir, '.gitignore')} (or add its missing lines) and ${join(dir, PACKAGE_JSON)}`)
+  for (const f of agentFiles) deps.out(`will write ${f}`)
+  deps.out(`will install with ${pm}`)
   deps.out(
     keepSecrets
       ? `secrets file: ${secretsPath} exists and is left as it is`
       : `will write ${secretsPath} (mode 600): CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN`,
   )
   const nextSteps = () => {
-    const paths = [...(flags.secretsFile === undefined ? [] : ['--secrets-file', shellWord(flags.secretsFile)])]
-    const command = (name: string) => `  ${['vibase-server', name, ...paths].join(' ')}`
-    deps.out('next:')
-    deps.out(command('status'))
-    deps.out(`${command('upgrade')}   (or redeploy, to deploy this package's build whatever is live)`)
+    const extra = flags.secretsFile === undefined ? '' : ` --secrets-file ${shellWord(flags.secretsFile)}`
+    const lines = nextLines(dir, `npx vibase-server status${extra}`)
+    lines.splice(
+      2,
+      0,
+      `  npx vibase-server upgrade${extra}   (or redeploy, to deploy this package's build whatever is live)`,
+    )
+    for (const l of lines) deps.out(l)
   }
   if (flags.dryRun) {
     deps.out('dry run: nothing was written')
@@ -485,31 +446,45 @@ async function link(argv: string[], deps: InstanceDeps): Promise<number> {
     deps.out(ABORT_LINE)
     return EXIT_DONE
   }
-  // The secrets file first: a rerun after a failed second write uses it and leaves it as it is, while a settings file left behind would refuse the rerun.
-  if (!keepSecrets) {
-    writing(secretsPath, secrets, () => createSecretsFile(secretsPath, secretsText(env, secrets), undefined, 'link'))
-    deps.out(`wrote ${secretsPath} (mode 600)`)
+  // The machine secrets file, `vibase.json`, `vibase.schema.json`, then `.gitignore`, `package.json` and the agent files (D8's order). A write that fails removes what this run made: a leftover would refuse the rerun.
+  const undo: (() => void)[] = []
+  try {
+    if (!keepSecrets) {
+      writing(secretsPath, secrets, () => createSecretsFile(secretsPath, secretsText(env, secrets), undefined, 'init'))
+      undo.push(() => fs.rmSync(secretsPath, { force: true }))
+    }
+    writing(settingsPath, secrets, () => createFileExclusive(settingsPath, text))
+    undo.push(() => fs.rmSync(settingsPath, { force: true }))
+    writing(schemaPath, secrets, () =>
+      createFileExclusive(schemaPath, schema === null ? EMPTY_SCHEMA_FILE : schema.bytes),
+    )
+    undo.push(() => fs.rmSync(schemaPath, { force: true }))
+    writing(dir, secrets, () => {
+      undo.push(writeFolderBasics(dir, { name: folderPackageName(dir, env), pin, pnpm: pm === 'pnpm' }))
+    })
+  } catch (e) {
+    undo.reverse().forEach((u) => u())
+    throw e
   }
-  if (schema !== null && !present(schemaPath)) {
-    writing(schemaPath, secrets, () => createFileExclusive(schemaPath, schema.bytes.toString('utf8')))
-    deps.out(`wrote ${schemaPath}`)
-  }
-  writing(settingsPath, secrets, () => createFileExclusive(settingsPath, text))
-  deps.out(`wrote ${settingsPath}`)
+  if (!keepSecrets) deps.out(`wrote ${secretsPath} (mode 600)`)
+  for (const f of [settingsPath, schemaPath, join(dir, '.gitignore'), join(dir, PACKAGE_JSON), ...agentFiles])
+    deps.out(`wrote ${f}`)
+  deps.out(`${SETTINGS_FILE} is new: commit it`)
+  const failed = installFolder(deps, dir, pm)
+  if (failed !== null) return failed
   nextSteps()
   return EXIT_DONE
 }
 
-export async function runLink(argv: string[], deps: InstanceDeps): Promise<number> {
+/** `init --worker`: a refusal propagates to `runInit` (exit 2); a write that began and failed is exit 3. */
+export async function runInitWorker(flags: WorkerFlags, deps: InstanceDeps): Promise<number> {
   try {
-    return await link(argv, deps)
+    return await initWorker(flags, deps)
   } catch (e) {
     if (e instanceof WriteFailure) {
-      deps.err(`vibase-server link: ${e.message}`)
+      deps.err(`vibase-server init: ${e.message}`)
       return EXIT_FAILED
     }
-    if (!isRefusal(e)) throw e
-    deps.err(`vibase-server link: ${e.message}`)
-    return EXIT_REFUSED
+    throw e
   }
 }

@@ -11,6 +11,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
+import { parse as parseJsonc } from 'jsonc-parser'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -28,6 +29,43 @@ export const CONTROL_ALL = ['0001_c.sql', '0002_d.sql']
 export const TOKEN = 'e2e-token-SECRET-0000'
 export const ACCOUNT = 'e2e-acct-0000'
 export const WRANGLER_BASE = readFileSync(new URL('../../wrangler.jsonc', import.meta.url), 'utf8')
+
+/** [[OPS960]]: the recorded settings answer of a Worker (smoked1, probed read-only); `workerSettingsAnswer` builds from it. */
+const RECORDED_SETTINGS = JSON.parse(
+  readFileSync(new URL('./test/worker-settings-smoked1.json', import.meta.url), 'utf8'),
+) as { result: Record<string, any> }
+
+/**
+ * [[OPS960]] D8: the Cloudflare answer to a Worker settings read for a Worker with NO drift: the recorded shape with the API's own defaults, carrying what a deploy of this record and package sets (the base config's
+ * compatibility settings, Workers Logs on) and `vars` as plain-text bindings. `over` changes the configuration fields (a dashboard edit); `null` as a field value deletes it.
+ */
+export function noDriftFields(): Record<string, unknown> {
+  const base = parseJsonc(WRANGLER_BASE) as Record<string, any>
+  const { bindings: _b, ...recorded } = RECORDED_SETTINGS.result
+  return { ...recorded, compatibility_date: base.compatibility_date, compatibility_flags: base.compatibility_flags }
+}
+
+export function workerSettingsAnswer(
+  vars: Record<string, string> = {},
+  over: Record<string, unknown> = {},
+  stamp: { version?: string; commit?: string | null } = {},
+): Response {
+  const bindings = [
+    ...(stamp.version === undefined ? [] : [{ type: 'plain_text', name: 'VERSION', text: stamp.version }]),
+    ...(stamp.commit ? [{ type: 'plain_text', name: 'COMMIT', text: stamp.commit }] : []),
+    ...Object.entries(vars).map(([name, text]) => ({ type: 'plain_text', name, text })),
+  ]
+  const result: Record<string, unknown> = {
+    ...noDriftFields(),
+    ...over,
+    bindings,
+  }
+  return new Response(JSON.stringify({ success: true, errors: [], result }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  })
+}
+const SETTINGS_PATH = /\/workers\/scripts\/[^/]+\/settings$/
 
 const dirs: string[] = []
 export const cleanup = () => {
@@ -194,6 +232,10 @@ export interface WorldOptions {
   processEnv?: Record<string, string | undefined>
   /** The `/health` answer: a Response factory, or an Error to throw. */
   health?: () => Response | Promise<Response>
+  /** [[OPS960]]: a Worker settings read is answered by this (default: a no-drift Worker carrying the settings file's vars). */
+  settingsAnswer?: (vars: Record<string, string>) => Response
+  /** [[OPS960]]: the suite's own `fetch` answers the Worker settings read too (setup's and link's simulated accounts do). */
+  ownSettings?: boolean
   /** Answers every request instead (a router by URL); `health` is ignored when set. */
   fetch?: (url: string, init?: RequestInit) => Response | Promise<Response>
   /** What the fake wrangler answers. */
@@ -253,6 +295,11 @@ export function makeWorld(o: WorldOptions = {}): World {
     fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
       fetchUrls.push(String(input))
       fetchCalls.push({ url: String(input), init })
+      // [[OPS960]] D8: the kit's Cloudflare answers a Worker settings read with a no-drift Worker unless the suite routes it (`fetch`) or says it answers itself (`ownSettings`).
+      if (o.ownSettings !== true && SETTINGS_PATH.test(new URL(String(input)).pathname)) {
+        const vars = existsSync(settingsPath) ? (JSON.parse(readFileSync(settingsPath, 'utf8')).vars ?? {}) : {}
+        return (o.settingsAnswer ?? workerSettingsAnswer)(vars)
+      }
       if (o.fetch) return o.fetch(String(input), init)
       return (o.health ?? (() => new Response('{}', { status: 200 })))()
     }) as typeof fetch,

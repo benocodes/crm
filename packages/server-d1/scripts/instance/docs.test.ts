@@ -74,7 +74,6 @@ const SERVER_COMMANDS = [
   'redeploy',
   'setup',
   'owner-reset',
-  'link',
   'change-host',
   'button-install',
 ]
@@ -212,12 +211,23 @@ export async function pageProblems(md: string, name: string): Promise<string[]> 
     if ((m = /^npx @vibase\/server-d1@(\S+) (.*)$/.exec(cmd))) {
       if (m[1] !== '<version>') out.push(`${where}: the version must be the literal <version>`)
       out.push(...(await serverProblems(m[2]!.split(/\s+/), where)))
+    } else if ((m = /^npx @vibase\/server-d1 (.*)$/.exec(cmd))) {
+      // [[DX944]] D14: the unpinned form runs `init`, the one command that runs outside an instance folder (button-install is Cloudflare's own).
+      if (!/^init\b/.test(m[1]!))
+        out.push(`${where}: npx @vibase/server-d1 runs init only; every other command is npx vibase-server <command>`)
+      out.push(...(await serverProblems(m[1]!.split(/\s+/), where)))
+    } else if ((m = /^npx vibase-server (.*)$/.exec(cmd))) {
+      if (/^init\b/.test(m[1]!))
+        out.push(`${where}: init runs from npx @vibase/server-d1, outside the folder's own copy`)
+      out.push(...(await serverProblems(m[1]!.split(/\s+/), where)))
     } else if ((m = /^npx --package \.\/vibase-server-d1-<version>\.tgz vibase-server (.*)$/.exec(cmd)))
       out.push(...(await serverProblems(m[1]!.split(/\s+/), where)))
     else if ((m = /^vibase-server (.*)$/.exec(cmd))) out.push(...(await serverProblems(m[1]!.split(/\s+/), where)))
-    else if ((m = /^npm i(?:nstall)? -g (\S+)$/.exec(cmd)) && /server-d1/.test(m[1]!)) {
-      if (!/^(@vibase\/server-d1(@<version>)?|\.\/vibase-server-d1-<version>\.tgz)$/.test(m[1]!))
-        out.push(`${where}: the server installs as @vibase/server-d1[@<version>] or ./vibase-server-d1-<version>.tgz`)
+    else if ((m = /^npm i(?:nstall)? -g (\S+)$/.exec(cmd)) && /server-d1/.test(m[1]!))
+      // [[DX944]] D14: no page installs the server package globally: the folder pins it.
+      out.push(`${where}: the server package is never installed globally (the instance folder pins it): ${m[1]}`)
+    else if (/^npm i(?:nstall)? @vibase\/server-d1@<version>( --save-exact)?$/.test(cmd)) {
+      // the one local install: bumping the folder's pin (the upgrade page)
     } else if (/vibase-server|@vibase\/server-d1/.test(cmd))
       out.push(`${where}: a line that names the server package but is not one of its forms`)
     else if ((m = /^npm i(?:nstall)? -g (\S+)$/.exec(cmd))) {
@@ -229,6 +239,7 @@ export async function pageProblems(md: string, name: string): Promise<string[]> 
   return out
 }
 
+const FENCE = '```'
 const PAGES = ['getting-started/quickstart', ...DEPLOYMENT]
 
 describe('the docs name only what the programs have (D20, P4)', () => {
@@ -241,18 +252,29 @@ describe('the docs name only what the programs have (D20, P4)', () => {
     expect(q).toContain('npm i -g @vibase/cli@<version>')
     expect(q).toContain('npm i -g ./vibase-cli-<version>.tgz')
   })
-  it('the install is the registry form on Deploy Vibase and the tarball form, checked against SHA256SUMS, on its own page; the other pages cover the rest', () => {
+  it('Deploy Vibase starts from a folder (npx init, then npx setup), no page installs the server package globally, and the tarball form, checked against SHA256SUMS, is on its own page; the other pages cover the rest', () => {
     const s = page('deployment/self-hosting')
-    expect(s).toMatch(/^npm install -g @vibase\/server-d1$/m)
-    expect(s).toMatch(/vibase-server setup\n/)
+    expect(s).toMatch(/^mkdir my-crm && cd my-crm\nnpx @vibase\/server-d1 init$/m)
+    expect(s).toMatch(/^npx vibase-server setup$/m)
     expect(s).toMatch(/--dry-run/)
+    for (const d of deployment()) expect(d.md, d.name).not.toMatch(/npm (i|install) -g [^\n]*server-d1/)
+    // The folder flow: no bare `vibase-server` shell line is left on a deployment page (each is npx).
+    for (const d of deployment())
+      expect(
+        shellLines(d.md).filter((l) => /^vibase-server /.test(l.line)),
+        d.name,
+      ).toEqual([])
     const t = page('deployment/release-tarball')
-    expect(t).toContain('npm install -g ./vibase-server-d1-<version>.tgz')
+    expect(t).toContain(
+      'npx --package ./vibase-server-d1-<version>.tgz vibase-server init --package ./vibase-server-d1-<version>.tgz',
+    )
     expect(t).toMatch(/SHA256SUMS/)
     expect(t).toMatch(/instead of fetching the package from npm/i)
     expect(page('deployment/from-source')).toContain('pnpm -C packages/server-d1 setup:remote')
     for (const sub of ['setup', 'status', 'upgrade', 'redeploy', 'owner-reset', 'init'])
-      expect(allDeployment(), sub).toMatch(new RegExp(`^vibase-server ${sub}\\b`, 'm'))
+      expect(allDeployment(), sub).toMatch(
+        sub === 'init' ? /^npx @vibase\/server-d1 init\b/m : new RegExp(`^npx vibase-server ${sub}\\b`, 'm'),
+      )
     for (const w of ['vibase_role', 'device', 'dynamic client registration'])
       expect(page('deployment/clerk').toLowerCase()).toContain(w.toLowerCase())
   })
@@ -260,6 +282,16 @@ describe('the docs name only what the programs have (D20, P4)', () => {
     expect(page('getting-started/quickstart')).toMatch(/Releases page/)
   })
 
+  it('DX944: attach is the page that replaced link: in the sidebar, and no page of the docs links /deployment/link/', () => {
+    const nav = read('../../../docs/src/nav.mjs')
+    expect(nav).toContain("slug: 'deployment/attach'")
+    expect(nav).not.toContain('deployment/link')
+    expect(DEPLOYMENT).toContain('deployment/attach')
+    expect(DEPLOYMENT).not.toContain('deployment/link')
+    const all = readdirSync(DOCS, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.md'))
+    for (const f of all) expect(readFileSync(`${DOCS}${f}`, 'utf8'), f).not.toMatch(/\(\/deployment\/link\/?[)#]/)
+    expect(read('../../../release/templates/server-d1-README.md')).not.toMatch(/vibase-server link\b/)
+  })
   it('every deployment page is in the sidebar (src/nav.mjs), so llms.txt lists it too', () => {
     const nav = read('../../../docs/src/nav.mjs')
     for (const p of DEPLOYMENT) expect(nav, p).toContain(`slug: '${p}'`)
@@ -271,6 +303,29 @@ describe('the docs name only what the programs have (D20, P4)', () => {
       const bad = s().replace('--secrets-file', '--secret-file')
       expect(bad).not.toEqual(s())
       expect((await pageProblems(bad, 'manual-setup')).join('\n')).toMatch(/does not accept --secret-file/)
+    })
+    it('DX944: link is not a vibase-server command: a page that brings back `vibase-server link --worker x` is reported (the check sees it)', async () => {
+      for (const line of ['vibase-server link --worker x', 'npx vibase-server link --worker x'])
+        expect((await pageProblems(`## Attach\n\n${FENCE}bash\n${line}\n${FENCE}\n`, 'x')).join('\n'), line).toMatch(
+          /"link" is not a vibase-server command/,
+        )
+      const attach = page('deployment/attach')
+      const bad = attach.replace(
+        'npx @vibase/server-d1 init --worker vb-mycompany --dry-run',
+        'vibase-server link --worker vb-mycompany --dry-run',
+      )
+      expect(bad).not.toEqual(attach)
+      expect((await pageProblems(bad, 'deployment/attach')).join('\n')).toMatch(/"link" is not a vibase-server command/)
+    })
+    it('DX944: a global install of the server package, init from the folder copy and a non-init npx @vibase/server-d1 command are reported', async () => {
+      const md = (l: string) => `## X\n\n${FENCE}bash\n${l}\n${FENCE}\n`
+      expect((await pageProblems(md('npm install -g @vibase/server-d1'), 'x')).join('\n')).toMatch(
+        /never installed globally/,
+      )
+      expect((await pageProblems(md('npx vibase-server init'), 'x')).join('\n')).toMatch(
+        /init runs from npx @vibase\/server-d1/,
+      )
+      expect((await pageProblems(md('npx @vibase/server-d1 status'), 'x')).join('\n')).toMatch(/runs init only/)
     })
     it('button-install is a vibase-server command: its flags are probed against the parser, a misspelled one is reported', async () => {
       const ok =
@@ -472,10 +527,10 @@ describe('OPS494 D8: init in the help and the docs', () => {
     [
       'the server README template',
       () => read('../../../release/templates/server-d1-README.md'),
-      /^vibase-server init$/m,
+      /^npx @vibase\/server-d1 init$/m,
     ],
-    ['self-hosting', () => page('deployment/self-hosting'), /^vibase-server init$/m],
-    ['manual-setup', () => page('deployment/manual-setup'), /vibase-server init --env/],
+    ['self-hosting', () => page('deployment/self-hosting'), /^npx @vibase\/server-d1 init$/m],
+    ['manual-setup', () => page('deployment/manual-setup'), /npx @vibase\/server-d1 init --env/],
   ])('%s gives the vibase-server init command', (_n, md, re) => {
     expect(md()).toMatch(re)
   })
@@ -503,13 +558,14 @@ describe('OPS501 D7: the short form in the help and the docs', () => {
   })
   it('the server README template: the setup line is the short form and the init paragraph names the settings file', () => {
     const md = read('../../../release/templates/server-d1-README.md')
-    expect(md).toMatch(/\nvibase-server setup \[--dry-run\]\n/)
+    expect(md).toMatch(/\nnpx vibase-server setup \[--dry-run\]\n/)
     expect(md).toMatch(/writes `vibase\.json` \(the API host, the auth provider and the owner email/)
   })
   it("self-hosting: init writes vibase.json into the folder and the secrets file; manual-setup says the host, provider and owner email come from the folder's vibase.json", () => {
     const md = page('deployment/self-hosting')
-    expect(md).toMatch(/writes `vibase\.json` \(and an empty `vibase\.schema\.json`\) into the current folder/)
-    expect(md).toMatch(/the secrets file \(.*\)/)
+    expect(md).toMatch(/`vibase\.json`: the instance's settings/)
+    expect(md).toMatch(/`vibase\.schema\.json`: the instance's \[custom objects and fields\]/)
+    expect(md).toMatch(/the secrets file, `~\/\.config\/vibase\/instances\/<name>\.env`/)
     expect(page('deployment/manual-setup')).toMatch(/come from that file/)
   })
   const RECIPE = '../../../../knowledge/recipes/deploy-a-new-instance.md'

@@ -88,6 +88,8 @@ export interface SetupCtx extends ClerkCtx {
   /** [[OPS927]] D5, D6: the instance folder and its checked overrides file; every generated config of the run carries the overrides, and `setup` writes the committed file at its end. */
   folderDir?: string
   overrides?: Overrides
+  /** [[OPS960]] D9, D10: the keys the run adopted or seeded, set in the overrides file after the deploy (`overrides` already carries them). */
+  driftWrite?: Overrides
   /** [[OPS501]] D4: the settings file on disk was written by `init`; `config:write` replaces it with the full record. */
   initWritten?: boolean
   secretsPath: string
@@ -819,6 +821,25 @@ const bootstrap: Step = async (ctx) => {
  * [[OPS496]] D4 (revising [[OPS232]] P5): `ok` without deploying when the Worker's settings already show the package's version and commit and every recorded variable at its value; otherwise
  * D15's deploy (`--no-bundle`, `VERSION`, `COMMIT`). The live build comes from the Cloudflare API, never from the host: a lookup of a hostname before its record exists poisons the machine's DNS cache.
  */
+/** Whether the Worker already shows this build with the recorded variables, and the variables that differ. */
+function deployJudgement(ctx: SetupCtx, live: WorkerSettings | null): { sameBuild: boolean; differing: string[] } {
+  const { version, commit } = ctx.manifest
+  const sameBuild = live !== null && live.plain.VERSION === version && sameCommit(live.plain.COMMIT ?? null, commit)
+  const differing = live
+    ? Object.entries(effective(ctx).vars)
+        .filter(([k, v]) => live.plain[k] !== v)
+        .map(([k]) => k)
+    : []
+  return { sameBuild, differing }
+}
+
+/** [[OPS960]] D8: whether the `deploy` step will deploy over this Worker (it selected, and the build or a variable differs): only then is the Worker read for drift ([[OPS960]] 960.6). */
+export function deployWanted(ctx: SetupCtx, live: WorkerSettings): boolean {
+  if (ctx.opts.only !== undefined && !ctx.opts.only.includes('deploy')) return false
+  const j = deployJudgement(ctx, live)
+  return !(j.sameBuild && j.differing.length === 0)
+}
+
 const deploy: Step = async (ctx) => {
   const b = blocked(ctx, 'deploy')
   if (b) return b
@@ -830,12 +851,7 @@ const deploy: Step = async (ctx) => {
   } catch (e) {
     unreadable = e instanceof CfApiError ? `settings unreadable: HTTP ${e.status}` : 'settings unreadable'
   }
-  const sameBuild = live !== null && live.plain.VERSION === version && sameCommit(live.plain.COMMIT ?? null, commit)
-  const differing = live
-    ? Object.entries(effective(ctx).vars)
-        .filter(([k, v]) => live.plain[k] !== v)
-        .map(([k]) => k)
-    : []
+  const { sameBuild, differing } = deployJudgement(ctx, live)
   if (sameBuild && differing.length === 0)
     return result('deploy', 'ok', `the Worker already shows ${version} @ ${commit} with the recorded variables`)
   const seen =
@@ -1172,5 +1188,5 @@ export function committedLinesOf(ctx: SetupCtx, results: StepResult[]): string[]
     (r) => r.step === 'deploy' && (r.status === 'ok' || r.status === 'create' || r.status === 'update'),
   )
   if (ctx.opts.dryRun || !deployed || ctx.current === undefined || ctx.folderDir === undefined) return []
-  return syncCommitted(ctx.folderDir, ctx.deps.packageDir, ctx.current, ctx.overrides ?? {})
+  return syncCommitted(ctx.folderDir, ctx.deps.packageDir, ctx.current, ctx.overrides ?? {}, ctx.driftWrite ?? {})
 }
