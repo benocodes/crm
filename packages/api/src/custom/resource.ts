@@ -17,6 +17,7 @@ import {
   type FieldDeclaration,
   type ObjectDeclaration,
 } from './declaration.js'
+import { isIndexedField } from './ddl.js'
 
 /** D18: each field kind is read, bound and rendered as an existing storage kind (an enum is text). */
 export const KIND_OF: Record<FieldDeclaration['kind'], ColumnKind> = {
@@ -125,9 +126,7 @@ export function defineCustomObject(key: string, declaration: ObjectDeclaration):
     create: z.strictObject(createShape),
     update: z.strictObject(updateShape),
     declaration: decl,
-    statedFilterCosts: statedFilterCosts(
-      names.filter((n) => decl.fields[n]!.kind !== 'reference' && decl.fields[n]!.unique !== true),
-    ),
+    statedFilterCosts: statedFilterCosts(names.filter((n) => !isIndexedField(decl.fields[n]!))),
     ...(Object.keys(references).length > 0 ? { references: references as PreparedResource['references'] } : {}),
     ...(uniques.length > 0 ? { conflicts: uniqueConflicts(key, uniques) } : {}),
   }
@@ -146,10 +145,10 @@ export function referenceSpec(f: FieldDeclaration): ReferenceTarget {
       : { table: target as 'contacts' | 'companies' | 'deals' | 'tasks', live: true }
 }
 
-/** The columns whose `eq` is not served by an index (P1): the bookkeeping columns but `id`, and every declared field that is neither a reference nor unique. */
+/** The columns whose `eq` is not served by an index (P1): the bookkeeping columns but `id`, and every declared field that is neither a reference, unique nor `indexed` ([[CORE947]] D6). */
 function statedFilterCosts(plain: string[]): { filter: string; reason: string }[] {
   const reason =
-    "no index over the column (D12, P1): only reference and unique fields of a custom object are indexed, so eq reads the table's live rows"
+    "no index over the column (D12, P1): only reference, unique and indexed fields of a custom object are indexed, so eq reads the table's live rows"
   return ['created_by', 'created_at', 'updated_at', ...plain].map((filter) => ({ filter, reason }))
 }
 

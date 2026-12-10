@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { COLUMN_KINDS, type ColumnKind } from '@vibase/storage'
 import type { PreparedResource, ReferenceTarget } from '../storage/definition.js'
 import type { FieldDeclaration } from './declaration.js'
+import { isIndexedField } from './ddl.js'
 import { KIND_OF, inputOf, recordOf, referenceSpec, uniqueConflicts } from './resource.js'
 
 /** What a built-in's definition says of one extension field, for `schema.get` (kind, label, description, enum values; a reference's target is read from the live foreign key). */
@@ -13,9 +14,9 @@ export type ExtensionFields = Readonly<Record<string, FieldDeclaration>>
 /** The value a column holds is non-null only when the field is required AND a constant default fills it (the DDL of [[CORE555]] P3). */
 const notNull = (f: FieldDeclaration): boolean => f.required === true && f.default !== undefined
 
-/** D33: an extension field that is neither a reference nor unique has no index of its own, so `eq` reads the organisation's live rows. */
+/** D33: an extension field that is neither a reference, unique nor `indexed` ([[CORE947]] D6) has no index of its own, so `eq` reads the organisation's live rows. */
 const COST =
-  "no index over the column (D33): only reference and unique extension fields are indexed, so eq reads the table's live rows"
+  "no index over the column (D33): only reference, unique and indexed extension fields are indexed, so eq reads the table's live rows"
 
 export function extendShapes(fields: ExtensionFields) {
   const names = Object.keys(fields)
@@ -54,7 +55,7 @@ export function extendDefinition<D extends PreparedResource>(def: D, fields: Ext
   const uniques = names.filter((n) => fields[n]!.unique === true)
   const extConflicts = uniques.length > 0 ? uniqueConflicts(def.table, uniques) : undefined
   const base = def.conflicts
-  const plain = names.filter((n) => fields[n]!.kind !== 'reference' && fields[n]!.unique !== true)
+  const plain = names.filter((n) => !isIndexedField(fields[n]!))
   const kinds: Record<string, ColumnKind> = {
     ...(COLUMN_KINDS[def.table] as Record<string, ColumnKind>),
     ...Object.fromEntries(names.map((n) => [n, KIND_OF[fields[n]!.kind]])),

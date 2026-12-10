@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { DeclarationError, RESERVED_NAMES, parseObjectDeclaration, parseObjectDeclarations } from './declaration.js'
+import {
+  DeclarationError,
+  RESERVED_NAMES,
+  parseField,
+  parseObjectDeclaration,
+  parseObjectDeclarations,
+} from './declaration.js'
+import { parseExtend } from './extend.js'
 
 // [[CORE315]] D6, D9, D18, D19, P1, P2: a declaration is plain data and a broken one is refused with the rule named (`DeclarationError.rule`, a stable code: the sentence is not asserted).
 const field = { kind: 'text' } as const
@@ -260,5 +267,93 @@ describe('a map of declarations (P2)', () => {
   })
   it('refuses a map that is not an object', () => {
     expect(() => parseObjectDeclarations([])).toThrow(DeclarationError)
+  })
+})
+
+// [[CORE947]] D1, D3: `indexed` is a boolean on any kind, normalised like `unique`, and at most 25 fields per object carry it.
+const KINDS: Record<string, Record<string, unknown>> = {
+  text: { kind: 'text' },
+  integer: { kind: 'integer' },
+  boolean: { kind: 'boolean' },
+  timestamp: { kind: 'timestamp' },
+  enum: { kind: 'enum', values: ['a', 'b'] },
+  reference: { kind: 'reference', target: 'companies' },
+}
+const fieldsOf = (n: number, extra: Record<string, unknown> = { indexed: true }) =>
+  Object.fromEntries(Array.from({ length: n }, (_, i) => [`f${i}`, { kind: 'text', ...extra }]))
+
+describe('indexed (CORE947 D1)', () => {
+  it.each(Object.keys(KINDS))('is accepted on a %s field and kept when true', (kind) => {
+    const d = parseObjectDeclaration('projects__c', ok({ f: { ...KINDS[kind], indexed: true } }))
+    expect(d.fields.f).toEqual({ ...KINDS[kind], indexed: true })
+  })
+  it.each(Object.keys(KINDS))('indexed:false and no key are the same declaration on a %s field', (kind) => {
+    const a = parseObjectDeclaration('projects__c', ok({ f: { ...KINDS[kind], indexed: false } }))
+    const b = parseObjectDeclaration('projects__c', ok({ f: { ...KINDS[kind] } }))
+    expect(a).toEqual(b)
+    expect('indexed' in a.fields.f!).toBe(false)
+  })
+  it('on a unique field it is kept beside unique', () => {
+    expect(
+      parseObjectDeclaration('projects__c', ok({ f: { kind: 'text', unique: true, indexed: true } })).fields.f,
+    ).toEqual({ kind: 'text', unique: true, indexed: true })
+  })
+  it.each(['yes', 1, null, {}])('refuses a non-boolean %j by the shape rule', (v) => {
+    expect(rule('projects__c', ok({ f: { kind: 'text', indexed: v } }))).toBe('invalid_type')
+  })
+  it('parseField (extend) normalises the same way', () => {
+    expect(parseField({ kind: 'text', indexed: false }, 'x')).toEqual({ kind: 'text' })
+    expect(parseField({ kind: 'enum', values: ['a'], indexed: true }, 'x')).toEqual({
+      kind: 'enum',
+      values: ['a'],
+      indexed: true,
+    })
+  })
+})
+
+describe('the cap of indexed fields (CORE947 D3)', () => {
+  it('25 indexed fields pass and 26 are refused too_many_indexes at the object path', () => {
+    expect(rule('projects__c', ok(fieldsOf(25)))).toBeUndefined()
+    let err: DeclarationError | undefined
+    try {
+      parseObjectDeclaration('projects__c', ok(fieldsOf(26)))
+    } catch (e) {
+      err = e as DeclarationError
+    }
+    expect(err?.rule).toBe('too_many_indexes')
+    expect(err?.path).toBe('projects__c')
+  })
+  it('25 indexed plus reference and unique fields without the flag pass', () => {
+    const fields = {
+      ...fieldsOf(25),
+      r1: { kind: 'reference', target: 'companies' },
+      r2: { kind: 'reference', target: 'deals' },
+      u1: { kind: 'text', unique: true },
+      u2: { kind: 'integer', unique: true },
+      plain: { kind: 'text' },
+    }
+    expect(rule('projects__c', ok(fields))).toBeUndefined()
+  })
+  it('a reference or unique field that says indexed counts', () => {
+    const fields = { ...fieldsOf(25), r1: { kind: 'reference', target: 'companies', indexed: true } }
+    expect(rule('projects__c', ok(fields))).toBe('too_many_indexes')
+  })
+  it('26 indexed:false fields pass', () => {
+    expect(rule('projects__c', ok(fieldsOf(26, { indexed: false })))).toBeUndefined()
+  })
+  it('extend: 25 pass, 26 are refused at extend.<object>', () => {
+    const ext = (n: number) => ({
+      contacts: {
+        fields: Object.fromEntries(Array.from({ length: n }, (_, i) => [`f${i}__c`, { kind: 'text', indexed: true }])),
+      },
+    })
+    expect(() => parseExtend(ext(25))).not.toThrow()
+    try {
+      parseExtend(ext(26))
+      expect.unreachable()
+    } catch (e) {
+      expect((e as DeclarationError).rule).toBe('too_many_indexes')
+      expect((e as DeclarationError).path).toBe('extend.contacts')
+    }
   })
 })

@@ -54,6 +54,10 @@
                 "unique": {
                   "type": "boolean"
                 },
+                "indexed": {
+                  "type": "boolean",
+                  "description": "Builds an index on this field (CORE947): filters on it read the index, not every row. It refuses nothing; the cost is a slower insert and update of the table, and at most 25 fields per object may be indexed. Removing it drops the index and keeps the data."
+                },
                 "target": {
                   "type": "string"
                 }
@@ -103,6 +107,10 @@
                 "values": {},
                 "unique": {
                   "type": "boolean"
+                },
+                "indexed": {
+                  "type": "boolean",
+                  "description": "Builds an index on this field (CORE947): filters on it read the index, not every row. It refuses nothing; the cost is a slower insert and update of the table, and at most 25 fields per object may be indexed. Removing it drops the index and keeps the data."
                 },
                 "target": {
                   "type": "string"

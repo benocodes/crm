@@ -44,20 +44,33 @@ export const bagColumnDefinition = (key: string): string =>
 export const extensionColumnDefinition = (table: string, name: string, f: FieldDeclaration): string =>
   columnDefinition(table, name, { ...f, required: f.required === true && f.default !== undefined })
 
-/** The indexes a field needs ([[CORE541]] P1, D22): a reference gets `(field, id)`, a unique field only the partial unique index over its live non-null rows. */
+/** The name of a field's `(field, id)` index ([[CORE541]] P1, [[CORE947]] D2): a reference's, and an `indexed` field's. */
+export const idIndexName = (key: string, name: string): string => `idx_${key}_${name}_id`
+
+/** Whether a field has the `(field, id)` index ([[CORE947]] D2, D6): a reference or an `indexed` field. The one predicate that says it. */
+export const hasIdIndex = (f: FieldDeclaration): boolean => f.kind === 'reference' || f.indexed === true
+
+/** Whether an `eq` filter on the field is served by an index ([[CORE947]] D6): a reference, a unique field or an `indexed` one. Discovery's stated costs list every other field. */
+export const isIndexedField = (f: FieldDeclaration): boolean => hasIdIndex(f) || f.unique === true
+
+/**
+ * The indexes a field needs ([[CORE541]] P1, D22; [[CORE947]] D2): a reference or an `indexed` field gets `(field, id)` (one index when it is both), a unique field also the partial unique index over its live non-null rows.
+ * The one place that says which indexes a field has: `createTableStatements` and apply's `planApply` and `planBuiltins` all read it.
+ */
 export function fieldIndexStatements(key: string, name: string, f: FieldDeclaration): string[] {
   const t = ident(key)
   const c = ident(name)
-  if (f.kind === 'reference')
-    return [`CREATE INDEX IF NOT EXISTS ${ident(`idx_${key}_${name}_id`)} ON ${t} (${c}, "id")`]
-  if (f.unique === true)
-    return [
-      `CREATE UNIQUE INDEX IF NOT EXISTS ${ident(`idx_${key}_${name}_unique`)} ON ${t} (${c}) WHERE "deleted_at" IS NULL AND ${c} IS NOT NULL`,
-    ]
-  return []
+  return [
+    ...(hasIdIndex(f) ? [`CREATE INDEX IF NOT EXISTS ${ident(idIndexName(key, name))} ON ${t} (${c}, "id")`] : []),
+    ...(f.unique === true
+      ? [
+          `CREATE UNIQUE INDEX IF NOT EXISTS ${ident(`idx_${key}_${name}_unique`)} ON ${t} (${c}) WHERE "deleted_at" IS NULL AND ${c} IS NOT NULL`,
+        ]
+      : []),
+  ]
 }
 
-/** The statements that create the table and its indexes, in order ([[CORE541]] P1): a reference gets `(field, id)`, a unique field only the partial unique index over its live non-null rows. */
+/** The statements that create the table and its indexes, in order ([[CORE541]] P1): each field's indexes are `fieldIndexStatements`'s. */
 export function createTableStatements(key: string, declaration: ObjectDeclaration): string[] {
   const t = ident(key)
   const columns = [

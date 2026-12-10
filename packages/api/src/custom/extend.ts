@@ -4,6 +4,9 @@ import {
   NAME_MAX,
   NAME_SHAPE,
   FIELDS_MAX,
+  INDEXES_MAX,
+  indexedCount,
+  tooManyIndexes,
   parseField,
   type FieldDeclaration,
 } from './declaration.js'
@@ -97,6 +100,8 @@ export function parseExtend(input: unknown, customKeys: readonly string[] = []):
         throw new DeclarationError('reference_target_undeclared', `${f.target} is not a declared custom object`, fat)
       fields[key] = f
     }
+    if (indexedCount(fields) > INDEXES_MAX)
+      throw new DeclarationError('too_many_indexes', tooManyIndexes('an extended object'), at)
     out[object as ExtensibleObject] = fields
   }
   return out

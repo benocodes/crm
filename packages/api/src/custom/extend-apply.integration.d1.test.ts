@@ -128,7 +128,15 @@ describe("D8's shapes on the live table (P3)", () => {
       expect(await indexSql(`idx_${t}_proj__c_id`), t).toMatch(/\("proj__c", "id"\)/)
     }
     const again = await applySchemaFile(d1, { projects__c: PROJECTS }, everywhere())
-    expect(again).toEqual({ created: [], added: [], indexed: [], archived: [], refused: [], statements: 0 })
+    expect(again).toEqual({
+      created: [],
+      added: [],
+      indexed: [],
+      unindexed: [],
+      archived: [],
+      refused: [],
+      statements: 0,
+    })
     expect(planApply({ projects__c: PROJECTS }, await readLiveSchema(d1), everywhere()).statements).toEqual([])
   })
   it('a reference to a custom object in the same file applies in one run, the table first', async () => {

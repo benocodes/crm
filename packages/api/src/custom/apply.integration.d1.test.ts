@@ -106,7 +106,15 @@ describe('apply from empty, and idempotence', () => {
     await applySchemaFile(d1, projects())
     const before = await schema()
     const again = await applySchemaFile(d1, projects())
-    expect(again).toEqual({ created: [], added: [], indexed: [], archived: [], refused: [], statements: 0 })
+    expect(again).toEqual({
+      created: [],
+      added: [],
+      indexed: [],
+      unindexed: [],
+      archived: [],
+      refused: [],
+      statements: 0,
+    })
     expect(await schema()).toBe(before)
   })
   it('a file with no objects on a database with no custom table plans nothing', async () => {
@@ -114,6 +122,7 @@ describe('apply from empty, and idempotence', () => {
       created: [],
       added: [],
       indexed: [],
+      unindexed: [],
       archived: [],
       refused: [],
       statements: 0,
@@ -170,6 +179,7 @@ describe('allowed changes over data', () => {
       created: [],
       added: [],
       indexed: [],
+      unindexed: [],
       archived: [],
       refused: [],
       statements: 0,
@@ -201,7 +211,7 @@ describe('allowed changes over data', () => {
     o.projects__c!.fields.stage = { kind: 'enum', values: ['planned', 'active', 'done'], default: 'planned' }
     const before = await schema()
     const r = await applySchemaFile(d1, o)
-    expect(r).toEqual({ created: [], added: [], indexed: [], archived: [], refused: [], statements: 0 })
+    expect(r).toEqual({ created: [], added: [], indexed: [], unindexed: [], archived: [], refused: [], statements: 0 })
     expect(await schema()).toBe(before)
   })
   it('a removed field and a removed object are reported archived, and their column, table and values stay', async () => {
