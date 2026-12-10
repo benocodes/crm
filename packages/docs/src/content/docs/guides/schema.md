@@ -16,11 +16,12 @@ The file is plain data: nothing in it is executed, and it is checked against a J
     "projects__c": {
       "label": "Projects",
       "description": "Client projects, each linked to a company and a primary contact.",
+      "taggable": true,
       "fields": {
         "name": { "kind": "text", "required": true },
-        "status": { "kind": "enum", "values": ["planned", "active", "done"], "default": "planned" },
+        "status": { "kind": "enum", "values": ["planned", "active", "done"], "default": "planned", "indexed": true },
         "budget": { "kind": "integer" },
-        "starts_at": { "kind": "timestamp" },
+        "starts_at": { "kind": "timestamp", "indexed": true },
         "company": { "kind": "reference", "target": "companies" },
         "contact": { "kind": "reference", "target": "contacts" }
       }

@@ -16,7 +16,7 @@ Records have typed fields and stable IDs. For example, a contact has a name and 
 | Deals | Opportunities with an owner, stage, optional amount and currency, and expected close date. |
 | Tasks | Follow-up work, with assignment, due dates, and open or done status. |
 | Notes | Written context and research, with Markdown content. |
-| Tags | Labels you can associate with supported records. |
+| Tags | Named lists. Contacts, companies, deals, tasks, notes and custom objects declared `taggable` can join one. |
 
 Conversation resources capture the communication around those records. See [conversations and connections](/concepts/conversations/).
 
@@ -66,6 +66,20 @@ vibase deals list --expected-close-date gte.2026-10-01 --expected-close-date lt.
 ```
 
 Over MCP, give the field an array of up to four conditions. Each field also lists its operators in the OpenAPI document and in `schema.get`.
+
+## Sort lists
+
+A list takes `sort=<field>` and `order=asc` or `desc`. The fields a list sorts on are in `schema.get`, as the resource's `sorts`, each with its `indexed`; on custom objects and extension fields every declared field but a reference is a sort.
+
+```text
+GET /api/v1/tasks?status=open&sort=due_at&order=asc
+```
+
+```bash
+vibase tasks list --status open --sort due_at --order asc
+```
+
+The page cursor (`next_cursor`) belongs to the sort it was made with. Filters report `indexed` in `schema.get` too. An unindexed filter or sort reads every live row, so on a large list narrow and order by indexed fields; to index your own fields, mark them `indexed` in [the schema file](/guides/schema/).
 
 ## Count and sum
 
