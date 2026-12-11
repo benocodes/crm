@@ -1,0 +1,462 @@
+// Test support for the automation commands ([[DX992]]): an instance folder (the instance commands' own world), a fake `vibase` that holds agents, keys and
+// subscriptions and refuses as the real operations do, a fake Cloudflare account (Workers, their secrets, Workflows) behind the fake wrangler and the
+// fake API, and one ordered log of every call to either. Nothing here reaches a network, a Cloudflare account or a real `vibase`.
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { ACCOUNT, makeWorld, mkTmp, validSettings, type World, type WorldOptions } from '../test-kit.js'
+import type { RunResult } from '../types.js'
+import type { AutomationDeclaration, AutomationDeps, BuildRequest, VibaseResult } from './ports.js'
+
+export const SUBDOMAIN = 'acme'
+export const API_ORIGIN = 'https://api.demo.invalid'
+export const workerOf = (name: string) => `vb-auto-${name}-demo`
+export const urlOf = (name: string) => `https://${workerOf(name)}.${SUBDOMAIN}.workers.dev/`
+export const ALL_SCOPES = ['agents:read', 'agents:write', 'webhooks:read', 'webhooks:write']
+export const CATALOG = [
+  'contact.created',
+  'contact.updated',
+  'deal.created',
+  'interaction.created',
+  'interaction.updated',
+  'task.created',
+]
+const AT = '2026-12-11T10:00:00.000Z'
+const OWNER = '00000000-0000-7000-8000-000000000001'
+
+export interface FakeAgent {
+  id: string
+  name: string
+  scopes: string[]
+  disabled_at: string | null
+}
+export interface FakeKey {
+  id: string
+  agent_id: string
+  value: string
+  revoked_at: string | null
+}
+export interface FakeWebhook {
+  id: string
+  agent_id: string
+  url: string
+  event_types: string[]
+  status: 'active' | 'paused' | 'disabled'
+  secret: string
+  deleted: boolean
+}
+export interface FakeWorker {
+  secrets: Map<string, string>
+  vars: Record<string, string>
+}
+
+export interface Call {
+  tool: 'vibase' | 'wrangler'
+  args: string[]
+  input?: string
+  env: Record<string, string>
+  cwd: string
+}
+
+export interface Fake {
+  agents: Map<string, FakeAgent>
+  keys: Map<string, FakeKey>
+  webhooks: Map<string, FakeWebhook>
+  workers: Map<string, FakeWorker>
+  workflows: Set<string>
+  /** The scopes `me get` answers. */
+  scopes: string[]
+  /** `vibase` is not on the PATH. */
+  vibaseMissing: boolean
+  /** `vibase` has no credential for the instance. */
+  loggedOut: boolean
+  /** The account's workers.dev subdomain; `null`: it has none. */
+  subdomain: string | null
+  catalog: string[]
+  /** Every secret value the fake `vibase` ever answered. */
+  issued: string[]
+  /** `config get profiles.<name>.server`. */
+  profiles: Record<string, string>
+}
+
+export interface Injected {
+  /** Answers a call instead of the fake (a failure); `undefined`: the fake answers. */
+  fail?: (call: Call) => RunResult | undefined
+}
+
+export interface AutomationWorld {
+  world: World
+  deps: AutomationDeps
+  fake: Fake
+  calls: Call[]
+  /** What the folder's `automations/` declares; replace or edit it between runs. */
+  declarations: AutomationDeclaration[]
+  builds: BuildRequest[]
+  inject: Injected
+  statePath: string
+  state(): Record<string, any>
+  stateText(): string | null
+  writeState(value: unknown): void
+  /** The calls that change something, as one line each. */
+  writes(): string[]
+  /** Forgets the calls and the output so far: the next run is read on its own. */
+  reset(): void
+  out(): string
+  err(): string
+}
+
+const ok = (stdout: unknown): VibaseResult => ({
+  status: 0,
+  stdout: stdout === undefined ? '' : `${JSON.stringify(stdout)}\n`,
+  stderr: '',
+})
+const apiFail = (code: string, message: string, status = 1): VibaseResult => ({
+  status,
+  stdout: '',
+  stderr: `${JSON.stringify({ error: { code, message } })}\n`,
+})
+
+const flag = (args: string[], name: string): string | undefined => {
+  const i = args.indexOf(name)
+  return i < 0 ? undefined : args[i + 1]
+}
+
+export const agentRecordOf = (a: FakeAgent) => ({
+  ...a,
+  created_by: OWNER,
+  created_at: AT,
+  updated_at: AT,
+  auth_provider: null,
+  auth_subject: null,
+  auth_client_id: null,
+  delegated_by: null,
+})
+const keyRecordOf = (k: FakeKey) => ({
+  id: k.id,
+  agent_id: k.agent_id,
+  prefix: k.value.slice(0, 8),
+  last_used_at: null,
+  revoked_at: k.revoked_at,
+  expires_at: null,
+  created_by: OWNER,
+  created_at: AT,
+  updated_at: AT,
+})
+const webhookRecordOf = (w: FakeWebhook) => ({
+  id: w.id,
+  agent_id: w.agent_id,
+  url: w.url,
+  event_types: w.event_types,
+  status: w.status,
+  created_by: OWNER,
+  created_at: AT,
+  updated_at: AT,
+})
+
+/** The write verbs of the two programs: what a refused or dry run must never call. */
+export const isWrite = (c: Call): boolean =>
+  c.tool === 'vibase'
+    ? ['create', 'update', 'delete', 'revoke', 'rotate-secret'].includes(c.args[1] ?? '')
+    : c.args[0] === 'deploy' ||
+      c.args[0] === 'delete' ||
+      (c.args[0] === 'secret' && c.args[1] !== 'list') ||
+      (c.args[0] === 'workflows' && c.args[1] === 'delete')
+
+/** A write as one short line: `agents update <id>`, `secret put VIBASE_API_KEY`, `deploy vb-auto-x-demo`. */
+export function describeCall(c: Call): string {
+  const a = c.args
+  if (c.tool === 'vibase') {
+    const id = a[2] !== undefined && !a[2].startsWith('--') ? ` ${a[2]}` : ''
+    return `${a[0]} ${a[1]}${id}`
+  }
+  if (a[0] === 'deploy') return `deploy ${flag(a, '--name')}`
+  if (a[0] === 'secret') return `secret ${a[1]} ${a[2]} ${flag(a, '--name')}`
+  if (a[0] === 'workflows') return `workflows ${a[1]} ${a[2]}`
+  return `${a[0]} ${a[1]}`
+}
+
+export function makeAutomations(
+  declarations: AutomationDeclaration[],
+  o: WorldOptions & { fake?: Partial<Fake> } = {},
+): AutomationWorld {
+  const fake: Fake = {
+    agents: new Map(),
+    keys: new Map(),
+    webhooks: new Map(),
+    workers: new Map(),
+    workflows: new Set(),
+    scopes: [...ALL_SCOPES],
+    vibaseMissing: false,
+    loggedOut: false,
+    subdomain: SUBDOMAIN,
+    catalog: [...CATALOG],
+    issued: [],
+    profiles: {},
+    ...o.fake,
+  }
+  const calls: Call[] = []
+  const builds: BuildRequest[] = []
+  const inject: Injected = {}
+  let counter = 0
+  const newId = () => `01900000-0000-7000-8000-${String(++counter).padStart(12, '0')}`
+  const secret = (prefix: string) => {
+    const v = `${prefix}_SECRETVALUE${String(++counter).padStart(6, '0')}`
+    fake.issued.push(v)
+    return v
+  }
+
+  const vibase = (args: string[]): VibaseResult => {
+    if (fake.loggedOut)
+      return apiFail('no_credential', `no credential for ${API_ORIGIN}: run \`vibase login\` in this folder`, 2)
+    const [resource, action] = args
+    const id = args[2] !== undefined && !args[2].startsWith('--') ? args[2] : undefined
+    const body = flag(args, '--data') === undefined ? {} : JSON.parse(flag(args, '--data')!)
+    const missing = (what: string) => apiFail('not_found', `${what} not found`)
+    const lines = (records: unknown[]): VibaseResult => ({
+      status: 0,
+      stdout: records.map((r) => `${JSON.stringify(r)}\n`).join(''),
+      stderr: '',
+    })
+    switch (`${resource} ${action}`) {
+      case 'config get': {
+        const name = /^profiles\.(.+)\.server$/.exec(id ?? '')?.[1] ?? ''
+        return ok(fake.profiles[name] ?? null)
+      }
+      case 'me get':
+        return ok({
+          principal: { id: OWNER, kind: 'user' },
+          user: { id: OWNER, email: 'owner@vibase.test', name: null, email_verified: true },
+          agent: null,
+          client_id: null,
+          memberships: [],
+          active_organization: { id: OWNER, role: 'owner', scopes: fake.scopes },
+        })
+      case 'agents get': {
+        const a = fake.agents.get(id!)
+        return a ? ok(agentRecordOf(a)) : missing('agent')
+      }
+      case 'agents list': {
+        const name = flag(args, '--name')
+        return lines([...fake.agents.values()].filter((a) => a.name === name).map(agentRecordOf))
+      }
+      case 'agents create': {
+        const a = { id: newId(), name: body.name, scopes: [...new Set<string>(body.scopes)].sort(), disabled_at: null }
+        fake.agents.set(a.id, a)
+        const r = ok(agentRecordOf(a))
+        // The real CLI prints its next step on stderr after the record.
+        r.stderr = `Next, give the agent a credential:\n  A headless agent: vibase api-keys create --agent-id ${a.id}\n`
+        return r
+      }
+      case 'agents update': {
+        const a = fake.agents.get(id!)
+        if (!a) return missing('agent')
+        if (body.name !== undefined) a.name = body.name
+        if (body.scopes !== undefined) a.scopes = [...new Set<string>(body.scopes)].sort()
+        if (body.disabled !== undefined) a.disabled_at = body.disabled ? AT : null
+        return ok({ ...agentRecordOf(a), sign_in_notice: null })
+      }
+      case 'api-keys get': {
+        const k = fake.keys.get(id!)
+        return k ? ok(keyRecordOf(k)) : missing('api_key')
+      }
+      case 'api-keys list':
+        return lines([...fake.keys.values()].filter((k) => k.agent_id === flag(args, '--agent-id')).map(keyRecordOf))
+      case 'api-keys create': {
+        if (!fake.agents.has(body.agent_id)) return apiFail('invalid_reference', 'a referenced record does not exist')
+        const k = { id: newId(), agent_id: body.agent_id, value: secret('vbk'), revoked_at: null }
+        fake.keys.set(k.id, k)
+        return ok({ ...keyRecordOf(k), key: k.value })
+      }
+      case 'api-keys revoke': {
+        const k = fake.keys.get(id!)
+        if (!k) return missing('api_key')
+        k.revoked_at ??= AT
+        return ok(keyRecordOf(k))
+      }
+      case 'webhooks get': {
+        const w = fake.webhooks.get(id!)
+        return w && !w.deleted ? ok(webhookRecordOf(w)) : missing('webhook')
+      }
+      case 'webhooks list':
+        return lines(
+          [...fake.webhooks.values()]
+            .filter((w) => !w.deleted && w.agent_id === flag(args, '--agent-id'))
+            .map(webhookRecordOf),
+        )
+      case 'webhooks create': {
+        if (body.agent_id === undefined)
+          return apiFail('validation_error', 'agent_id is required: a subscription belongs to an agent')
+        const a = fake.agents.get(body.agent_id)
+        if (!a || a.disabled_at !== null) return apiFail('invalid_reference', 'a referenced record does not exist')
+        const bad = checkTypes(a, body.event_types)
+        if (bad) return bad
+        const w: FakeWebhook = {
+          id: newId(),
+          agent_id: a.id,
+          url: body.url,
+          event_types: [...new Set<string>(body.event_types)],
+          status: 'active',
+          secret: secret('whsec'),
+          deleted: false,
+        }
+        fake.webhooks.set(w.id, w)
+        return ok({ ...webhookRecordOf(w), secret: w.secret })
+      }
+      case 'webhooks update': {
+        const w = fake.webhooks.get(id!)
+        if (!w || w.deleted) return missing('webhook')
+        if (body.event_types !== undefined) {
+          const bad = checkTypes(fake.agents.get(w.agent_id)!, body.event_types)
+          if (bad) return bad
+          w.event_types = body.event_types
+        }
+        if (body.url !== undefined) w.url = body.url
+        if (body.status !== undefined) w.status = body.status
+        return ok(webhookRecordOf(w))
+      }
+      case 'webhooks delete': {
+        const w = fake.webhooks.get(id!)
+        if (!w || w.deleted) return missing('webhook')
+        w.deleted = true
+        return ok(undefined)
+      }
+      case 'webhooks rotate-secret': {
+        const w = fake.webhooks.get(id!)
+        if (!w || w.deleted) return missing('webhook')
+        w.secret = secret('whsec')
+        return ok({ secret: w.secret, previous_valid_until: AT })
+      }
+      default:
+        return apiFail('usage', `unknown command "${args.join(' ')}"`, 2)
+    }
+  }
+  /** The server's rule, reduced to what these tests need: a type is in the catalog, and the agent reads its resource. */
+  function checkTypes(agent: FakeAgent, types: string[]): VibaseResult | null {
+    for (const t of types) {
+      if (!fake.catalog.includes(t)) return apiFail('unknown_event_type', `unknown event type ${t}`)
+      if (!agent.scopes.includes(`${t.split('.')[0]}s:read`))
+        return apiFail('event_type_not_readable', `the agent cannot read ${t} events`)
+    }
+    return null
+  }
+
+  const wrangler = (args: string[], input: string | undefined): RunResult => {
+    const done = { status: 0, stdout: 'done', stderr: '' }
+    const gone = { status: 1, stdout: '', stderr: 'workers.api.error.script_not_found [code: 10007]' }
+    const name = flag(args, '--name')!
+    if (args[0] === 'deploy') {
+      const w: FakeWorker = fake.workers.get(name) ?? { secrets: new Map(), vars: {} }
+      const v = flag(args, '--var')
+      if (v) w.vars[v.slice(0, v.indexOf(':'))] = v.slice(v.indexOf(':') + 1)
+      fake.workers.set(name, w)
+      fake.workflows.add(name)
+      return done
+    }
+    if (args[0] === 'secret') {
+      const w = fake.workers.get(name)
+      if (!w) return gone
+      if (args[1] === 'put') w.secrets.set(args[2]!, input ?? '')
+      else if (args[1] === 'delete') w.secrets.delete(args[2]!)
+      return done
+    }
+    if (args[0] === 'workflows' && args[1] === 'delete')
+      return fake.workflows.delete(args[2]!) ? done : { status: 1, stdout: '', stderr: 'Workflow not found' }
+    if (args[0] === 'delete') return fake.workers.delete(args[1]!) ? done : gone
+    return { status: 1, stdout: '', stderr: `unknown wrangler command ${args.join(' ')}` }
+  }
+
+  const json = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+  const world = makeWorld({
+    settings: validSettings({ env: 'demo' }),
+    ...o,
+    ownSettings: true,
+    fetch: (url) => {
+      const u = new URL(url)
+      if (u.href === `${API_ORIGIN}/api/v1/openapi.json`)
+        return json(200, { openapi: '3.1.0', webhooks: Object.fromEntries(fake.catalog.map((t) => [t, {}])) })
+      const cf = `/client/v4/accounts/${ACCOUNT}/`
+      if (u.host === 'api.cloudflare.com' && u.pathname.startsWith(cf)) {
+        const path = u.pathname.slice(cf.length)
+        if (path === 'workers/subdomain')
+          return fake.subdomain === null
+            ? json(404, { success: false, errors: [] })
+            : json(200, { success: true, result: { subdomain: fake.subdomain } })
+        const script = /^workers\/scripts\/([^/]+)\/settings$/.exec(path)?.[1]
+        if (script !== undefined) {
+          const w = fake.workers.get(script)
+          if (!w) return json(404, { success: false, errors: [{ code: 10007 }] })
+          return json(200, {
+            success: true,
+            result: { bindings: [...w.secrets.keys()].map((name) => ({ type: 'secret_text', name })) },
+          })
+        }
+        const workflow = /^workflows\/([^/]+)$/.exec(path)?.[1]
+        if (workflow !== undefined)
+          return fake.workflows.has(workflow)
+            ? json(200, { success: true, result: { name: workflow } })
+            : json(404, { success: false, result: null, errors: [{ code: 10200, message: 'not found' }] })
+      }
+      throw new Error(`unexpected fetch ${url}`)
+    },
+  })
+
+  const configDir = mkTmp('dx992-build-')
+  const w: AutomationWorld = {
+    world,
+    fake,
+    calls,
+    declarations,
+    builds,
+    inject,
+    statePath: join(world.folder, 'automations', 'deployed.json'),
+    deps: {
+      ...world.deps,
+      runVibase: (args, opts) => {
+        const call: Call = { tool: 'vibase', args, env: opts.env, cwd: opts.cwd }
+        calls.push(call)
+        if (fake.vibaseMissing) return { status: null, stdout: '', stderr: '', missing: true }
+        return inject.fail?.(call) ?? vibase(args)
+      },
+      runWrangler: (args, opts) => {
+        const call: Call = { tool: 'wrangler', args, input: opts.input, env: opts.env, cwd: opts.cwd }
+        calls.push(call)
+        return inject.fail?.(call) ?? wrangler(args, opts.input)
+      },
+      declarations: async () => w.declarations,
+      buildWorker: async (request) => {
+        builds.push(request)
+        const dir = mkdtempSync(join(configDir, `${request.name}-`))
+        const configPath = join(dir, 'wrangler.jsonc')
+        writeFileSync(configPath, JSON.stringify({ name: request.worker }))
+        return { configPath }
+      },
+    },
+    stateText: () => {
+      const p = join(world.folder, 'automations', 'deployed.json')
+      return existsSync(p) ? readFileSync(p, 'utf8') : null
+    },
+    state: () => JSON.parse(w.stateText() ?? '{}'),
+    writeState: (value) => {
+      mkdirSync(join(world.folder, 'automations'), { recursive: true })
+      writeFileSync(w.statePath, typeof value === 'string' ? value : `${JSON.stringify(value, null, 2)}\n`)
+    },
+    writes: () => calls.filter(isWrite).map(describeCall),
+    reset: () => {
+      calls.length = 0
+      builds.length = 0
+      world.out.length = 0
+      world.err.length = 0
+      world.asked.length = 0
+    },
+    out: () => world.out.join('\n'),
+    err: () => world.err.join('\n'),
+  }
+  return w
+}
+
+export const lead = (over: Partial<AutomationDeclaration> = {}): AutomationDeclaration => ({
+  name: 'lead-followup',
+  on: ['interaction.created'],
+  scopes: ['contacts:read', 'interactions:read', 'messages:write'],
+  ...over,
+})

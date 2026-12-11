@@ -143,3 +143,52 @@ await vibase.contacts.update({ id, tier__c: 'gold' })
 A custom object's name follows each surface's own case rule and keeps its `__c` suffix: the SDK camelCases the stem (`sessionRecordings__c`), REST and the CLI use hyphens (`/api/v1/session-recordings__c`, `vibase session-recordings__c list`). Argument and field names stay `snake_case` everywhere in the SDK and the API.
 
 Nothing checks at run time that the generated table matches the instance.
+
+## Typed events
+
+A webhook delivers an event: `type`, `resource_type`, `resource_id`, `actor_id`, `before`, `after` and `created_at`. The event
+map types it for every event type, so a condition on a field that does not exist is a compile error.
+
+`BuiltInEvents` covers the built-in resources. For your own custom objects and `__c` fields, use the `WorkspaceEvents` that
+`gen types` writes to `types.ts` beside the operation map (see [types for custom objects and fields](#types-for-custom-objects-and-fields)); run it again after a schema change.
+
+```ts
+import type { AnyEventOf, EventOf } from '@vibase/sdk'
+import type { WorkspaceEvents } from './vibase/types.js'
+
+// One event type: a deal moved from one stage to another.
+function movedBetween(event: EventOf<WorkspaceEvents, 'deal.stage_changed'>, from: string, to: string) {
+  return event.before?.stage_id === from && event.after.stage_id === to
+}
+
+// Any event: checking `type` narrows `before` and `after`.
+function handle(event: AnyEventOf<WorkspaceEvents>) {
+  if (event.type === 'interaction.created' && event.after.channel === 'form') {
+    // a form submission came in
+  }
+  if (event.type === 'contact.updated') {
+    const became = event.before?.tier__c !== 'gold' && event.after.tier__c === 'gold'
+    const rescored = event.before?.additional_props['scorer:lead_grade'] !== event.after.additional_props['scorer:lead_grade']
+  }
+}
+```
+
+`EventTypeOf<WorkspaceEvents>` is the union of the event types. The same list is available at run time as `workspaceEvents`
+in `operations.ts` (`builtInEvents` from `@vibase/sdk` for the built-ins), each entry holding its `resource_type` and
+`action`.
+
+What to know when you write a condition:
+
+- **`before` can be `null`**, so read it with `?.`. A `created` event has none, and some updates carry none (erasing a person
+  removes it). A `deleted` event has no `after`.
+- **Derived fields are not in events.** A deal event has no `status`: tell won from lost by `after.stage_id` (a stage's
+  `kind` is `open`, `won` or `lost`).
+- **`additional_props` is an object**, so compare it key by key, not with `===` on the whole bag.
+- **An enum `__c` field or custom object field is `string | null`**, as it is on the record: a value you later remove from the
+  declaration still reads.
+
+These are types only. Nothing checks a payload at run time, so [verify the signature](/guides/webhooks/#verify-the-signature) before you trust one:
+
+```ts
+const event = verified as AnyEventOf<WorkspaceEvents>
+```

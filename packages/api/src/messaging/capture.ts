@@ -147,6 +147,13 @@ export interface CaptureResult {
 }
 
 const KEY = (p: { kind: string; value: string }) => `${p.kind}:${p.value}`
+/** The events a capture writes beside the identities', as one table the catalog's scan reads ([[DX990]] D2). */
+const CAPTURE_EVENTS = {
+  thread: 'thread.created',
+  message: 'message.created',
+  file: 'file.created',
+  interaction: 'interaction.created',
+} as const
 
 /** Programmer errors, thrown before anything is read: the pipeline guarantees these, so a breach is a bug, not data. */
 function validate(input: CaptureInput): void {
@@ -696,7 +703,7 @@ export function recordMessages(
             eventSetStatement(qc, {
               at,
               actorId: actor,
-              type: `${eventName}.created`,
+              type: CAPTURE_EVENTS[eventName],
               resourceType: eventName,
               after: afterOf(def),
               rows: rowsOf,

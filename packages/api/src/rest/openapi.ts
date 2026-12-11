@@ -1,5 +1,6 @@
 import type { OpenAPIHono } from '@hono/zod-openapi'
-import type { Operation } from '../registry.js'
+import { describeEvents } from '../events/catalog.js'
+import type { Operation, Registry } from '../registry.js'
 import { fullPath } from '../surfaces.js'
 import { aggregateDocument } from '../storage/aggregate.js'
 import { proposalMeta } from '../proposal.js'
@@ -39,6 +40,36 @@ export function documentOperation(app: OpenAPIHono<AppEnv>, op: Operation): void
       },
     },
   } as never)
+}
+
+/** [[DX990]] D3: the prefix of the component that holds a resource type's event image. */
+const EVENT_IMAGE = 'event_image.'
+
+/**
+ * [[DX990]] D1: the event catalog in the document's OpenAPI 3.1 `webhooks` section: one `post` per event type, with no `operationId` (nothing here is
+ * an operation of this API), its images named once per resource type.
+ */
+export function documentEvents(app: OpenAPIHono<AppEnv>, registry: Registry): void {
+  const events = describeEvents(registry, (resourceType, image) =>
+    app.openAPIRegistry.register(`${EVENT_IMAGE}${resourceType}`, image),
+  )
+  for (const event of events.values()) {
+    app.openAPIRegistry.registerWebhook({
+      method: 'post',
+      path: event.type,
+      summary: event.summary,
+      request: { body: { required: true, content: { 'application/json': { schema: event.schema } } } },
+      responses: { 200: { description: 'Any 2xx answer acknowledges the delivery.' } },
+    })
+  }
+}
+
+/** The document without the event catalog and its image components: for a surface that has no events ([[DX990]] D1). */
+export function withoutEvents<D extends { webhooks?: unknown; components?: { schemas?: Record<string, unknown> } }>(
+  doc: D,
+): D {
+  const schemas = Object.entries(doc.components?.schemas ?? {}).filter(([name]) => !name.startsWith(EVENT_IMAGE))
+  return { ...doc, webhooks: {}, components: { ...doc.components, schemas: Object.fromEntries(schemas) } }
 }
 
 export function registerSecurityScheme(app: OpenAPIHono<AppEnv>): void {

@@ -62,6 +62,8 @@ export function cleanName(name: string | undefined): string | undefined {
 }
 
 const identityColumns = columnsOf(identities)
+/** The events `ensureOwnProgram` writes, as one table the catalog's scan reads ([[DX990]] D2). */
+const IDENTITY_EVENTS = { created: 'identity.created', updated: 'identity.updated' } as const
 const eventExists = (eventId: string) => sql<SqlBool>`exists (select 1 from "events" where "events"."id" = ${eventId})`
 
 /** An identity row with its contact (columns prefixed `c_`; all null when the identity has no contact). */
@@ -412,7 +414,7 @@ export function ensureOwnProgram(
             id: eventId,
             at,
             actorId: env.actor.id,
-            type: `identity.${type}`,
+            type: IDENTITY_EVENTS[type],
             resourceType: 'identity',
             resourceId: id,
             before,

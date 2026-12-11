@@ -15,6 +15,8 @@ export const threads = withColumnFilters(
       surface: 'api',
       name: 'threads',
       eventName: 'thread',
+      // Written by capture.
+      emits: ['created'],
       table: 'threads',
       associable: true,
       scopeResource: 'messages',

@@ -16,6 +16,8 @@ export const memberships: PreparedResource<'memberships', MembershipRecord> = wi
       surface: 'meta',
       name: 'memberships',
       eventName: 'membership',
+      // Written by an accepted invitation and the directory sync.
+      emits: ['created'],
       table: 'memberships',
       scopeResource: 'members',
       operations: ['list', 'get', 'update', 'delete'],

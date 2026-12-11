@@ -7,7 +7,11 @@ import { checkEventTypes } from '../webhooks/operations.js'
 let k: WebhookKit
 beforeAll(async () => {
   k = await openWebhookKit()
-  k.registry.registerEventType('widget', { scope: 'tasks', owner: { path: '$.agent_id' } })
+  k.registry.registerEventType('widget', {
+    scope: 'tasks',
+    owner: { path: '$.agent_id' },
+    actions: ['created', 'deleted'],
+  })
 })
 afterAll(() => k.close())
 beforeEach(() => k.reset())

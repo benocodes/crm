@@ -51,6 +51,14 @@ export interface OperationEntry<O extends OperationShape = OperationShape> {
 /** The runtime table, typed by the map it was generated with, so `createClient` infers the map from it. */
 export type OperationTable<Ops extends OperationMap> = { readonly [K in keyof Ops]: OperationEntry<Ops[K]> }
 
+/** The runtime event table, typed by the event map it was generated with (DX990 D6): each event type's two halves. */
+export type EventTable<M> = {
+  readonly [K in keyof M]: {
+    readonly resource_type: K extends `${infer R}.${string}` ? R : string
+    readonly action: K extends `${string}.${infer A}` ? A : string
+  }
+}
+
 export interface CallOptions {
   signal?: AbortSignal
 }

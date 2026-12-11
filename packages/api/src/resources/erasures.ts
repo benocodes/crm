@@ -30,6 +30,8 @@ export const erasures = withColumnFilters(
       surface: 'meta',
       name: 'erasures',
       eventName: 'erasure',
+      // Written by the request and its run.
+      emits: ['created', 'updated'],
       table: 'erasures',
       scopeResource: 'contacts',
       d1Only: true,

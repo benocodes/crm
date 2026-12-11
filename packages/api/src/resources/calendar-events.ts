@@ -87,6 +87,8 @@ const definition = definePreparedResource({
   surface: 'api',
   name: 'calendar_events',
   eventName: 'calendar_event',
+  // Written by calendar sync, purge and erasure.
+  emits: ['created', 'updated'],
   table: 'calendar_events',
   associable: true,
   scopeResource: 'calendar_events',
@@ -331,7 +333,7 @@ export function syncCalendarEvent(env: PreparedEnv, input: unknown): PreparedOpe
           eventSetStatement(qc, {
             at,
             actorId: env.actor.id,
-            type: `${def.eventName}.${outcome}`,
+            type: outcome === 'created' ? `${def.eventName}.created` : `${def.eventName}.updated`,
             resourceType: def.eventName,
             after: afterOf(def),
             rows: [{ eventId, resourceId: id, before }],
