@@ -23,6 +23,7 @@ import {
 import { CALLBACK_PATH, CLERK_WEBHOOK_PATH, PUSH_PATH } from '@vibase/api'
 import { FAKE_GOOGLE_ORIGIN, FakeGoogle } from '@vibase/api/test/google'
 import { FakeGmail } from '@vibase/api/test/gmail'
+import { CALENDAR_ORIGIN, FakeCalendar } from '@vibase/api/test/calendar'
 import { gmailFixture } from '@vibase/api/test/gmail-fixtures'
 import { bytesOf } from '@vibase/api/test/channels'
 import { ATTACHMENT_BYTES, GMAIL_ATTACHMENT_SEED, ORIGINAL_BYTES } from './smoke-pipeline-sizes.js'
@@ -108,6 +109,9 @@ const syncGmail = new FakeGmail(
   ),
   { chunk: 2048, profile: { emailAddress: 'mailbox@smoke.test', historyId: '777' } },
 )
+// [[CHN986]]: the same account's primary calendar, served at Google's real hostname through the outbound service. It holds nothing until the CAL leg
+// fills it, so a calendar run any later tick starts reads an unchanged calendar.
+const syncCalendar = new FakeCalendar(google)
 // [[CHN155]]: Gmail push in workerd. The JWKS is Google's real URL, answered by the outbound service with the fake Google's key (no variable redirects it, D87, D93);
 // a count of its fetches lets a check prove a refused request made none. `gate`, while set, holds the sync run's Gmail calls so a burst of pushes meets a held lease.
 const JWKS_URL = 'https://www.googleapis.com/oauth2/v3/certs'
@@ -208,6 +212,9 @@ try {
         if (gate) await gate
         return syncGmail.handle(req, (t) => google.isAccessToken(t))
       }
+      // The outbound service's request is Miniflare's own class, so the fake is handed its parts.
+      if (url.origin === CALENDAR_ORIGIN && url.pathname.startsWith('/calendar/v3/'))
+        return syncCalendar.fetch(req.url, { method: req.method, headers: Object.fromEntries(req.headers) })
       if (GOOGLE_HOSTS.has(url.origin)) {
         const rewritten = new URL(`${url.pathname}${url.search}`, FAKE_GOOGLE_ORIGIN)
         // The token endpoint lives at /token on the fake and at oauth2.googleapis.com/token for real: the path already matches.
@@ -686,6 +693,78 @@ try {
     !logLines.some((l) => /\[cron\].*(error|failed)/i.test(l)) && (await count('message_sources')) === 3,
     undefined,
   )
+  // CAL1, CAL2 ([[CHN986]], [[CHN983]] D1, D11): the connect flow above was granted the calendar permission, so the per-minute tick starts the REAL
+  // `GmailSyncWorkflow` with `stream: 'calendar'`, which reads the fake calendar and writes what admission takes. A second tick within 55 s starts nothing.
+  const calContact = await json(await call('POST', '/api/v1/contacts', { token: ownerNow, body: { name: 'Cal Lead' } }))
+  const calIdentity = await call('POST', '/api/v1/identities', {
+    token: ownerNow,
+    body: { kind: 'email', value: 'lead@prospect.test', contact_id: calContact.id },
+  })
+  check('CAL0 the contact the meeting is with exists, made through the API', calIdentity.status === 201, {
+    status: calIdentity.status,
+    contact: calContact,
+  })
+  const meeting = (id: string, attendee: string) => {
+    const start = Date.now() + 86_400_000
+    return {
+      id,
+      iCalUID: `${id}@google.com`,
+      status: 'confirmed',
+      summary: `Meeting ${id}`,
+      created: new Date(Date.now() - 60_000).toISOString(),
+      start: { dateTime: new Date(start).toISOString() },
+      end: { dateTime: new Date(start + 1_800_000).toISOString() },
+      organizer: { email: 'mailbox@smoke.test' },
+      attendees: [
+        { email: 'mailbox@smoke.test', organizer: true, responseStatus: 'accepted' },
+        { email: attendee, responseStatus: 'needsAction' },
+      ],
+    }
+  }
+  // One with the contact (taken), one only the team is on (left out by default).
+  syncCalendar.put(meeting('calwithlead', 'lead@prospect.test'), meeting('calinternal', 'alias@smoke.test'))
+  const railTickNow = async () => {
+    await (
+      (await (mf as Miniflare).getWorker()) as unknown as { scheduled(o: { cron: string }): Promise<unknown> }
+    ).scheduled({ cron: '* * * * *' })
+    await new Promise((r) => setTimeout(r, 200))
+  }
+  const calendarState = async () => (await rows('select * from calendar_sync_state where connection_id = ?', connId))[0]
+  const dispatchLines = () => logLines.filter((l) => l.includes('[cron] * * * * *: calendar dispatched'))
+  await railTickNow()
+  const calendarDone = await waitFor(
+    'the first calendar run',
+    async () => (await calendarState())?.last_success_at != null && (await calendarState())?.lease_until == null,
+  )
+  const meetingSources = await rows(
+    'select external_id, created_by from calendar_event_sources where connection_id = ?',
+    connId,
+  )
+  const calAfter = await calendarState()
+  check(
+    "CAL1 the * * * * * tick in workerd starts the real GmailSyncWorkflow as a calendar run: it read the fake calendar at Google's hostname, wrote the admitted meeting as the owner, released the lease and stamped last_success_at",
+    calendarDone &&
+      (conn?.granted_scopes as string | undefined)?.includes('/auth/calendar.events.readonly') === true &&
+      syncCalendar.requests.length === 1 &&
+      syncCalendar.violations.length === 0 &&
+      meetingSources.map((r) => r.external_id).join() === 'calwithlead' &&
+      meetingSources[0]?.created_by === conn?.owner_id &&
+      calAfter?.run_id == null &&
+      typeof calAfter?.sync_token === 'string' &&
+      calAfter?.last_error_code == null &&
+      dispatchLines().length === 1,
+    { calendarDone, requests: syncCalendar.requests, violations: syncCalendar.violations, meetingSources, calAfter },
+  )
+  await railTickNow()
+  await new Promise((r) => setTimeout(r, 1000))
+  check(
+    'CAL2 a second tick within 55 s creates no calendar instance',
+    dispatchLines().length === 1 &&
+      syncCalendar.requests.length === 1 &&
+      (await calendarState())?.last_started_at === calAfter?.last_started_at,
+    { lines: dispatchLines(), requests: syncCalendar.requests.length, state: await calendarState() },
+  )
+
   // W6, W7 ([[AGT8]] D54, D52, [[API219]] D6): the per-minute cron runs the rail tick, then webhook dispatch, on the real bundle in workerd; the bundle holds no test kit.
   // A subscription of the smoke agent and one task event made after it must produce exactly one pending delivery row on that tick (API220: the sender then delivers it to the fake receiver in the same tick).
   const hook = await json(

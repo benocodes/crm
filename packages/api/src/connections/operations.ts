@@ -19,7 +19,7 @@ import { connections, type ConnectionRecord } from '../resources/connections.js'
 import { parseInput } from '../resources/define.js'
 import { CONNECTION_PROVIDERS } from '../vocabularies.js'
 import { afterOf, beforeRead, receipt, resultStep, selectRecord, toRecord } from '../storage/crud.js'
-import { parseCaptureUpdate, updateBody } from './capture-input.js'
+import { SCALAR_SETTINGS, parseCaptureUpdate, updateBody } from './capture-input.js'
 import { stopWatch } from '../channels/gmail/watch.js'
 import { ApiError } from '../errors.js'
 import type { TenantOperation } from '../registry.js'
@@ -136,9 +136,9 @@ export function connectionOperations(runtime: ConnectionsRuntime | null): Tenant
       surface: 'meta',
       name: 'connections.update',
       summary:
-        "Change a connection's capture settings: which labels are captured, who is blocked, who becomes a contact",
+        "Change a connection's capture settings: which mail labels and calendar events are captured, who is blocked, who becomes a contact",
       description:
-        "Human only, and only the connection's owner: send any of capture_labels, blocked_senders, exclude_group_addresses, exclude_personal_domains and contact_creation; a list replaces the whole list and a field you leave out is untouched; blocked_senders is the mailbox's own entries (rows of blocked_senders with this connection_id): an entry kept stays, one removed is lifted, one added is created, each with its event, and anyone who reads blocked senders can see them. Answers 200 with the connection record. Works on a connection that needs a reconnect too. Anything not listed (owner, status, provider) is refused with 400. 403 user_required for an agent; 404 for an unknown or disconnected connection; 403 not_connection_owner for someone else's. Example: vibase connections update <id> --contact-creation sent --capture-labels '[\"INBOX\",\"Label_1\"]'",
+        "Human only, and only the connection's owner: send any of capture_labels, blocked_senders, exclude_group_addresses, exclude_personal_domains and contact_creation (mail), and capture_private_events, capture_internal_events and capture_events_without_contact (Google Calendar events, all false by default); a list replaces the whole list and a field you leave out is untouched; blocked_senders is the mailbox's own entries (rows of blocked_senders with this connection_id): an entry kept stays, one removed is lifted, one added is created, each with its event, and anyone who reads blocked senders can see them. Answers 200 with the connection record. Works on a connection that needs a reconnect too. Anything not listed (owner, status, provider) is refused with 400. 403 user_required for an agent; 404 for an unknown or disconnected connection; 403 not_connection_owner for someone else's. Example: vibase connections update <id> --contact-creation sent --capture-labels '[\"INBOX\",\"Label_1\"]'",
       tags: ['connections'],
       method: 'patch',
       path: '/connections/{id}',
@@ -271,15 +271,9 @@ export function connectionOperations(runtime: ConnectionsRuntime | null): Tenant
                 events.push(receipt(blockedSenders, eventId, 'created', rowId))
               }
             }
-            const scalars = {
-              ...(change.exclude_group_addresses !== undefined
-                ? { exclude_group_addresses: change.exclude_group_addresses }
-                : {}),
-              ...(change.exclude_personal_domains !== undefined
-                ? { exclude_personal_domains: change.exclude_personal_domains }
-                : {}),
-              ...(change.contact_creation !== undefined ? { contact_creation: change.contact_creation } : {}),
-            }
+            const scalars = Object.fromEntries(
+              SCALAR_SETTINGS.filter((k) => change[k] !== undefined).map((k) => [k, change[k]]),
+            )
             // The UPDATE is the last write, so the event's `appliedPrev` gate reads a statement that always changes one row (a DELETE of no rows would not), and it renders `after` from the rows written above.
             const update = unchanged(
               qc.db.updateTable('connections').set({ ...scalars, updated_at: at }) as never,

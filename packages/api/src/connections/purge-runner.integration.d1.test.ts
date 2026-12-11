@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openD1Engine, type Engine } from '../test/engines.js'
 import { SEEDED_AT, all, dump, populate, purgeKit, CONN1 } from '../test/purge-kit.js'
-import { NINE, purgeWorld, type PurgeWorld } from '../test/job-workflow-kit.js'
+import { COUNT_NAMES, purgeWorld, type PurgeWorld } from '../test/job-workflow-kit.js'
 import { JOB_LEASE_MS, JOB_RUN_MS } from '../jobs/job-runner.js'
 
 // [[CHN860]] groups 2 and 3 (§E, P3 to P5), ported by [[CORE942]] onto `dispatchJob` and the Workflow step: the job's status writes and counts, and its
@@ -51,7 +51,7 @@ const oneCallARun = () => {
   }
 }
 const small = { chunkSize: 2, maxKeys: 2 }
-const countsOf = (progress: Record<string, number>) => Object.fromEntries(NINE.map((k) => [k, progress[k] ?? 0]))
+const countsOf = (progress: Record<string, number>) => Object.fromEntries(COUNT_NAMES.map((k) => [k, progress[k] ?? 0]))
 const iso = (ms: number) => new Date(ms).toISOString()
 
 describe('status and counts (P3, P4)', () => {
@@ -95,7 +95,7 @@ describe('status and counts (P3, P4)', () => {
     const done = await w.record()
     const progress = JSON.parse(done.progress as string)
     const counts = JSON.parse(done.counts as string)
-    expect(Object.keys(counts).sort()).toEqual([...NINE].sort())
+    expect(Object.keys(counts).sort()).toEqual([...COUNT_NAMES].sort())
     expect(counts).toEqual(countsOf(progress))
     expect(counts.messages_removed).toBe(6)
     expect(counts.objects_deleted).toBeGreaterThan(0)

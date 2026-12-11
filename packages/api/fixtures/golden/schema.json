@@ -1907,6 +1907,623 @@
                 ]
               },
               {
+                "name": "calendar_event_attendees",
+                "origin": "built_in",
+                "archived": false,
+                "label": "Calendar event attendees",
+                "description": "Who attends a calendar event, by identity: the contact behind an attendee is found through the identity.",
+                "associable": false,
+                "taggable": false,
+                "resource": null,
+                "columns": [
+                  {
+                    "name": "id",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": false,
+                    "primary_key": true,
+                    "default": null,
+                    "label": "Id",
+                    "description": "Unique id (UUIDv7).",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "event_id",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Event id",
+                    "description": "The calendar event.",
+                    "values": null,
+                    "exposed": false,
+                    "references": {
+                      "table": "calendar_events",
+                      "column": "id"
+                    }
+                  },
+                  {
+                    "name": "identity_id",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Identity id",
+                    "description": "The address that attends.",
+                    "values": null,
+                    "exposed": false,
+                    "references": {
+                      "table": "identities",
+                      "column": "id"
+                    }
+                  },
+                  {
+                    "name": "role",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Role",
+                    "description": "organizer or attendee; a calendar event has at most one organizer.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "response",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Response",
+                    "description": "needs_action, accepted, declined or tentative.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "name",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": true,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Name",
+                    "description": "The display name the provider gave; null when it gave none.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "created_by",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Created by",
+                    "description": "The principal (user or agent) that created the row.",
+                    "values": null,
+                    "exposed": false,
+                    "references": {
+                      "table": "principals",
+                      "column": "id"
+                    }
+                  },
+                  {
+                    "name": "created_at",
+                    "type": "TEXT",
+                    "kind": "timestamp",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Created at",
+                    "description": "When the row was created.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  }
+                ],
+                "derived": [],
+                "foreign_keys": [
+                  {
+                    "columns": ["created_by"],
+                    "references": {
+                      "table": "principals",
+                      "columns": ["id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["event_id"],
+                    "references": {
+                      "table": "calendar_events",
+                      "columns": ["id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["identity_id"],
+                    "references": {
+                      "table": "identities",
+                      "columns": ["id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  }
+                ]
+              },
+              {
+                "name": "calendar_event_sources",
+                "origin": "built_in",
+                "archived": false,
+                "label": "Calendar event sources",
+                "description": "The connections that report a calendar event, each with the id the provider uses for it. An event reported by two providers has two.",
+                "associable": false,
+                "taggable": false,
+                "resource": null,
+                "columns": [
+                  {
+                    "name": "id",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": false,
+                    "primary_key": true,
+                    "default": null,
+                    "label": "Id",
+                    "description": "Unique id (UUIDv7).",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "event_id",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Event id",
+                    "description": "The calendar event.",
+                    "values": null,
+                    "exposed": false,
+                    "references": {
+                      "table": "calendar_events",
+                      "column": "id"
+                    }
+                  },
+                  {
+                    "name": "connection_id",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Connection id",
+                    "description": "The connection that reports it.",
+                    "values": null,
+                    "exposed": false,
+                    "references": {
+                      "table": "connections",
+                      "column": "id"
+                    }
+                  },
+                  {
+                    "name": "external_id",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "External id",
+                    "description": "The provider's id for the meeting in that connection.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "created_by",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Created by",
+                    "description": "The principal (user or agent) that created the row.",
+                    "values": null,
+                    "exposed": false,
+                    "references": {
+                      "table": "principals",
+                      "column": "id"
+                    }
+                  },
+                  {
+                    "name": "created_at",
+                    "type": "TEXT",
+                    "kind": "timestamp",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Created at",
+                    "description": "When the row was created.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  }
+                ],
+                "derived": [],
+                "foreign_keys": [
+                  {
+                    "columns": ["created_by"],
+                    "references": {
+                      "table": "principals",
+                      "columns": ["id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["event_id"],
+                    "references": {
+                      "table": "calendar_events",
+                      "columns": ["id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["connection_id"],
+                    "references": {
+                      "table": "connections",
+                      "columns": ["id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  }
+                ]
+              },
+              {
+                "name": "calendar_events",
+                "origin": "built_in",
+                "archived": false,
+                "label": "Calendar events",
+                "description": "A meeting on a calendar, as a calendar provider reports it: one row for its whole life, moved when it is rescheduled and marked when it is cancelled. Who attends is in calendar_event_attendees.",
+                "associable": true,
+                "taggable": false,
+                "resource": {
+                  "name": "calendar_events",
+                  "surface": "api",
+                  "path": "/api/v1/calendar-events",
+                  "operations": ["calendar_events.list", "calendar_events.get"],
+                  "read_scope": "calendar_events:read",
+                  "write_scope": null,
+                  "sorts": [
+                    {
+                      "name": "id",
+                      "kind": "uuid",
+                      "indexed": true
+                    },
+                    {
+                      "name": "created_at",
+                      "kind": "timestamp",
+                      "indexed": false
+                    },
+                    {
+                      "name": "updated_at",
+                      "kind": "timestamp",
+                      "indexed": false
+                    },
+                    {
+                      "name": "start_at",
+                      "kind": "timestamp",
+                      "indexed": true
+                    },
+                    {
+                      "name": "booked_at",
+                      "kind": "timestamp",
+                      "indexed": true
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "name": "id",
+                      "custom": false,
+                      "kind": "uuid",
+                      "operators": ["eq", "neq", "in"],
+                      "indexed": true,
+                      "description": "Filter by id (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send id=eq.<value> for a literal."
+                    },
+                    {
+                      "name": "title",
+                      "custom": false,
+                      "kind": "text",
+                      "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "is", "like", "ilike"],
+                      "indexed": false,
+                      "description": "Filter by title (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: title=ilike.*acme*. A range is two conditions: title=gte.a&title=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send title=eq.<value> for a literal."
+                    },
+                    {
+                      "name": "start_at",
+                      "custom": false,
+                      "kind": "timestamp",
+                      "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in"],
+                      "indexed": true,
+                      "description": "Filter by start_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: start_at=gte.2026-11-01. A range is two conditions: start_at=gte.2026-11-01&start_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send start_at=eq.<value> for a literal."
+                    },
+                    {
+                      "name": "end_at",
+                      "custom": false,
+                      "kind": "timestamp",
+                      "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in"],
+                      "indexed": false,
+                      "description": "Filter by end_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: end_at=gte.2026-11-01. A range is two conditions: end_at=gte.2026-11-01&end_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send end_at=eq.<value> for a literal."
+                    },
+                    {
+                      "name": "all_day",
+                      "custom": false,
+                      "kind": "boolean",
+                      "operators": ["eq", "neq"],
+                      "indexed": false,
+                      "description": "Filter by all_day (boolean). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq. Example: all_day=eq.true. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send all_day=eq.<value> for a literal."
+                    },
+                    {
+                      "name": "status",
+                      "custom": false,
+                      "kind": "text",
+                      "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "like", "ilike"],
+                      "indexed": false,
+                      "description": "Filter by status (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: status=ilike.*acme*. A range is two conditions: status=gte.a&status=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send status=eq.<value> for a literal."
+                    },
+                    {
+                      "name": "location",
+                      "custom": false,
+                      "kind": "text",
+                      "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "is", "like", "ilike"],
+                      "indexed": false,
+                      "description": "Filter by location (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: location=ilike.*acme*. A range is two conditions: location=gte.a&location=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send location=eq.<value> for a literal."
+                    },
+                    {
+                      "name": "ical_uid",
+                      "custom": false,
+                      "kind": "text",
+                      "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "is", "like", "ilike"],
+                      "indexed": true,
+                      "description": "Filter by ical_uid (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: ical_uid=ilike.*acme*. A range is two conditions: ical_uid=gte.a&ical_uid=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send ical_uid=eq.<value> for a literal."
+                    },
+                    {
+                      "name": "booked_at",
+                      "custom": false,
+                      "kind": "timestamp",
+                      "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in"],
+                      "indexed": true,
+                      "description": "Filter by booked_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: booked_at=gte.2026-11-01. A range is two conditions: booked_at=gte.2026-11-01&booked_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send booked_at=eq.<value> for a literal."
+                    },
+                    {
+                      "name": "created_by",
+                      "custom": false,
+                      "kind": "uuid",
+                      "operators": ["eq", "neq", "in"],
+                      "indexed": false,
+                      "description": "Filter by created_by (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: created_by=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send created_by=eq.<value> for a literal."
+                    },
+                    {
+                      "name": "created_at",
+                      "custom": false,
+                      "kind": "timestamp",
+                      "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in"],
+                      "indexed": false,
+                      "description": "Filter by created_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: created_at=gte.2026-11-01. A range is two conditions: created_at=gte.2026-11-01&created_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send created_at=eq.<value> for a literal."
+                    },
+                    {
+                      "name": "updated_at",
+                      "custom": false,
+                      "kind": "timestamp",
+                      "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in"],
+                      "indexed": false,
+                      "description": "Filter by updated_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: updated_at=gte.2026-11-01. A range is two conditions: updated_at=gte.2026-11-01&updated_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send updated_at=eq.<value> for a literal."
+                    },
+                    {
+                      "name": "identity_id",
+                      "custom": true,
+                      "kind": null,
+                      "operators": [],
+                      "indexed": null,
+                      "description": "Takes one value and no operators."
+                    },
+                    {
+                      "name": "contact_id",
+                      "custom": true,
+                      "kind": null,
+                      "operators": [],
+                      "indexed": null,
+                      "description": "Takes one value and no operators."
+                    },
+                    {
+                      "name": "connection_id",
+                      "custom": true,
+                      "kind": null,
+                      "operators": [],
+                      "indexed": null,
+                      "description": "Takes one value and no operators."
+                    }
+                  ],
+                  "aggregate": null
+                },
+                "columns": [
+                  {
+                    "name": "id",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": false,
+                    "primary_key": true,
+                    "default": null,
+                    "label": "Id",
+                    "description": "Unique id (UUIDv7).",
+                    "values": null,
+                    "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "title",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": true,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Title",
+                    "description": "What the meeting is called; null when the provider gave none.",
+                    "values": null,
+                    "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "start_at",
+                    "type": "TEXT",
+                    "kind": "timestamp",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Start at",
+                    "description": "When it starts. For an all-day event, the first day at 00:00 UTC.",
+                    "values": null,
+                    "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "end_at",
+                    "type": "TEXT",
+                    "kind": "timestamp",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "End at",
+                    "description": "When it ends, never before start_at. For an all-day event, the day after the last at 00:00 UTC.",
+                    "values": null,
+                    "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "all_day",
+                    "type": "INTEGER",
+                    "kind": "boolean",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": "0",
+                    "label": "All day",
+                    "description": "Whether it is an all-day event.",
+                    "values": null,
+                    "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "status",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Status",
+                    "description": "confirmed, tentative or cancelled. A cancelled meeting keeps its row.",
+                    "values": ["confirmed", "tentative", "cancelled"],
+                    "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "location",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": true,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Location",
+                    "description": "Where it is, often a video link; null when none was given.",
+                    "values": null,
+                    "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "ical_uid",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": true,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Ical uid",
+                    "description": "The iCalendar UID, which is how one meeting reported by two providers is one row; null when none was given.",
+                    "values": null,
+                    "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "booked_at",
+                    "type": "TEXT",
+                    "kind": "timestamp",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Booked at",
+                    "description": "When the meeting was booked: the earliest creation time a provider reported, else when it was first seen. Use this, not created_at, for \"booked since\".",
+                    "values": null,
+                    "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "created_by",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Created by",
+                    "description": "The principal (user or agent) that created the row.",
+                    "values": null,
+                    "exposed": true,
+                    "references": {
+                      "table": "principals",
+                      "column": "id"
+                    }
+                  },
+                  {
+                    "name": "created_at",
+                    "type": "TEXT",
+                    "kind": "timestamp",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Created at",
+                    "description": "When the row was created.",
+                    "values": null,
+                    "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "updated_at",
+                    "type": "TEXT",
+                    "kind": "timestamp",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Updated at",
+                    "description": "When the row last changed.",
+                    "values": null,
+                    "exposed": true,
+                    "references": null
+                  }
+                ],
+                "derived": [],
+                "foreign_keys": [
+                  {
+                    "columns": ["created_by"],
+                    "references": {
+                      "table": "principals",
+                      "columns": ["id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  }
+                ]
+              },
+              {
                 "name": "channels",
                 "origin": "built_in",
                 "archived": false,
@@ -2839,6 +3456,30 @@
                       "description": "Filter by contact_creation (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: contact_creation=ilike.*acme*. A range is two conditions: contact_creation=gte.a&contact_creation=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send contact_creation=eq.<value> for a literal."
                     },
                     {
+                      "name": "capture_private_events",
+                      "custom": false,
+                      "kind": "boolean",
+                      "operators": ["eq", "neq"],
+                      "indexed": false,
+                      "description": "Filter by capture_private_events (boolean). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq. Example: capture_private_events=eq.true. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send capture_private_events=eq.<value> for a literal."
+                    },
+                    {
+                      "name": "capture_internal_events",
+                      "custom": false,
+                      "kind": "boolean",
+                      "operators": ["eq", "neq"],
+                      "indexed": false,
+                      "description": "Filter by capture_internal_events (boolean). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq. Example: capture_internal_events=eq.true. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send capture_internal_events=eq.<value> for a literal."
+                    },
+                    {
+                      "name": "capture_events_without_contact",
+                      "custom": false,
+                      "kind": "boolean",
+                      "operators": ["eq", "neq"],
+                      "indexed": false,
+                      "description": "Filter by capture_events_without_contact (boolean). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq. Example: capture_events_without_contact=eq.true. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send capture_events_without_contact=eq.<value> for a literal."
+                    },
+                    {
                       "name": "created_by",
                       "custom": false,
                       "kind": "uuid",
@@ -3072,6 +3713,45 @@
                     "values": null,
                     "exposed": false,
                     "references": null
+                  },
+                  {
+                    "name": "capture_private_events",
+                    "type": "INTEGER",
+                    "kind": "boolean",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": "0",
+                    "label": "Capture private events",
+                    "description": "Whether Google Calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to Google Calendar capture only.",
+                    "values": null,
+                    "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "capture_internal_events",
+                    "type": "INTEGER",
+                    "kind": "boolean",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": "0",
+                    "label": "Capture internal events",
+                    "description": "Whether Google Calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to Google Calendar capture only.",
+                    "values": null,
+                    "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "capture_events_without_contact",
+                    "type": "INTEGER",
+                    "kind": "boolean",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": "0",
+                    "label": "Capture events without contact",
+                    "description": "Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only.",
+                    "values": null,
+                    "exposed": true,
+                    "references": null
                   }
                 ],
                 "derived": [
@@ -3115,6 +3795,28 @@
                     "writable": false,
                     "label": "Disconnected at",
                     "description": "When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only.",
+                    "requires": null,
+                    "filters": [],
+                    "sortable": false
+                  },
+                  {
+                    "name": "calendar_last_synced_at",
+                    "kind": "timestamp",
+                    "nullable": true,
+                    "writable": false,
+                    "label": "Calendar last synced at",
+                    "description": "When Google Calendar was last brought up to date; null until a calendar sync has finished. Derived, read-only.",
+                    "requires": null,
+                    "filters": [],
+                    "sortable": false
+                  },
+                  {
+                    "name": "calendar_last_error_code",
+                    "kind": "text",
+                    "nullable": true,
+                    "writable": false,
+                    "label": "Calendar last error code",
+                    "description": "A short code for the last Google Calendar sync failure; null when the last run was fine or none ran. Derived, read-only.",
                     "requires": null,
                     "filters": [],
                     "sortable": false
@@ -8553,6 +9255,7 @@
               "table": "associations",
               "relations": ["related_to"],
               "associable": [
+                "calendar_events",
                 "companies",
                 "contacts",
                 "deals",

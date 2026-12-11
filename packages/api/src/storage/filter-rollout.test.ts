@@ -17,6 +17,7 @@ describe('every generic list is wrapped (D10)', () => {
       'notes',
       'identities',
       'files',
+      'calendar_events',
       'messages',
       'interactions',
       'threads',

@@ -42,6 +42,8 @@ export const STATED_SORT_COSTS: readonly StatedSortCost[] = [
   { list: 'forms', sort: 'created_at', reason: COLUMN },
   { list: 'forms', sort: 'updated_at', reason: COLUMN },
   { list: 'forms', sort: 'name', reason: COLUMN },
+  { list: 'calendar_events', sort: 'created_at', reason: COLUMN },
+  { list: 'calendar_events', sort: 'updated_at', reason: COLUMN },
   { list: 'companies', sort: 'created_at', reason: COLUMN },
   { list: 'companies', sort: 'name', reason: COLUMN },
   { list: 'companies', sort: 'updated_at', reason: COLUMN },

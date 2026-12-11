@@ -29,6 +29,15 @@ Gmail is off between steps 3 and 5. Connected mailboxes resume when you enter th
 
 **The instance keys.** Setting Gmail in the app needs two Worker secrets, `CREDENTIALS_KEY` (encrypts stored credentials) and `OAUTH_STATE_SECRET` (signs the connect flow). `init`, `setup` (at install) and [`upgrade`](/deployment/upgrade/#instance-keys) provide them on every instance, with or without Gmail. If the page says one is missing, run `vibase-server upgrade`.
 
+## Google Calendar
+
+The same Google client reads [calendar meetings](/guides/calendar/) from connected accounts. In its Google Cloud project, once:
+
+1. Enable the **Google Calendar API** (`gcloud services enable calendar-json.googleapis.com`).
+2. Add the scope `https://www.googleapis.com/auth/calendar.events.readonly` to the OAuth consent screen. It is a *sensitive* scope: an app in *Testing* mode works for its listed test users.
+
+There is nothing to set on the instance. Accounts connected from then on are asked for calendar access; reconnect one connected earlier from its **Settings** on **Connected accounts**. Without step 1 the account's settings say the API is not enabled, and Vibase tries again every hour.
+
 ## Transactional email
 
 Vibase can email its own invitations and password reset links through Cloudflare Email Service, from a sender address you set in `vibase.json`. It is off until you set one, and setup says what that means:

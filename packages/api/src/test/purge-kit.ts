@@ -275,6 +275,8 @@ export const POPULATED_PROGRESS = {
   events_scrubbed: 19,
   links_removed: 5,
   requests_detached: 3,
+  calendar_events_removed: 0,
+  calendar_events_detached: 0,
 }
 
 export const progressOf = async (e: Engine, purgeId: string): Promise<Record<string, number>> =>

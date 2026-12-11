@@ -17,11 +17,20 @@ export const GOOGLE_ENDPOINTS: GoogleEndpoints = {
 }
 export const GMAIL_READONLY = 'https://www.googleapis.com/auth/gmail.readonly'
 export const GMAIL_SEND = 'https://www.googleapis.com/auth/gmail.send'
+/** The permission calendar capture runs under ([[CHN983]] D1). Optional: a connection without it is a mailbox only. */
+export const CALENDAR_EVENTS_READONLY = 'https://www.googleapis.com/auth/calendar.events.readonly'
 /**
- * The scopes requested (user decision 2026-11-05, replacing D2's readonly-only): read and send, so one consent covers both. Nothing in the vault calls send
- * yet and agents never send (invariant 4). `gmail.readonly` is required (its absence is `scope_missing`); `gmail.send` is recorded if granted. `sendAs.list` is covered by readonly (D10).
+ * The scopes requested (user decision 2026-11-05, replacing D2's readonly-only): read and send, so one consent covers both, plus the read-only calendar
+ * events ([[CHN983]] D1). `gmail.readonly` is required (its absence is `scope_missing`); `gmail.send` and the calendar scope are recorded if granted.
+ * `sendAs.list` is covered by readonly (D10).
  */
-export const REQUESTED_SCOPES: readonly string[] = ['openid', 'email', GMAIL_READONLY, GMAIL_SEND]
+export const REQUESTED_SCOPES: readonly string[] = [
+  'openid',
+  'email',
+  GMAIL_READONLY,
+  GMAIL_SEND,
+  CALENDAR_EVENTS_READONLY,
+]
 const ISSUERS = ['https://accounts.google.com', 'accounts.google.com']
 
 /** `access_type=offline` and `prompt=consent` are what make Google return a refresh token on a reconnect too (D1). */

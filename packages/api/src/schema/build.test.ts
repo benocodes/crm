@@ -222,6 +222,7 @@ describe('document shape (D10, D11)', () => {
     ])
     expect(table(doc, 'interactions').columns.map((c: any) => c.name)).toEqual(['id', 'thread_id', 'message_id'])
     expect(doc.associations.associable).toEqual([
+      'calendar_events',
       'companies',
       'contacts',
       'deals',

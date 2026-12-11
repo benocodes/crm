@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ApiError } from '../errors.js'
 import { normalizeIdentityValue } from '../identity/normalize.js'
+import { CALENDAR_SETTING_DESCRIPTIONS } from '../resources/connections.js'
 
 // The write-side rules of a connection's capture settings ([[CHN406]] D4, D7; [[CHN409]] P2). Exported for [[CHN410]]'s workspace blocklist, which stores the same values.
 
@@ -63,6 +64,12 @@ export const updateBody = z.strictObject({
     .describe(
       'Which captured mail gives an address a contact: sent (the default for a new connection) only the recipients of mail this mailbox sent, sent_and_received every counterparty, none nobody. An address that gets no contact is recorded unattached. Applies to mail captured from now on.',
     ),
+  capture_private_events: z.boolean().optional().describe(CALENDAR_SETTING_DESCRIPTIONS.capture_private_events),
+  capture_internal_events: z.boolean().optional().describe(CALENDAR_SETTING_DESCRIPTIONS.capture_internal_events),
+  capture_events_without_contact: z
+    .boolean()
+    .optional()
+    .describe(CALENDAR_SETTING_DESCRIPTIONS.capture_events_without_contact),
 })
 
 export interface CaptureUpdate {
@@ -71,7 +78,20 @@ export interface CaptureUpdate {
   exclude_group_addresses?: boolean
   exclude_personal_domains?: boolean
   contact_creation?: 'sent_and_received' | 'sent' | 'none'
+  capture_private_events?: boolean
+  capture_internal_events?: boolean
+  capture_events_without_contact?: boolean
 }
+
+/** The settings that are one column of `connections` each. */
+export const SCALAR_SETTINGS = [
+  'exclude_group_addresses',
+  'exclude_personal_domains',
+  'contact_creation',
+  'capture_private_events',
+  'capture_internal_events',
+  'capture_events_without_contact',
+] as const satisfies readonly (keyof CaptureUpdate)[]
 
 const refuse = (message: string) => new ApiError(400, 'validation_error', message)
 
@@ -107,7 +127,6 @@ export function parseCaptureUpdate(raw: unknown): CaptureUpdate {
       return { kind: entry.kind, value }
     })
   }
-  for (const k of ['exclude_group_addresses', 'exclude_personal_domains', 'contact_creation'] as const)
-    if (body[k] !== undefined) (out as Record<string, unknown>)[k] = body[k]
+  for (const k of SCALAR_SETTINGS) if (body[k] !== undefined) (out as Record<string, unknown>)[k] = body[k]
   return out
 }

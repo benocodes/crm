@@ -83,28 +83,37 @@ const leaseOf = (rt: GmailSyncRuntime): LeaseDeps => ({
   clock: rt.pages.clock,
 })
 
+/**
+ * Whether the connection's owner may still sync ([[CHN5]] D33): true with no role source (no auth provider, so no human credential and no check).
+ * A failed lookup throws, so the claim step retries with nothing written. The calendar run asks the same question ([[CHN985]]).
+ */
+export async function ownerAdmitted(
+  rt: Pick<GmailSyncRuntime, 'roleOf' | 'policy' | 'declaredScopes'>,
+  deps: Pick<GmailSyncDeps, 'binding' | 'organizationId'>,
+  ownerId: string,
+): Promise<boolean> {
+  if (rt.roleOf === null) return true
+  const subject = (
+    await execute(
+      deps.binding,
+      { kind: 'tenant', actorId: ownerId, organizationId: deps.organizationId },
+      userSubjectOperation(ownerId),
+    )
+  ).value
+  const role = subject === null ? null : await rt.roleOf(subject)
+  return (
+    role !== null && scopesForRole(role, rt.declaredScopes, rt.policy).has({ resource: 'connections', action: 'write' })
+  )
+}
+
 /** The claim ([[CHN5]] D11, D33): the connection must be live and active, its owner admitted (else `suspended`, one event), and the lease free. */
 async function claim(rt: GmailSyncRuntime, connectionId: string, runId: string): Promise<Claim> {
   const deps = rt.pages
   const state = await loadSyncState(deps, connectionId)
   if (state?.status !== 'active' || state.deleted_at !== null) return { claimed: false, reason: 'inactive' }
-  if (rt.roleOf !== null) {
-    // A failed lookup throws here and the step retries; nothing has been written.
-    const subject = (
-      await execute(
-        deps.binding,
-        { kind: 'tenant', actorId: state.owner_id, organizationId: deps.organizationId },
-        userSubjectOperation(state.owner_id),
-      )
-    ).value
-    const role = subject === null ? null : await rt.roleOf(subject)
-    if (
-      role === null ||
-      !scopesForRole(role, rt.declaredScopes, rt.policy).has({ resource: 'connections', action: 'write' })
-    ) {
-      await markConnectionStatus(deps, connectionId, state.owner_id, 'suspended', 'owner_not_admitted')
-      return { claimed: false, reason: 'suspended' }
-    }
+  if (!(await ownerAdmitted(rt, deps, state.owner_id))) {
+    await markConnectionStatus(deps, connectionId, state.owner_id, 'suspended', 'owner_not_admitted')
+    return { claimed: false, reason: 'suspended' }
   }
   if (!(await claimLease(leaseOf(rt), connectionId, runId))) return { claimed: false, reason: 'held' }
   return { claimed: true, owner_id: state.owner_id, needs_backfill: state.last_synced_at === null }

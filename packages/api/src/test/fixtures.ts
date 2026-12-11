@@ -142,6 +142,28 @@ export const fixtures: Record<string, ContractFixture> = {
     patch: async () => ({ summary: 'Corrected' }),
   },
   files: { make: async (kit) => ({ id: await storedFileId(kit) }) },
+  // Calendar events ([[CORE982]]): read-only; seeded as a capture adapter's sync leaves one, with its source.
+  calendar_events: {
+    async make(kit) {
+      const { id: connectionId } = await fixtures.connections!.make!(kit)
+      const event = await kit.insert('calendar_events', {
+        title: 'Contract meeting',
+        start_at: '2026-12-15T10:00:00.000Z',
+        end_at: '2026-12-15T10:30:00.000Z',
+        all_day: false,
+        status: 'confirmed',
+        location: null,
+        ical_uid: null,
+        booked_at: '2026-12-10T08:00:00.000Z',
+      })
+      await kit.insert('calendar_event_sources', {
+        event_id: event.id,
+        connection_id: connectionId,
+        external_id: `ext-${randomUUID()}`,
+      })
+      return { id: event.id as string }
+    },
+  },
 }
 
 /** A call with a fresh contact's identity, as `interactions.create` takes it. */

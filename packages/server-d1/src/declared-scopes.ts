@@ -10,6 +10,7 @@ export const DECLARED_SCOPES: readonly string[] = [
   'audit:read',
   'blocked_senders:read',
   'blocked_senders:write',
+  'calendar_events:read',
   'companies:read',
   'companies:request_approval',
   'companies:write',

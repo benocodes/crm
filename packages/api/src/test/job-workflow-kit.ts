@@ -222,7 +222,7 @@ export function fakeJobs(budget?: TickBudget): FakeJobs {
 
 export const LEASE_MS = JOB_LEASE_MS
 
-export const NINE = [
+export const COUNT_NAMES = [
   'messages_removed',
   'messages_detached',
   'threads_removed',
@@ -232,6 +232,8 @@ export const NINE = [
   'events_scrubbed',
   'links_removed',
   'requests_detached',
+  'calendar_events_removed',
+  'calendar_events_detached',
 ]
 
 /** What a test overrides of the runtime a step or a dispatch is given; `stepsPerInstance` is the orchestrator's. */

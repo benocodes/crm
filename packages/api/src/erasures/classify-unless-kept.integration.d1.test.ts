@@ -216,12 +216,26 @@ describe('custom records', () => {
     await kit.custom('projects__c', { contact: cid })
     await kit.task({ contact__c: cid })
     await noteLinkedTo(['contacts', cid])
-    expect(await erased()).toEqual({ threads: [], interactions: [], notes: [], tasks: [], custom_records: [] })
+    expect(await erased()).toEqual({
+      threads: [],
+      interactions: [],
+      notes: [],
+      tasks: [],
+      calendar_events: [],
+      custom_records: [],
+    })
   })
 })
 
 describe('empty state', () => {
   it('a person with no notes, tasks or custom records yields empty sets', async () => {
-    expect(await erased()).toEqual({ threads: [], interactions: [], notes: [], tasks: [], custom_records: [] })
+    expect(await erased()).toEqual({
+      threads: [],
+      interactions: [],
+      notes: [],
+      tasks: [],
+      calendar_events: [],
+      custom_records: [],
+    })
   })
 })

@@ -1169,6 +1169,208 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       }
     }
   },
+  'calendar_events.get': {
+    "namespace": "calendarEvents",
+    "method": "get",
+    "http": "GET",
+    "path": "/api/v1/calendar-events/{id}",
+    "fields": {
+      "id": "path",
+      "include": "query"
+    },
+    "body": false,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
+  'calendar_events.list': {
+    "namespace": "calendarEvents",
+    "method": "list",
+    "http": "GET",
+    "path": "/api/v1/calendar-events",
+    "fields": {
+      "after": "query",
+      "limit": "query",
+      "status": "query",
+      "identity_id": "query",
+      "contact_id": "query",
+      "connection_id": "query",
+      "id": "query",
+      "title": "query",
+      "start_at": "query",
+      "end_at": "query",
+      "all_day": "query",
+      "location": "query",
+      "ical_uid": "query",
+      "booked_at": "query",
+      "created_by": "query",
+      "created_at": "query",
+      "updated_at": "query",
+      "sort": "query",
+      "order": "query"
+    },
+    "body": false,
+    "output": "json",
+    "paginated": true,
+    "proposable": false,
+    "filters": {
+      "status": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "id": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in"
+        ],
+        "max": 4
+      },
+      "title": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "is",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "start_at": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in"
+        ],
+        "max": 4
+      },
+      "end_at": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in"
+        ],
+        "max": 4
+      },
+      "all_day": {
+        "kind": "boolean",
+        "operators": [
+          "eq",
+          "neq"
+        ],
+        "max": 4
+      },
+      "location": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "is",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "ical_uid": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "is",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "booked_at": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in"
+        ],
+        "max": 4
+      },
+      "created_by": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in"
+        ],
+        "max": 4
+      },
+      "created_at": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in"
+        ],
+        "max": 4
+      },
+      "updated_at": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in"
+        ],
+        "max": 4
+      }
+    }
+  },
   'companies.aggregate': {
     "namespace": "companies",
     "method": "aggregate",
@@ -1704,6 +1906,9 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "exclude_group_addresses": "query",
       "exclude_personal_domains": "query",
       "contact_creation": "query",
+      "capture_private_events": "query",
+      "capture_internal_events": "query",
+      "capture_events_without_contact": "query",
       "created_by": "query",
       "created_at": "query",
       "updated_at": "query",
@@ -1832,6 +2037,30 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
         ],
         "max": 4
       },
+      "capture_private_events": {
+        "kind": "boolean",
+        "operators": [
+          "eq",
+          "neq"
+        ],
+        "max": 4
+      },
+      "capture_internal_events": {
+        "kind": "boolean",
+        "operators": [
+          "eq",
+          "neq"
+        ],
+        "max": 4
+      },
+      "capture_events_without_contact": {
+        "kind": "boolean",
+        "operators": [
+          "eq",
+          "neq"
+        ],
+        "max": 4
+      },
       "created_by": {
         "kind": "uuid",
         "operators": [
@@ -1909,7 +2138,10 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "blocked_senders": "body",
       "exclude_group_addresses": "body",
       "exclude_personal_domains": "body",
-      "contact_creation": "body"
+      "contact_creation": "body",
+      "capture_private_events": "body",
+      "capture_internal_events": "body",
+      "capture_events_without_contact": "body"
     },
     "body": true,
     "output": "json",

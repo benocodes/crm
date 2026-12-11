@@ -38,6 +38,7 @@ export const sections = [
       { label: 'Sign in from a browser app', slug: 'guides/browser-apps' },
       { label: 'Webhooks', slug: 'guides/webhooks' },
       { label: 'Website forms', slug: 'guides/forms' },
+      { label: 'Google Calendar meetings', slug: 'guides/calendar' },
     ],
   },
   {

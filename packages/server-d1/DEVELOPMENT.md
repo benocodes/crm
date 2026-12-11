@@ -321,14 +321,17 @@ them with the ones you already use before running anything.
 
 ### 1. The project and the OAuth consent screen
 
-1. Create (or pick) a Google Cloud project and enable the two APIs: `gcloud services enable gmail.googleapis.com pubsub.googleapis.com`.
+1. Create (or pick) a Google Cloud project and enable the APIs: `gcloud services enable gmail.googleapis.com pubsub.googleapis.com calendar-json.googleapis.com`
+   (the last is the Google Calendar API, for [calendar capture](https://docs.vibase.ai/guides/calendar.md); mail works without it).
 2. **Internal or External.** *Internal* (a Google Workspace organisation) lets only your organisation's accounts connect and needs no Google verification:
    choose it when every mailbox is in your Workspace. *External* works for any Google account but a project in *Testing* is limited to listed test users and
    its refresh tokens expire after 7 days; for real use publish it, and because `gmail.readonly` and `gmail.send` are restricted scopes Google requires
    app verification (and, for restricted scopes, a security assessment) before more than 100 users. Internal avoids all of that.
-3. **Scopes** (the consent screen's data access): `openid`, `email`, `https://www.googleapis.com/auth/gmail.readonly` and
-   `https://www.googleapis.com/auth/gmail.send`. Vibase requires `gmail.readonly` (a grant without it is refused as `scope_missing`); `gmail.send` is
-   recorded when granted and used by nothing yet.
+3. **Scopes** (the consent screen's data access): `openid`, `email`, `https://www.googleapis.com/auth/gmail.readonly`,
+   `https://www.googleapis.com/auth/gmail.send` and `https://www.googleapis.com/auth/calendar.events.readonly`. Vibase requires `gmail.readonly` (a
+   grant without it is refused as `scope_missing`); the other two are recorded when granted. `gmail.send` is what sending from the mailbox uses;
+   `calendar.events.readonly` (a *sensitive* scope: an app in Testing works for its test users) is what lets the primary calendar be read, and a
+   connection made before it was requested gets it by Reconnect.
 4. **OAuth client**: a *Web application*. Authorised redirect URI, exactly: `https://<api-host>/oauth/callback/google` (it is `PUBLIC_BASE_URL` plus
    `/oauth/callback/google`, so they must agree). The client id is `GOOGLE_CLIENT_ID` (a var); the client secret is `GOOGLE_CLIENT_SECRET` (a secret).
 

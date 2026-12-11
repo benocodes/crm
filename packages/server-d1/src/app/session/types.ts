@@ -100,6 +100,12 @@ export interface ConnectionRecord {
   exclude_group_addresses?: boolean
   exclude_personal_domains?: boolean
   contact_creation?: 'sent' | 'sent_and_received' | 'none'
+  /** [[CHN986]] ([[CHN983]] D1, D4, D16): the Google Calendar half of a connection. */
+  granted_scopes?: string[]
+  capture_private_events?: boolean
+  capture_internal_events?: boolean
+  capture_events_without_contact?: boolean
+  calendar_last_error_code?: string | null
 }
 
 /** [[CHN861]]: the counts of a finished purge ([[CHN857]] D18) the page shows. */

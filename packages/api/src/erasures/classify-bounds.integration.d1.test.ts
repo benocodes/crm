@@ -53,7 +53,8 @@ const EARLIER = {
 } satisfies EarlierFile
 const THREADS = 600
 /** What the classifier sends for one schema, whatever the person holds. */
-const CLASSIFIER_STATEMENTS = 22
+// 22 until [[CORE982]]: the attendees of the person's meetings, and the meetings whose history still names them.
+const CLASSIFIER_STATEMENTS = 24
 const IDENTITIES = 150
 
 let kit: ErasureKit
@@ -362,6 +363,7 @@ describe('bounded on D1', () => {
     expect(Object.keys(c).sort()).toEqual(
       [
         'always',
+        'attendees_cleared',
         'blockers',
         'kept',
         'kept_counts',

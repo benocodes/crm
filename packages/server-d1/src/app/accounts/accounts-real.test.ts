@@ -417,3 +417,43 @@ describe('purge over real responses', () => {
     expect((await callerApi('owner').connectionPurges()).body).toEqual([])
   })
 })
+
+// [[CHN986]] ([[CHN983]] D17): the Calendar group's model over the real record and the real update.
+describe('the calendar settings over the real Worker', () => {
+  it('the owner turns one on with a mail setting in one update, and the next read keeps it', async () => {
+    const api = callerApi('owner')
+    const record = (await api.connection(ownerConn)).body!
+    expect(record).toMatchObject({
+      provider: 'google',
+      granted_scopes: ['openid', 'email', 'https://www.googleapis.com/auth/gmail.readonly'],
+      capture_private_events: false,
+      capture_internal_events: false,
+      capture_events_without_contact: false,
+      calendar_last_error_code: null,
+    })
+    const before = valuesFromRecord(record)
+    const plan = buildUpdate(before, { ...before, capturePrivateEvents: true, contactCreation: 'none' })
+    expect(plan).toEqual({ kind: 'changes', body: { contact_creation: 'none', capture_private_events: true } })
+
+    const r = await api.updateConnection(ownerConn, (plan as { body: object }).body)
+
+    expect(saveAction(r)).toBe('saved')
+    expect(valuesFromRecord((await api.connection(ownerConn)).body!)).toMatchObject({
+      capturePrivateEvents: true,
+      captureInternalEvents: false,
+      contactCreation: 'none',
+    })
+  })
+
+  it('carries the calendar error code the run recorded', async () => {
+    await w.d1
+      .prepare(
+        'insert into calendar_sync_state (connection_id, last_error_code, created_by, created_at) values (?, ?, ?, ?)',
+      )
+      .bind(ownerConn, 'calendar_api_disabled', ownerId, NOW.toISOString())
+      .run()
+    expect((await callerApi('owner').connection(ownerConn)).body).toMatchObject({
+      calendar_last_error_code: 'calendar_api_disabled',
+    })
+  })
+})

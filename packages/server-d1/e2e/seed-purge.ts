@@ -5,12 +5,14 @@
 // whose attachment has the SHA-256 of aOnly's second one, so capture gives both the same blob. Prints one line of JSON, the ids and R2 keys it made.
 // [[CHN861]]: mailbox C (removed from the accounts page) holds ten messages of its own, the first with an attachment only C has and one with that shared
 // SHA-256. Its eleven R2 keys go about two a tick (`maxKeys` 2), so one post-request kick cannot finish it and the page shows it being removed.
+// [[CORE982]]: two meetings with an outside attendee, written by `syncCalendarEvent` in-process: one only A reports, one A and B report (one iCalendar UID).
 //   pnpm exec tsx e2e/seed-purge.ts <mailbox A> <mailbox B> <mailbox C>
 import { getPlatformProxy } from 'wrangler'
 import { ScopeSet, recordMessagesOperation, sealToken, type CaptureMessage } from '@vibase/api'
 import { execute, uuidv7 } from '@vibase/storage'
 import { credentialStore, d1Binding, openControlDb, type D1Like } from '@vibase/storage-d1'
 import { connectMailbox } from '../../api/src/connections/connect-mailbox.js'
+import { syncCalendarEvent } from '../../api/src/resources/calendar-events.js'
 import { captureMessage, storedAttachment } from '../../api/src/test/capture-kit.js'
 import { readDeployment } from '../src/init-deployment.js'
 
@@ -128,8 +130,31 @@ try {
   if (withB !== parts.bOnly.blobs[0]) throw new Error("capture did not give C's attachment the shared blob")
   const [solo, sharedBlob] = parts.aOnly.blobs
   if (sharedBlob !== parts.bOnly.blobs[0]) throw new Error('capture did not give the two attachments one blob')
+  const [jane] = await rows("select id from identities where value = 'jane@elsewhere.test' and deleted_at is null")
+  const meet = async (connection: string, label: string) =>
+    (
+      await execute(
+        binding,
+        { kind: 'tenant', actorId: user.id, organizationId: org },
+        syncCalendarEvent(env(), {
+          connection_id: connection,
+          external_id: `${label}-${connection}`,
+          ical_uid: `${label}@e2e.test`,
+          title: `E2E ${label}`,
+          start_at: '2027-01-05T10:00:00.000Z',
+          end_at: '2027-01-05T10:30:00.000Z',
+          all_day: false,
+          status: 'confirmed',
+          location: null,
+          attendees: [{ identity_id: jane!.id!, role: 'organizer', response: 'accepted', name: 'Jane' }],
+        }),
+      )
+    ).value.event.id
+  const meetings = { aOnly: await meet(a, 'meeting-a'), shared: await meet(a, 'meeting-shared') }
+  if ((await meet(b, 'meeting-shared')) !== meetings.shared) throw new Error('the two reports are not one meeting')
+
   const removedParts = [parts.aOnly, ...more]
-  const removedIds = removedParts.flatMap((p) => [p.message, p.thread, p.interaction, ...p.files])
+  const removedIds = [...removedParts.flatMap((p) => [p.message, p.thread, p.interaction, ...p.files]), meetings.aOnly]
   const events = await rows(
     `select count(*) as n from events where resource_id in (${removedIds.map(() => '?').join(', ')})`,
     ...removedIds,
@@ -142,6 +167,7 @@ try {
       cRemoved: { messages: cParts.length, files: 2 },
       goneC: [...cParts.flatMap((p) => p.objects), onlyC],
       ...parts,
+      meetings,
       removedIds,
       removedMessages: removedParts.length,
       removedEvents: Number(events[0]!.n),

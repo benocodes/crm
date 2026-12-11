@@ -384,7 +384,8 @@ describe('the event (D10)', () => {
     await own(c.id as string, 'domain', 'z.example')
     await own(c.id as string, 'address', 'a@z.example')
     const record = (r: any) => {
-      const { last_synced_at: _s, last_error_code: _e, syncing: _y, disconnected_at: _d, ...rest } = r
+      const { last_synced_at: _s, last_error_code: _e, syncing: _y, disconnected_at: _d, ...stored } = r
+      const { calendar_last_synced_at: _cs, calendar_last_error_code: _ce, ...rest } = stored
       return rest
     }
     const before = record(await get(c.id as string))
@@ -418,7 +419,10 @@ describe('surfaces (D13, P1)', () => {
     const schema = op.requestBody.content['application/json'].schema
     expect(Object.keys(schema.properties).sort()).toEqual([
       'blocked_senders',
+      'capture_events_without_contact',
+      'capture_internal_events',
       'capture_labels',
+      'capture_private_events',
       'contact_creation',
       'exclude_group_addresses',
       'exclude_personal_domains',

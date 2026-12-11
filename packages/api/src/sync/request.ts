@@ -5,6 +5,8 @@ import { defineOperation, execute, readSet, step, unit, type StorageBinding } fr
 
 export interface GmailSyncParams {
   connection_id: string
+  /** `calendar` runs the connection's calendar run instead of the mail run ([[CHN986]] 986.4). Mail requests carry none. */
+  stream?: 'calendar'
 }
 /** The Workflow binding's surface the vault uses: `GMAIL_SYNC.create`. */
 export interface GmailSyncInstances {

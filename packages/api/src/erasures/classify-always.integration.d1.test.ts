@@ -142,6 +142,8 @@ describe('the references the classifier enumerates', () => {
     expect(IDENTITY_REFERENCES.map((r) => `${r.table}.${r.column}`)).toEqual([
       'interaction_participants.identity_id',
       'connections.identity_id',
+      // [[CORE980]] D18: the classifier and the engine handle it in [[CORE982]]; nothing writes the table before then.
+      'calendar_event_attendees.identity_id',
     ])
   })
 

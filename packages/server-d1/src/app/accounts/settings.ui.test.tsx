@@ -279,3 +279,149 @@ describe('Save outcomes (group 4: D7)', () => {
     await screen.findByText('Saved.')
   })
 })
+
+// [[CHN986]] ([[CHN983]] D17, 986.6): the Calendar group of a Google connection's settings.
+describe('the Calendar group', () => {
+  const CALENDAR = 'https://www.googleapis.com/auth/calendar.events.readonly'
+  const NOT_GRANTED = 'Calendar access was not granted'
+  const SWITCHES = [
+    'Capture private events',
+    'Capture internal-only events (including ones with only you)',
+    'Capture events with no existing contact',
+  ]
+  const google = (over: Record<string, unknown> = {}) =>
+    rec({
+      provider: 'google',
+      granted_scopes: ['openid', CALENDAR],
+      capture_private_events: false,
+      capture_internal_events: false,
+      capture_events_without_contact: false,
+      calendar_last_error_code: null,
+      ...over,
+    })
+  const without = (over: Record<string, unknown> = {}) => google({ granted_scopes: ['openid'], ...over })
+  const calendarGroup = () => screen.getByRole('region', { name: 'Calendar' })
+  const checked = (name: string) => screen.getByRole('switch', { name }).getAttribute('aria-checked')
+
+  it('shows the owner three switches, off', async () => {
+    show(fakeApi({ connection: async () => ok(google()) }))
+    await heading()
+    expect(within(calendarGroup()).getAllByRole('switch')).toHaveLength(3)
+    for (const name of SWITCHES) expect(checked(name)).toBe('false')
+    expect(screen.queryByText(NOT_GRANTED)).toBeNull()
+    expect(within(calendarGroup()).queryByRole('button', { name: 'Reconnect' })).toBeNull()
+    await noViolations()
+  })
+
+  it('saves a change with the mail settings in one connections.update, and a reload shows it', async () => {
+    let stored = google()
+    const api = fakeApi({
+      connection: async () => ok(stored),
+      updateConnection: async (_id, body) => {
+        stored = { ...stored, ...(body as object) }
+        return ok(stored)
+      },
+    })
+    show(api)
+    await heading()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('switch', { name: 'Capture private events' }))
+    await user.click(screen.getByRole('radio', { name: 'Nobody' }))
+    await user.click(save())
+    expect(await screen.findByText('Saved.')).toBeTruthy()
+    expect(api.updateConnection).toHaveBeenCalledExactlyOnceWith(CID, {
+      contact_creation: 'none',
+      capture_private_events: true,
+    })
+    expect(checked('Capture private events')).toBe('true')
+
+    cleanup()
+    show(api)
+    await heading()
+    expect(checked('Capture private events')).toBe('true')
+    expect(checked('Capture events with no existing contact')).toBe('false')
+  })
+
+  it('without the permission the owner sees the sentence and Reconnect, which starts the connect flow', async () => {
+    const api = fakeApi({ connection: async () => ok(without()) })
+    api.authorizeGmail.mockResolvedValue(ok({ authorize_url: 'https://accounts.google.com/consent', expires_at: 't' }))
+    const navigate = show(api)
+    await heading()
+    expect(within(calendarGroup()).getByText(NOT_GRANTED)).toBeTruthy()
+    expect(within(calendarGroup()).queryByRole('switch')).toBeNull()
+    await noViolations()
+    await userEvent.setup().click(within(calendarGroup()).getByRole('button', { name: 'Reconnect' }))
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('https://accounts.google.com/consent'))
+    expect(api.authorizeGmail).toHaveBeenCalledTimes(1)
+  })
+
+  it('a Reconnect that cannot start says why and navigates nowhere', async () => {
+    const api = fakeApi({ connection: async () => ok(without()) })
+    api.authorizeGmail.mockResolvedValue({ status: 501, body: null, code: 'provider_not_configured' })
+    const navigate = show(api)
+    await heading()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Reconnect' }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Gmail is not set up yet/)
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it.each<[string, Record<string, unknown>, string[]]>([
+    ['a member who is not the owner', { owner_id: 'someone-else' }, RW],
+    ['the owner without connections:write', {}, ['connections:read']],
+  ])('without the permission %s sees the sentence and no Reconnect', async (_name, over, scopes) => {
+    show(fakeApi({ connection: async () => ok(without(over)) }), scopes)
+    await heading()
+    expect(within(calendarGroup()).getByText(NOT_GRANTED)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Reconnect' })).toBeNull()
+    await noViolations()
+  })
+
+  it('the read-only view shows the state of each switch', async () => {
+    show(fakeApi({ connection: async () => ok(google({ owner_id: 'o', capture_internal_events: true })) }))
+    await heading()
+    const group = calendarGroup()
+    expect(within(group).queryByRole('switch')).toBeNull()
+    const rows = [...group.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent])
+    expect(rows).toEqual([
+      [SWITCHES[0], 'Off'],
+      [SWITCHES[1], 'On'],
+      [SWITCHES[2], 'Off'],
+    ])
+    await noViolations()
+  })
+
+  it.each([
+    ['calendar_api_disabled', /Google Calendar API is not enabled/],
+    ['calendar_rate_limited', /Google asked Vibase to slow down/],
+    ['calendar_server_error', /Google Calendar had an error/],
+    ['calendar_request_failed', /Google Calendar refused the request/],
+    ['calendar_sync_expired', /could not be read to the end/],
+    ['calendar_page_changed', /could not be read to the end/],
+    ['invalid_grant', /Google no longer accepts this connection/],
+    ['calendar_scope_missing', /Calendar access was removed/],
+    ['something_new', /Calendar sync failed \(something_new\)/],
+  ])('says %s in words, to the owner and to a member', async (code, words) => {
+    show(fakeApi({ connection: async () => ok(google({ calendar_last_error_code: code })) }))
+    await heading()
+    expect(within(calendarGroup()).getByText(words)).toBeTruthy()
+    cleanup()
+    show(fakeApi({ connection: async () => ok(google({ owner_id: 'o', calendar_last_error_code: code })) }))
+    await heading()
+    expect(within(calendarGroup()).getByText(words)).toBeTruthy()
+  })
+
+  it('offers the owner Reconnect when access was removed at Google, and keeps the switches', async () => {
+    show(fakeApi({ connection: async () => ok(google({ calendar_last_error_code: 'calendar_scope_missing' })) }))
+    await heading()
+    expect(within(calendarGroup()).getByRole('button', { name: 'Reconnect' })).toBeTruthy()
+    expect(within(calendarGroup()).getAllByRole('switch')).toHaveLength(3)
+    cleanup()
+    show(
+      fakeApi({
+        connection: async () => ok(google({ owner_id: 'o', calendar_last_error_code: 'calendar_scope_missing' })),
+      }),
+    )
+    await heading()
+    expect(screen.queryByRole('button', { name: 'Reconnect' })).toBeNull()
+  })
+})

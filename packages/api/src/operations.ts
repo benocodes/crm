@@ -35,6 +35,7 @@ import { interactions } from './resources/interactions.js'
 import { messages } from './resources/messages.js'
 import { threads } from './resources/threads.js'
 import { blockedSenders } from './resources/blocked-senders.js'
+import { calendarEvents } from './resources/calendar-events.js'
 import { forms } from './resources/forms.js'
 import { memberships } from './resources/memberships.js'
 import { notes } from './resources/notes.js'
@@ -97,6 +98,7 @@ export function createVibaseRegistry(
   // [[CORE848]]: D1 only too. No replan: a row changed meanwhile is `409 conflict`, as for every update and delete.
   for (const name of ['interactions.update', 'interactions.delete'])
     registry.decorate(name, (op) => ({ ...op, d1Only: true }))
+  registry.registerResource(calendarEvents)
   assertNeighbours(endpointTypesOf(registry.resources()))
   for (const op of associationOperations(() => registry.resources())) registry.register(op)
   for (const op of contentOperations()) registry.register(op)

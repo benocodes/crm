@@ -48,6 +48,11 @@ import {
   r2ObjectStore,
   requestDueSyncs,
   runGmailSyncWorkflow,
+  runCalendarSyncWorkflow,
+  dispatchCalendarSyncs,
+  type CalendarSyncParams,
+  type CalendarSyncRuntime,
+  type CalendarSyncSummary,
   workerdStreams,
   workspaceRole,
   type ApiKeyControlRuntime,
@@ -212,7 +217,7 @@ export interface D1WorkerEnv {
   /** [[CHN432]] D7: the `ratelimits` bindings of the form route (per IP and form: 10 per 60 s; per form: 60 per 60 s). Absent: that limit is skipped. */
   FORM_IP_LIMITER?: RateLimiter
   FORM_LIMITER?: RateLimiter
-  /** The `GmailSyncWorkflow` binding ([[CHN141]] D34). Absent: `connections.sync` answers 501, connect requests no sync, the cron skips Gmail work. */
+  /** The `GmailSyncWorkflow` binding ([[CHN141]] D34). Absent: `connections.sync` answers 501, connect requests no sync, the cron skips Gmail work and starts no calendar run. */
   GMAIL_SYNC?: GmailSyncInstances
   /** The `JobWorkflow` binding ([[CORE919]] D1, [[CORE941]]): one instance per purge or erasure under a lease. The tick's job stage and the requests only dispatch to it; absent, no job runs and the tick says so. */
   JOBS?: JobInstances
@@ -406,6 +411,11 @@ export function composeD1Worker(
   fetch(req: Request, ctx?: ExecutionContextLike): Promise<Response>
   scheduled(controller: ScheduledControllerLike): Promise<void>
   runGmailSyncWorkflow(event: WorkflowEventLike<GmailSyncParams>, step: WorkflowStepLike): Promise<GmailSyncSummary>
+  /** [[CHN985]]: one connection's calendar run. The sync Workflow class reaches it for `stream: 'calendar'` ([[CHN986]]). */
+  runCalendarSyncWorkflow(
+    event: WorkflowEventLike<CalendarSyncParams>,
+    step: WorkflowStepLike,
+  ): Promise<CalendarSyncSummary>
   /** [[CORE931]] D1: one job's Workflow instance. `options.stepsPerInstance` is for tests that chain. */
   runJobWorkflow(
     event: WorkflowEventLike<JobParams>,
@@ -992,13 +1002,21 @@ export function composeD1Worker(
         },
         ...(googleFetch ? { fetch: googleFetch } : {}),
       },
+      ...syncAdmission(found.binding),
+      instances: env.GMAIL_SYNC,
+    }
+  }
+
+  /** What the mail run and the calendar run share beyond their pages: the migration gate and the owner's admission. */
+  function syncAdmission(binding: D1Binding): Pick<GmailSyncRuntime, 'gate' | 'roleOf' | 'policy' | 'declaredScopes'> {
+    return {
       gate: async () => {
         if ((await migrations()).status === 'behind')
           throw new Error('migrations_pending: the database is behind this build, apply the migrations first')
       },
       // [[CORE244]] D7: on the built-in provider the role re-check is the live membership; on Clerk, the cached profile.
       roleOf: builtIn
-        ? membershipRoleReader(found.binding, 'better-auth')
+        ? membershipRoleReader(binding, 'better-auth')
         : profiles
           ? async (subject) => {
               const profile = await profiles.profileOf(subject, clock().getTime())
@@ -1007,7 +1025,42 @@ export function composeD1Worker(
           : null,
       policy: SCOPE_POLICY,
       declaredScopes: discovery.declaredScopes,
-      instances: env.GMAIL_SYNC,
+    }
+  }
+
+  /**
+   * [[CHN985]] (985.2): the runtime of one calendar run step, re-resolved by every step with a fresh call budget (`CRON_TICK_BUDGET`) that counts D1
+   * queries on both databases and outbound requests. The resolve's own reads are not charged: `CALENDAR_STEP_RESERVE` is their room, and
+   * `compose-calendar.test.ts` counts every real call of a step. Throws (retryably) when the deployment cannot sync.
+   */
+  async function calendarSyncRuntime(): Promise<CalendarSyncRuntime> {
+    const why = control ? await controlCondition(control, env.DB) : 'no_binding'
+    if (why !== 'ok') throw new Error(`calendar sync cannot run: control plane ${why}`)
+    const { config: c } = await gmailLoader.load()
+    if (!c) throw new Error('Google is not configured on this deployment')
+    const budget = new TickBudget(parseTickBudget(vars.CRON_TICK_BUDGET).limit)
+    const found = await syncBinding(countD1(env.DB, budget))
+    if ('why' in found)
+      throw new Error(`calendar sync cannot run: ${found.why} (migrations_pending or not initialised)`)
+    budget.used = 0
+    return {
+      sync: {
+        binding: found.binding,
+        credentials: credentialStoreFor({ CONTROL_DB: countD1(env.CONTROL_DB!, budget) }),
+        organizationId: found.organizationId,
+        clock,
+        newId,
+        randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
+        config: {
+          clientId: c.clientId,
+          clientSecret: c.clientSecret,
+          credentialsKey: c.credentialsKey,
+          keyVersion: c.keyVersion,
+        },
+        fetch: countFetch(deps.fetch ?? ((input, init) => fetch(input, init)), budget),
+      },
+      ...syncAdmission(found.binding),
+      budget,
     }
   }
 
@@ -1036,7 +1089,7 @@ export function composeD1Worker(
   }
 
   /**
-   * The per-minute tick ([[AGT8]] D54, [[API7]] D6): the expiry sweep, then the runner sweep, then the job runner (mailbox purges and erasures, [[CHN857]] §E, [[CORE875]] D24), then webhook dispatch ([[API219]]), then the webhook sender
+   * The per-minute tick ([[AGT8]] D54, [[API7]] D6): the expiry sweep, then the runner sweep, then the job runner (mailbox purges and erasures, [[CHN857]] §E, [[CORE875]] D24), then the calendar dispatch ([[CHN986]]), then webhook dispatch ([[API219]]), then the webhook sender
    * ([[API220]]), behind the same gates as the Gmail tick (initialised, not behind its migrations). The stages are independent: one failing does not stop the others, and the first failure is rethrown after all ran. Dispatch needs no
    * CREDENTIALS_KEY (rows are written whatever the key); the sender idles without it. All of them share one budget of D1 queries plus outbound fetches ([[API7]] D24, `CRON_TICK_BUDGET`).
    */
@@ -1135,6 +1188,36 @@ export function composeD1Worker(
         logJobDispatch(`[cron] ${controller.cron}`, out)
       } catch (err) {
         console.error(`[cron] ${controller.cron}: job dispatch failed: ${err instanceof Error ? err.name : 'error'}`)
+        failure ??= err
+      }
+    }
+    // [[CHN986]] ([[CHN983]] D11): the calendar stage only dispatches. It stamps and starts a `GMAIL_SYNC` instance for each due connection, with at
+    // most a third of what is left, so a webhook backlog and a crowd of calendars each get their turn; the rest are first in the next tick. A run
+    // reads its credential and the Google client, so nothing is stamped while the control plane or Google is not usable. Silent when it starts nothing.
+    if (env.GMAIL_SYNC && controlWhy === 'ok') {
+      try {
+        const out = await dispatchCalendarSyncs({
+          binding: found.binding,
+          organizationId: found.organizationId,
+          clock,
+          newId,
+          instances: countCalls(env.GMAIL_SYNC, ['create'], budget),
+          budget: budget.slice(Math.floor(budget.remaining() / 3)),
+          ready: async () => {
+            const { source, config, unreadable } = await gmailLoader.load()
+            if (source === 'database') budget.spend(1)
+            return config != null && !unreadable
+          },
+          log: (line) => console.error(`[cron] ${controller.cron}: ${line}`),
+        })
+        if (out.started.length > 0 || out.failed > 0)
+          console.log(
+            `[cron] ${controller.cron}: calendar dispatched ${out.started.length} run(s)${out.failed > 0 ? `, ${out.failed} not started` : ''}`,
+          )
+      } catch (err) {
+        console.error(
+          `[cron] ${controller.cron}: calendar dispatch failed: ${err instanceof Error ? err.name : 'error'}`,
+        )
         failure ??= err
       }
     }
@@ -1316,6 +1399,7 @@ export function composeD1Worker(
       })
       return runGmailSyncWorkflow(event, step, () => gmailSyncRuntime(googleFetch))
     },
+    runCalendarSyncWorkflow: (event, step) => runCalendarSyncWorkflow(event, step, () => calendarSyncRuntime()),
     runJobWorkflow: (event, step, options) => runJobWorkflow(event, step, () => jobWorkflowRuntime(), options),
     async fetch(req, ctx) {
       try {
