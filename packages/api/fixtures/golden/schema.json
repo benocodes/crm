@@ -1907,6 +1907,466 @@
                 ]
               },
               {
+                "name": "calendar_event_attendees",
+                "origin": "built_in",
+                "archived": false,
+                "label": "Calendar event attendees",
+                "description": "Who attends a calendar event, by identity: the contact behind an attendee is found through the identity.",
+                "associable": false,
+                "taggable": false,
+                "resource": null,
+                "columns": [
+                  {
+                    "name": "id",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": false,
+                    "primary_key": true,
+                    "default": null,
+                    "label": "Id",
+                    "description": "Unique id (UUIDv7).",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "event_id",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Event id",
+                    "description": "The calendar event.",
+                    "values": null,
+                    "exposed": false,
+                    "references": {
+                      "table": "calendar_events",
+                      "column": "id"
+                    }
+                  },
+                  {
+                    "name": "identity_id",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Identity id",
+                    "description": "The address that attends.",
+                    "values": null,
+                    "exposed": false,
+                    "references": {
+                      "table": "identities",
+                      "column": "id"
+                    }
+                  },
+                  {
+                    "name": "role",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Role",
+                    "description": "organizer or attendee; a calendar event has at most one organizer.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "response",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Response",
+                    "description": "needs_action, accepted, declined or tentative.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "name",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": true,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Name",
+                    "description": "The display name the provider gave; null when it gave none.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "created_by",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Created by",
+                    "description": "The principal (user or agent) that created the row.",
+                    "values": null,
+                    "exposed": false,
+                    "references": {
+                      "table": "principals",
+                      "column": "id"
+                    }
+                  },
+                  {
+                    "name": "created_at",
+                    "type": "TEXT",
+                    "kind": "timestamp",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Created at",
+                    "description": "When the row was created.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  }
+                ],
+                "derived": [],
+                "foreign_keys": [
+                  {
+                    "columns": ["created_by"],
+                    "references": {
+                      "table": "principals",
+                      "columns": ["id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["event_id"],
+                    "references": {
+                      "table": "calendar_events",
+                      "columns": ["id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["identity_id"],
+                    "references": {
+                      "table": "identities",
+                      "columns": ["id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  }
+                ]
+              },
+              {
+                "name": "calendar_event_sources",
+                "origin": "built_in",
+                "archived": false,
+                "label": "Calendar event sources",
+                "description": "The connections that report a calendar event, each with the id the provider uses for it. An event reported by two providers has two.",
+                "associable": false,
+                "taggable": false,
+                "resource": null,
+                "columns": [
+                  {
+                    "name": "id",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": false,
+                    "primary_key": true,
+                    "default": null,
+                    "label": "Id",
+                    "description": "Unique id (UUIDv7).",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "event_id",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Event id",
+                    "description": "The calendar event.",
+                    "values": null,
+                    "exposed": false,
+                    "references": {
+                      "table": "calendar_events",
+                      "column": "id"
+                    }
+                  },
+                  {
+                    "name": "connection_id",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Connection id",
+                    "description": "The connection that reports it.",
+                    "values": null,
+                    "exposed": false,
+                    "references": {
+                      "table": "connections",
+                      "column": "id"
+                    }
+                  },
+                  {
+                    "name": "external_id",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "External id",
+                    "description": "The provider's id for the meeting in that connection.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "created_by",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Created by",
+                    "description": "The principal (user or agent) that created the row.",
+                    "values": null,
+                    "exposed": false,
+                    "references": {
+                      "table": "principals",
+                      "column": "id"
+                    }
+                  },
+                  {
+                    "name": "created_at",
+                    "type": "TEXT",
+                    "kind": "timestamp",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Created at",
+                    "description": "When the row was created.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  }
+                ],
+                "derived": [],
+                "foreign_keys": [
+                  {
+                    "columns": ["created_by"],
+                    "references": {
+                      "table": "principals",
+                      "columns": ["id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["event_id"],
+                    "references": {
+                      "table": "calendar_events",
+                      "columns": ["id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  },
+                  {
+                    "columns": ["connection_id"],
+                    "references": {
+                      "table": "connections",
+                      "columns": ["id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  }
+                ]
+              },
+              {
+                "name": "calendar_events",
+                "origin": "built_in",
+                "archived": false,
+                "label": "Calendar events",
+                "description": "A meeting on a calendar, as a calendar provider reports it: one row for its whole life, moved when it is rescheduled and marked when it is cancelled. Who attends is in calendar_event_attendees.",
+                "associable": false,
+                "taggable": false,
+                "resource": null,
+                "columns": [
+                  {
+                    "name": "id",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": false,
+                    "primary_key": true,
+                    "default": null,
+                    "label": "Id",
+                    "description": "Unique id (UUIDv7).",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "title",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": true,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Title",
+                    "description": "What the meeting is called; null when the provider gave none.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "start_at",
+                    "type": "TEXT",
+                    "kind": "timestamp",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Start at",
+                    "description": "When it starts. For an all-day event, the first day at 00:00 UTC.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "end_at",
+                    "type": "TEXT",
+                    "kind": "timestamp",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "End at",
+                    "description": "When it ends, never before start_at. For an all-day event, the day after the last at 00:00 UTC.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "all_day",
+                    "type": "INTEGER",
+                    "kind": "boolean",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": "0",
+                    "label": "All day",
+                    "description": "Whether it is an all-day event.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "status",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Status",
+                    "description": "confirmed, tentative or cancelled. A cancelled meeting keeps its row.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "location",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": true,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Location",
+                    "description": "Where it is, often a video link; null when none was given.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "ical_uid",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": true,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Ical uid",
+                    "description": "The iCalendar UID, which is how one meeting reported by two providers is one row; null when none was given.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "booked_at",
+                    "type": "TEXT",
+                    "kind": "timestamp",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Booked at",
+                    "description": "When the meeting was booked: the earliest creation time a provider reported, else when it was first seen. Use this, not created_at, for \"booked since\".",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "created_by",
+                    "type": "TEXT",
+                    "kind": "uuid",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Created by",
+                    "description": "The principal (user or agent) that created the row.",
+                    "values": null,
+                    "exposed": false,
+                    "references": {
+                      "table": "principals",
+                      "column": "id"
+                    }
+                  },
+                  {
+                    "name": "created_at",
+                    "type": "TEXT",
+                    "kind": "timestamp",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Created at",
+                    "description": "When the row was created.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  },
+                  {
+                    "name": "updated_at",
+                    "type": "TEXT",
+                    "kind": "timestamp",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Updated at",
+                    "description": "When the row last changed.",
+                    "values": null,
+                    "exposed": false,
+                    "references": null
+                  }
+                ],
+                "derived": [],
+                "foreign_keys": [
+                  {
+                    "columns": ["created_by"],
+                    "references": {
+                      "table": "principals",
+                      "columns": ["id"]
+                    },
+                    "on_delete": "NO ACTION"
+                  }
+                ]
+              },
+              {
                 "name": "channels",
                 "origin": "built_in",
                 "archived": false,

@@ -9,4 +9,5 @@ export const MIGRATIONS: readonly { readonly name: string; readonly sha256: stri
   { name: '0004_purge_schema.sql', sha256: 'd93305d47a41a6b05801e4f90d66b4cd4cb5ce07b90eb1353613e2a601429e2e' },
   { name: '0005_erasure_schema.sql', sha256: '018836709acdce37aea7ba28c65ebb3d8eb98c09ff41ee16279d92f6a0191a9d' },
   { name: '0006_job_back_off.sql', sha256: '80d83f0421a930643046c685ab13ca554c68297847889a3af722911b22dcdef0' },
+  { name: '0007_calendar_events.sql', sha256: '1f6c65aca23946d6b7f8a856a2be75441af5d57c2a4cfcb60311b9e10761bf7f' },
 ]

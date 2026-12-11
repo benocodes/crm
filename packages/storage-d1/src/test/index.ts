@@ -173,6 +173,10 @@ export async function clearD1(d1: D1Like): Promise<void> {
     'action_executions',
     'action_requests',
     'events',
+    // the calendar tables: the children first; they name identities and connections ([[CORE980]])
+    'calendar_event_attendees',
+    'calendar_event_sources',
+    'calendar_events',
     // forms: the child tables first; the form itself (its id is an agents row) follows the two source tables, which name it ([[CHN424]], [[CHN421]])
     'form_allowed_origins',
     'interaction_participants',

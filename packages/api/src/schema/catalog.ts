@@ -274,6 +274,45 @@ export const CATALOG: Catalog = {
         name: 'The display name the channel gave for this address in this role (as written on the message); null when it gave none.',
       },
     },
+    calendar_events: {
+      label: 'Calendar events',
+      description:
+        'A meeting on a calendar, as a calendar provider reports it: one row for its whole life, moved when it is rescheduled and marked when it is cancelled. Who attends is in calendar_event_attendees.',
+      columns: {
+        title: 'What the meeting is called; null when the provider gave none.',
+        start_at: 'When it starts. For an all-day event, the first day at 00:00 UTC.',
+        end_at: 'When it ends, never before start_at. For an all-day event, the day after the last at 00:00 UTC.',
+        all_day: 'Whether it is an all-day event.',
+        status: 'confirmed, tentative or cancelled. A cancelled meeting keeps its row.',
+        location: 'Where it is, often a video link; null when none was given.',
+        ical_uid:
+          'The iCalendar UID, which is how one meeting reported by two providers is one row; null when none was given.',
+        booked_at:
+          'When the meeting was booked: the earliest creation time a provider reported, else when it was first seen. Use this, not created_at, for "booked since".',
+      },
+    },
+    calendar_event_attendees: {
+      label: 'Calendar event attendees',
+      description:
+        'Who attends a calendar event, by identity: the contact behind an attendee is found through the identity.',
+      columns: {
+        event_id: 'The calendar event.',
+        identity_id: 'The address that attends.',
+        role: 'organizer or attendee; a calendar event has at most one organizer.',
+        response: 'needs_action, accepted, declined or tentative.',
+        name: 'The display name the provider gave; null when it gave none.',
+      },
+    },
+    calendar_event_sources: {
+      label: 'Calendar event sources',
+      description:
+        'The connections that report a calendar event, each with the id the provider uses for it. An event reported by two providers has two.',
+      columns: {
+        event_id: 'The calendar event.',
+        connection_id: 'The connection that reports it.',
+        external_id: "The provider's id for the meeting in that connection.",
+      },
+    },
     files: {
       label: 'Files',
       description:

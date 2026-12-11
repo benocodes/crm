@@ -755,6 +755,12 @@ export const CONVENTION_EXEMPTIONS: readonly ConventionExemption[] = [
   { database: 'crm', table: 'thread_sources', column: 'provider_thread_id', reason: "the provider's thread id" },
   {
     database: 'crm',
+    table: 'calendar_event_sources',
+    column: 'external_id',
+    reason: "the calendar provider's id for the meeting ([[CORE980]])",
+  },
+  {
+    database: 'crm',
     table: 'message_attachments',
     column: 'content_id',
     reason: 'the MIME Content-ID of an inline part',

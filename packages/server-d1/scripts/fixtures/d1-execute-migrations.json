@@ -18,6 +18,9 @@
       },
       {
         "name": "0006_job_back_off.sql"
+      },
+      {
+        "name": "0007_calendar_events.sql"
       }
     ],
     "success": true,

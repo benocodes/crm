@@ -61,6 +61,8 @@ export const CONTACT_REFERENCES: readonly ContactReference[] = [
 export const IDENTITY_REFERENCES: readonly { table: string; column: string }[] = [
   { table: 'interaction_participants', column: 'identity_id' },
   { table: 'connections', column: 'identity_id' },
+  // [[CORE980]] D18: a meeting's attendees follow their identities through a merge, as interaction participants do.
+  { table: 'calendar_event_attendees', column: 'identity_id' },
 ]
 
 /**

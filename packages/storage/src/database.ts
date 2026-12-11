@@ -419,6 +419,42 @@ export interface InteractionParticipantsTable {
   /** [[CORE810]] D17: the display name the channel gave for this address in this role; null when it gave none. */
   name: string | null
 }
+/** [[CORE980]] D2 (D1 only): a meeting on a calendar. Written by `syncCalendarEvent` alone. */
+export interface CalendarEventsTable {
+  id: string
+  title: string | null
+  start_at: Timestamp
+  end_at: Timestamp
+  all_day: BooleanColumn
+  status: 'confirmed' | 'tentative' | 'cancelled'
+  location: string | null
+  ical_uid: string | null
+  /** D7: when the meeting was booked; only ever moves earlier. */
+  booked_at: Timestamp
+  created_by: string
+  created_at: Timestamp
+  updated_at: Timestamp
+}
+/** [[CORE980]] D6 (D1 only): who attends a meeting, by identity. */
+export interface CalendarEventAttendeesTable {
+  id: string
+  event_id: string
+  identity_id: string
+  role: 'organizer' | 'attendee'
+  response: 'needs_action' | 'accepted' | 'declined' | 'tentative'
+  name: string | null
+  created_by: string
+  created_at: Timestamp
+}
+/** [[CORE980]] D8 (D1 only): a provider that reports a meeting, and its id for it. */
+export interface CalendarEventSourcesTable {
+  id: string
+  event_id: string
+  connection_id: string
+  external_id: string
+  created_by: string
+  created_at: Timestamp
+}
 export interface MessageAttachmentsTable {
   id: string
   created_at: Timestamp
@@ -620,6 +656,9 @@ export interface StorageDatabase {
   message_attachments: MessageAttachmentsTable
   message_sources: MessageSourcesTable
   thread_sources: ThreadSourcesTable
+  calendar_events: CalendarEventsTable
+  calendar_event_attendees: CalendarEventAttendeesTable
+  calendar_event_sources: CalendarEventSourcesTable
   identity_kinds: IdentityKindsTable
   channels: ChannelsTable
   message_kinds: MessageKindsTable
@@ -1097,5 +1136,37 @@ export const COLUMN_KINDS = {
     connection_id: 'uuid',
     form_id: 'uuid',
     provider_thread_id: 'text',
+  },
+  calendar_events: {
+    id: 'uuid',
+    title: 'text',
+    start_at: 'timestamp',
+    end_at: 'timestamp',
+    all_day: 'boolean',
+    status: 'text',
+    location: 'text',
+    ical_uid: 'text',
+    booked_at: 'timestamp',
+    created_by: 'uuid',
+    created_at: 'timestamp',
+    updated_at: 'timestamp',
+  },
+  calendar_event_attendees: {
+    id: 'uuid',
+    event_id: 'uuid',
+    identity_id: 'uuid',
+    role: 'text',
+    response: 'text',
+    name: 'text',
+    created_by: 'uuid',
+    created_at: 'timestamp',
+  },
+  calendar_event_sources: {
+    id: 'uuid',
+    event_id: 'uuid',
+    connection_id: 'uuid',
+    external_id: 'text',
+    created_by: 'uuid',
+    created_at: 'timestamp',
   },
 } as const satisfies { [T in PhysicalTable]: { [C in ColumnOf<T>]: ColumnKind } }
