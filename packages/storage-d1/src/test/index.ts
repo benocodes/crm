@@ -193,6 +193,7 @@ export async function clearD1(d1: D1Like): Promise<void> {
     'connection_watches',
     'connection_sync_state',
     'connection_sync_cursors',
+    'calendar_sync_state',
     'connections',
     'interactions',
     'associations',

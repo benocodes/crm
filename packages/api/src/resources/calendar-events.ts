@@ -33,15 +33,15 @@ import { parseInput } from './define.js'
 const STATUSES = ['confirmed', 'tentative', 'cancelled'] as const
 const ROLES = ['organizer', 'attendee'] as const
 const RESPONSES = ['needs_action', 'accepted', 'declined', 'tentative'] as const
-/** The bounds of the `_length` CHECKs of migration `0007`. */
-const TITLE_MAX = 500
-const LOCATION_MAX = 1000
-const ICAL_UID_MAX = 1000
-const NAME_MAX = 500
+/** The bounds of the `_length` CHECKs of migration `0007`; a capture adapter cuts or leaves out what is over them. */
+export const TITLE_MAX = 500
+export const LOCATION_MAX = 1000
+export const ICAL_UID_MAX = 1000
+export const NAME_MAX = 500
 /** A Google event id reaches 1,024 characters ([[CHN983]], 983.22). */
-const EXTERNAL_ID_MAX = 1024
+export const EXTERNAL_ID_MAX = 1024
 /** D6: refused above this by the command; the database has no such bound. */
-const ATTENDEES_MAX = 200
+export const ATTENDEES_MAX = 200
 
 const attendee = z.object({
   identity_id: z.uuid(),
@@ -137,12 +137,12 @@ const definition = definePreparedResource({
 export const calendarEvents = withColumnFilters(withColumnSorts(definition, ['start_at', 'booked_at']))
 
 /** The stored form of an instant (UTC milliseconds), or null when it has none (an offset can push a year out of the four digits the CHECKs read). */
-function stored(value: string): string | null {
+export function storedInstant(value: string): string | null {
   const at = new Date(value)
   const iso = Number.isNaN(at.getTime()) ? '' : at.toISOString()
   return /^\d{4}-/.test(iso) ? iso : null
 }
-const instant = z.iso.datetime({ offset: true }).refine((v) => stored(v) !== null, 'out of range')
+const instant = z.iso.datetime({ offset: true }).refine((v) => storedInstant(v) !== null, 'out of range')
 const externalId = z.string().min(1).max(EXTERNAL_ID_MAX)
 
 const syncInput = z
@@ -171,7 +171,7 @@ const syncInput = z
   })
   .superRefine((v, ctx) => {
     const refuse = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
-    if (stored(v.end_at)! < stored(v.start_at)!) refuse('end_at', 'must not be before start_at')
+    if (storedInstant(v.end_at)! < storedInstant(v.start_at)!) refuse('end_at', 'must not be before start_at')
     if (v.attendees.filter((a) => a.role === 'organizer').length > 1)
       refuse('attendees', 'at most one attendee is the organizer')
     if (new Set(v.attendees.map((a) => a.identity_id.toLowerCase())).size !== v.attendees.length)
@@ -208,13 +208,13 @@ export function syncCalendarEvent(env: PreparedEnv, input: unknown): PreparedOpe
   const external = parsed.external_id
   const replaces = parsed.replaces_external_id ?? null
   const uid = parsed.ical_uid ?? null
-  const reportedBooking = parsed.booked_at === undefined ? null : stored(parsed.booked_at)!
+  const reportedBooking = parsed.booked_at === undefined ? null : storedInstant(parsed.booked_at)!
   const attendees = parsed.attendees.map((a) => ({ ...a, identity_id: a.identity_id.toLowerCase() }))
   const identityIds = attendees.map((a) => a.identity_id)
   const fields = {
     title: parsed.title,
-    start_at: stored(parsed.start_at)!,
-    end_at: stored(parsed.end_at)!,
+    start_at: storedInstant(parsed.start_at)!,
+    end_at: storedInstant(parsed.end_at)!,
     all_day: parsed.all_day,
     status: parsed.status,
     location: parsed.location,

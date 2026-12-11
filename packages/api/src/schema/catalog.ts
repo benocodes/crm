@@ -5,7 +5,13 @@ import { contactsDeclaration } from '../declarations/contacts.js'
 import { dealsDeclaration } from '../declarations/deals.js'
 import { tasksDeclaration } from '../declarations/tasks.js'
 import { LEFT_TO_YOU, OUT_OF_REACH } from '../erasures/descriptions.js'
-import { DISCONNECTED_AT_DESCRIPTION, SYNCING_DESCRIPTION } from '../resources/connections.js'
+import {
+  CALENDAR_LAST_ERROR_DESCRIPTION,
+  CALENDAR_LAST_SYNCED_DESCRIPTION,
+  CALENDAR_SETTING_DESCRIPTIONS,
+  DISCONNECTED_AT_DESCRIPTION,
+  SYNCING_DESCRIPTION,
+} from '../resources/connections.js'
 
 // API63 D6, D16: the code-owned meaning of the built-in tables. Physical facts (types, nullability, keys) come from the database;
 // this module adds what the database cannot declare. A migration that adds a table or column adds its text here, in the same
@@ -44,6 +50,8 @@ export const HIDDEN_TABLES: readonly string[] = [
   'connection_watches',
   'connection_sync_state',
   'connection_sync_cursors',
+  // [[CHN983]] D13: the calendar sync's machinery.
+  'calendar_sync_state',
   'search_keys',
   // [[CHN858]]: the purge's staging and its pending R2 keys are machinery; the purge record itself is a resource ([[CHN860]]).
   'purge_staged',
@@ -402,6 +410,7 @@ export const CATALOG: Catalog = {
           'Whether mail from personal-mail domains is left out of capture. True by default for a new connection; applied from CHN407 on.',
         contact_creation:
           'Which captured mail gives an address a contact: sent (the default for a new connection) gives one only to the to, cc and bcc recipients of mail this mailbox sent, never to an address that is also the sender of that message; sent_and_received gives every counterparty one; none gives nobody one. An address that gets no contact is still recorded, as an unattached identity, and is promoted when a later capture qualifies it. It applies to mail captured from now on; changing it never removes or detaches a contact.',
+        ...CALENDAR_SETTING_DESCRIPTIONS,
       },
       derived: {
         last_synced_at:
@@ -410,6 +419,8 @@ export const CATALOG: Catalog = {
           'A short code for the last sync failure; null when the last run was fine or none ran. Derived from the sync state, read-only.',
         syncing: SYNCING_DESCRIPTION,
         disconnected_at: DISCONNECTED_AT_DESCRIPTION,
+        calendar_last_synced_at: CALENDAR_LAST_SYNCED_DESCRIPTION,
+        calendar_last_error_code: CALENDAR_LAST_ERROR_DESCRIPTION,
       },
     },
     connection_purges: {

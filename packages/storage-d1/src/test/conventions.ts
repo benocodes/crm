@@ -745,6 +745,12 @@ export const CONVENTION_EXEMPTIONS: readonly ConventionExemption[] = [
   },
   {
     database: 'crm',
+    table: 'calendar_sync_state',
+    column: 'run_id',
+    reason: 'a Workflow run id supplied by the sync trigger, as on connection_sync_state ([[CHN983]])',
+  },
+  {
+    database: 'crm',
     table: 'connection_purges',
     column: 'account_id',
     reason: "the provider's account id, as on connections ([[CHN858]])",

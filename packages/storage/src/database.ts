@@ -324,6 +324,10 @@ export interface ConnectionsTable {
   exclude_group_addresses: BooleanColumn
   exclude_personal_domains: BooleanColumn
   contact_creation: 'sent_and_received' | 'sent' | 'none'
+  /** [[CHN983]] D4: the calendar capture settings, off by default. D1 only. */
+  capture_private_events: ColumnType<boolean | number, boolean | undefined, boolean>
+  capture_internal_events: ColumnType<boolean | number, boolean | undefined, boolean>
+  capture_events_without_contact: ColumnType<boolean | number, boolean | undefined, boolean>
 }
 /** [[CHN406]] D2, D4: the Gmail label ids a connection captures; never empty (the migration and the connect callback insert INBOX and SENT). Part of the connection record; no events of its own. D1 only. */
 export interface ConnectionCaptureLabelsTable {
@@ -383,6 +387,22 @@ export interface ConnectionSyncStateTable {
   sync_requested_at: NullableTimestamp
   lease_until: NullableTimestamp
   run_id: string | null
+  last_success_at: NullableTimestamp
+  last_error_code: string | null
+  last_error_at: NullableTimestamp
+}
+/** [[CHN983]] D13: where a connection's calendar sync stands, with its lease and health. Machinery, written by the calendar run ([[CHN985]]). D1 only. */
+export interface CalendarSyncStateTable {
+  connection_id: string
+  created_by: string
+  created_at: Timestamp
+  sync_token: string | null
+  page_token: string | null
+  full_sync_at: NullableTimestamp
+  settings_digest: string | null
+  lease_until: NullableTimestamp
+  run_id: string | null
+  last_started_at: NullableTimestamp
   last_success_at: NullableTimestamp
   last_error_code: string | null
   last_error_at: NullableTimestamp
@@ -652,6 +672,7 @@ export interface StorageDatabase {
   connection_watches: ConnectionWatchesTable
   connection_sync_state: ConnectionSyncStateTable
   connection_sync_cursors: ConnectionSyncCursorsTable
+  calendar_sync_state: CalendarSyncStateTable
   interaction_participants: InteractionParticipantsTable
   message_attachments: MessageAttachmentsTable
   message_sources: MessageSourcesTable
@@ -967,6 +988,9 @@ export const COLUMN_KINDS = {
     exclude_group_addresses: 'boolean',
     exclude_personal_domains: 'boolean',
     contact_creation: 'text',
+    capture_private_events: 'boolean',
+    capture_internal_events: 'boolean',
+    capture_events_without_contact: 'boolean',
   },
   connection_capture_labels: {
     id: 'uuid',
@@ -1019,6 +1043,21 @@ export const COLUMN_KINDS = {
     sync_requested_at: 'timestamp',
     lease_until: 'timestamp',
     run_id: 'text',
+    last_success_at: 'timestamp',
+    last_error_code: 'text',
+    last_error_at: 'timestamp',
+  },
+  calendar_sync_state: {
+    connection_id: 'uuid',
+    created_by: 'uuid',
+    created_at: 'timestamp',
+    sync_token: 'text',
+    page_token: 'text',
+    full_sync_at: 'timestamp',
+    settings_digest: 'text',
+    lease_until: 'timestamp',
+    run_id: 'text',
+    last_started_at: 'timestamp',
     last_success_at: 'timestamp',
     last_error_code: 'text',
     last_error_at: 'timestamp',

@@ -47,13 +47,18 @@ const KNOWN = 'resolve:known'
 const OWN = 'own:existing'
 const C = 'c_'
 
-/** Display names arrive from channels: trim, treat blank as absent, cap at the contact name limit. */
-export function cleanName(name: string | undefined): string | undefined {
-  let cut = name?.trim().slice(0, 500)
+/** Free text from a channel, as stored: trimmed, cut to `max`, blank as absent. */
+export function cutText(text: string | undefined, max: number): string | undefined {
+  let cut = text?.trim().slice(0, max)
   // The cut counts UTF-16 units: a high surrogate left at the end is half a character (D17, 810.2).
   if (cut && /[\uD800-\uDBFF]$/.test(cut)) cut = cut.slice(0, -1)
   const t = cut?.trim()
   return t ? t : undefined
+}
+
+/** Display names arrive from channels: trim, treat blank as absent, cap at the contact name limit. */
+export function cleanName(name: string | undefined): string | undefined {
+  return cutText(name, 500)
 }
 
 const identityColumns = columnsOf(identities)

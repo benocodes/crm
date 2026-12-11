@@ -1907,6 +1907,9 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "exclude_group_addresses": "query",
       "exclude_personal_domains": "query",
       "contact_creation": "query",
+      "capture_private_events": "query",
+      "capture_internal_events": "query",
+      "capture_events_without_contact": "query",
       "created_by": "query",
       "created_at": "query",
       "updated_at": "query",
@@ -2035,6 +2038,30 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
         ],
         "max": 4
       },
+      "capture_private_events": {
+        "kind": "boolean",
+        "operators": [
+          "eq",
+          "neq"
+        ],
+        "max": 4
+      },
+      "capture_internal_events": {
+        "kind": "boolean",
+        "operators": [
+          "eq",
+          "neq"
+        ],
+        "max": 4
+      },
+      "capture_events_without_contact": {
+        "kind": "boolean",
+        "operators": [
+          "eq",
+          "neq"
+        ],
+        "max": 4
+      },
       "created_by": {
         "kind": "uuid",
         "operators": [
@@ -2112,7 +2139,10 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "blocked_senders": "body",
       "exclude_group_addresses": "body",
       "exclude_personal_domains": "body",
-      "contact_creation": "body"
+      "contact_creation": "body",
+      "capture_private_events": "body",
+      "capture_internal_events": "body",
+      "capture_events_without_contact": "body"
     },
     "body": true,
     "output": "json",

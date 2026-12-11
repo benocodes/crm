@@ -40,6 +40,7 @@ const HIDDEN = [
   'connection_watches',
   'connection_sync_state',
   'connection_sync_cursors',
+  'calendar_sync_state',
   'search_keys',
   'purge_staged',
   'connection_purge_objects',

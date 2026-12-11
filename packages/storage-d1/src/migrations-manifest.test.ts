@@ -52,6 +52,7 @@ describe('migrations manifest (D5)', () => {
       '0005_erasure_schema.sql',
       '0006_job_back_off.sql',
       '0007_calendar_events.sql',
+      '0008_calendar_capture.sql',
     ])
   })
   it('catches one edited byte', () => {

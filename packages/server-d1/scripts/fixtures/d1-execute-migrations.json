@@ -21,6 +21,9 @@
       },
       {
         "name": "0007_calendar_events.sql"
+      },
+      {
+        "name": "0008_calendar_capture.sql"
       }
     ],
     "success": true,

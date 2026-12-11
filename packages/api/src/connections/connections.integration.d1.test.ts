@@ -115,7 +115,12 @@ describe('connections.list and connections.get (D42)', () => {
     expect(Object.keys(got.body).sort()).toEqual([
       'account_id',
       'blocked_senders',
+      'calendar_last_error_code',
+      'calendar_last_synced_at',
+      'capture_events_without_contact',
+      'capture_internal_events',
       'capture_labels',
+      'capture_private_events',
       'connected_at',
       'contact_creation',
       'created_at',

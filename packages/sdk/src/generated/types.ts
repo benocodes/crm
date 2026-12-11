@@ -5597,8 +5597,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change a connection's capture settings: which labels are captured, who is blocked, who becomes a contact
-         * @description Human only, and only the connection's owner: send any of capture_labels, blocked_senders, exclude_group_addresses, exclude_personal_domains and contact_creation; a list replaces the whole list and a field you leave out is untouched; blocked_senders is the mailbox's own entries (rows of blocked_senders with this connection_id): an entry kept stays, one removed is lifted, one added is created, each with its event, and anyone who reads blocked senders can see them. Answers 200 with the connection record. Works on a connection that needs a reconnect too. Anything not listed (owner, status, provider) is refused with 400. 403 user_required for an agent; 404 for an unknown or disconnected connection; 403 not_connection_owner for someone else's. Example: vibase connections update <id> --contact-creation sent --capture-labels '["INBOX","Label_1"]'
+         * Change a connection's capture settings: which mail labels and calendar events are captured, who is blocked, who becomes a contact
+         * @description Human only, and only the connection's owner: send any of capture_labels, blocked_senders, exclude_group_addresses, exclude_personal_domains and contact_creation (mail), and capture_private_events, capture_internal_events and capture_events_without_contact (Google Calendar events, all false by default); a list replaces the whole list and a field you leave out is untouched; blocked_senders is the mailbox's own entries (rows of blocked_senders with this connection_id): an entry kept stays, one removed is lifted, one added is created, each with its event, and anyone who reads blocked senders can see them. Answers 200 with the connection record. Works on a connection that needs a reconnect too. Anything not listed (owner, status, provider) is refused with 400. 403 user_required for an agent; 404 for an unknown or disconnected connection; 403 not_connection_owner for someone else's. Example: vibase connections update <id> --contact-creation sent --capture-labels '["INBOX","Label_1"]'
          */
         patch: operations["connections.update"];
         trace?: never;
@@ -6706,6 +6706,12 @@ export interface operations {
                 exclude_personal_domains?: string | string[];
                 /** @description Filter by contact_creation (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: contact_creation=ilike.*acme*. A range is two conditions: contact_creation=gte.a&contact_creation=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send contact_creation=eq.<value> for a literal. */
                 contact_creation?: string | string[];
+                /** @description Filter by capture_private_events (boolean). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq. Example: capture_private_events=eq.true. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send capture_private_events=eq.<value> for a literal. */
+                capture_private_events?: string | string[];
+                /** @description Filter by capture_internal_events (boolean). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq. Example: capture_internal_events=eq.true. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send capture_internal_events=eq.<value> for a literal. */
+                capture_internal_events?: string | string[];
+                /** @description Filter by capture_events_without_contact (boolean). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq. Example: capture_events_without_contact=eq.true. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send capture_events_without_contact=eq.<value> for a literal. */
+                capture_events_without_contact?: string | string[];
                 /** @description Filter by created_by (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: created_by=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send created_by=eq.<value> for a literal. */
                 created_by?: string | string[];
                 /** @description Filter by created_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: created_at=gte.2026-11-01. A range is two conditions: created_at=gte.2026-11-01&created_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send created_at=eq.<value> for a literal. */
@@ -6778,6 +6784,12 @@ export interface operations {
                              * @enum {string}
                              */
                             contact_creation: "sent_and_received" | "sent" | "none";
+                            /** @description Whether Google Calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to Google Calendar capture only. */
+                            capture_private_events: boolean;
+                            /** @description Whether Google Calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to Google Calendar capture only. */
+                            capture_internal_events: boolean;
+                            /** @description Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only. */
+                            capture_events_without_contact: boolean;
                             /** Format: uuid */
                             created_by: string;
                             created_at: string;
@@ -6790,6 +6802,10 @@ export interface operations {
                             syncing?: boolean;
                             /** @description When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only. */
                             disconnected_at?: string | null;
+                            /** @description When Google Calendar was last brought up to date; null until a calendar sync has finished. Derived, read-only. */
+                            calendar_last_synced_at?: string | null;
+                            /** @description A short code for the last Google Calendar sync failure; null when the last run was fine or none ran. Derived, read-only. */
+                            calendar_last_error_code?: string | null;
                         }[];
                         /** @description Opaque cursor for the next page, or null at the end. Pass it back as after, with the same sort and order. */
                         next_cursor: string | null;
@@ -6861,6 +6877,12 @@ export interface operations {
                          * @enum {string}
                          */
                         contact_creation: "sent_and_received" | "sent" | "none";
+                        /** @description Whether Google Calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to Google Calendar capture only. */
+                        capture_private_events: boolean;
+                        /** @description Whether Google Calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to Google Calendar capture only. */
+                        capture_internal_events: boolean;
+                        /** @description Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only. */
+                        capture_events_without_contact: boolean;
                         /** Format: uuid */
                         created_by: string;
                         created_at: string;
@@ -6873,6 +6895,10 @@ export interface operations {
                         syncing?: boolean;
                         /** @description When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only. */
                         disconnected_at?: string | null;
+                        /** @description When Google Calendar was last brought up to date; null until a calendar sync has finished. Derived, read-only. */
+                        calendar_last_synced_at?: string | null;
+                        /** @description A short code for the last Google Calendar sync failure; null when the last run was fine or none ran. Derived, read-only. */
+                        calendar_last_error_code?: string | null;
                     };
                 };
             };
@@ -6928,6 +6954,12 @@ export interface operations {
                      * @enum {string}
                      */
                     contact_creation?: "sent_and_received" | "sent" | "none";
+                    /** @description Whether Google Calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to Google Calendar capture only. */
+                    capture_private_events?: boolean;
+                    /** @description Whether Google Calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to Google Calendar capture only. */
+                    capture_internal_events?: boolean;
+                    /** @description Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only. */
+                    capture_events_without_contact?: boolean;
                 };
             };
         };
@@ -6984,6 +7016,12 @@ export interface operations {
                          * @enum {string}
                          */
                         contact_creation: "sent_and_received" | "sent" | "none";
+                        /** @description Whether Google Calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to Google Calendar capture only. */
+                        capture_private_events: boolean;
+                        /** @description Whether Google Calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to Google Calendar capture only. */
+                        capture_internal_events: boolean;
+                        /** @description Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only. */
+                        capture_events_without_contact: boolean;
                         /** Format: uuid */
                         created_by: string;
                         created_at: string;
@@ -6996,6 +7034,10 @@ export interface operations {
                         syncing?: boolean;
                         /** @description When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only. */
                         disconnected_at?: string | null;
+                        /** @description When Google Calendar was last brought up to date; null until a calendar sync has finished. Derived, read-only. */
+                        calendar_last_synced_at?: string | null;
+                        /** @description A short code for the last Google Calendar sync failure; null when the last run was fine or none ran. Derived, read-only. */
+                        calendar_last_error_code?: string | null;
                     };
                 };
             };
@@ -10091,7 +10133,7 @@ export type BuiltInOperations = {
   'connections.list': {
     namespace: 'connections'
     method: 'list'
-    args: WithFilters<ArgsOf<MetaDocument.operations['connections.list']>, { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'provider': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'account_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'identity_id': ['uuid', 'eq' | 'neq' | 'in']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in']; 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'connected_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'exclude_group_addresses': ['boolean', 'eq' | 'neq']; 'exclude_personal_domains': ['boolean', 'eq' | 'neq']; 'contact_creation': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    args: WithFilters<ArgsOf<MetaDocument.operations['connections.list']>, { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'provider': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'account_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'identity_id': ['uuid', 'eq' | 'neq' | 'in']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in']; 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'connected_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'exclude_group_addresses': ['boolean', 'eq' | 'neq']; 'exclude_personal_domains': ['boolean', 'eq' | 'neq']; 'contact_creation': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'capture_private_events': ['boolean', 'eq' | 'neq']; 'capture_internal_events': ['boolean', 'eq' | 'neq']; 'capture_events_without_contact': ['boolean', 'eq' | 'neq']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
     result: ResultOf<MetaDocument.operations['connections.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['connections.list'], 200>>
     proposable: false

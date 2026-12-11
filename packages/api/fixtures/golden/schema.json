@@ -3456,6 +3456,30 @@
                       "description": "Filter by contact_creation (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: contact_creation=ilike.*acme*. A range is two conditions: contact_creation=gte.a&contact_creation=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send contact_creation=eq.<value> for a literal."
                     },
                     {
+                      "name": "capture_private_events",
+                      "custom": false,
+                      "kind": "boolean",
+                      "operators": ["eq", "neq"],
+                      "indexed": false,
+                      "description": "Filter by capture_private_events (boolean). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq. Example: capture_private_events=eq.true. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send capture_private_events=eq.<value> for a literal."
+                    },
+                    {
+                      "name": "capture_internal_events",
+                      "custom": false,
+                      "kind": "boolean",
+                      "operators": ["eq", "neq"],
+                      "indexed": false,
+                      "description": "Filter by capture_internal_events (boolean). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq. Example: capture_internal_events=eq.true. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send capture_internal_events=eq.<value> for a literal."
+                    },
+                    {
+                      "name": "capture_events_without_contact",
+                      "custom": false,
+                      "kind": "boolean",
+                      "operators": ["eq", "neq"],
+                      "indexed": false,
+                      "description": "Filter by capture_events_without_contact (boolean). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq. Example: capture_events_without_contact=eq.true. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send capture_events_without_contact=eq.<value> for a literal."
+                    },
+                    {
                       "name": "created_by",
                       "custom": false,
                       "kind": "uuid",
@@ -3689,6 +3713,45 @@
                     "values": null,
                     "exposed": false,
                     "references": null
+                  },
+                  {
+                    "name": "capture_private_events",
+                    "type": "INTEGER",
+                    "kind": "boolean",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": "0",
+                    "label": "Capture private events",
+                    "description": "Whether Google Calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to Google Calendar capture only.",
+                    "values": null,
+                    "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "capture_internal_events",
+                    "type": "INTEGER",
+                    "kind": "boolean",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": "0",
+                    "label": "Capture internal events",
+                    "description": "Whether Google Calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to Google Calendar capture only.",
+                    "values": null,
+                    "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "capture_events_without_contact",
+                    "type": "INTEGER",
+                    "kind": "boolean",
+                    "nullable": false,
+                    "primary_key": false,
+                    "default": "0",
+                    "label": "Capture events without contact",
+                    "description": "Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only.",
+                    "values": null,
+                    "exposed": true,
+                    "references": null
                   }
                 ],
                 "derived": [
@@ -3732,6 +3795,28 @@
                     "writable": false,
                     "label": "Disconnected at",
                     "description": "When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only.",
+                    "requires": null,
+                    "filters": [],
+                    "sortable": false
+                  },
+                  {
+                    "name": "calendar_last_synced_at",
+                    "kind": "timestamp",
+                    "nullable": true,
+                    "writable": false,
+                    "label": "Calendar last synced at",
+                    "description": "When Google Calendar was last brought up to date; null until a calendar sync has finished. Derived, read-only.",
+                    "requires": null,
+                    "filters": [],
+                    "sortable": false
+                  },
+                  {
+                    "name": "calendar_last_error_code",
+                    "kind": "text",
+                    "nullable": true,
+                    "writable": false,
+                    "label": "Calendar last error code",
+                    "description": "A short code for the last Google Calendar sync failure; null when the last run was fine or none ran. Derived, read-only.",
                     "requires": null,
                     "filters": [],
                     "sortable": false
