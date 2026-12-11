@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { defineCustomObject, parseSchemaFile } from '@vibase/api'
 import { describe, expect, it } from 'vitest'
-import { analyseDocuments, emitOperations, emitTypes, generateFiles } from '@vibase/sdk/emit'
+import { analyseDocuments, analyseEvents, emitOperations, emitTypes, generateFiles } from '@vibase/sdk/emit'
 import { loadDocuments } from './documents.js'
 import { generateSdk } from './index.js'
 
@@ -23,12 +23,15 @@ describe('DX694 D4 the subpath with an injected translator', () => {
       header: '// test header\n',
       operationsName: 'workspaceOperations',
       mapName: 'WorkspaceOperations',
+      eventsName: 'workspaceEvents',
+      eventMapName: 'WorkspaceEvents',
       tableFrom: '@vibase/sdk',
       helpersFrom: '@vibase/sdk',
     }
     const ops = analyseDocuments(documents)
-    expect(emitOperations(ops, profile)).toContain('export const workspaceOperations')
-    const types = await emitTypes(documents, ops, profile, translate)
+    const events = analyseEvents(documents.api)
+    expect(emitOperations(ops, events, profile)).toContain('export const workspaceOperations')
+    const types = await emitTypes(documents, ops, events, profile, translate)
     expect(calls).toEqual([documents.api, documents.meta])
     expect(types).toContain('export namespace ApiDocument {\n  // translated document 1\n}')
     expect(types).toContain('export namespace MetaDocument {\n  // translated document 2\n}')

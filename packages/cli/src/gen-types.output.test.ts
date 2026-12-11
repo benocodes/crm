@@ -87,8 +87,9 @@ describe('D5 the content', () => {
     writeFileSync(join(dir, 'vibase/types.ts'), first.types)
     writeFileSync(
       join(dir, 'check.ts'),
-      `import { createClient } from '@vibase/sdk'
-import { workspaceOperations } from './vibase/operations.js'
+      `import { createClient, type EventOf } from '@vibase/sdk'
+import { workspaceEvents, workspaceOperations } from './vibase/operations.js'
+import type { WorkspaceEvents } from './vibase/types.js'
 const vibase = createClient({ url: 'https://api.acme.example', auth: 't', operations: workspaceOperations })
 export async function check() {
   await vibase.projects__c.list({ name: 'x' })
@@ -98,6 +99,11 @@ export async function check() {
   await vibase.contacts.update({ id: 'c1', tier__c: 'platinum' })
   // @ts-expect-error a string on an integer filter
   await vibase.projects__c.list({ budget: { gte: 'lots' } })
+}
+export function changed(event: EventOf<WorkspaceEvents, 'contact.updated'>) {
+  // @ts-expect-error before may be null
+  event.before.tier__c
+  return event.before?.tier__c !== event.after.tier__c ? workspaceEvents['contact.updated'].action : null
 }
 `,
     )
