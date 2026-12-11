@@ -115,6 +115,7 @@ export {
   type JobWorkflowRuntime,
   type JobWorkflowSummary,
 } from './jobs/workflow-run.js'
+export { dispatchCalendarSyncs, calendarInstanceId, type CalendarDispatchDeps } from './channels/gcal/dispatch.js'
 export {
   runCalendarSyncWorkflow,
   CALENDAR_MAX_PAGE_STEPS,

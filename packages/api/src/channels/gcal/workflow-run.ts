@@ -1,5 +1,5 @@
 // [[CHN985]] ([[CHN983]] D14): one connection's calendar run, the Node-safe orchestrator (the `runGmailSyncWorkflow` shape). The composition builds its
-// runtime; the dispatch and the Workflow class that reach it are [[CHN986]]'s.
+// runtime; `dispatch.ts` starts it, through the sync Workflow class's `stream: 'calendar'` branch ([[CHN986]]).
 //
 // Rules this file keeps (`cloudflare-workflows`): the run id is captured by the `seed` step; every step re-resolves its runtime (a fresh call budget
 // with it), passes the migration gate and returns plain data; a business failure crosses the step boundary as a return value. Step names are unique per

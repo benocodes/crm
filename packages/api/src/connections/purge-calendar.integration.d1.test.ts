@@ -319,3 +319,48 @@ describe('the commit guards of the calendar chunk', () => {
     expect(await count('calendar_event_sources', 'connection_id = ?', CONN1)).toBe(0)
   })
 })
+
+// [[CHN986]] ([[CHN983]] D19): the calendar run's machinery row goes with the mailbox; it is not a resource, so no event names it.
+describe('a purge removes the calendar sync state of its connections (CHN983 D19)', () => {
+  const state = (connection_id: string) =>
+    e.insert('calendar_sync_state', {
+      connection_id,
+      sync_token: `token-${connection_id}`,
+      created_by: e.userId,
+      created_at: SEEDED_AT,
+    })
+  const states = async () =>
+    (await all(e, 'select connection_id from calendar_sync_state order by connection_id')).map((r) => r.connection_id)
+
+  it('deletes the rows of both rows of the mailbox and leaves another account’s', async () => {
+    await world()
+    for (const c of [CONN1, CONN2, OTHER]) await state(c)
+    const purgeId = await queued()
+
+    expect(await kit.run(purgeId)).toEqual({ phase: 'rows_done' })
+
+    expect(await states()).toEqual([OTHER])
+  })
+
+  it('deletes the row of a mailbox with nothing captured, and emits no event for it', async () => {
+    await state(CONN1)
+    const purgeId = await queued()
+    const before = await all(e, 'select * from events order by seq')
+
+    expect(await kit.run(purgeId)).toEqual({ phase: 'rows_done' })
+
+    expect(await states()).toEqual([])
+    expect(await all(e, 'select * from events order by seq')).toEqual(before)
+  })
+
+  it('has not deleted it while the connection is live: the purge refuses first', async () => {
+    await state(CONN1)
+    await kit.disconnect()
+    const purgeId = await kit.queue()
+    await e.update('connections', CONN1, { deleted_at: null })
+
+    await expect(kit.run(purgeId)).rejects.toThrow('connection_live')
+
+    expect(await states()).toEqual([CONN1])
+  })
+})

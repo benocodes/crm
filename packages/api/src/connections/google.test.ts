@@ -4,6 +4,7 @@ import {
   GMAIL_READONLY,
   GMAIL_SEND,
   GoogleExchangeError,
+  CALENDAR_EVENTS_READONLY,
   REQUESTED_SCOPES,
   buildAuthorizeUrl,
   exchangeCode,
@@ -48,7 +49,7 @@ const exchange = (c: { code: string; verifier: string }, over: Partial<Parameter
   })
 
 describe('buildAuthorizeUrl (D1)', () => {
-  it('asks for the authorization code flow with offline access, consent, the three scopes and an S256 challenge', () => {
+  it('asks for the authorization code flow with offline access, consent, the five scopes and an S256 challenge', () => {
     const u = new URL(
       buildAuthorizeUrl({
         endpoints: GOOGLE_ENDPOINTS,
@@ -64,7 +65,8 @@ describe('buildAuthorizeUrl (D1)', () => {
       client_id: 'cid',
       redirect_uri: REDIRECT,
       response_type: 'code',
-      scope: 'openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send',
+      scope:
+        'openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/calendar.events.readonly',
       access_type: 'offline',
       prompt: 'consent',
       include_granted_scopes: 'true',
@@ -72,7 +74,7 @@ describe('buildAuthorizeUrl (D1)', () => {
       code_challenge: 'the-challenge',
       code_challenge_method: 'S256',
     })
-    expect(REQUESTED_SCOPES).toEqual(['openid', 'email', GMAIL_READONLY, GMAIL_SEND])
+    expect(REQUESTED_SCOPES).toEqual(['openid', 'email', GMAIL_READONLY, GMAIL_SEND, CALENDAR_EVENTS_READONLY])
   })
 })
 
@@ -81,7 +83,7 @@ describe('exchangeCode', () => {
     const r = await exchange(await code())
     expect(r.refreshToken).toMatch(/^rt-/)
     expect(r.accessToken).toMatch(/^at-/)
-    expect(r.scopes).toEqual(['openid', 'email', GMAIL_READONLY, GMAIL_SEND])
+    expect(r.scopes).toEqual(['openid', 'email', GMAIL_READONLY, GMAIL_SEND, CALENDAR_EVENTS_READONLY])
     expect(r.idToken.split('.')).toHaveLength(3)
   })
 

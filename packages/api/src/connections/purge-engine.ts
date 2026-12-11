@@ -70,7 +70,7 @@ export const PURGE_CALENDAR_CHUNK_SIZE = 10
 export const PURGE_OBJECT_KEYS = 25
 
 /** Where the engine stopped: the phase the next chunk would work in, or `rows_done` when no row is left to remove or detach. */
-export type PurgePhase = 'messages' | 'threads' | 'calendar_events' | 'rows_done'
+export type PurgePhase = 'messages' | 'threads' | 'calendar_events' | 'calendar_sync_state' | 'rows_done'
 
 /** The engine will not run; nothing was written. */
 export class PurgeRefused extends Error {
@@ -881,6 +881,29 @@ function calendarChunk(env: InternalEnv, purgeId: string, candidates: readonly s
   })
 }
 
+/**
+ * [[CHN983]] D19: the calendar run's machinery rows of the mailbox's connections, once nothing captured is left. Machinery: no event, no tally.
+ */
+function calendarStateChunk(_env: InternalEnv, _purgeId: string, connectionIds: readonly string[]) {
+  return defineOperation<void>({
+    name: 'purge.calendar_sync_state',
+    mutates: true,
+    reads: () => ({}),
+    build: (_found, qc) =>
+      unit({
+        steps: [
+          step(
+            qc.db
+              .deleteFrom('calendar_sync_state')
+              .where(memberOf(qc, 'calendar_sync_state', 'connection_id', connectionIds)),
+          ),
+        ],
+        events: [],
+        decode: () => undefined,
+      }),
+  })
+}
+
 // ---- the engine ---------------------------------------------------------------------------------------
 
 /** What is left to do: P2, selection starts from the mailbox's source rows. Refuses (P1) from the same read. */
@@ -918,6 +941,13 @@ function next(purgeId: string, size: number): PreparedOperation<{ phase: PurgePh
           .where('calendar_event_sources.connection_id', 'in', mailbox(qc, purgeId))
           .limit(size),
       ),
+      calendar_sync_state: readAll(
+        qc.db
+          .selectFrom('calendar_sync_state')
+          .select('calendar_sync_state.connection_id as id')
+          .where('calendar_sync_state.connection_id', 'in', mailbox(qc, purgeId))
+          .limit(size),
+      ),
     }),
     build: (found) => {
       const purge = found.maybe('purge')
@@ -932,7 +962,9 @@ function next(purgeId: string, size: number): PreparedOperation<{ phase: PurgePh
       const threads = unique(idsOf(rowsOf(found, 'threads')))
       if (threads.length > 0) return answer('threads', threads)
       const meetings = unique(idsOf(rowsOf(found, 'calendar_events'))).slice(0, PURGE_CALENDAR_CHUNK_SIZE)
-      return meetings.length > 0 ? answer('calendar_events', meetings) : answer('rows_done')
+      if (meetings.length > 0) return answer('calendar_events', meetings)
+      const polled = idsOf(rowsOf(found, 'calendar_sync_state'))
+      return polled.length > 0 ? answer('calendar_sync_state', polled) : answer('rows_done')
     },
   })
 }
@@ -951,7 +983,12 @@ export async function runPurge(
   for (let chunks = 0; ; chunks++) {
     const { phase, ids } = (await execute(binding, identity, next(purgeId, size))).value
     if (phase === 'rows_done' || chunks === options.maxChunks) return { phase }
-    const chunk = { messages: messageChunk, threads: threadChunk, calendar_events: calendarChunk }[phase]
+    const chunk = {
+      messages: messageChunk,
+      threads: threadChunk,
+      calendar_events: calendarChunk,
+      calendar_sync_state: calendarStateChunk,
+    }[phase]
     await execute(binding, identity, chunk(internalEnv(options), purgeId, ids))
   }
 }

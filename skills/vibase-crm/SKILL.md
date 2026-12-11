@@ -61,6 +61,10 @@ sort `indexed`: on a large list, narrow and order by indexed ones, since the oth
 nothing creates or edits them through Vibase, and a meeting that already happened with no calendar behind it is still
 logged with `interactions create --kind meeting`.
 
+They come from the primary Google Calendar of each connected account that granted calendar access, about a minute behind; by
+default private meetings, internal-only ones and ones with no existing contact are left out, until the account's owner turns on
+`capture_private_events`, `capture_internal_events` or `capture_events_without_contact` (https://docs.vibase.ai/guides/calendar.md).
+
 Has this contact booked a meeting since a time (say, since they filled in your form)? One call:
 
 ```bash

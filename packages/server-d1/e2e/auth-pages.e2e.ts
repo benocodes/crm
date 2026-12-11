@@ -10,7 +10,7 @@ import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test'
 
 const INVITE_URL = process.env.E2E_INVITE_URL
 const PKG = fileURLToPath(new URL('..', import.meta.url))
@@ -61,6 +61,35 @@ const axeBoth = async (page: Page, name: string) => {
 }
 
 test.describe.configure({ mode: 'serial' })
+
+/** `e2e/seed-connection.ts` for mailbox@e2e.test, which prints the connection's id last. */
+const seedConnection = (...flags: string[]): string =>
+  execFileSync('pnpm', ['exec', 'tsx', 'e2e/seed-connection.ts', 'mailbox@e2e.test', ...flags], {
+    cwd: PKG,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
+    .trim()
+    .split('\n')
+    .pop()!
+
+/** At 375 px nothing of the group leaves the viewport and the page does not scroll sideways; then back to the desktop size. */
+const calendarFitsPhone = async (group: Locator, state: string) => {
+  await page.setViewportSize({ width: 375, height: 800 })
+  await expect(group).toBeVisible()
+  expect(
+    await group.evaluate((el) =>
+      [el, ...el.querySelectorAll('*')]
+        .map((node) => node.getBoundingClientRect())
+        .filter((box) => box.width > 0 && (box.left < 0 || box.right > window.innerWidth))
+        .map((box) => `${box.left}..${box.right}`),
+    ),
+    `the Calendar group fits 375 px: ${state}`,
+  ).toEqual([])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.screenshot({ path: join(SHOTS, `app-accounts-calendar-${state}--375.png`), fullPage: true })
+  await page.setViewportSize({ width: 1280, height: 720 })
+}
 
 /** A fresh page load of `url`: a navigation that only changes the fragment of the current page would not reload it (a link opened from an email is always a new load). */
 const visit = async (url: string) => {
@@ -491,14 +520,7 @@ test('11c. [UI467] Connected accounts: the sidebar row opens /app/accounts with 
 
 test('11d. [UI468] a mailbox: Settings, Sync now and Disconnect in its row menu (#916); Sync now says this instance cannot sync; the settings view edits and saves; Disconnect is confirmed and returns to the list; axe clean in both themes on the list, the form and the open dialog', async () => {
   // The REAL connect program, in-process against the script's own local D1 (e2e/seed-connection.ts): an active connection owned by the owner, mailbox@e2e.test, labels INBOX and Label_1.
-  const id = execFileSync('pnpm', ['exec', 'tsx', 'e2e/seed-connection.ts', 'mailbox@e2e.test'], {
-    cwd: PKG,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'inherit'],
-  })
-    .trim()
-    .split('\n')
-    .pop()!
+  const id = seedConnection()
   await visit('/app/accounts')
   const yours = page.getByRole('region', { name: 'Your accounts' })
   const row = yours.getByRole('listitem').filter({ hasText: 'mailbox@e2e.test' })
@@ -553,6 +575,29 @@ test('11d. [UI468] a mailbox: Settings, Sync now and Disconnect in its row menu 
   await expect(page.getByRole('radio', { name: 'Nobody' })).toBeChecked()
   await expect(page.getByRole('switch', { name: 'Inbox' })).toBeChecked()
   await expect(page.getByRole('list', { name: 'Other labels' })).toContainText('Label_1')
+  // [[CHN986]]: the Calendar group. This grant has no calendar permission: the sentence and Reconnect, which is not clicked (it would leave for Google).
+  const calendar = page.getByRole('region', { name: 'Calendar' })
+  await expect(calendar).toContainText('Calendar access was not granted')
+  await expect(calendar.getByRole('button', { name: 'Reconnect' })).toBeVisible()
+  await expect(calendar.getByRole('switch')).toHaveCount(0)
+  await axeBoth(page, 'app-accounts-calendar-not-granted')
+  await calendarFitsPhone(calendar, 'not-granted')
+  // Reconnected with the permission: three switches, off; one turned on is saved and kept.
+  expect(seedConnection('--calendar')).toBe(id)
+  await visit(`/app/accounts?connection=${id}`)
+  await expect(calendar.getByRole('switch')).toHaveCount(3)
+  for (const toggle of await calendar.getByRole('switch').all()) await expect(toggle).not.toBeChecked()
+  await expect(calendar).not.toContainText('Calendar access was not granted')
+  await axeBoth(page, 'app-accounts-calendar')
+  await calendarFitsPhone(calendar, 'switches')
+  const privateEvents = calendar.getByRole('switch', { name: 'Capture private events' })
+  await privateEvents.click()
+  await expect(save).toBeEnabled()
+  await save.click()
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible()
+  await page.reload()
+  await expect(privateEvents).toBeChecked()
+  await expect(calendar.getByRole('switch', { name: 'Capture events with no existing contact' })).not.toBeChecked()
   // Disconnect: focus starts on Cancel, Escape closes with focus back on the opener, then confirm.
   const disconnect = page.getByRole('button', { name: 'Disconnect', exact: true })
   await disconnect.click()

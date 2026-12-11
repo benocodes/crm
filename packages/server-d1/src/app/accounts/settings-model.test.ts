@@ -27,6 +27,9 @@ describe('record to values (P2)', () => {
       excludeGroupAddresses: false,
       excludePersonalDomains: false,
       contactCreation: 'sent',
+      capturePrivateEvents: false,
+      captureInternalEvents: false,
+      captureEventsWithoutContact: false,
     })
   })
   it('offers the nine system labels by name in order', () => {
@@ -137,5 +140,37 @@ describe('what a save answer means (D7)', () => {
     [403, 'user_required', 'failed'],
   ])('%s %s is %s', (status, code, expected) => {
     expect(saveAction({ status, ...(code ? { code } : {}) })).toBe(expected)
+  })
+})
+
+// [[CHN986]] ([[CHN983]] D4, D17): the three calendar settings travel in the same body as the mail settings.
+describe('the calendar settings', () => {
+  const stored = { capture_private_events: true, capture_internal_events: false, capture_events_without_contact: false }
+
+  it('reads the three from the record, off when the record has none', () => {
+    expect(start(stored)).toMatchObject({
+      capturePrivateEvents: true,
+      captureInternalEvents: false,
+      captureEventsWithoutContact: false,
+    })
+  })
+
+  it.each([
+    ['capturePrivateEvents', 'capture_private_events'],
+    ['captureInternalEvents', 'capture_internal_events'],
+    ['captureEventsWithoutContact', 'capture_events_without_contact'],
+  ] as const)('sends %s as %s, alone, when only it changed', (value, field) => {
+    expect(buildUpdate(start(), { ...start(), [value]: true })).toEqual({ kind: 'changes', body: { [field]: true } })
+    expect(buildUpdate(start({ [field]: true }), { ...start({ [field]: true }), [value]: false })).toEqual({
+      kind: 'changes',
+      body: { [field]: false },
+    })
+  })
+
+  it('sends them together with a mail setting', () => {
+    expect(buildUpdate(start(), { ...start(), contactCreation: 'none', captureInternalEvents: true })).toEqual({
+      kind: 'changes',
+      body: { contact_creation: 'none', capture_internal_events: true },
+    })
   })
 })
