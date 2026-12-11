@@ -84,6 +84,8 @@ export function defineDeals(ext: ExtensionFields | undefined, builtIns: () => Bu
             surface: 'api',
             name: 'deals',
             eventName: 'deal',
+            // Written by deals.move_stage.
+            emits: ['stage_changed'],
             table: 'deals',
             record,
             derived: dealDerived,

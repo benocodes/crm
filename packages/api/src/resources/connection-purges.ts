@@ -66,6 +66,8 @@ export const connectionPurges = withColumnFilters(
       surface: 'meta',
       name: 'connection_purges',
       eventName: 'connection_purge',
+      // Written by the request and its run.
+      emits: ['created', 'updated'],
       table: 'connection_purges',
       scopeResource: 'connections',
       d1Only: true,

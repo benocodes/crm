@@ -1114,9 +1114,3920 @@ export interface paths {
         trace?: never;
     };
 }
-export type webhooks = Record<string, never>;
+export interface webhooks {
+    "task.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A task record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "task.created";
+                        /** @enum {string} */
+                        resource_type: "task";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.task"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "task.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A task record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "task.deleted";
+                        /** @enum {string} */
+                        resource_type: "task";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.task"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "task.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A task record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "task.updated";
+                        /** @enum {string} */
+                        resource_type: "task";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.task"] | null;
+                        after: components["schemas"]["event_image.task"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "company.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A company record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "company.created";
+                        /** @enum {string} */
+                        resource_type: "company";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.company"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "company.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A company record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "company.deleted";
+                        /** @enum {string} */
+                        resource_type: "company";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.company"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "company.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A company record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "company.updated";
+                        /** @enum {string} */
+                        resource_type: "company";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.company"] | null;
+                        after: components["schemas"]["event_image.company"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "contact.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A contact record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "contact.created";
+                        /** @enum {string} */
+                        resource_type: "contact";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.contact"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "contact.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A contact record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "contact.deleted";
+                        /** @enum {string} */
+                        resource_type: "contact";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.contact"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "contact.merged": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A contact was merged into another and removed (contacts.merge); after is the removed contact. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "contact.merged";
+                        /** @enum {string} */
+                        resource_type: "contact";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.contact"] | null;
+                        after: components["schemas"]["event_image.contact"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "contact.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A contact record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "contact.updated";
+                        /** @enum {string} */
+                        resource_type: "contact";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.contact"] | null;
+                        after: components["schemas"]["event_image.contact"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "identity.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A identity record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "identity.created";
+                        /** @enum {string} */
+                        resource_type: "identity";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.identity"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "identity.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A identity record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "identity.deleted";
+                        /** @enum {string} */
+                        resource_type: "identity";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.identity"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "identity.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A identity record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "identity.updated";
+                        /** @enum {string} */
+                        resource_type: "identity";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.identity"] | null;
+                        after: components["schemas"]["event_image.identity"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "note.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A note record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "note.created";
+                        /** @enum {string} */
+                        resource_type: "note";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.note"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "note.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A note record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "note.deleted";
+                        /** @enum {string} */
+                        resource_type: "note";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.note"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "note.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A note record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "note.updated";
+                        /** @enum {string} */
+                        resource_type: "note";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.note"] | null;
+                        after: components["schemas"]["event_image.note"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "tag.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A tag record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "tag.created";
+                        /** @enum {string} */
+                        resource_type: "tag";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.tag"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "tag.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A tag record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "tag.deleted";
+                        /** @enum {string} */
+                        resource_type: "tag";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.tag"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "tag.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A tag record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "tag.updated";
+                        /** @enum {string} */
+                        resource_type: "tag";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.tag"] | null;
+                        after: components["schemas"]["event_image.tag"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "pipeline.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A pipeline record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "pipeline.created";
+                        /** @enum {string} */
+                        resource_type: "pipeline";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.pipeline"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "pipeline.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A pipeline record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "pipeline.deleted";
+                        /** @enum {string} */
+                        resource_type: "pipeline";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.pipeline"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "pipeline.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A pipeline record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "pipeline.updated";
+                        /** @enum {string} */
+                        resource_type: "pipeline";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.pipeline"] | null;
+                        after: components["schemas"]["event_image.pipeline"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "pipeline_stage.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A pipeline_stage record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "pipeline_stage.created";
+                        /** @enum {string} */
+                        resource_type: "pipeline_stage";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.pipeline_stage"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "pipeline_stage.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A pipeline_stage record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "pipeline_stage.deleted";
+                        /** @enum {string} */
+                        resource_type: "pipeline_stage";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.pipeline_stage"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "pipeline_stage.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A pipeline_stage record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "pipeline_stage.updated";
+                        /** @enum {string} */
+                        resource_type: "pipeline_stage";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.pipeline_stage"] | null;
+                        after: components["schemas"]["event_image.pipeline_stage"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "deal.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A deal record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "deal.created";
+                        /** @enum {string} */
+                        resource_type: "deal";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.deal"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "deal.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A deal record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "deal.deleted";
+                        /** @enum {string} */
+                        resource_type: "deal";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.deal"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "deal.stage_changed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A deal moved to another stage (deals.move_stage). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "deal.stage_changed";
+                        /** @enum {string} */
+                        resource_type: "deal";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.deal"] | null;
+                        after: components["schemas"]["event_image.deal"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "deal.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A deal record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "deal.updated";
+                        /** @enum {string} */
+                        resource_type: "deal";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.deal"] | null;
+                        after: components["schemas"]["event_image.deal"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "connection.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A connection record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "connection.created";
+                        /** @enum {string} */
+                        resource_type: "connection";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.connection"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "connection.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A connection record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "connection.deleted";
+                        /** @enum {string} */
+                        resource_type: "connection";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.connection"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "connection.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A connection record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "connection.updated";
+                        /** @enum {string} */
+                        resource_type: "connection";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.connection"] | null;
+                        after: components["schemas"]["event_image.connection"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "connection_purge.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A connection_purge record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "connection_purge.created";
+                        /** @enum {string} */
+                        resource_type: "connection_purge";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.connection_purge"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "connection_purge.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A connection_purge record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "connection_purge.updated";
+                        /** @enum {string} */
+                        resource_type: "connection_purge";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.connection_purge"] | null;
+                        after: components["schemas"]["event_image.connection_purge"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "erasure.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A erasure record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "erasure.created";
+                        /** @enum {string} */
+                        resource_type: "erasure";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.erasure"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "erasure.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A erasure record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "erasure.updated";
+                        /** @enum {string} */
+                        resource_type: "erasure";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.erasure"] | null;
+                        after: components["schemas"]["event_image.erasure"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "blocked_sender.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A blocked_sender record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "blocked_sender.created";
+                        /** @enum {string} */
+                        resource_type: "blocked_sender";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.blocked_sender"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "blocked_sender.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A blocked_sender record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "blocked_sender.deleted";
+                        /** @enum {string} */
+                        resource_type: "blocked_sender";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.blocked_sender"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "form.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A form record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "form.created";
+                        /** @enum {string} */
+                        resource_type: "form";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.form"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "form.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A form record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "form.deleted";
+                        /** @enum {string} */
+                        resource_type: "form";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.form"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "form.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A form record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "form.updated";
+                        /** @enum {string} */
+                        resource_type: "form";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.form"] | null;
+                        after: components["schemas"]["event_image.form"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "thread.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A thread record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "thread.created";
+                        /** @enum {string} */
+                        resource_type: "thread";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.thread"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "message.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A message record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "message.created";
+                        /** @enum {string} */
+                        resource_type: "message";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.message"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "interaction.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A interaction record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "interaction.created";
+                        /** @enum {string} */
+                        resource_type: "interaction";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.interaction"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "interaction.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A interaction record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "interaction.deleted";
+                        /** @enum {string} */
+                        resource_type: "interaction";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.interaction"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "interaction.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A interaction record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "interaction.updated";
+                        /** @enum {string} */
+                        resource_type: "interaction";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.interaction"] | null;
+                        after: components["schemas"]["event_image.interaction"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "file.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A file record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "file.created";
+                        /** @enum {string} */
+                        resource_type: "file";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.file"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "calendar_event.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A calendar_event record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "calendar_event.created";
+                        /** @enum {string} */
+                        resource_type: "calendar_event";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.calendar_event"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "calendar_event.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A calendar_event record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "calendar_event.updated";
+                        /** @enum {string} */
+                        resource_type: "calendar_event";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.calendar_event"] | null;
+                        after: components["schemas"]["event_image.calendar_event"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "membership.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A membership record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "membership.created";
+                        /** @enum {string} */
+                        resource_type: "membership";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.membership"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "membership.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A membership record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "membership.deleted";
+                        /** @enum {string} */
+                        resource_type: "membership";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.membership"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "membership.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A membership record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "membership.updated";
+                        /** @enum {string} */
+                        resource_type: "membership";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.membership"] | null;
+                        after: components["schemas"]["event_image.membership"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "agent.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A agent record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "agent.created";
+                        /** @enum {string} */
+                        resource_type: "agent";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.agent"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "agent.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A agent record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "agent.updated";
+                        /** @enum {string} */
+                        resource_type: "agent";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.agent"] | null;
+                        after: components["schemas"]["event_image.agent"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "projects__c.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A projects__c record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "projects__c.created";
+                        /** @enum {string} */
+                        resource_type: "projects__c";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.projects__c"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "projects__c.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A projects__c record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "projects__c.deleted";
+                        /** @enum {string} */
+                        resource_type: "projects__c";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.projects__c"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "projects__c.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A projects__c record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "projects__c.updated";
+                        /** @enum {string} */
+                        resource_type: "projects__c";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.projects__c"] | null;
+                        after: components["schemas"]["event_image.projects__c"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "session_recordings__c.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A session_recordings__c record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "session_recordings__c.created";
+                        /** @enum {string} */
+                        resource_type: "session_recordings__c";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.session_recordings__c"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "session_recordings__c.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A session_recordings__c record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "session_recordings__c.deleted";
+                        /** @enum {string} */
+                        resource_type: "session_recordings__c";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.session_recordings__c"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "session_recordings__c.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A session_recordings__c record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "session_recordings__c.updated";
+                        /** @enum {string} */
+                        resource_type: "session_recordings__c";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.session_recordings__c"] | null;
+                        after: components["schemas"]["event_image.session_recordings__c"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "association.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A association record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "association.created";
+                        /** @enum {string} */
+                        resource_type: "association";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.association"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "association.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A association record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "association.deleted";
+                        /** @enum {string} */
+                        resource_type: "association";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.association"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "association.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A association record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "association.updated";
+                        /** @enum {string} */
+                        resource_type: "association";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.association"] | null;
+                        after: components["schemas"]["event_image.association"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "organization.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A organization record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "organization.created";
+                        /** @enum {string} */
+                        resource_type: "organization";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.organization"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "organization.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A organization record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "organization.updated";
+                        /** @enum {string} */
+                        resource_type: "organization";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.organization"] | null;
+                        after: components["schemas"]["event_image.organization"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+}
 export interface components {
-    schemas: never;
+    schemas: {
+        "event_image.task": {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            description: string | null;
+            /** @enum {string} */
+            status: "open" | "done";
+            due_at: string | null;
+            completed_at: string | null;
+            /** Format: uuid */
+            assignee_id: string | null;
+            /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
+            additional_props: {
+                [key: string]: string | number | boolean;
+            };
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.company": {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            domain: string | null;
+            /** Format: uuid */
+            owner_id: string | null;
+            /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
+            additional_props: {
+                [key: string]: string | number | boolean;
+            };
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.contact": {
+            /** Format: uuid */
+            id: string;
+            name: string | null;
+            /** Format: uuid */
+            company_id: string | null;
+            /** Format: uuid */
+            owner_id: string | null;
+            /** Format: uuid */
+            merged_into_id: string | null;
+            /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
+            additional_props: {
+                [key: string]: string | number | boolean;
+            };
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+            do_not_contact: boolean;
+            tier__c: string | null;
+            referral_source__c: string | null;
+        };
+        "event_image.identity": {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "email" | "phone" | "linkedin" | "x" | "github" | "instagram" | "facebook" | "tiktok";
+            value: string;
+            /** Format: uuid */
+            contact_id: string | null;
+            own: boolean;
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.note": {
+            /** Format: uuid */
+            id: string;
+            title: string | null;
+            content: string;
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.tag": {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string | null;
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.pipeline": {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.pipeline_stage": {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            pipeline_id: string;
+            name: string;
+            /** @enum {string} */
+            kind: "open" | "won" | "lost";
+            position: number;
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.deal": {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            pipeline_id: string;
+            /** Format: uuid */
+            stage_id: string;
+            amount_minor: number | null;
+            currency: string | null;
+            expected_close_date: string | null;
+            /** Format: uuid */
+            owner_id: string | null;
+            /** Format: uuid */
+            company_id: string | null;
+            closed_at: string | null;
+            /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
+            additional_props: {
+                [key: string]: string | number | boolean;
+            };
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.connection": {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description The provider of the account; google only for now.
+             * @enum {string}
+             */
+            provider: "google";
+            /** @description The provider's stable id for the account (Google's `sub`). Not the address: an address can change. */
+            account_id: string;
+            /**
+             * Format: uuid
+             * @description The own identity that is the connected mailbox's address.
+             */
+            identity_id: string;
+            /**
+             * Format: uuid
+             * @description The user who owns the connection now; the person whose approval sends from it. A reconnect by another person moves it.
+             */
+            owner_id: string;
+            /**
+             * @description active works; reauth_required when the provider refused the stored grant; suspended when the owner is no longer admitted. A reconnect makes it active again.
+             * @enum {string}
+             */
+            status: "active" | "reauth_required" | "suspended";
+            /** @description The OAuth scopes the person granted at the provider. */
+            granted_scopes: string[];
+            /** @description When the connection was made or last reconnected. */
+            connected_at: string;
+            /** @description The Gmail label ids whose messages are captured, sorted; INBOX and SENT by default and never empty ([[CHN406]] D4). Change them with connections.update. */
+            capture_labels: string[];
+            /** @description This connection's own blocked addresses and domains, sorted by kind then value (lowercase); none by default. They are the live blocked_senders rows with this connection_id, shown to anyone who can read the connection; instance-wide entries (no connection_id) are not listed here. */
+            blocked_senders: {
+                /** @enum {string} */
+                kind: "address" | "domain";
+                value: string;
+            }[];
+            /** @description Whether mail from group addresses is left out of capture; true by default for a new connection. */
+            exclude_group_addresses: boolean;
+            /** @description Whether mail from personal-mail domains is left out of capture; true by default for a new connection. */
+            exclude_personal_domains: boolean;
+            /**
+             * @description Which captured mail gives an address a contact: sent (the default for a new connection) only the recipients of mail this mailbox sent, sent_and_received every counterparty, none nobody. An address that gets no contact is recorded unattached. Applies to mail captured from now on.
+             * @enum {string}
+             */
+            contact_creation: "sent_and_received" | "sent" | "none";
+            /** @description Whether Google Calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to Google Calendar capture only. */
+            capture_private_events: boolean;
+            /** @description Whether Google Calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to Google Calendar capture only. */
+            capture_internal_events: boolean;
+            /** @description Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only. */
+            capture_events_without_contact: boolean;
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.connection_purge": {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description The provider of the purged account.
+             * @enum {string}
+             */
+            provider: "google";
+            /** @description The provider's stable id for the account whose mail is removed. */
+            account_id: string;
+            /**
+             * Format: uuid
+             * @description The connection the purge was asked on.
+             */
+            connection_id: string;
+            /** @description The mailbox's address. */
+            mailbox: string;
+            /**
+             * @description queued until it starts, running while it removes mail, done once nothing of the mailbox is left.
+             * @enum {string}
+             */
+            status: "queued" | "running" | "done";
+            /** @description How much went, once done; null before. */
+            counts: {
+                /** @description Messages removed: only this mailbox held them. */
+                messages_removed: number;
+                /** @description Messages kept because another mailbox or a form also holds them. */
+                messages_detached: number;
+                /** @description Threads removed. */
+                threads_removed: number;
+                /** @description Captured interactions removed. */
+                interactions_removed: number;
+                /** @description Attachment files removed. */
+                files_removed: number;
+                /** @description Stored objects (message bodies and attachment bytes) deleted. */
+                objects_deleted: number;
+                /** @description Events of removed records emptied of their content. */
+                events_scrubbed: number;
+                /** @description Links to removed records removed. */
+                links_removed: number;
+                /** @description Action requests that no longer point at a removed record. */
+                requests_detached: number;
+                /** @description Meetings removed: only this mailbox reported them. */
+                calendar_events_removed?: number;
+                /** @description Meetings kept because another connection also reports them. */
+                calendar_events_detached?: number;
+            } | null;
+            /**
+             * Format: uuid
+             * @description The person who asked for the purge.
+             */
+            created_by: string;
+            created_at: string;
+            /** @description When the status last changed. */
+            updated_at: string;
+            /** @description When the purge finished; null until done. */
+            finished_at: string | null;
+        };
+        "event_image.erasure": {
+            /** Format: uuid */
+            id: string;
+            /** @description The person’s contacts: the one asked for first, then every contact merged into it. */
+            contact_ids: string[];
+            /** @description The person’s identities. */
+            identity_ids: string[];
+            /**
+             * @description queued until the work is finished, done once it is.
+             * @enum {string}
+             */
+            status: "queued" | "done";
+            /**
+             * Format: uuid
+             * @description The person who asked for the erasure.
+             */
+            created_by: string;
+            created_at: string;
+            /** @description When the status last changed. */
+            updated_at: string;
+            /** @description When the erasure finished; null until done. */
+            finished_at: string | null;
+        };
+        "event_image.blocked_sender": {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The connection (mailbox) this entry applies to; null: the entry applies to every mailbox and every form of the instance. Anyone who can read blocked senders sees every entry, a mailbox's included.
+             */
+            connection_id: string | null;
+            /**
+             * @description address: one sender (user@example.com); domain: every sender at a bare domain (example.com).
+             * @enum {string}
+             */
+            kind: "address" | "domain";
+            /** @description The address or domain, stored trimmed and lowercase. */
+            value: string;
+            /**
+             * Format: uuid
+             * @description The person who added the entry.
+             */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.form": {
+            /**
+             * Format: uuid
+             * @description The form's id; also the id of the form's agent, which every capture from the form is attributed to.
+             */
+            id: string;
+            /** @description The form name, unique among live forms ignoring ASCII case. */
+            name: string;
+            /** @description The id a website embeds: frm_ and 26 lowercase base32 characters. Minted by the vault, never changes. */
+            public_id: string;
+            /** @description Whether the form accepts submissions. */
+            enabled: boolean;
+            /** @description The submitted key holding the email address; at least one of email_field and phone_field is set. */
+            email_field: string | null;
+            /** @description The submitted key holding the phone number. */
+            phone_field: string | null;
+            /** @description The submitted key holding the submitter's name. */
+            name_field: string | null;
+            /** @description The consent wording shown beside the form (1 to 2000 characters). */
+            consent_text: string | null;
+            /**
+             * @description The visitor check a submission must pass: 'none' (no check; the honeypot, origin allow-list, blocklist and rate limits still apply) or 'turnstile' (Cloudflare Turnstile, verified server-side).
+             * @enum {string}
+             */
+            challenge: "none" | "turnstile";
+            /** @description The browser origins allowed to post to the form, stored normalised (https://example.com, no path), sorted. Empty: no browser origin is admitted. */
+            allowed_origins: string[];
+            /**
+             * Format: uuid
+             * @description The owner who created the form.
+             */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.thread": {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
+            subject: string | null;
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+        };
+        "event_image.message": {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            thread_id: string;
+            /** @enum {string} */
+            channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
+            /** @enum {string} */
+            kind: "message" | "reaction";
+            external_id: string;
+            in_reply_to: string | null;
+            occurred_at: string;
+            /** @description The first 200 characters of the body. Present only with messages:read. */
+            preview?: string;
+            version: number;
+            retracted_at: string | null;
+            /** @description Attachment metadata. Present only with messages:read. */
+            attachments?: {
+                /** Format: uuid */
+                id: string;
+                position: number;
+                /** @enum {string} */
+                type: "image" | "file" | "video" | "audio";
+                name: string | null;
+                mime_type: string | null;
+                size_bytes: number | null;
+                inline: boolean;
+                content_id: string | null;
+                /** @enum {string} */
+                fetch_status: "stored" | "pending" | "failed" | "skipped";
+                /** Format: uuid */
+                file_id: string | null;
+            }[];
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+        };
+        "event_image.interaction": {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "message" | "reaction" | "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment";
+            /** @enum {string} */
+            channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
+            /** @enum {string} */
+            direction: "inbound" | "outbound";
+            occurred_at: string;
+            /** @enum {string} */
+            origin: "captured" | "logged";
+            summary: string | null;
+            external_ref: string | null;
+            /** Format: uuid */
+            thread_id: string | null;
+            /** Format: uuid */
+            message_id: string | null;
+            participants: {
+                /** Format: uuid */
+                identity_id: string;
+                /** @enum {string} */
+                role: "from" | "to" | "cc" | "bcc";
+                name: string | null;
+            }[];
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.file": {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            mime_type: string;
+            size_bytes: number;
+            sha256: string;
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+        };
+        "event_image.calendar_event": {
+            /** Format: uuid */
+            id: string;
+            title: string | null;
+            /** @description When it starts (UTC). An all-day event starts at 00:00 of its first day. */
+            start_at: string;
+            /** @description When it ends (UTC). An all-day event ends at 00:00 of the day after its last. */
+            end_at: string;
+            all_day: boolean;
+            /**
+             * @description A cancelled meeting stays, marked cancelled.
+             * @enum {string}
+             */
+            status: "confirmed" | "tentative" | "cancelled";
+            /** @description Where it is; often the video link. */
+            location: string | null;
+            /** @description The iCalendar UID, when the provider reports one. */
+            ical_uid: string | null;
+            /** @description When the meeting was booked or first put on a calendar. */
+            booked_at: string;
+            /** @description Who attends, by identity: the contact behind an attendee is the identity’s contact. */
+            attendees: {
+                /** Format: uuid */
+                identity_id: string;
+                /** @enum {string} */
+                role: "organizer" | "attendee";
+                /** @enum {string} */
+                response: "needs_action" | "accepted" | "declined" | "tentative";
+                name: string | null;
+            }[];
+            /** @description The connections that report the meeting, each with the id its provider uses for it. */
+            sources: {
+                /** Format: uuid */
+                connection_id: string;
+                external_id: string;
+            }[];
+            /** Format: uuid */
+            created_by: string;
+            /** @description When Vibase first heard of it; use booked_at for when it was booked. */
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.membership": {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            user_id: string;
+            /** @enum {string} */
+            role: "owner" | "member";
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.agent": {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            scopes: string[];
+            disabled_at: string | null;
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+            auth_provider: string | null;
+            auth_subject: string | null;
+            auth_client_id: string | null;
+            /** Format: uuid */
+            delegated_by: string | null;
+        };
+        "event_image.projects__c": {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+            /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
+            additional_props: {
+                [key: string]: string | number | boolean;
+            };
+            name: string;
+            budget: number | null;
+            stage: string | null;
+        };
+        "event_image.session_recordings__c": {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+            /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
+            additional_props: {
+                [key: string]: string | number | boolean;
+            };
+            title: string;
+            length_seconds: number | null;
+        };
+        "event_image.association": {
+            [key: string]: unknown;
+        };
+        "event_image.organization": {
+            [key: string]: unknown;
+        };
+    };
     responses: never;
     parameters: never;
     requestBodies: never;

@@ -113,8 +113,12 @@ export function createVibaseRegistry(
   const memberWrites = withMembershipWrites(memberships, options.members ?? null)
   registry.decorate('memberships.update', memberWrites.update).decorate('memberships.delete', memberWrites.delete)
   // [[API6]] D4: the feed's visibility map. Definitions register their own `eventName`; these are the types no definition names or that the feed hides.
-  registry.registerEventType('association', { scope: 'associations', edge: true })
-  registry.registerEventType('organization', { scope: 'members' })
+  registry.registerEventType('association', {
+    scope: 'associations',
+    edge: true,
+    actions: ['created', 'updated', 'deleted'],
+  })
+  registry.registerEventType('organization', { scope: 'members', actions: ['created', 'updated'] })
   for (const op of adminOperations()) registry.register(op)
   for (const op of apiKeyOperations(options.apiKeys ?? null)) registry.register(op)
   for (const op of invitationOperations(options.invitations ?? null)) registry.register(op)

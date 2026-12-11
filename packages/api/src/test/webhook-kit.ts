@@ -4,6 +4,7 @@ import { uuidv7 } from '@vibase/storage'
 import { openControlDb, webhookStore, type D1Like } from '@vibase/storage-d1'
 import { clearD1, openLocalD1, type LocalD1 } from '@vibase/storage-d1/test'
 import { createVibaseRegistry } from '../operations.js'
+import type { AnyResource } from '../registry.js'
 import { dispatchWebhooks, type DispatchDeps, type DispatchSummary } from '../webhooks/dispatch.js'
 import { createApp } from '../rest/app.js'
 import type { WebhooksRuntime } from '../webhooks/config.js'
@@ -80,7 +81,14 @@ export interface WebhookKit {
 }
 
 export async function openWebhookKit(
-  opts: { key?: Uint8Array | null; version?: number; allowInsecureUrls?: boolean; clock?: () => Date } = {},
+  opts: {
+    key?: Uint8Array | null
+    version?: number
+    allowInsecureUrls?: boolean
+    clock?: () => Date
+    /** The custom objects the registry holds ([[DX990]]); a subscription check needs no table for them. */
+    definitions?: readonly AnyResource[]
+  } = {},
 ): Promise<WebhookKit> {
   const e = await openD1Engine()
   const local: LocalD1 = await openLocalD1(['control'], { control: ['control'] })
@@ -91,7 +99,10 @@ export async function openWebhookKit(
     allowInsecureUrls: opts.allowInsecureUrls ?? false,
     port,
   }
-  const registry = createVibaseRegistry({ webhooks: runtime })
+  const registry = createVibaseRegistry({
+    webhooks: runtime,
+    ...(opts.definitions ? { definitions: opts.definitions } : {}),
+  })
   const clock = opts.clock ?? (() => NOW)
   const kit = {} as WebhookKit
   // [[CORE337]] D12, [[CORE329]]: the CRM has no `webhook_*` table any more (migration 0020), so nothing can write one; checked before each reset and at close that none came back.

@@ -169,6 +169,8 @@ export const connections = withColumnFilters(
       surface: 'meta',
       name: 'connections',
       eventName: 'connection',
+      // Written by connect, settings, sync and erasure.
+      emits: ['created', 'updated'],
       table: 'connections',
       d1Only: true,
       operations: ['list', 'get', 'delete'],

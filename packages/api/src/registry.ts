@@ -221,8 +221,22 @@ export type AnyResource = PreparedResource<any, any>
  * the JSON `path` ([[API219]] D19; no production type declares it since [[CORE347]], kept for #217's per-row predicates), a user holding the scope sees all. `invisible`: never shown, with the reason (fail closed: a type with no entry is the same).
  */
 export type EventTypeDecl =
-  | { scope: string; action?: 'read' | 'read_metadata'; edge?: true; owner?: { path: string } }
+  | {
+      scope: string
+      action?: 'read' | 'read_metadata'
+      edge?: true
+      owner?: { path: string }
+      /** [[DX990]] D2: the actions a type with no definition emits; a definition declares its own (`emits`). */
+      actions?: readonly string[]
+    }
   | { invisible: string }
+
+/** The event action each generated write emits. */
+const GENERATED_ACTIONS: Partial<Record<CrudAction, string>> = {
+  create: 'created',
+  update: 'updated',
+  delete: 'deleted',
+}
 
 const OP_NAME = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/
 const TOOL_NAME = /^[a-z0-9_]{1,64}$/
@@ -306,6 +320,25 @@ export class Registry {
     // [[API516]] P2: the action is the owning definition's read action ([[API518]] D8), never set per event type.
     for (const def of this.defs) out.set(def.eventName, { scope: scopeResourceOf(def), action: readActionOf(def) })
     for (const [type, decl] of this.explicitEventTypes) out.set(type, decl)
+    return out
+  }
+
+  /**
+   * [[DX990]] D2: the event catalog: for each resource type the feed can show, the actions its writers emit, sorted. A definition gives the actions of
+   * its generated writes plus the ones it declares (`emits`); a type with no definition declares them on its entry. An invisible type is not in it.
+   */
+  eventCatalog(): ReadonlyMap<string, readonly string[]> {
+    const out = new Map<string, readonly string[]>()
+    for (const [type, decl] of this.eventTypes()) {
+      if ('invisible' in decl) continue
+      const def = this.defs.find((d) => d.eventName === type)
+      const actions = new Set([
+        ...(def ? crudActions(def).flatMap((a) => GENERATED_ACTIONS[a] ?? []) : []),
+        ...(def?.emits ?? []),
+        ...(decl.actions ?? []),
+      ])
+      out.set(type, [...actions].sort())
+    }
     return out
   }
 

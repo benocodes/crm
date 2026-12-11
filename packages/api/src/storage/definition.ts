@@ -208,6 +208,12 @@ export interface PreparedResource<T extends CrudTable = CrudTable, R extends { i
   readonly surface: Surface
   readonly name: string
   readonly eventName: string
+  /**
+   * [[DX990]] D2: the event actions a hand-written or system writer emits for this resource beyond the ones its generated writes give (`created`,
+   * `updated`, `deleted` by `operations`): `merged`, `stage_changed`, or one of those three where no operation here writes it. The source-scan test
+   * (`events/catalog-writers.test.ts`) fails on a writer whose action is missing.
+   */
+  readonly emits?: readonly string[]
   readonly table: T
   /**
    * The column kinds of a table that is NOT in `COLUMN_KINDS`. Absent on every built-in definition, whose kinds are `COLUMN_KINDS[table]`. Set by `defineGrammarResource` ([[CORE329]] P4: the control plane's `api_keys`; only the list
