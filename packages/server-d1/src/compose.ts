@@ -48,6 +48,10 @@ import {
   r2ObjectStore,
   requestDueSyncs,
   runGmailSyncWorkflow,
+  runCalendarSyncWorkflow,
+  type CalendarSyncParams,
+  type CalendarSyncRuntime,
+  type CalendarSyncSummary,
   workerdStreams,
   workspaceRole,
   type ApiKeyControlRuntime,
@@ -406,6 +410,11 @@ export function composeD1Worker(
   fetch(req: Request, ctx?: ExecutionContextLike): Promise<Response>
   scheduled(controller: ScheduledControllerLike): Promise<void>
   runGmailSyncWorkflow(event: WorkflowEventLike<GmailSyncParams>, step: WorkflowStepLike): Promise<GmailSyncSummary>
+  /** [[CHN985]]: one connection's calendar run. No Workflow class routes to it yet ([[CHN986]]). */
+  runCalendarSyncWorkflow(
+    event: WorkflowEventLike<CalendarSyncParams>,
+    step: WorkflowStepLike,
+  ): Promise<CalendarSyncSummary>
   /** [[CORE931]] D1: one job's Workflow instance. `options.stepsPerInstance` is for tests that chain. */
   runJobWorkflow(
     event: WorkflowEventLike<JobParams>,
@@ -992,13 +1001,21 @@ export function composeD1Worker(
         },
         ...(googleFetch ? { fetch: googleFetch } : {}),
       },
+      ...syncAdmission(found.binding),
+      instances: env.GMAIL_SYNC,
+    }
+  }
+
+  /** What the mail run and the calendar run share beyond their pages: the migration gate and the owner's admission. */
+  function syncAdmission(binding: D1Binding): Pick<GmailSyncRuntime, 'gate' | 'roleOf' | 'policy' | 'declaredScopes'> {
+    return {
       gate: async () => {
         if ((await migrations()).status === 'behind')
           throw new Error('migrations_pending: the database is behind this build, apply the migrations first')
       },
       // [[CORE244]] D7: on the built-in provider the role re-check is the live membership; on Clerk, the cached profile.
       roleOf: builtIn
-        ? membershipRoleReader(found.binding, 'better-auth')
+        ? membershipRoleReader(binding, 'better-auth')
         : profiles
           ? async (subject) => {
               const profile = await profiles.profileOf(subject, clock().getTime())
@@ -1007,7 +1024,42 @@ export function composeD1Worker(
           : null,
       policy: SCOPE_POLICY,
       declaredScopes: discovery.declaredScopes,
-      instances: env.GMAIL_SYNC,
+    }
+  }
+
+  /**
+   * [[CHN985]] (985.2): the runtime of one calendar run step, re-resolved by every step with a fresh call budget (`CRON_TICK_BUDGET`) that counts D1
+   * queries on both databases and outbound requests. The resolve's own reads are not charged: `CALENDAR_STEP_RESERVE` is their room, and
+   * `compose-calendar.test.ts` counts every real call of a step. Throws (retryably) when the deployment cannot sync.
+   */
+  async function calendarSyncRuntime(): Promise<CalendarSyncRuntime> {
+    const why = control ? await controlCondition(control, env.DB) : 'no_binding'
+    if (why !== 'ok') throw new Error(`calendar sync cannot run: control plane ${why}`)
+    const { config: c } = await gmailLoader.load()
+    if (!c) throw new Error('Google is not configured on this deployment')
+    const budget = new TickBudget(parseTickBudget(vars.CRON_TICK_BUDGET).limit)
+    const found = await syncBinding(countD1(env.DB, budget))
+    if ('why' in found)
+      throw new Error(`calendar sync cannot run: ${found.why} (migrations_pending or not initialised)`)
+    budget.used = 0
+    return {
+      sync: {
+        binding: found.binding,
+        credentials: credentialStoreFor({ CONTROL_DB: countD1(env.CONTROL_DB!, budget) }),
+        organizationId: found.organizationId,
+        clock,
+        newId,
+        randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
+        config: {
+          clientId: c.clientId,
+          clientSecret: c.clientSecret,
+          credentialsKey: c.credentialsKey,
+          keyVersion: c.keyVersion,
+        },
+        fetch: countFetch(deps.fetch ?? ((input, init) => fetch(input, init)), budget),
+      },
+      ...syncAdmission(found.binding),
+      budget,
     }
   }
 
@@ -1316,6 +1368,7 @@ export function composeD1Worker(
       })
       return runGmailSyncWorkflow(event, step, () => gmailSyncRuntime(googleFetch))
     },
+    runCalendarSyncWorkflow: (event, step) => runCalendarSyncWorkflow(event, step, () => calendarSyncRuntime()),
     runJobWorkflow: (event, step, options) => runJobWorkflow(event, step, () => jobWorkflowRuntime(), options),
     async fetch(req, ctx) {
       try {

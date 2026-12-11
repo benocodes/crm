@@ -115,6 +115,15 @@ export {
   type JobWorkflowRuntime,
   type JobWorkflowSummary,
 } from './jobs/workflow-run.js'
+export {
+  runCalendarSyncWorkflow,
+  CALENDAR_MAX_PAGE_STEPS,
+  CALENDAR_RUN_STEPS,
+  CALENDAR_STEP,
+  type CalendarSyncParams,
+  type CalendarSyncRuntime,
+  type CalendarSyncSummary,
+} from './channels/gcal/workflow-run.js'
 export * from './resources/connections.js'
 export * from './channels/gmail/labels.js'
 export * from './channels/gmail/recorder.js'

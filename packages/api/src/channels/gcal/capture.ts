@@ -38,11 +38,27 @@ export interface CalendarCaptureDeps {
   randomBytes: (n: number) => Uint8Array
 }
 
-/** Why an event of the page was left out. `cancelled_unknown`: a cancellation of an event this connection never captured. */
+/**
+ * Why an event of the page was left out. `cancelled_unknown`: a cancellation of an event this connection never captured. `beyond_horizon`: not yet
+ * captured and starting at or after `startsBefore`.
+ */
 export type CalendarSkipReason =
   | AdmissionRefusal
   | Extract<MappedEvent, { kind: 'skip' }>['reason']
   | 'cancelled_unknown'
+  | 'beyond_horizon'
+
+export interface CalendarCaptureOptions {
+  /** Where in the page to begin: what an earlier call stopped at. */
+  from?: number
+  /** An event this connection has not captured is admitted only if it starts before this instant ([[CHN983]] D12's horizon). */
+  startsBefore?: string
+  /**
+   * Whether about this many more storage calls fit ([[CHN985]], 985.2). Asked before each event that writes, except the first of the call, so a call
+   * always gets on. The first that does not fit stops the page there (`stopped_at`).
+   */
+  fits?: (calls: number) => boolean
+}
 
 /** Plain counts only, for the run to log (invariant 7): no ids, addresses or content. */
 export interface CalendarPageCounts {
@@ -57,9 +73,20 @@ export interface CalendarPageCounts {
 }
 
 /** `inactive`: the connection is gone, disconnected or not `active`, and nothing was written. */
-export type CalendarPageResult = { outcome: 'inactive' } | ({ outcome: 'page' } & CalendarPageCounts)
+export type CalendarPageResult =
+  | { outcome: 'inactive' }
+  | ({
+      outcome: 'page'
+      /** Present when `fits` stopped the page: the index of the first event not handled. */
+      stopped_at?: number
+    } & CalendarPageCounts)
 
 const MAX_DRIFT_RETRIES = 2
+/** The storage calls of a cancellation: the stored event, then the sync's read and write. */
+const CANCEL_CALLS = 3
+/** The storage calls of an event: a read and a write for each slice of people resolved, and for the sync. */
+const syncCalls = (deps: CalendarCaptureDeps, people: number): number =>
+  2 * Math.ceil(people / deps.binding.runtime.maxSetSize) + 2
 
 interface PageState {
   ownerId: string
@@ -293,15 +320,16 @@ async function retryingDrift<T>(run: () => Promise<T>): Promise<T> {
 
 /**
  * Captures one page for a connection under its three settings, one event at a time, as its owner. An event this connection has not captured is taken
- * when the admission rules allow it (D5); one it has is synced whatever they say (D6); a cancellation of one it never captured is ignored (D10). A
- * refused event writes nothing, not even an identity. An event that fails is counted and the rest are still written.
+ * when the admission rules allow it (D5) and it starts within the horizon (D12); one it has is synced whatever they say (D6); a cancellation of one it
+ * never captured is ignored (D10). A refused event writes nothing, not even an identity. An event that fails is counted and the rest are still written.
  */
 export async function captureCalendarPage(
   deps: CalendarCaptureDeps,
   connectionId: string,
   events: readonly GoogleEvent[],
+  { from = 0, startsBefore, fits }: CalendarCaptureOptions = {},
 ): Promise<CalendarPageResult> {
-  const page = events.map((event) => ({
+  const page = events.slice(from).map((event) => ({
     id: event.id,
     // A cancellation is never mapped: its fields may be missing, and the stored ones are used.
     mapped: event.status === 'cancelled' ? null : mapGoogleEvent(event, connectionId),
@@ -321,13 +349,20 @@ export async function captureCalendarPage(
   const count = (outcome: CalendarSyncResult['outcome']) => {
     counts[outcome === 'created' ? 'taken' : outcome]++
   }
+  let written = 0
+  /** Whether the next write, about `calls` storage calls, is left for a later call. */
+  const full = (calls: number): boolean => fits !== undefined && written++ > 0 && !fits(calls)
 
-  for (const { id, mapped } of page) {
+  for (const [i, { id, mapped }] of page.entries()) {
+    const stopped = { outcome: 'page' as const, stopped_at: from + i, ...counts }
     try {
       if (mapped === null) {
-        const outcome = state.captured.has(id)
-          ? await retryingDrift(() => cancelEvent(deps, owner, connectionId, id))
-          : null
+        if (!state.captured.has(id)) {
+          skip('cancelled_unknown')
+          continue
+        }
+        if (full(CANCEL_CALLS)) return stopped
+        const outcome = await retryingDrift(() => cancelEvent(deps, owner, connectionId, id))
         if (outcome === null) skip('cancelled_unknown')
         else count(outcome)
         continue
@@ -342,7 +377,12 @@ export async function captureCalendarPage(
           skip(refusal)
           continue
         }
+        if (startsBefore !== undefined && Date.parse(mapped.fields.start_at) >= Date.parse(startsBefore)) {
+          skip('beyond_horizon')
+          continue
+        }
       }
+      if (full(syncCalls(deps, mapped.participants.length))) return stopped
       count(await retryingDrift(() => syncEvent(deps, owner, mapped.fields, mapped.participants)))
       // A later entry of the same page (its deletion) is a change to a captured event.
       state.captured.add(id)

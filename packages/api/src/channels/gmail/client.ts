@@ -130,7 +130,8 @@ const WATCH_LABELS = ['INBOX', 'SENT']
 const LABEL_FILTER_BEHAVIOR = 'include'
 const DEFAULT_BASE = 'https://gmail.googleapis.com/gmail/v1/users/me'
 
-function retryAfterSeconds(value: string | null): number | null {
+/** A `Retry-After` header (a delay or an HTTP date) as whole seconds from now; null when absent or unparseable. The calendar client reads it too ([[CHN985]]). */
+export function retryAfterSeconds(value: string | null): number | null {
   if (value === null) return null
   const trimmed = value.trim()
   if (/^\d+$/.test(trimmed)) return Number(trimmed)
