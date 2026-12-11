@@ -1,6 +1,7 @@
 // [[CORE904]], [[CORE880]] E2E: one erasure end to end, driven through the `/app/erasures` page, against a local Worker on `better-auth` (this worktree's local D1s and R2 from the real wrangler.jsonc): the owner signed
 // in through the real pages, the API called as the signed-in page calls it (a token minted from the session, sent as a bearer; the API reads no cookie), the
 // job taken to done by the `JOBS` Workflow ([[CORE941]], [[CORE919]] D3, D14). No request leaves localhost.
+// [[CORE982]] ([[CORE980]] D18, D18a), in steps 2, 3 and 7: M1 (P and the mailbox) is erased whole; M2 (P, Q and the mailbox) stays without P.
 // The erasure is not run on the tick or in the request: the request that queues it dispatches it on `waitUntil` and the tick dispatches any job still queued; the job runs as an instance of `vb-jobs` (`JobWorkflow`) on `wrangler dev --local`'s
 // local Workflows engine, a premise: a job that never leaves `queued` stops the run. The Worker log shows `[dispatch] jobs: erasure dispatched <id>` and, from a tick, `dispatched` or `held`, and no line of an erasure running on the tick.
 // Prerequisite, in packages/server-d1: FRESH local state (`rm -rf .wrangler/state`; the script consumes the owner invitation) and `.dev.vars` holding
@@ -45,6 +46,9 @@ interface Seed {
   q: Person
   t1: Parts
   t2: Parts
+  meetings: { only: string; shared: string }
+  ownIdentityId: string
+  startedAt: string
   scrubbedEventIds: string[]
   withoutEvents: string[]
   connection: string
@@ -155,6 +159,7 @@ const erased = () =>
     ['threads.get', seed.t1.thread],
     ['messages.get', seed.t1.message],
     ['interactions.get', seed.t1.interaction],
+    ['calendar_events.get', seed.meetings.only],
     ...seed.t1.files.map((f) => ['files.get', f] as const),
   ] as const
 
@@ -212,6 +217,13 @@ test('2. the initial state: the mailbox, P and Q with T1 and T2, a note linked o
   blockedId = rows[0]!.id
 
   for (const [operation, id] of erased()) expect((await api(operation, { id })).status, operation).toBe(200)
+  const booked = await api('calendar_events.list', {
+    query: `contact_id=${seed.p.contactId}&booked_at=gte.${seed.startedAt}`,
+  })
+  expect(booked.status, JSON.stringify(booked.body)).toBe(200)
+  expect((booked.body.data as { id: string }[]).map((m) => m.id).sort()).toEqual(
+    [seed.meetings.only, seed.meetings.shared].sort(),
+  )
   expect((await api('threads.get', { id: seed.t2.thread })).status).toBe(200)
   const t2 = await api('interactions.get', { id: seed.t2.interaction })
   expect(t2.body.participants.map((v: { identity_id: string }) => v.identity_id)).toContain(seed.p.identityId)
@@ -243,8 +255,8 @@ test('3. preview: 200, counts only: T1, the note, P’s contact and identity, T2
   // [[CORE921]] (921.6, 921.8): counts by type, and no item list.
   expect(Object.keys(preview)).not.toContain('erase')
   expect(Object.keys(preview)).not.toContain('review')
-  expect(preview.counts.erase).toMatchObject({ contacts: 1, identities: 1, threads: 1, notes: 1 })
-  expect(preview.counts.keep).toMatchObject({ threads: 1 })
+  expect(preview.counts.erase).toMatchObject({ contacts: 1, identities: 1, threads: 1, notes: 1, calendar_events: 1 })
+  expect(preview.counts.keep).toMatchObject({ threads: 1, calendar_events: 1 })
   expect(preview.counts.cleared).toMatchObject({ blocked_senders: 1 })
   expect(preview.person.identities.map((i) => i.value)).toEqual([seed.p.address])
   expect(preview.team.map((i) => i.value)).toContain(MAILBOX)
@@ -267,7 +279,8 @@ test('3. preview: 200, counts only: T1, the note, P’s contact and identity, T2
   await expect(erasedLines).toHaveCount(Object.values(preview.counts.erase).filter((n) => n > 0).length)
   await expect(erasedLines.nth(0)).toHaveText('Contacts: 1')
   await expect(erasedLines.nth(1)).toHaveText('Addresses: 1')
-  for (const line of ['Conversations: 1', 'Notes: 1']) await expect(section('Will be erased')).toContainText(line)
+  for (const line of ['Conversations: 1', 'Meetings: 1', 'Notes: 1'])
+    await expect(section('Will be erased')).toContainText(line)
   const kept = section('Kept, with them removed')
   await expect(kept).toContainText('Kept records may still mention them.')
   await expect(kept.getByRole('listitem').first()).toHaveText('Conversations: 1')
@@ -387,6 +400,16 @@ test('7. what was only about P answers 404 and the block is gone; T2 is kept wit
   expect(ofKept.map((e) => e.type)).toEqual(['interaction.updated'])
   expect(namesThem(ofKept)).toBe(false)
   expect((await api('contacts.get', { id: seed.q.contactId })).status).toBe(200)
+
+  const meeting = await api('calendar_events.get', { id: seed.meetings.shared })
+  expect(meeting.status, JSON.stringify(meeting.body)).toBe(200)
+  expect(meeting.body.attendees.map((a: { identity_id: string }) => a.identity_id).sort()).toEqual(
+    [seed.ownIdentityId, seed.q.identityId].sort(),
+  )
+  expect(namesThem(meeting.body)).toBe(false)
+  const ofMeeting = await eventsOf(seed.meetings.shared)
+  expect(ofMeeting.map((e) => e.type)).toEqual(['calendar_event.updated'])
+  expect(namesThem(ofMeeting)).toBe(false)
 })
 
 test('8. every listed event reads back scrubbed: on no surface, its content emptied in the database', async () => {

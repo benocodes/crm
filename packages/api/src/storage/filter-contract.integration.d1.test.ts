@@ -128,7 +128,7 @@ const withDef = (name: string, patch: Partial<FilterContractDef>): FilterContrac
 })
 
 describe('the registry satisfies the filter contract (CORE201 D10, D12, D18)', () => {
-  it('has twenty-two generic lists with column filters and exactly the three hand-written ones left out', () => {
+  it('has twenty-three generic lists with column filters and exactly the three hand-written ones left out', () => {
     expect(
       base.lists
         .filter((l) => l.def === null)
@@ -136,7 +136,7 @@ describe('the registry satisfies the filter contract (CORE201 D10, D12, D18)', (
         .sort(),
     ).toEqual(HAND_WRITTEN)
     const generic = base.lists.filter((l) => l.def !== null)
-    expect(generic).toHaveLength(22)
+    expect(generic).toHaveLength(23)
     for (const l of generic)
       expect(Object.keys(l.def!.columnFilters ?? {}).length, `${l.name} column filters`).toBeGreaterThan(0)
   })
@@ -203,6 +203,12 @@ describe('contract checker strength: each fault is noticed by its named check (C
     const gone = STATED_FILTER_COSTS[0]!
     const costs = STATED_FILTER_COSTS.filter((c) => c !== gone)
     expect(find(checkFilterContract({ ...base, costs }), 'missing-cost', gone.list, gone.filter)).toHaveLength(1)
+  })
+  // [[CORE982]]: the meetings list states its unindexed filters; without one entry the guard is red.
+  it('the calendar events list is green with its stated entries and names the one removed', () => {
+    expect(checkFilterContract(base).filter((v) => v.list === 'calendar_events')).toEqual([])
+    const costs = STATED_FILTER_COSTS.filter((c) => !(c.list === 'calendar_events' && c.filter === 'title'))
+    expect(find(checkFilterContract({ ...base, costs }), 'missing-cost', 'calendar_events', 'title')).toHaveLength(1)
   })
   it('an entry for an indexed filter is obsolete', () => {
     const costs = [

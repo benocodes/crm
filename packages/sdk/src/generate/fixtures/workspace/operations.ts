@@ -1170,6 +1170,208 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       }
     }
   },
+  'calendar_events.get': {
+    "namespace": "calendarEvents",
+    "method": "get",
+    "http": "GET",
+    "path": "/api/v1/calendar-events/{id}",
+    "fields": {
+      "id": "path",
+      "include": "query"
+    },
+    "body": false,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
+  'calendar_events.list': {
+    "namespace": "calendarEvents",
+    "method": "list",
+    "http": "GET",
+    "path": "/api/v1/calendar-events",
+    "fields": {
+      "after": "query",
+      "limit": "query",
+      "status": "query",
+      "identity_id": "query",
+      "contact_id": "query",
+      "connection_id": "query",
+      "id": "query",
+      "title": "query",
+      "start_at": "query",
+      "end_at": "query",
+      "all_day": "query",
+      "location": "query",
+      "ical_uid": "query",
+      "booked_at": "query",
+      "created_by": "query",
+      "created_at": "query",
+      "updated_at": "query",
+      "sort": "query",
+      "order": "query"
+    },
+    "body": false,
+    "output": "json",
+    "paginated": true,
+    "proposable": false,
+    "filters": {
+      "status": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "id": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in"
+        ],
+        "max": 4
+      },
+      "title": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "is",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "start_at": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in"
+        ],
+        "max": 4
+      },
+      "end_at": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in"
+        ],
+        "max": 4
+      },
+      "all_day": {
+        "kind": "boolean",
+        "operators": [
+          "eq",
+          "neq"
+        ],
+        "max": 4
+      },
+      "location": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "is",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "ical_uid": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "is",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "booked_at": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in"
+        ],
+        "max": 4
+      },
+      "created_by": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in"
+        ],
+        "max": 4
+      },
+      "created_at": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in"
+        ],
+        "max": 4
+      },
+      "updated_at": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in"
+        ],
+        "max": 4
+      }
+    }
+  },
   'companies.aggregate': {
     "namespace": "companies",
     "method": "aggregate",

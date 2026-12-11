@@ -24,6 +24,8 @@ const behind = (index: string, shape: string, need: string, remedy: string) =>
 /** The only indexes with this column are partial, and a bare eq does not imply their WHERE clause. */
 const partial = (index: string, shape: string, where: string) =>
   `only the partial index ${index} ${shape} WHERE ${where} has this column, and a bare eq does not imply that condition, so eq reads the organisation's live rows; the D12 remedy is a (column, id) index`
+const MEETINGS =
+  "no index constrains this column (D12): eq reads the organisation's meetings, some tens of thousands after a long calendar backfill; start_at and booked_at, the ranges a caller asks by, are indexed"
 const SMALL =
   'the table holds a handful of rows per workspace (D12) and no index constrains this column: eq reads them all'
 // [[CORE188]] D5: action_executions is read through `operation IN (the readable operations)`, so the planner searches idx_action_executions_operation (operation, id) once
@@ -158,6 +160,14 @@ export const STATED_FILTER_COSTS: readonly StatedFilterCost[] = [
   { list: 'messages', filter: 'retracted_at', reason: MAIL },
   { list: 'messages', filter: 'created_by', reason: MAIL },
   { list: 'messages', filter: 'created_at', reason: MAIL },
+  { list: 'calendar_events', filter: 'title', reason: MEETINGS },
+  { list: 'calendar_events', filter: 'end_at', reason: MEETINGS },
+  { list: 'calendar_events', filter: 'all_day', reason: MEETINGS },
+  { list: 'calendar_events', filter: 'status', reason: MEETINGS },
+  { list: 'calendar_events', filter: 'location', reason: MEETINGS },
+  { list: 'calendar_events', filter: 'created_by', reason: MEETINGS },
+  { list: 'calendar_events', filter: 'created_at', reason: MEETINGS },
+  { list: 'calendar_events', filter: 'updated_at', reason: MEETINGS },
   { list: 'interactions', filter: 'kind', reason: MAIL },
   { list: 'interactions', filter: 'channel', reason: MAIL },
   { list: 'interactions', filter: 'direction', reason: MAIL },

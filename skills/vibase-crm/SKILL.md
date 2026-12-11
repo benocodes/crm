@@ -54,6 +54,26 @@ Summing across currencies is refused; group by `currency` or filter to one. List
 `--all` follows it. Order with `--sort <field> --order asc|desc`; `__c` fields sort too. `schema get` marks each filter and
 sort `indexed`: on a large list, narrow and order by indexed ones, since the others read every row.
 
+## Meetings
+
+`calendar_events` holds the meetings on the connected calendars: `start_at`, `end_at`, `status` (`confirmed`, `tentative`,
+`cancelled`), `booked_at` (when it was booked) and `attendees`, by identity. You read them (`calendar_events:read`);
+nothing creates or edits them through Vibase, and a meeting that already happened with no calendar behind it is still
+logged with `interactions create --kind meeting`.
+
+Has this contact booked a meeting since a time (say, since they filled in your form)? One call:
+
+```bash
+vibase calendar-events list --contact-id <contact_id> --booked-at gte.2026-12-01T09:00:00Z --status neq.cancelled
+```
+
+An empty `data` means no. Leave out `--status` to count cancelled ones too. Filter on `booked_at`, not `created_at`, which
+is when Vibase first heard of the meeting. Upcoming meetings: `--start-at gte.<now> --sort start_at --order asc`.
+
+To act when one is booked, subscribe a webhook to `calendar_event.created`
+(https://docs.vibase.ai/guides/webhooks.md) or poll `vibase events list --type calendar_event.created`. A reschedule or a
+cancellation is a `calendar_event.updated`: compare `before` and `after`.
+
 ## Acting within authority
 
 Your owner granted you `read`, `request_approval` or `write` per resource.

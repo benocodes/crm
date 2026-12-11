@@ -605,6 +605,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/calendar-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List calendar_events
+         * @description Meetings on the connected calendars: when each starts and ends, whether it is confirmed, tentative or cancelled, when it was booked and who attends. To ask whether a contact has booked a meeting since a time, filter contact_id and booked_at (add status=neq.cancelled to leave out cancelled ones). Upcoming meetings: start_at=gte.<now> with sort=start_at and order=asc. Example: vibase calendar-events list --contact-id <id> --booked-at gte.2026-12-01T09:00:00Z
+         */
+        get: operations["calendar_events.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar-events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a calendar_event
+         * @description One meeting with its attendees (by identity) and the connections that report it. Example: vibase calendar-events get <id>
+         */
+        get: operations["calendar_events.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/associations": {
         parameters: {
             query?: never;
@@ -4091,6 +4131,184 @@ export interface operations {
                         /** Format: uuid */
                         created_by: string;
                         created_at: string;
+                        associations?: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            relation: "related_to";
+                            neighbour_type: string;
+                            /** Format: uuid */
+                            neighbour_id: string;
+                            /** Format: uuid */
+                            created_by: string;
+                            created_at: string;
+                        }[];
+                        associations_truncated?: boolean;
+                    };
+                };
+            };
+        };
+    };
+    "calendar_events.list": {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor: pass the next_cursor of the previous page back unchanged. With sort it must come from a page with the same sort and order; without sort it is the id of the last record. */
+                after?: string;
+                limit?: number;
+                /** @description Filter by status (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: status=ilike.*acme*. A range is two conditions: status=gte.a&status=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send status=eq.<value> for a literal. */
+                status?: string | string[];
+                identity_id?: string;
+                contact_id?: string;
+                connection_id?: string;
+                /** @description Filter by id (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send id=eq.<value> for a literal. */
+                id?: string | string[];
+                /** @description Filter by title (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: title=ilike.*acme*. A range is two conditions: title=gte.a&title=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send title=eq.<value> for a literal. */
+                title?: string | string[];
+                /** @description Filter by start_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: start_at=gte.2026-11-01. A range is two conditions: start_at=gte.2026-11-01&start_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send start_at=eq.<value> for a literal. */
+                start_at?: string | string[];
+                /** @description Filter by end_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: end_at=gte.2026-11-01. A range is two conditions: end_at=gte.2026-11-01&end_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send end_at=eq.<value> for a literal. */
+                end_at?: string | string[];
+                /** @description Filter by all_day (boolean). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq. Example: all_day=eq.true. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send all_day=eq.<value> for a literal. */
+                all_day?: string | string[];
+                /** @description Filter by location (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: location=ilike.*acme*. A range is two conditions: location=gte.a&location=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send location=eq.<value> for a literal. */
+                location?: string | string[];
+                /** @description Filter by ical_uid (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: ical_uid=ilike.*acme*. A range is two conditions: ical_uid=gte.a&ical_uid=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send ical_uid=eq.<value> for a literal. */
+                ical_uid?: string | string[];
+                /** @description Filter by booked_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: booked_at=gte.2026-11-01. A range is two conditions: booked_at=gte.2026-11-01&booked_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send booked_at=eq.<value> for a literal. */
+                booked_at?: string | string[];
+                /** @description Filter by created_by (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: created_by=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send created_by=eq.<value> for a literal. */
+                created_by?: string | string[];
+                /** @description Filter by created_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: created_at=gte.2026-11-01. A range is two conditions: created_at=gte.2026-11-01&created_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send created_at=eq.<value> for a literal. */
+                created_at?: string | string[];
+                /** @description Filter by updated_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: updated_at=gte.2026-11-01. A range is two conditions: updated_at=gte.2026-11-01&updated_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send updated_at=eq.<value> for a literal. */
+                updated_at?: string | string[];
+                /** @description Sort by id or created_at or updated_at or start_at or booked_at. Stored columns need only this list's read scope; derived fields need the scopes that show them. null sorts as the lowest value: first in asc, last in desc. Ties break on id in the same direction. Newest first: sort=created_at&order=desc; for mail use sort=occurred_at&order=desc. Without sort the list is in ascending id order with UUID cursors. Paging is by keyset, not a snapshot: values can rise between pages (or fall), so a record may repeat in asc or be missed in desc. In descending mail date order, newly arrived mail ahead of the cursor is not seen; backfilled older mail behind it is. A complete walk uses the default order. An incremental walk also uses the default ascending id order. Mail created_at uses a temporary sort over the workspace's rows; id is indexed and follows capture order. */
+                sort?: "id" | "created_at" | "updated_at" | "start_at" | "booked_at";
+                /** @description Sort direction: asc (default) or desc. Needs sort. */
+                order?: "asc" | "desc";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            title: string | null;
+                            /** @description When it starts (UTC). An all-day event starts at 00:00 of its first day. */
+                            start_at: string;
+                            /** @description When it ends (UTC). An all-day event ends at 00:00 of the day after its last. */
+                            end_at: string;
+                            all_day: boolean;
+                            /**
+                             * @description A cancelled meeting stays, marked cancelled.
+                             * @enum {string}
+                             */
+                            status: "confirmed" | "tentative" | "cancelled";
+                            /** @description Where it is; often the video link. */
+                            location: string | null;
+                            /** @description The iCalendar UID, when the provider reports one. */
+                            ical_uid: string | null;
+                            /** @description When the meeting was booked or first put on a calendar. */
+                            booked_at: string;
+                            /** @description Who attends, by identity: the contact behind an attendee is the identity’s contact. */
+                            attendees: {
+                                /** Format: uuid */
+                                identity_id: string;
+                                /** @enum {string} */
+                                role: "organizer" | "attendee";
+                                /** @enum {string} */
+                                response: "needs_action" | "accepted" | "declined" | "tentative";
+                                name: string | null;
+                            }[];
+                            /** @description The connections that report the meeting, each with the id its provider uses for it. */
+                            sources: {
+                                /** Format: uuid */
+                                connection_id: string;
+                                external_id: string;
+                            }[];
+                            /** Format: uuid */
+                            created_by: string;
+                            /** @description When Vibase first heard of it; use booked_at for when it was booked. */
+                            created_at: string;
+                            updated_at: string;
+                        }[];
+                        /** @description Opaque cursor for the next page, or null at the end. Pass it back as after, with the same sort and order. */
+                        next_cursor: string | null;
+                    };
+                };
+            };
+        };
+    };
+    "calendar_events.get": {
+        parameters: {
+            query?: {
+                include?: "associations";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        title: string | null;
+                        /** @description When it starts (UTC). An all-day event starts at 00:00 of its first day. */
+                        start_at: string;
+                        /** @description When it ends (UTC). An all-day event ends at 00:00 of the day after its last. */
+                        end_at: string;
+                        all_day: boolean;
+                        /**
+                         * @description A cancelled meeting stays, marked cancelled.
+                         * @enum {string}
+                         */
+                        status: "confirmed" | "tentative" | "cancelled";
+                        /** @description Where it is; often the video link. */
+                        location: string | null;
+                        /** @description The iCalendar UID, when the provider reports one. */
+                        ical_uid: string | null;
+                        /** @description When the meeting was booked or first put on a calendar. */
+                        booked_at: string;
+                        /** @description Who attends, by identity: the contact behind an attendee is the identity’s contact. */
+                        attendees: {
+                            /** Format: uuid */
+                            identity_id: string;
+                            /** @enum {string} */
+                            role: "organizer" | "attendee";
+                            /** @enum {string} */
+                            response: "needs_action" | "accepted" | "declined" | "tentative";
+                            name: string | null;
+                        }[];
+                        /** @description The connections that report the meeting, each with the id its provider uses for it. */
+                        sources: {
+                            /** Format: uuid */
+                            connection_id: string;
+                            external_id: string;
+                        }[];
+                        /** Format: uuid */
+                        created_by: string;
+                        /** @description When Vibase first heard of it; use booked_at for when it was booked. */
+                        created_at: string;
+                        updated_at: string;
                         associations?: {
                             /** Format: uuid */
                             id: string;
@@ -7743,6 +7961,10 @@ export interface operations {
                                 links_removed: number;
                                 /** @description Action requests that no longer point at a removed record. */
                                 requests_detached: number;
+                                /** @description Meetings removed: only this mailbox reported them. */
+                                calendar_events_removed?: number;
+                                /** @description Meetings kept because another connection also reports them. */
+                                calendar_events_detached?: number;
                             } | null;
                             /**
                              * Format: uuid
@@ -7835,6 +8057,10 @@ export interface operations {
                             links_removed: number;
                             /** @description Action requests that no longer point at a removed record. */
                             requests_detached: number;
+                            /** @description Meetings removed: only this mailbox reported them. */
+                            calendar_events_removed?: number;
+                            /** @description Meetings kept because another connection also reports them. */
+                            calendar_events_detached?: number;
                         } | null;
                         /**
                          * Format: uuid
@@ -8733,6 +8959,10 @@ export interface operations {
                             links_removed: number;
                             /** @description Action requests that no longer point at a removed record. */
                             requests_detached: number;
+                            /** @description Meetings removed: only this mailbox reported them. */
+                            calendar_events_removed?: number;
+                            /** @description Meetings kept because another connection also reports them. */
+                            calendar_events_detached?: number;
                         } | null;
                         /**
                          * Format: uuid
@@ -9837,16 +10067,17 @@ export interface operations {
                         }[];
                         /** @description Complete numbers, compared whole by erasures.create. Nothing is listed. */
                         counts: {
-                            /** @description What will be erased, by record type: contacts, identities, threads (one per conversation, whole), interactions (logged), notes, tasks and each declared custom object, 0 when there is none. */
+                            /** @description What will be erased, by record type: contacts, identities, threads (one per conversation, whole), interactions (logged), calendar_events (meetings only between them and the team, whole), notes, tasks and each declared custom object, 0 when there is none. */
                             erase: {
                                 [key: string]: number;
                             };
-                            /** @description The kept records the person took part in or was linked to, by record type, each counted once: threads, interactions, deals, companies, notes, tasks, action_requests, action_executions and each declared custom object, 0 when there is none; any other type only when it has some. */
+                            /** @description The kept records the person took part in or was linked to, by record type, each counted once: threads, interactions, calendar_events (meetings with others, which lose the person), deals, companies, notes, tasks, action_requests, action_executions and each declared custom object, 0 when there is none; any other type only when it has some. */
                             keep: {
                                 [key: string]: number;
                             };
                             /** @description The rows naming the person that are removed from, or nulled in, what is kept. */
                             cleared: {
+                                /** @description Their entries on conversations and logged interactions, and their attendee rows on kept meetings. */
                                 participants: number;
                                 links: number;
                                 /** @description A block on their address is erased too, so their mail is captured again. */
@@ -10612,6 +10843,23 @@ export type WorkspaceOperations = {
     args: WithFilters<ArgsOf<MetaDocument.operations['blocked_senders.list']>, { 'kind': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'value': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'connection_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
     result: ResultOf<MetaDocument.operations['blocked_senders.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['blocked_senders.list'], 200>>
+    proposable: false
+    paginated: true
+  }
+  'calendar_events.get': {
+    namespace: 'calendarEvents'
+    method: 'get'
+    args: ArgsOf<ApiDocument.operations['calendar_events.get']>
+    result: ResultOf<ApiDocument.operations['calendar_events.get'], 200>
+    proposable: false
+    paginated: false
+  }
+  'calendar_events.list': {
+    namespace: 'calendarEvents'
+    method: 'list'
+    args: WithFilters<ArgsOf<ApiDocument.operations['calendar_events.list']>, { 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'title': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'start_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'end_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'all_day': ['boolean', 'eq' | 'neq']; 'location': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'ical_uid': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'booked_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    result: ResultOf<ApiDocument.operations['calendar_events.list'], 200>
+    item: ItemOf<ResultOf<ApiDocument.operations['calendar_events.list'], 200>>
     proposable: false
     paginated: true
   }

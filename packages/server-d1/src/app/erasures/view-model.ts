@@ -32,6 +32,7 @@ const TYPE_LABELS: Record<string, string> = {
   threads: 'Conversations',
   messages: 'Messages',
   interactions: 'Logged interactions',
+  calendar_events: 'Meetings',
   notes: 'Notes',
   tasks: 'Tasks',
   deals: 'Deals',

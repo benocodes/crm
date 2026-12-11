@@ -91,7 +91,9 @@ describe('the neighbour rules of deals (D14)', () => {
       ] as Array<[Ent, Ent]>) {
         const [status, code, message] = await refusal(x, y)
         expect([status, code]).toEqual([400, 'validation_error'])
-        expect(message).toBe('deals can only be linked to companies, contacts, notes, tags, tasks, threads')
+        expect(message).toBe(
+          'deals can only be linked to calendar_events, companies, contacts, notes, tags, tasks, threads',
+        )
       }
       expect(await a.edges(false)).toEqual([])
     },

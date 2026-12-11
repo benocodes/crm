@@ -65,6 +65,7 @@ const ERASE_TYPES = [
   'identities',
   'threads',
   'interactions',
+  'calendar_events',
   'notes',
   'tasks',
   'contracts__c',
@@ -74,6 +75,7 @@ const ERASE_TYPES = [
 const KEEP_TYPES = [
   'threads',
   'interactions',
+  'calendar_events',
   'deals',
   'companies',
   'notes',

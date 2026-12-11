@@ -1,8 +1,9 @@
 // [[CHN859]], [[CHN864]] ([[CHN857]] D5 to D9, D14 to D16): the purge engine. DESTRUCTIVE and irreversible: it deletes captured mail and its objects.
 // Its one caller is the shared job runner (`jobs/job-runner.ts`). Given a queued `connection_purges` record, `runPurge` removes, in bounded chunks, the
 // rows the mailbox (every connection row of the record's `provider` and `account_id`) alone brought, detaches what another mailbox or a form also
-// holds, and keeps every contact, identity and everything a person wrote. The R2 keys to delete go to `connection_purge_objects`; `runPurgeObjects`
-// then deletes them. Both assume ONE run of a purge at a time (the runner's lease).
+// holds, and keeps every contact, identity and everything a person wrote. Meetings follow the same rule ([[CORE980]] D17): one only the mailbox
+// reports goes, one another connection also reports loses that source and says so in a `calendar_event.updated` (D17a). The R2 keys to delete go to
+// `connection_purge_objects`; `runPurgeObjects` then deletes them. Both assume ONE run of a purge at a time (the runner's lease).
 //
 // One chunk is one unit: stage the ids, write the survivors (requests, links) with their events, delete in foreign-key order, scrub the removed
 // records' events, record their keys, tally `progress`, unstage, assert nothing is left staged. Every chunk reads what is left from the database, so a
@@ -32,8 +33,10 @@ import {
 } from '@vibase/storage'
 import { actionRequests } from '../action-requests/definition.js'
 import { associations } from '../associations/definition.js'
+import { fingerprint, unchanged } from '../erasures/guards.js'
 import type { ObjectStore } from '../objects/store.js'
 import { eventSetStatement } from '../outbox.js'
+import { calendarEvents } from '../resources/calendar-events.js'
 import {
   deleteRecordedObjects,
   type DeleteCheck,
@@ -47,6 +50,8 @@ import {
   unscrubbed,
   type ReadRecord,
 } from './captured-removal.js'
+import { afterOf, selectRecord, toRecord } from '../storage/crud.js'
+import { columnKindsOf } from '../storage/definition.js'
 import { internalEnv, type InternalEnv } from '../storage/internal.js'
 
 /**
@@ -55,11 +60,17 @@ import { internalEnv, type InternalEnv } from '../storage/internal.js'
  */
 export const PURGE_CHUNK_SIZE = 25
 
+/**
+ * The most meetings one chunk takes. A detached meeting's event carries its record as read, with up to 200 attendees and their names, as one
+ * parameter: ten of the largest stay under D1's 2 MB value limit.
+ */
+export const PURGE_CALENDAR_CHUNK_SIZE = 10
+
 /** The most `connection_purge_objects` rows one `runPurgeObjects` call takes. */
 export const PURGE_OBJECT_KEYS = 25
 
 /** Where the engine stopped: the phase the next chunk would work in, or `rows_done` when no row is left to remove or detach. */
-export type PurgePhase = 'messages' | 'threads' | 'rows_done'
+export type PurgePhase = 'messages' | 'threads' | 'calendar_events' | 'rows_done'
 
 /** The engine will not run; nothing was written. */
 export class PurgeRefused extends Error {
@@ -87,6 +98,8 @@ const TALLIES = [
   'events_scrubbed',
   'links_removed',
   'requests_detached',
+  'calendar_events_removed',
+  'calendar_events_detached',
 ] as const
 type Tally = Record<(typeof TALLIES)[number], number>
 
@@ -123,7 +136,10 @@ const idsOf = (rows: readonly { id: string }[]) => rows.map((r) => r.id)
 const unique = <T>(values: readonly T[]) => [...new Set(values)]
 
 /** The live associations with an endpoint among these records (D9). */
-const linksOn = (qc: QueryContext, endpoints: Readonly<Record<'threads' | 'interactions' | 'files', string[]>>) =>
+const linksOn = (
+  qc: QueryContext,
+  endpoints: Readonly<Partial<Record<'threads' | 'interactions' | 'files' | 'calendar_events', string[]>>>,
+) =>
   qc.db
     .selectFrom('associations')
     .select(fingerprinted(associations, qc))
@@ -159,7 +175,22 @@ interface Chunk {
   prefixes: string[]
   blobs: { key: string; sha256: string }[]
   eventCounts: readonly { resource_id: string; n: number }[]
+  /** The meetings of a calendar chunk; absent on the others, whose units it adds nothing to. */
+  calendar?: CalendarRemoval
   tally: Partial<Tally>
+}
+
+/** [[CORE980]] D17, D17a: what a calendar chunk takes. */
+interface CalendarRemoval {
+  /** The meetings only the mailbox reports: removed whole. */
+  events: string[]
+  attendees: string[]
+  /** The mailbox's source rows, of the meetings that go and of those that stay. */
+  sources: string[]
+  /** The meetings that stay, each as its event's `before` shows it. */
+  detached: Record<string, unknown>[]
+  /** What the chunk was judged by, and the `before` it carries, is as read. */
+  guards: Step[]
 }
 
 const emptyChunk = (): Chunk => ({
@@ -241,7 +272,12 @@ function guards(
         ),
       ]),
     )
-  const links = linksOn(qc, { threads: [...c.threads], interactions: [...c.interactions], files: [...c.files] }).where(
+  const links = linksOn(qc, {
+    threads: [...c.threads],
+    interactions: [...c.interactions],
+    files: [...c.files],
+    ...(c.calendar ? { calendar_events: c.calendar.events } : {}),
+  }).where(
     sql<SqlBool>`not (${memberOf(
       qc,
       'associations',
@@ -308,7 +344,7 @@ const progressUnchanged = (qc: QueryContext, purgeId: string, read: string) =>
 function chunkUnit(qc: QueryContext, env: InternalEnv, purgeId: string, purge: Row, c: Chunk) {
   const at = env.now.toISOString()
   const actorId = purge.created_by as string
-  const records = [...c.messages, ...c.threads, ...c.interactions, ...c.files]
+  const records = [...c.messages, ...c.threads, ...c.interactions, ...c.files, ...(c.calendar?.events ?? [])]
   const staged = unique([...records, ...c.attachments, ...c.participants, ...c.messageSources, ...c.threadSources])
   const removedRecords = new Set(records)
 
@@ -340,6 +376,7 @@ function chunkUnit(qc: QueryContext, env: InternalEnv, purgeId: string, purge: R
   })
   const linkEvents = c.links.map(({ record: r }) => ({ eventId: env.newId(), resourceId: r.id as string, before: r }))
   const linkIds = c.links.map((l) => l.record.id as string)
+  const meetings = c.calendar ? removeCalendar(qc, { at, actorId, newId: env.newId }, c.calendar) : undefined
   const recordKeys = (keys: readonly { key: string; sha256?: string }[], kind: 'message_prefix' | 'blob') =>
     qc.db
       .insertInto('connection_purge_objects')
@@ -348,6 +385,7 @@ function chunkUnit(qc: QueryContext, env: InternalEnv, purgeId: string, purge: R
       .onConflict((oc) => oc.columns(['purge_id', 'key']).doNothing())
   const steps: Step[] = [
     ...guards(qc, purgeId, c, records, tally.events_scrubbed!),
+    ...(c.calendar?.guards ?? []),
     progressUnchanged(qc, purgeId, purge.progress as string),
     step(
       qc.db
@@ -376,6 +414,7 @@ function chunkUnit(qc: QueryContext, env: InternalEnv, purgeId: string, purge: R
     ),
     // D7.
     ...removeCaptured(qc, c),
+    ...(meetings?.steps ?? []),
     // D12: the content of every event of a removed record, whatever its type.
     step(
       qc.db
@@ -406,12 +445,67 @@ function chunkUnit(qc: QueryContext, env: InternalEnv, purgeId: string, purge: R
     rows.map((r) => ({ id: r.eventId, type, resourceType, resourceId: r.resourceId }))
   return unit({
     steps,
-    events: [...detached.events, ...receipts('association.deleted', 'association', linkEvents)],
+    events: [
+      ...detached.events,
+      ...receipts('association.deleted', 'association', linkEvents),
+      ...(meetings?.events ?? []),
+    ],
     decode: () => undefined,
   })
 }
 
-// ---- the two kinds of chunk ---------------------------------------------------------------------------
+/**
+ * The deletes of a calendar chunk, children first, then D17a: each meeting that stays is stamped, so a sync planned before this is refused, and gets
+ * one `calendar_event.updated` whose `after` is rendered once the source is gone. Its earlier events are left as they are.
+ */
+function removeCalendar(
+  qc: QueryContext,
+  e: { at: string; actorId: string; newId: () => string },
+  c: CalendarRemoval,
+): { steps: Step[]; events: EventReceipt[] } {
+  const rows = c.detached.map((before) => ({ eventId: e.newId(), resourceId: before.id as string, before }))
+  const type = `${calendarEvents.eventName}.updated`
+  return {
+    steps: [
+      step(
+        qc.db.deleteFrom('calendar_event_attendees').where(memberOf(qc, 'calendar_event_attendees', 'id', c.attendees)),
+      ),
+      step(qc.db.deleteFrom('calendar_event_sources').where(memberOf(qc, 'calendar_event_sources', 'id', c.sources))),
+      step(qc.db.deleteFrom('calendar_events').where(memberOf(qc, 'calendar_events', 'id', c.events))),
+      step(
+        qc.db
+          .updateTable('calendar_events')
+          .set({ updated_at: e.at })
+          .where(
+            memberOf(
+              qc,
+              'calendar_events',
+              'id',
+              rows.map((r) => r.resourceId),
+            ),
+          ),
+      ),
+      step(
+        eventSetStatement(qc, {
+          at: e.at,
+          actorId: e.actorId,
+          type,
+          resourceType: calendarEvents.eventName,
+          after: afterOf(calendarEvents),
+          rows,
+        }),
+      ),
+    ],
+    events: rows.map((r) => ({
+      id: r.eventId,
+      type,
+      resourceType: calendarEvents.eventName,
+      resourceId: r.resourceId,
+    })),
+  }
+}
+
+// ---- the three kinds of chunk -------------------------------------------------------------------------
 
 /** D7 for messages: remove those whose every source is the mailbox's, detach the others from it. */
 function messageChunk(env: InternalEnv, purgeId: string, candidates: readonly string[]): PreparedOperation<void> {
@@ -697,6 +791,96 @@ function threadChunk(env: InternalEnv, purgeId: string, candidates: readonly str
   })
 }
 
+/**
+ * [[CORE980]] D17: the meetings the mailbox reports. One no other connection reports is removed with its attendees, sources and links; the others
+ * lose the mailbox's sources. `calendar_event_sources.connection_id` is never null.
+ */
+function calendarChunk(env: InternalEnv, purgeId: string, candidates: readonly string[]): PreparedOperation<void> {
+  const eventsOf = (qc: QueryContext) =>
+    qc.db.selectFrom('calendar_events').where(memberOf(qc, 'calendar_events', 'id', candidates))
+  const attendeesOf = (qc: QueryContext) =>
+    qc.db.selectFrom('calendar_event_attendees').where(memberOf(qc, 'calendar_event_attendees', 'event_id', candidates))
+  const sourcesOf = (qc: QueryContext) =>
+    qc.db.selectFrom('calendar_event_sources').where(memberOf(qc, 'calendar_event_sources', 'event_id', candidates))
+  // The guarded sets, each row as one text. Read and asserted by the same query.
+  const eventSet = (qc: QueryContext) =>
+    eventsOf(qc).select(fingerprint('calendar_events', Object.keys(columnKindsOf(calendarEvents))).as('fp'))
+  const attendeeSet = (qc: QueryContext) =>
+    attendeesOf(qc).select(
+      sql<string>`json_array("calendar_event_attendees"."id", "calendar_event_attendees"."event_id")`.as('fp'),
+    )
+  const sourceSet = (qc: QueryContext) =>
+    sourcesOf(qc).select(fingerprint('calendar_event_sources', ['id', 'event_id', 'connection_id']).as('fp'))
+  return defineOperation<void>({
+    name: 'purge.calendar_events',
+    mutates: true,
+    reads: (qc) => ({
+      purge: readMaybe(purgeRow(qc, purgeId)),
+      mailbox: readAll(mailbox(qc, purgeId)),
+      // The record has no derived field, so no caller's scopes shape it.
+      records: readAll(
+        selectRecord(calendarEvents, qc, {} as never, undefined, { derived: false }).where(
+          memberOf(qc, 'calendar_events', 'id', candidates),
+        ),
+      ),
+      attendees: readAll(attendeesOf(qc).select(['calendar_event_attendees.id', 'calendar_event_attendees.event_id'])),
+      sources: readAll(
+        sourcesOf(qc).select([
+          'calendar_event_sources.id',
+          'calendar_event_sources.event_id',
+          'calendar_event_sources.connection_id',
+        ]),
+      ),
+      eventSet: readAll(eventSet(qc)),
+      attendeeSet: readAll(attendeeSet(qc)),
+      sourceSet: readAll(sourceSet(qc)),
+      links: readAll(linksOn(qc, { calendar_events: [...candidates] })),
+      calendarEvents: readAll(unscrubbed(qc, candidates)),
+    }),
+    build: (found, qc) => {
+      const mine = ofMailbox(new Set(idsOf(rowsOf(found, 'mailbox'))))
+      const sources = rowsOf<{ id: string; event_id: string; connection_id: string }>(found, 'sources').map((s) => ({
+        ...s,
+        form_id: null,
+      }))
+      const of = (id: string) => sources.filter((s) => s.event_id === id)
+      // As for a thread: removed only on positive evidence, at least one source of the mailbox and none outside it.
+      const removed = new Set(candidates.filter((id) => of(id).length > 0 && of(id).every(mine)))
+      const detached = candidates.filter((id) => !removed.has(id) && of(id).some(mine))
+      const records = new Map(
+        rowsOf<Row>(found, 'records').map((row) => {
+          const record = toRecord(calendarEvents, row) as unknown as Record<string, unknown>
+          return [record.id as string, record]
+        }),
+      )
+      const text = (name: string) => rowsOf<{ fp: string }>(found, name)
+      return chunkUnit(qc, env, purgeId, found.maybe('purge')!, {
+        ...emptyChunk(),
+        calendar: {
+          events: [...removed],
+          attendees: idsOf(
+            rowsOf<{ id: string; event_id: string }>(found, 'attendees').filter((a) => removed.has(a.event_id)),
+          ),
+          sources: idsOf(sources.filter(mine)),
+          detached: detached.map((id) => records.get(id)!),
+          guards: [
+            unchanged(qc, eventSet(qc), text('eventSet')),
+            unchanged(qc, attendeeSet(qc), text('attendeeSet')),
+            unchanged(qc, sourceSet(qc), text('sourceSet')),
+          ],
+        },
+        links: readRecords(associations, found, 'links').filter(
+          ({ record: l }) =>
+            (l.a_type === 'calendar_events' && removed.has(l.a_id as string)) ||
+            (l.b_type === 'calendar_events' && removed.has(l.b_id as string)),
+        ),
+        eventCounts: rowsOf<{ resource_id: string; n: number }>(found, 'calendarEvents'),
+        tally: { calendar_events_removed: removed.size, calendar_events_detached: detached.length },
+      })
+    },
+  })
+}
+
 // ---- the engine ---------------------------------------------------------------------------------------
 
 /** What is left to do: P2, selection starts from the mailbox's source rows. Refuses (P1) from the same read. */
@@ -727,6 +911,13 @@ function next(purgeId: string, size: number): PreparedOperation<{ phase: PurgePh
           .where('thread_sources.connection_id', 'in', mailbox(qc, purgeId))
           .limit(size),
       ),
+      calendar_events: readAll(
+        qc.db
+          .selectFrom('calendar_event_sources')
+          .select('calendar_event_sources.event_id as id')
+          .where('calendar_event_sources.connection_id', 'in', mailbox(qc, purgeId))
+          .limit(size),
+      ),
     }),
     build: (found) => {
       const purge = found.maybe('purge')
@@ -739,7 +930,9 @@ function next(purgeId: string, size: number): PreparedOperation<{ phase: PurgePh
       const messages = unique(idsOf(rowsOf(found, 'messages')))
       if (messages.length > 0) return answer('messages', messages)
       const threads = unique(idsOf(rowsOf(found, 'threads')))
-      return threads.length > 0 ? answer('threads', threads) : answer('rows_done')
+      if (threads.length > 0) return answer('threads', threads)
+      const meetings = unique(idsOf(rowsOf(found, 'calendar_events'))).slice(0, PURGE_CALENDAR_CHUNK_SIZE)
+      return meetings.length > 0 ? answer('calendar_events', meetings) : answer('rows_done')
     },
   })
 }
@@ -758,7 +951,7 @@ export async function runPurge(
   for (let chunks = 0; ; chunks++) {
     const { phase, ids } = (await execute(binding, identity, next(purgeId, size))).value
     if (phase === 'rows_done' || chunks === options.maxChunks) return { phase }
-    const chunk = phase === 'messages' ? messageChunk : threadChunk
+    const chunk = { messages: messageChunk, threads: threadChunk, calendar_events: calendarChunk }[phase]
     await execute(binding, identity, chunk(internalEnv(options), purgeId, ids))
   }
 }
@@ -843,7 +1036,7 @@ export async function runPurgeObjects(
   purgeId: string,
   objects: ObjectStore,
   options: { maxKeys?: number; check: DeleteCheck },
-): Promise<{ phase: 'messages' | 'threads' | 'objects' | 'done' | 'lease_lost' }> {
+): Promise<{ phase: Exclude<PurgePhase, 'rows_done'> | 'objects' | 'done' | 'lease_lost' }> {
   const identity = { kind: 'internal', organizationId: binding.organizationId } as const
   // The same refusals as the rows: unknown purge, or a live connection of the account.
   const { phase } = (await execute(binding, identity, next(purgeId, 1))).value

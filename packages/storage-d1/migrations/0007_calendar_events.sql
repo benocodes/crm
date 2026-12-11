@@ -1,5 +1,5 @@
 -- [[CORE980]] D1 to D10: meetings on a calendar. One row per meeting for its whole life, its attendees as identities, and one source row per provider
--- that reports it. Written by `syncCalendarEvent` alone; nothing calls it yet ([[CHN981]]). Rows leave only through a connection purge or an erasure
+-- that reports it. Written by `syncCalendarEvent`; nothing calls it yet ([[CHN983]]). Rows leave only through a connection purge or an erasure
 -- ([[CORE982]]), so there is no `deleted_at`. No description or notes column: a provider body stays out of the database.
 
 CREATE TABLE calendar_events (
@@ -52,7 +52,7 @@ CREATE TABLE calendar_event_sources (
     CONSTRAINT calendar_event_sources_id_uuid CHECK (length(id) = 36 AND id NOT GLOB '*[^0-9a-f-]*' AND substr(id, 9, 1) = '-' AND substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND substr(id, 24, 1) = '-'),
   event_id TEXT NOT NULL,
   connection_id TEXT NOT NULL,
-  external_id TEXT NOT NULL CONSTRAINT calendar_event_sources_external_id_length CHECK (length(external_id) BETWEEN 1 AND 500),
+  external_id TEXT NOT NULL CONSTRAINT calendar_event_sources_external_id_length CHECK (length(external_id) BETWEEN 1 AND 1024),
   created_by TEXT NOT NULL REFERENCES principals (id),
   created_at TEXT NOT NULL CONSTRAINT calendar_event_sources_created_at_timestamp CHECK (coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at) = created_at, 0)),
   CONSTRAINT calendar_event_sources_event_fk FOREIGN KEY (event_id) REFERENCES calendar_events (id),

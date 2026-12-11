@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import { createVibaseRegistry } from '../operations.js'
 import { createApp } from '../rest/app.js'
 import { openD1Engine, type Engine } from '../test/engines.js'
@@ -40,6 +41,8 @@ const COUNTS = {
   events_scrubbed: 7,
   links_removed: 8,
   requests_detached: 9,
+  calendar_events_removed: 10,
+  calendar_events_detached: 11,
 }
 
 beforeEach(async () => {
@@ -132,6 +135,21 @@ describe('connection_purges read resource (D18)', () => {
     const get = await mcp('connection_purges_get', { id: purgeId })
     expect(get.structuredContent).toEqual(expected())
     noMachinery(get)
+  })
+
+  // [[CORE982]]: a purge that finished before meetings were counted has no such names stored, and still reads.
+  it('a record finished before meetings were counted reads without the two names', async () => {
+    const { calendar_events_removed: _r, calendar_events_detached: _d, ...old } = COUNTS
+    await e.d1!.prepare('update connection_purges set counts = ? where id = ?').bind(JSON.stringify(old), purgeId).run()
+    expect((await rest(`/meta/v1/connection-purges/${purgeId}`)).body.counts).toEqual(old)
+    expect((await mcp('connection_purges_get', { id: purgeId })).structuredContent.counts).toEqual(old)
+  })
+
+  it('describes the meetings counts in the record schema', () => {
+    const op = createVibaseRegistry().get('connection_purges.get') as any
+    const schema = JSON.stringify(z.toJSONSchema(op.response.schema))
+    expect(schema).toContain('Meetings removed: only this mailbox reported them.')
+    expect(schema).toContain('Meetings kept because another connection also reports them.')
   })
 
   it('a queued record reads with null counts and finished_at', async () => {

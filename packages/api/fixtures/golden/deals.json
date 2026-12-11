@@ -1200,7 +1200,7 @@
           "response": {
             "error": {
               "code": "validation_error",
-              "message": "deals can only be linked to companies, contacts, notes, tags, tasks, threads"
+              "message": "deals can only be linked to calendar_events, companies, contacts, notes, tags, tasks, threads"
             }
           },
           "events": []
@@ -1220,7 +1220,7 @@
           "response": {
             "error": {
               "code": "validation_error",
-              "message": "deals can only be linked to companies, contacts, notes, tags, tasks, threads"
+              "message": "deals can only be linked to calendar_events, companies, contacts, notes, tags, tasks, threads"
             }
           },
           "events": []

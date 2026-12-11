@@ -223,9 +223,9 @@ const REFUSED: Case[] = [
     /calendar_event_sources_external_id_length/,
   ],
   [
-    'an external_id of 501',
+    'an external_id of 1025',
     'calendar_event_sources',
-    () => source({ external_id: long(501) }),
+    () => source({ external_id: long(1025) }),
     /calendar_event_sources_external_id_length/,
   ],
   [
@@ -258,7 +258,7 @@ const ACCEPTED: [name: string, table: string, row: () => Record<string, unknown>
   ['response declined', 'calendar_event_attendees', () => attendee({ response: 'declined' })],
   ['response tentative', 'calendar_event_attendees', () => attendee({ response: 'tentative' })],
   ['a name of 500', 'calendar_event_attendees', () => attendee({ name: long(500) })],
-  ['an external_id of 500', 'calendar_event_sources', () => source({ external_id: long(500) })],
+  ['an external_id of 1024', 'calendar_event_sources', () => source({ external_id: long(1024) })],
 ]
 
 describe('the CHECKs, NOT NULLs and foreign keys', () => {

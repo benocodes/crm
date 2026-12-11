@@ -22,10 +22,12 @@ import { ApiError } from '../errors.js'
 import { eventSetStatement } from '../outbox.js'
 import { afterOf, receipt, resultStep, selectRecord, toRecord } from '../storage/crud.js'
 import { definePreparedResource, type PreparedEnv } from '../storage/definition.js'
+import { withColumnFilters } from '../storage/column-filters.js'
+import { withColumnSorts } from '../storage/sorts.js'
 import { parseInput } from './define.js'
 
-// [[CORE980]]: a meeting on a calendar, as a calendar provider reports it. `syncCalendarEvent` is its one writer; the definition below is the record
-// helper (projection and event payload) and is not registered: reading calendar events is [[CORE982]].
+// [[CORE980]]: a meeting on a calendar, as a calendar provider reports it. `syncCalendarEvent` writes it; agents read it ([[CORE982]]). Its rows leave
+// only through a connection purge (`connections/purge-engine.ts`) or an erasure (`erasures/engine.ts`).
 
 /** The closed vocabularies, held by the CHECKs of migration `0007` (D5, D6). */
 const STATUSES = ['confirmed', 'tentative', 'cancelled'] as const
@@ -36,7 +38,8 @@ const TITLE_MAX = 500
 const LOCATION_MAX = 1000
 const ICAL_UID_MAX = 1000
 const NAME_MAX = 500
-const EXTERNAL_ID_MAX = 500
+/** A Google event id reaches 1,024 characters ([[CHN983]], 983.22). */
+const EXTERNAL_ID_MAX = 1024
 /** D6: refused above this by the command; the database has no such bound. */
 const ATTENDEES_MAX = 200
 
@@ -49,34 +52,50 @@ const attendee = z.object({
 type Attendee = z.output<typeof attendee>
 
 /**
- * The record of a calendar event, as events carry it in `before` and `after` (D15) and as [[CORE982]]'s `get` must return it: `attendees` ordered by
- * role then identity id, `sources` in the order they attached.
+ * The record of a calendar event, as `get` and `list` answer it and as events carry it in `before` and `after` (D15): `attendees` ordered by role then
+ * identity id, `sources` in the order they attached.
  */
 const record = z.object({
   id: z.uuid(),
   title: z.string().nullable(),
-  start_at: z.string(),
-  end_at: z.string(),
+  start_at: z.string().describe('When it starts (UTC). An all-day event starts at 00:00 of its first day.'),
+  end_at: z.string().describe('When it ends (UTC). An all-day event ends at 00:00 of the day after its last.'),
   all_day: z.boolean(),
-  status: z.enum(STATUSES),
-  location: z.string().nullable(),
-  ical_uid: z.string().nullable(),
-  booked_at: z.string(),
-  attendees: z.array(attendee),
-  sources: z.array(z.object({ connection_id: z.uuid(), external_id: z.string() })),
+  status: z.enum(STATUSES).describe('A cancelled meeting stays, marked cancelled.'),
+  location: z.string().nullable().describe('Where it is; often the video link.'),
+  ical_uid: z.string().nullable().describe('The iCalendar UID, when the provider reports one.'),
+  booked_at: z.string().describe('When the meeting was booked or first put on a calendar.'),
+  attendees: z
+    .array(attendee)
+    .describe('Who attends, by identity: the contact behind an attendee is the identity’s contact.'),
+  sources: z
+    .array(z.object({ connection_id: z.uuid(), external_id: z.string() }))
+    .describe('The connections that report the meeting, each with the id its provider uses for it.'),
   created_by: z.uuid(),
-  created_at: z.string(),
+  created_at: z.string().describe('When Vibase first heard of it; use booked_at for when it was booked.'),
   updated_at: z.string(),
 })
 export type CalendarEventRecord = z.output<typeof record>
 
-export const calendarEvents = definePreparedResource({
+const lower = (v: unknown) => (v as string).toLowerCase()
+
+/**
+ * Read-only ([[CORE980]] D11, D14): list and get under `calendar_events:read`; no create, update, delete or proposal. `contact_id` follows the
+ * identities that are live now, as `interactions.contact_id` does (D12).
+ */
+const definition = definePreparedResource({
   surface: 'api',
   name: 'calendar_events',
   eventName: 'calendar_event',
   table: 'calendar_events',
+  associable: true,
   scopeResource: 'calendar_events',
-  operations: [],
+  d1Only: true,
+  operations: ['list', 'get'],
+  descriptions: {
+    list: 'Meetings on the connected calendars: when each starts and ends, whether it is confirmed, tentative or cancelled, when it was booked and who attends. To ask whether a contact has booked a meeting since a time, filter contact_id and booked_at (add status=neq.cancelled to leave out cancelled ones). Upcoming meetings: start_at=gte.<now> with sort=start_at and order=asc. Example: vibase calendar-events list --contact-id <id> --booked-at gte.2026-12-01T09:00:00Z',
+    get: 'One meeting with its attendees (by identity) and the connections that report it. Example: vibase calendar-events get <id>',
+  },
   record,
   embed: {
     attendees: {
@@ -92,7 +111,30 @@ export const calendarEvents = definePreparedResource({
       orderBy: ['created_at', 'id'],
     },
   },
+  filters: { status: { schema: z.enum(STATUSES) } },
+  customFilters: {
+    identity_id: {
+      schema: z.uuid(),
+      normalize: lower,
+      where: (_qc, value) =>
+        sql<boolean>`exists (select 1 from "calendar_event_attendees" as "a" where "a"."event_id" = "calendar_events"."id" and "a"."identity_id" = ${value as string})`,
+    },
+    contact_id: {
+      schema: z.uuid(),
+      normalize: lower,
+      where: (_qc, value) =>
+        sql<boolean>`exists (select 1 from "calendar_event_attendees" as "a" join "identities" as "i" on "i"."id" = "a"."identity_id" where "a"."event_id" = "calendar_events"."id" and "i"."contact_id" = ${value as string} and "i"."deleted_at" is null)`,
+    },
+    connection_id: {
+      schema: z.uuid(),
+      normalize: lower,
+      where: (_qc, value) =>
+        sql<boolean>`exists (select 1 from "calendar_event_sources" as "s" where "s"."event_id" = "calendar_events"."id" and "s"."connection_id" = ${value as string})`,
+    },
+  },
 })
+
+export const calendarEvents = withColumnFilters(withColumnSorts(definition, ['start_at', 'booked_at']))
 
 /** The stored form of an instant (UTC milliseconds), or null when it has none (an offset can push a year out of the four digits the CHECKs read). */
 function stored(value: string): string | null {

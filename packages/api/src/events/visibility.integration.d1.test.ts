@@ -81,6 +81,7 @@ const MATRIX: [resourceType: string, readScope: string | null, types: string[]][
   ['message', 'messages:read', ['message.created']],
   ['interaction', 'interactions:read', ['interaction.created']],
   ['file', 'files:read', ['file.created']],
+  ['calendar_event', 'calendar_events:read', ['calendar_event.created', 'calendar_event.updated']],
   ['agent', 'agents:read', ['agent.created', 'agent.updated']],
   ['connection', 'connections:read', ['connection.created', 'connection.updated']],
   ['form', 'forms:read', ['form.created', 'form.updated', 'form.deleted']],

@@ -336,6 +336,11 @@ export const ALLOW: AllowList = {
       reason:
         'applies custom schema to a live D1: sqlite_master and pragma_table_info introspection and group_concat duplicate probes, run on a D1 handle (see direct-d1)',
     },
+    'api/src/erasures/classify.ts': {
+      count: 3,
+      reason:
+        'json_each and json_extract finding the attendees of an identity inside a calendar event before or after, and the set of those identities, in the D1-only erasure (CORE980 D18a, CORE982); no dialect branch',
+    },
     'api/src/erasures/engine.ts': {
       count: 4,
       reason:

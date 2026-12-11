@@ -106,6 +106,15 @@ describe('sync creates and matches (D16)', () => {
     expect(await sourcesOf(row.id)).toEqual([[CAL, 'bk-1']])
   })
 
+  // [[CHN983]] (983.22): a Google event id reaches 1,024 characters.
+  it('takes an external_id of 1,024 characters and finds the event by it again', async () => {
+    const long = 'x'.repeat(1024)
+    const first = await sync(meeting({ external_id: long }))
+    expect(first.outcome).toBe('created')
+    expect((await sync(meeting({ external_id: long }), T2)).outcome).toBe('unchanged')
+    expect(await sourcesOf(first.event.id)).toEqual([[CAL, long]])
+  })
+
   it('creates an event with no attendee, no title and no location', async () => {
     const result = await sync(meeting({ title: null, location: null, attendees: [] }))
     expect(result.outcome).toBe('created')
@@ -379,7 +388,7 @@ describe('refusals write nothing (D6, D16)', () => {
     ['a location of 1001', { location: 'x'.repeat(1001) }],
     ['an ical_uid of 1001', { ical_uid: 'x'.repeat(1001) }],
     ['a name of 501', { attendees: [{ ...ann, name: 'x'.repeat(501) }] }],
-    ['an external_id of 501', { external_id: 'x'.repeat(501) }],
+    ['an external_id of 1025', { external_id: 'x'.repeat(1025) }],
     ['an empty external_id', { external_id: '' }],
     ['a start that is not a timestamp', { start_at: 'tomorrow' }],
     ['a start with no zone', { start_at: '2026-12-15T10:00:00' }],

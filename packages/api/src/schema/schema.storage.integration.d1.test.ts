@@ -359,6 +359,7 @@ describe('deals and pipelines ([[CORE130]] D18)', () => {
   it('deals are associable (CORE136, CORE130 D18); pipelines and stages are not', async () => {
     const doc = await getDoc()
     expect(doc.associations.associable).toEqual([
+      'calendar_events',
       'companies',
       'contacts',
       'deals',
