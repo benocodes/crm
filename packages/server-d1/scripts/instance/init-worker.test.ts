@@ -460,7 +460,7 @@ const REFUSALS: Refusal[] = [
   {
     name: 'D6: a live digest and no --schema',
     sim: () => ({ healthOver: liveDigest() }),
-    err: [new RegExp(sha256(DECLARED)), /projects__c/, /pass --schema <path>/],
+    err: [new RegExp(sha256(DECLARED)), /pass --schema <path>/],
   },
   {
     name: 'D6: a digest mismatch',

@@ -31,11 +31,8 @@ export interface SchemaFileRun {
   /** The file's extension fields of the built-ins ([[CORE561]]); `{}` when it has none. */
   extend: ExtendDeclarations
 }
-/** What a `/health` says of the attached file ([[CORE543]] P1, [[CORE561]] P2): `null` none, `{digest, objects, fields?}` a file, `{digest, error}` a file the Worker could not load. */
-export type LiveSchemaFile =
-  | null
-  | { digest: string; objects: string[]; fields?: string[] }
-  | { digest: string; error: string }
+/** What a `/health` says of the attached file ([[CORE543]] P1, [[1000]]): `null` none, `{digest}` a file, `{digest, error}` a file the Worker could not load. Names are never on `/health`; the run's own names come from the local file. */
+export type LiveSchemaFile = null | { digest: string } | { digest: string; error: string }
 
 export const sha256Hex = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
 
@@ -70,26 +67,13 @@ export const isFile = (run: SchemaFileRun | null): boolean =>
 /** The digest a run attaches: `null` when there is no file or it declares no objects and no extension fields (the Worker reports `null` for both, P1, P2). */
 export const runDigest = (run: SchemaFileRun | null): string | null => (run !== null && isFile(run) ? run.digest : null)
 
-/** `/health.schema` as the tooling reads it: no key (an older build) is none, an unreadable shape is none, an error marker is a file the Worker could not load (P1). */
+/** `/health.schema` as the tooling reads it: no key (an older build) is none, an unreadable shape is none, an error marker is a file the Worker could not load (P1). Any `objects`/`fields` an older build still sends are ignored. */
 export function liveSchemaFileOf(health: unknown): LiveSchemaFile {
   const e = (health as { schema?: unknown } | null | undefined)?.schema
   if (typeof e !== 'object' || e === null) return null
-  const { digest, objects, fields, error } = e as {
-    digest?: unknown
-    objects?: unknown
-    fields?: unknown
-    error?: unknown
-  }
+  const { digest, error } = e as { digest?: unknown; error?: unknown }
   if (typeof digest !== 'string') return null
-  if (typeof error === 'string') return { digest, error }
-  const strings = (v: unknown[]) => v.filter((o): o is string => typeof o === 'string')
-  if (Array.isArray(objects) || Array.isArray(fields))
-    return {
-      digest,
-      objects: Array.isArray(objects) ? strings(objects) : [],
-      ...(Array.isArray(fields) ? { fields: strings(fields) } : {}),
-    }
-  return null
+  return typeof error === 'string' ? { digest, error } : { digest }
 }
 
 const names = (objects: string[]): string =>
@@ -101,11 +85,7 @@ const holds = (objects: string[], fields: string[]): string =>
     ...(fields.length > 0 ? [`fields: ${fields.join(', ')}`] : []),
   ].join('; ')
 const liveText = (live: LiveSchemaFile): string =>
-  live === null
-    ? 'none'
-    : 'error' in live
-      ? `${live.digest} (invalid: ${live.error})`
-      : `${live.digest} (${holds(live.objects, live.fields ?? [])})`
+  live === null ? 'none' : 'error' in live ? `${live.digest} (invalid: ${live.error})` : live.digest
 const runText = (run: SchemaFileRun | null): string =>
   run === null
     ? 'none'
@@ -132,7 +112,7 @@ export function schemaFileGuard(
   const what =
     'error' in live
       ? `a schema file it could not load (digest ${live.digest})`
-      : `a schema file (digest ${live.digest}, ${holds(live.objects, live.fields ?? [])})`
+      : `a schema file (digest ${live.digest})`
   const drop = `a file with an empty define and no extend (${EMPTY_SCHEMA_FILE.trim()}) drops it on purpose`
   return mode === 'redeploy'
     ? `the live Worker carries ${what} and this run has none: it would be dropped. Pass --schema <path> to attach one, or put one in the instance folder as vibase.schema.json (${drop})`
