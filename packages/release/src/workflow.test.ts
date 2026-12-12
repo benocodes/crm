@@ -133,7 +133,7 @@ export function workflowProblems(src: string): string[] {
   return out
 }
 
-/** Every way `version.yml` departs from D19/D25: push to main only, changesets/action SHA-pinned with no publish input, exactly two write permissions, no secret but GITHUB_TOKEN. */
+/** Every way `version.yml` departs from D19/D25 and the 2026-12-10 ruling: run by hand only (workflow_dispatch), changesets/action SHA-pinned with no publish input, exactly three write permissions, then release.yml started on the Version Packages branch, no secret but GITHUB_TOKEN. */
 export function versionWorkflowProblems(src: string): string[] {
   const out: string[] = []
   const wf = parse(src) as {
@@ -142,19 +142,25 @@ export function versionWorkflowProblems(src: string): string[] {
     jobs?: Record<string, Job>
   }
   const on = wf.on ?? {}
-  if (JSON.stringify(on) !== JSON.stringify({ push: { branches: ['main'] } }))
-    out.push(`version.yml must trigger on push to main only, found ${JSON.stringify(on)}`)
+  if (
+    Object.keys(on).join() !== 'workflow_dispatch' ||
+    (on.workflow_dispatch != null && Object.keys(on.workflow_dispatch).length)
+  )
+    out.push(`version.yml must trigger on workflow_dispatch only (run by hand), found ${JSON.stringify(on)}`)
   const jobs = Object.values(wf.jobs ?? {})
   if (jobs.length !== 1) out.push(`version.yml has ${jobs.length} jobs, expected 1`)
   const perms = jobs[0]?.permissions ?? wf.permissions
   if (
     JSON.stringify(Object.entries(perms ?? {}).sort()) !==
     JSON.stringify([
+      ['actions', 'write'],
       ['contents', 'write'],
       ['pull-requests', 'write'],
     ])
   )
-    out.push(`permissions must be exactly contents: write and pull-requests: write, found ${JSON.stringify(perms)}`)
+    out.push(
+      `permissions must be exactly actions: write, contents: write and pull-requests: write, found ${JSON.stringify(perms)}`,
+    )
   const steps = jobs.flatMap((j) => j.steps ?? [])
   let cs = 0
   for (const s of steps) {
@@ -168,6 +174,17 @@ export function versionWorkflowProblems(src: string): string[] {
     } else if (!(m[1]!.startsWith('actions/') || m[1] === 'pnpm/action-setup')) out.push(`uses ${m[1]} is not allowed`)
   }
   if (cs !== 1) out.push(`expected exactly one changesets/action step, found ${cs}`)
+  // After the PR is opened or updated, release.yml runs on its branch: a failing release is found while the version number is still free.
+  const csAt = steps.findIndex((s) => s.uses?.startsWith('changesets/action@'))
+  const checkAt = steps.findIndex((s) =>
+    /gh workflow run release\.yml\b.*--ref changeset-release\/main/.test(s.run ?? ''),
+  )
+  if (checkAt < 0) out.push('version.yml does not start release.yml on changeset-release/main')
+  else {
+    if (checkAt < csAt) out.push('release.yml is started before the Version Packages pull request is updated')
+    if (!/hasChangesets\s*==\s*'true'/.test(steps[checkAt]!.if ?? ''))
+      out.push("the release check must run only when hasChangesets == 'true'")
+  }
   for (const line of src.split('\n'))
     if (/^\s*-?\s*uses:/.test(line) && !/#\s*v\d/.test(line)) out.push(`uses line has no tag comment: ${line.trim()}`)
   if (!steps.some((s) => /pnpm install --frozen-lockfile/.test(s.run ?? ''))) out.push('no frozen install step')
@@ -183,7 +200,7 @@ export function versionWorkflowProblems(src: string): string[] {
 }
 
 describe('version.yml (D19, D25, D24)', () => {
-  it('has the shape: push to main, changesets/action pinned with no publish, two write permissions, nothing published', () => {
+  it('has the shape: run by hand, changesets/action pinned with no publish, three write permissions, release.yml started on the PR branch, nothing published', () => {
     expect(versionWorkflowProblems(versionText())).toEqual([])
   })
   const mutateV = (name: string, f: (t: string) => string, expected: RegExp) =>
@@ -207,7 +224,27 @@ describe('version.yml (D19, D25, D24)', () => {
     (t) => t.replace(/changesets\/action@[0-9a-f]{40}/, 'changesets/action@v1'),
     /not pinned/,
   )
-  mutateV('a pull_request trigger', (t) => t.replace(/^on:\n/m, 'on:\n  pull_request:\n'), /push to main only/)
+  mutateV('a pull_request trigger', (t) => t.replace(/^on:\n/m, 'on:\n  pull_request:\n'), /workflow_dispatch only/)
+  mutateV(
+    'back on every push to main',
+    (t) => t.replace(/^on:\n/m, 'on:\n  push:\n    branches:\n      - main\n'),
+    /workflow_dispatch only/,
+  )
+  mutateV(
+    'the release check dropped',
+    (t) => t.replace(/gh workflow run release\.yml/, 'echo skipped'),
+    /does not start release\.yml/,
+  )
+  mutateV(
+    'the release check on main instead of the Version Packages branch',
+    (t) => t.replace(/--ref changeset-release\/main/, '--ref main'),
+    /does not start release\.yml on changeset-release/,
+  )
+  mutateV(
+    'the release check without its hasChangesets guard',
+    (t) => t.replace(/^ +if: steps\.changesets\.outputs\.hasChangesets == 'true'\n/m, ''),
+    /only when hasChangesets/,
+  )
   mutateV(
     'an extra permission',
     (t) => t.replace(/pull-requests: write/, 'pull-requests: write\n  id-token: write'),
