@@ -37,6 +37,7 @@ export const sections = [
       { label: 'OAuth clients for your apps', slug: 'guides/oauth-clients' },
       { label: 'Sign in from a browser app', slug: 'guides/browser-apps' },
       { label: 'Webhooks', slug: 'guides/webhooks' },
+      { label: 'Write an automation', slug: 'guides/write-an-automation' },
       { label: 'Website forms', slug: 'guides/forms' },
       { label: 'Google Calendar meetings', slug: 'guides/calendar' },
     ],

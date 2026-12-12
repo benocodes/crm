@@ -1,5 +1,5 @@
-// A fake vault for the Workflow tests: the routes the example calls, an in-memory request log, and switches for the failures the tests need.
-// It keeps what a real vault answers (a record per get, `{ data, next_cursor }` per list, `{ error: { code, message } }` per refusal).
+// A fake Vibase for the automation tests: the routes the examples call, an in-memory request log, and switches for the failures the tests need.
+// It keeps what a real Vibase answers (a record per get, `{ data, next_cursor }` per list, `{ error: { code, message } }` per refusal).
 export interface FakeInteraction {
   id: string
   kind: 'message' | 'reaction'
@@ -56,7 +56,7 @@ export class FakeVibase {
     this.connections = [{ id: IDS.connection, identity_id: IDS.mailboxIdentity, status: 'active' }]
   }
 
-  /** What `fetch` is given: it also reports the vault's `request_id` per created action request. */
+  /** What the client's `fetch` is: install it with `vi.stubGlobal('fetch', vibase.fetch)`. */
   fetch: typeof fetch = async (input, init) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
     const method = init?.method ?? 'GET'
@@ -90,7 +90,8 @@ export class FakeVibase {
     if (url.pathname === '/meta/v1/connections' && method === 'GET')
       return json(200, { data: this.connections, next_cursor: null })
     if (url.pathname === '/api/v1/action-requests' && method === 'GET') {
-      const interactionId = url.searchParams.get('interaction_id')
+      // The SDK sends a bare filter operand as `eq.<value>`.
+      const interactionId = url.searchParams.get('interaction_id')?.replace(/^eq\./, '') ?? null
       const data = this.actionRequests.filter((r) => interactionId === null || r.interaction_id === interactionId)
       return json(200, { data, next_cursor: null })
     }

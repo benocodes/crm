@@ -15,8 +15,8 @@ const TESTS = '**/{src,scripts}/**/*.test.{ts,tsx}'
 const UI_SUITES = '**/*.ui.test.tsx'
 // Not workspace tests: vendored sources, other worktrees (`.claude/worktrees/*`) and the knowledge repo. The root run starts at the repo root, so the globs reach them.
 // `@vibase/automation`'s suites import `cloudflare:*`, which Node cannot load: they run in the `automation` project below (and in the package's own config),
-// with the two specifiers aliased to the package's test stubs, so the shared projects leave them out (DX991).
-const AUTOMATION_SUITES = '**/packages/automation/**'
+// with the two specifiers aliased to the package's test stubs, so the shared projects leave them out (DX991). The example package (`packages/automation-example`, DX997) imports it, so it runs there too.
+const AUTOMATION_SUITES = '**/packages/automation{,-example}/**'
 const EXCLUDE = [...configDefaults.exclude, '**/dist/**', '**/vendor/**', '**/.claude/**', '**/knowledge/**']
 // Every package's Postgres setup is the same one: it reads `packages/db/.env.test.local` (written by `pnpm db:test:worktree`).
 const POSTGRES_SETUP = fileURLToPath(new URL('./packages/db/src/test-setup.ts', import.meta.url))
@@ -69,7 +69,7 @@ export const automationProject: TestProjectInlineConfiguration = {
     ...common,
     fileParallelism: true,
     name: 'automation',
-    include: ['**/packages/automation/src/**/*.test.ts'],
+    include: ['**/packages/automation/src/**/*.test.ts', '**/packages/automation-example/test/**/*.test.ts'],
     exclude: EXCLUDE,
   },
 }

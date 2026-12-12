@@ -1,0 +1,78 @@
+import { readFileSync } from 'node:fs'
+import { generateWorkspace } from '@vibase/sdk/generate'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import automation, { FollowUpStrategicDeal } from '../src/deal-stage.js'
+import { API_KEY, eventRecord, IDS, makeEnv, proposals, setup } from './kit.js'
+import { FakeWorkflow, signedRequest } from '../../automation/test/helpers.js'
+
+afterEach(() => vi.unstubAllGlobals())
+
+// DX997 group 3: the deal-stage automation is typed by `vibase gen types` output for a checked-in schema file (the types themselves are proven by `test/deal-stage.typecheck.ts`, in `pnpm typecheck`).
+const file = (path: string) => readFileSync(new URL(`../workspace/${path}`, import.meta.url), 'utf8')
+
+describe('the workspace fixture is what `vibase gen types` writes today', () => {
+  it('regenerating from vibase.schema.json reproduces both committed files byte for byte', async () => {
+    const generated = await generateWorkspace({
+      source: { schema: file('vibase.schema.json'), name: 'vibase.schema.json' },
+    })
+    for (const [name, text] of [
+      ['operations.ts', generated.operations],
+      ['types.ts', generated.types],
+    ] as const)
+      if (file(`generated/${name}`) !== text)
+        throw new Error(
+          `packages/automation-example/workspace/generated/${name} is out of date. Regenerate it from the repo root: ` +
+            'pnpm -C packages/sdk generate --schema packages/automation-example/workspace/vibase.schema.json --out packages/automation-example/workspace/generated',
+        )
+  }, 120_000)
+  it('the schema file declares the deal field the automation reads', () => {
+    const schema = JSON.parse(file('vibase.schema.json')) as { extend: { deals: { fields: Record<string, unknown> } } }
+    expect(Object.keys(schema.extend.deals.fields)).toContain('renewal_tier__c')
+  })
+})
+
+const stageChanged = (tier: string | null) =>
+  eventRecord({
+    type: 'deal.stage_changed',
+    resource_type: 'deal',
+    resource_id: IDS.interaction,
+    before: { id: IDS.interaction, name: 'Acme renewal', stage_id: 's1' },
+    after: {
+      id: IDS.interaction,
+      name: 'Acme renewal',
+      stage_id: 's2',
+      renewal_tier__c: tier,
+      account_owner__c: 'Dana',
+    },
+  })
+
+describe('the deal-stage automation', () => {
+  it('proposes one follow-up task naming the deal and the move, through one step, with the event id as its dedup key', async () => {
+    const event = stageChanged('strategic')
+    const { vibase, shim, run } = setup(FollowUpStrategicDeal, event)
+    await run()
+    expect(shim.names).toEqual(['propose-follow-up'])
+    expect(proposals(vibase)).toHaveLength(1)
+    expect(proposals(vibase)[0]!.body).toMatchObject({
+      operation: 'tasks.create',
+      arguments: { title: 'Follow up on Acme renewal', description: expect.stringContaining('from stage s1 to s2') },
+      dedup_key: event.id,
+    })
+    expect(vibase.authorizations()).toEqual(new Set([`Bearer ${API_KEY}`]))
+  })
+  it('`when` starts a run for a strategic renewal only, and a standard one starts none', async () => {
+    for (const [tier, runs] of [
+      ['strategic', 1],
+      ['standard', 0],
+      [null, 0],
+    ] as const) {
+      const { env, workflow } = makeEnv(new FakeWorkflow())
+      const response = await automation.fetch(
+        await signedRequest({ body: JSON.stringify(stageChanged(tier)) }),
+        env as never,
+      )
+      expect(response.status).toBe(200)
+      expect(workflow.creates).toHaveLength(runs)
+    }
+  })
+})

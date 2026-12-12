@@ -1,4 +1,4 @@
-// The build output ([[OPS210]] D2, [[OPS784]] P5): three npm tarballs, the Deploy button's template tarball and one SHA256SUMS in `dist`, from the staged directories. Nothing is published.
+// The build output ([[OPS210]] D2, [[OPS784]] P5): four npm tarballs, the Deploy button's template tarball and one SHA256SUMS in `dist`, from the staged directories. Nothing is published.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -23,6 +23,7 @@ export function packRelease(o: {
   clientDir: string
   serverDir: string
   sdkDir: string
+  automationDir: string
   dist: string
   version: string
   templateDir?: string
@@ -30,12 +31,13 @@ export function packRelease(o: {
   client: string
   server: string
   sdk: string
+  automation: string
   template?: string
   sums: string
 } {
   mkdirSync(o.dist, { recursive: true })
   for (const f of readdirSync(o.dist)) if (f.endsWith('.tgz') || f === 'SHA256SUMS') rmSync(join(o.dist, f))
-  for (const dir of [o.clientDir, o.serverDir, o.sdkDir])
+  for (const dir of [o.clientDir, o.serverDir, o.sdkDir, o.automationDir])
     execFileSync('npm', ['pack', '--pack-destination', o.dist, '--ignore-scripts', '--silent'], {
       cwd: dir,
       stdio: ['ignore', 'ignore', 'inherit'],
@@ -43,12 +45,14 @@ export function packRelease(o: {
   const client = join(o.dist, `vibase-cli-${o.version}.tgz`)
   const server = join(o.dist, `vibase-server-d1-${o.version}.tgz`)
   const sdk = join(o.dist, `vibase-sdk-${o.version}.tgz`)
-  for (const t of [client, server, sdk]) if (!existsSync(t)) throw new Error(`npm pack did not produce ${t}`)
+  const automation = join(o.dist, `vibase-automation-${o.version}.tgz`)
+  for (const t of [client, server, sdk, automation])
+    if (!existsSync(t)) throw new Error(`npm pack did not produce ${t}`)
   const template = o.templateDir ? packTemplate(o.templateDir, o.dist, o.version) : undefined
   const sums = join(o.dist, 'SHA256SUMS')
-  const all = template ? [client, server, sdk, template] : [client, server, sdk]
+  const all = template ? [client, server, sdk, automation, template] : [client, server, sdk, automation]
   writeFileSync(sums, all.map((t) => `${sha(t)}  ${t.slice(o.dist.length + 1)}`).join('\n') + '\n')
-  return { client, server, sdk, ...(template ? { template } : {}), sums }
+  return { client, server, sdk, automation, ...(template ? { template } : {}), sums }
 }
 
 /** Every disagreement between `SHA256SUMS` and the tarballs beside it: `<file> (mismatch|missing|extra)`; empty means the sums are right and complete. */

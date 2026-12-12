@@ -3,7 +3,7 @@ import { NonRetryableError } from 'cloudflare:workflows'
 import { API_KEY } from '../test/helpers.js'
 import { defineAutomation } from './index.js'
 
-// DX991 D6 group 5: `automation.client(env)` and the example's retry rule (`webhook-receiver-example/src/vibase.ts`).
+// DX991 D6 group 5: `automation.client(env)` and the retry rule of the webhook example it replaced (a 4xx ends the step, except 408, 409, 425 and 429).
 const automation = defineAutomation({ on: ['contact.created'], scopes: ['contacts:read'] })
 const env = {
   VIBASE_URL: 'https://api.acme.test',

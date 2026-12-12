@@ -2,7 +2,7 @@
   "$schema": "https://unpkg.com/@changesets/config@3.1.1/schema.json",
   "changelog": "@changesets/cli/changelog",
   "commit": false,
-  "fixed": [["@vibase/cli", "@vibase/server-d1", "@vibase/sdk"]],
+  "fixed": [["@vibase/cli", "@vibase/server-d1", "@vibase/sdk", "@vibase/automation"]],
   "linked": [],
   "access": "restricted",
   "baseBranch": "main",
@@ -11,6 +11,7 @@
     "@vibase/api",
     "@vibase/approvals-app",
     "@vibase/auth",
+    "@vibase/automation-example",
     "@vibase/browser-app-example",
     "@vibase/db",
     "@vibase/docs",
@@ -19,8 +20,7 @@
     "@vibase/storage",
     "@vibase/storage-d1",
     "@vibase/storage-postgres",
-    "@vibase/ui",
-    "@vibase/webhook-receiver-example"
+    "@vibase/ui"
   ],
   "privatePackages": { "version": true, "tag": false }
 }

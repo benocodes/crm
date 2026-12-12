@@ -5,7 +5,7 @@ description: Have your instance call your workflow engine when something happens
 
 A webhook is how your instance tells your own workflow engine that something happened. Vibase does not run automations: it delivers a signed event to a URL you choose, and your engine (a Cloudflare Workflow, n8n, Windmill, or any HTTP endpoint) does the work with its own agent credentials.
 
-A complete, copyable receiver for Cloudflare Workers lives in the repository at `packages/webhook-receiver-example`. It verifies the request, starts a Workflow, answers at once, and the Workflow reads the new email and proposes a reply for approval.
+To receive events in a Cloudflare Worker, write the receiver and the Workflow as one file on `@vibase/automation`: it verifies the request, starts a Workflow run per event, answers at once, and the Workflow reads the new email and proposes a reply for approval. [Write an automation](/guides/write-an-automation/) shows the file.
 
 ## Subscribe
 
@@ -54,7 +54,7 @@ const event = wh.verify(rawBody, {
 }) // throws when the signature or the timestamp is wrong
 ```
 
-In a Worker you can do the same with Web Crypto and no dependency: `packages/webhook-receiver-example/src/verify.ts` is about forty lines.
+In a Worker, `@vibase/automation` does this check with Web Crypto and no extra dependency, so an automation file never writes it.
 
 ## Answer fast, then work
 
@@ -109,7 +109,7 @@ Pass the response's `next_cursor` as `after` until it is `null`. `vibase events 
 | Who | Scopes |
 |---|---|
 | The subscribing agent | `webhooks:write`, `webhooks:read`, `events:read`, and the read scope of each subscribed type (`interactions:read` for `interaction.created`) |
-| The workflow's agent (the example) | `interactions:read`, `identities:read`, `messages:read`, `connections:read`, `action_requests:read`, and `messages:request_approval` to propose a reply (`messages:write` to send directly) |
+| The workflow's agent (the example) | `interactions:read`, `contacts:read`, `messages:read`, `connections:read`, `action_requests:read`, and `messages:request_approval` to propose a reply (`messages:write` to send directly) |
 
 The two can be the same agent or different ones. Keeping them apart means the key your workflow engine holds cannot change subscriptions.
 

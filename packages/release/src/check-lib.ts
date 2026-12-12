@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path'
 import { ReleaseRefusal } from './errors.js'
 import { verifySums } from './pack.js'
 
-export const CHECK_USAGE = 'usage: release:check [<cli tarball> <server tarball> <sdk tarball>]'
+export const CHECK_USAGE = 'usage: release:check [<cli tarball> <server tarball> <sdk tarball> <automation tarball>]'
 
 /** A wrong number of tarball arguments: the script prints the usage line and exits 2, before any work. */
 export class CheckUsageError extends ReleaseRefusal {}
@@ -14,29 +14,31 @@ export interface CheckTarballs {
   client: string
   server: string
   sdk: string
+  automation: string
 }
 
-/** Zero arguments: the three tarballs `release:build` wrote in `dist`; three: cli, server, sdk, in that order. Any other count is a usage error. */
+/** Zero arguments: the four tarballs `release:build` wrote in `dist`; four: cli, server, sdk, automation, in that order. Any other count is a usage error. */
 export function resolveCheckArgs(args: string[], dist: string, version: string): CheckTarballs {
   if (args.length === 0)
     return {
       client: join(dist, `vibase-cli-${version}.tgz`),
       server: join(dist, `vibase-server-d1-${version}.tgz`),
       sdk: join(dist, `vibase-sdk-${version}.tgz`),
+      automation: join(dist, `vibase-automation-${version}.tgz`),
     }
-  if (args.length === 3) return { client: args[0]!, server: args[1]!, sdk: args[2]! }
+  if (args.length === 4) return { client: args[0]!, server: args[1]!, sdk: args[2]!, automation: args[3]! }
   throw new CheckUsageError(CHECK_USAGE)
 }
 
-/** When the three tarballs sit beside a `SHA256SUMS` it must match them all (a hand-repacked copy elsewhere is not verified: `null`); returns the log line. */
+/** When the four tarballs sit beside a `SHA256SUMS` it must match them all (a hand-repacked copy elsewhere is not verified: `null`); returns the log line. */
 export function verifyBesideSums(t: CheckTarballs): string | null {
-  const dirs = new Set([t.client, t.server, t.sdk].map((f) => dirname(resolve(f))))
+  const dirs = new Set([t.client, t.server, t.sdk, t.automation].map((f) => dirname(resolve(f))))
   if (dirs.size !== 1) return null
   const dir = [...dirs][0]!
   if (!existsSync(join(dir, 'SHA256SUMS'))) return null
   const bad = verifySums(dir)
   if (bad.length > 0) throw new ReleaseRefusal(`SHA256SUMS does not match the tarballs: ${bad.join(', ')}`)
-  return 'SHA256SUMS ok: three tarballs (cli, server, sdk)'
+  return 'SHA256SUMS ok: four tarballs (cli, server, sdk, automation)'
 }
 
 /** The child environment of an npm install or an installed binary: the user's PATH and HOME, nothing the repo's pnpm run exported (npm_*, pnpm_*). */

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "define": {},
+  "extend": {
+    "deals": {
+      "fields": {
+        "renewal_tier__c": {
+          "kind": "enum",
+          "values": ["standard", "strategic"]
+        },
+        "account_owner__c": {
+          "kind": "text"
+        }
+      }
+    }
+  }
+}

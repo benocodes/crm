@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { EVENT_ID, FakeWorkflow, OTHER_SECRET, eventRecord, makeEnv, signedRequest } from '../test/helpers.js'
 import { defineAutomation } from './index.js'
 
-// DX991 D3, D5 groups 2-4: the receiver, `fetch`. Reference: the example's receiver and its tests
-// (`packages/webhook-receiver-example/{src/receiver.ts,scripts/receiver.test.ts}`): same bodies, same codes.
+// DX991 D3, D5 groups 2-4: the receiver, `fetch`. Reference: the receiver and the tests of the
+// webhook example it replaced: same bodies, same codes.
 const declare = (when?: (event: never) => boolean) =>
   defineAutomation({ on: ['contact.created'], scopes: ['contacts:read'], ...(when ? { when: when as never } : {}) })
 const NOW = () => Math.floor(Date.now() / 1000)
