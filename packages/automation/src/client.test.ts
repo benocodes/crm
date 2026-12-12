@@ -4,7 +4,7 @@ import { API_KEY } from '../test/helpers.js'
 import { defineAutomation } from './index.js'
 
 // DX991 D6 group 5: `automation.client(env)` and the retry rule of the webhook example it replaced (a 4xx ends the step, except 408, 409, 425 and 429).
-const automation = defineAutomation({ on: ['contact.created'], scopes: ['contacts:read'] })
+const automation = defineAutomation({ on: ['contact.created'], scopes: ['events:read', 'contacts:read'] })
 const env = {
   VIBASE_URL: 'https://api.acme.test',
   VIBASE_API_KEY: API_KEY,
@@ -84,7 +84,9 @@ describe('client: the retry rule (D6)', () => {
     expect(await failure(async () => all[Symbol.asyncIterator]().next())).toBeInstanceOf(NonRetryableError)
     answer(403)
     const proposed = await failure(() =>
-      automation.client(env).contacts.create.propose({ name: 'x' } as never, {} as never),
+      defineAutomation({ on: ['contact.created'], scopes: ['events:read', 'contacts:write'] })
+        .client(env)
+        .contacts.create.propose({ name: 'x' } as never, {} as never),
     )
     expect(proposed).toBeInstanceOf(NonRetryableError)
   })

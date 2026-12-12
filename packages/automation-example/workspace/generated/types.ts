@@ -13408,6 +13408,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['action_executions.get']>
     result: ResultOf<ApiDocument.operations['action_executions.get'], 200>
     proposable: false
+    scope: null
     paginated: false
   }
   'action_executions.list': {
@@ -13417,6 +13418,7 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['action_executions.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['action_executions.list'], 200>>
     proposable: false
+    scope: null
     paginated: true
   }
   'action_requests.approve': {
@@ -13425,6 +13427,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['action_requests.approve']>
     result: ResultOf<ApiDocument.operations['action_requests.approve'], 200>
     proposable: false
+    scope: null
     paginated: false
   }
   'action_requests.create': {
@@ -13433,6 +13436,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['action_requests.create']>
     result: ResultOf<ApiDocument.operations['action_requests.create'], 201>
     proposable: false
+    scope: null
     paginated: false
   }
   'action_requests.get': {
@@ -13441,6 +13445,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['action_requests.get']>
     result: ResultOf<ApiDocument.operations['action_requests.get'], 200>
     proposable: false
+    scope: 'action_requests:read'
     paginated: false
   }
   'action_requests.list': {
@@ -13450,6 +13455,7 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['action_requests.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['action_requests.list'], 200>>
     proposable: false
+    scope: 'action_requests:read'
     paginated: true
   }
   'action_requests.reject': {
@@ -13458,6 +13464,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['action_requests.reject']>
     result: ResultOf<ApiDocument.operations['action_requests.reject'], 200>
     proposable: false
+    scope: null
     paginated: false
   }
   'action_requests.withdraw': {
@@ -13466,6 +13473,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['action_requests.withdraw']>
     result: ResultOf<ApiDocument.operations['action_requests.withdraw'], 200>
     proposable: false
+    scope: null
     paginated: false
   }
   'agents.create': {
@@ -13474,6 +13482,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['agents.create']>
     result: ResultOf<MetaDocument.operations['agents.create'], 201>
     proposable: false
+    scope: 'agents:write'
     paginated: false
   }
   'agents.get': {
@@ -13482,6 +13491,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['agents.get']>
     result: ResultOf<MetaDocument.operations['agents.get'], 200>
     proposable: false
+    scope: 'agents:read'
     paginated: false
   }
   'agents.list': {
@@ -13491,6 +13501,7 @@ export type WorkspaceOperations = {
     result: ResultOf<MetaDocument.operations['agents.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['agents.list'], 200>>
     proposable: false
+    scope: 'agents:read'
     paginated: true
   }
   'agents.update': {
@@ -13499,6 +13510,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['agents.update']>
     result: ResultOf<MetaDocument.operations['agents.update'], 200>
     proposable: false
+    scope: 'agents:write'
     paginated: false
   }
   'api_keys.create': {
@@ -13507,6 +13519,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['api_keys.create']>
     result: ResultOf<MetaDocument.operations['api_keys.create'], 201>
     proposable: false
+    scope: 'agents:write'
     paginated: false
   }
   'api_keys.get': {
@@ -13515,6 +13528,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['api_keys.get']>
     result: ResultOf<MetaDocument.operations['api_keys.get'], 200>
     proposable: false
+    scope: 'agents:read'
     paginated: false
   }
   'api_keys.list': {
@@ -13524,6 +13538,7 @@ export type WorkspaceOperations = {
     result: ResultOf<MetaDocument.operations['api_keys.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['api_keys.list'], 200>>
     proposable: false
+    scope: 'agents:read'
     paginated: true
   }
   'api_keys.revoke': {
@@ -13532,6 +13547,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['api_keys.revoke']>
     result: ResultOf<MetaDocument.operations['api_keys.revoke'], 200>
     proposable: false
+    scope: 'agents:write'
     paginated: false
   }
   'associations.create': {
@@ -13540,6 +13556,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['associations.create']>
     result: ResultOf<ApiDocument.operations['associations.create'], 201>
     proposable: true
+    scope: 'associations:write'
     paginated: false
   }
   'associations.delete': {
@@ -13548,6 +13565,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['associations.delete']>
     result: undefined
     proposable: true
+    scope: 'associations:write'
     paginated: false
   }
   'associations.get': {
@@ -13556,6 +13574,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['associations.get']>
     result: ResultOf<ApiDocument.operations['associations.get'], 200>
     proposable: false
+    scope: 'associations:read'
     paginated: false
   }
   'associations.list': {
@@ -13565,6 +13584,7 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['associations.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['associations.list'], 200>>
     proposable: false
+    scope: 'associations:read'
     paginated: true
   }
   'audit.list': {
@@ -13574,6 +13594,7 @@ export type WorkspaceOperations = {
     result: ResultOf<MetaDocument.operations['audit.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['audit.list'], 200>>
     proposable: false
+    scope: 'audit:read'
     paginated: true
   }
   'blocked_senders.create': {
@@ -13582,6 +13603,8 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['blocked_senders.create']>
     result: ResultOf<MetaDocument.operations['blocked_senders.create'], 201>
     proposable: false
+    scope: 'blocked_senders:write'
+    also_scope: 'connections:write'
     paginated: false
   }
   'blocked_senders.delete': {
@@ -13590,6 +13613,8 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['blocked_senders.delete']>
     result: undefined
     proposable: false
+    scope: 'blocked_senders:write'
+    also_scope: 'connections:write'
     paginated: false
   }
   'blocked_senders.get': {
@@ -13598,6 +13623,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['blocked_senders.get']>
     result: ResultOf<MetaDocument.operations['blocked_senders.get'], 200>
     proposable: false
+    scope: 'blocked_senders:read'
     paginated: false
   }
   'blocked_senders.list': {
@@ -13607,6 +13633,7 @@ export type WorkspaceOperations = {
     result: ResultOf<MetaDocument.operations['blocked_senders.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['blocked_senders.list'], 200>>
     proposable: false
+    scope: 'blocked_senders:read'
     paginated: true
   }
   'calendar_events.get': {
@@ -13615,6 +13642,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['calendar_events.get']>
     result: ResultOf<ApiDocument.operations['calendar_events.get'], 200>
     proposable: false
+    scope: 'calendar_events:read'
     paginated: false
   }
   'calendar_events.list': {
@@ -13624,6 +13652,7 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['calendar_events.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['calendar_events.list'], 200>>
     proposable: false
+    scope: 'calendar_events:read'
     paginated: true
   }
   'companies.aggregate': {
@@ -13633,6 +13662,7 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['companies.aggregate'], 200>
     aggregate: { fields: { sum: never; avg: never; min: 'name' | 'domain' | 'created_at' | 'updated_at'; max: 'name' | 'domain' | 'created_at' | 'updated_at'; group_by: 'name' | 'domain' | 'owner_id' | 'created_by' }; kinds: { 'name': 'text'; 'domain': 'text'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'owner_id': 'uuid'; 'created_by': 'uuid' }; money: {  } }
     proposable: false
+    scope: 'companies:read'
     paginated: false
   }
   'companies.create': {
@@ -13641,6 +13671,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['companies.create']>
     result: ResultOf<ApiDocument.operations['companies.create'], 201>
     proposable: true
+    scope: 'companies:write'
     paginated: false
   }
   'companies.delete': {
@@ -13649,6 +13680,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['companies.delete']>
     result: undefined
     proposable: true
+    scope: 'companies:write'
     paginated: false
   }
   'companies.get': {
@@ -13657,6 +13689,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['companies.get']>
     result: ResultOf<ApiDocument.operations['companies.get'], 200>
     proposable: false
+    scope: 'companies:read'
     paginated: false
   }
   'companies.list': {
@@ -13666,6 +13699,7 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['companies.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['companies.list'], 200>>
     proposable: false
+    scope: 'companies:read'
     paginated: true
   }
   'companies.property_keys': {
@@ -13674,6 +13708,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['companies.property_keys']>
     result: ResultOf<ApiDocument.operations['companies.property_keys'], 200>
     proposable: false
+    scope: 'companies:read'
     paginated: false
   }
   'companies.update': {
@@ -13682,6 +13717,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['companies.update']>
     result: ResultOf<ApiDocument.operations['companies.update'], 200>
     proposable: true
+    scope: 'companies:write'
     paginated: false
   }
   'connection_purges.get': {
@@ -13690,6 +13726,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['connection_purges.get']>
     result: ResultOf<MetaDocument.operations['connection_purges.get'], 200>
     proposable: false
+    scope: 'connections:read'
     paginated: false
   }
   'connection_purges.list': {
@@ -13699,6 +13736,7 @@ export type WorkspaceOperations = {
     result: ResultOf<MetaDocument.operations['connection_purges.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['connection_purges.list'], 200>>
     proposable: false
+    scope: 'connections:read'
     paginated: true
   }
   'connections.authorize': {
@@ -13707,6 +13745,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['connections.authorize']>
     result: ResultOf<MetaDocument.operations['connections.authorize'], 200>
     proposable: false
+    scope: 'connections:write'
     paginated: false
   }
   'connections.delete': {
@@ -13715,6 +13754,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['connections.delete']>
     result: undefined
     proposable: false
+    scope: 'connections:write'
     paginated: false
   }
   'connections.get': {
@@ -13723,6 +13763,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['connections.get']>
     result: ResultOf<MetaDocument.operations['connections.get'], 200>
     proposable: false
+    scope: 'connections:read'
     paginated: false
   }
   'connections.list': {
@@ -13732,6 +13773,7 @@ export type WorkspaceOperations = {
     result: ResultOf<MetaDocument.operations['connections.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['connections.list'], 200>>
     proposable: false
+    scope: 'connections:read'
     paginated: true
   }
   'connections.purge': {
@@ -13740,6 +13782,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['connections.purge']>
     result: ResultOf<MetaDocument.operations['connections.purge'], 202>
     proposable: false
+    scope: 'connections:write'
     paginated: false
   }
   'connections.sync': {
@@ -13748,6 +13791,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['connections.sync']>
     result: ResultOf<MetaDocument.operations['connections.sync'], 202>
     proposable: false
+    scope: 'connections:write'
     paginated: false
   }
   'connections.update': {
@@ -13756,6 +13800,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['connections.update']>
     result: ResultOf<MetaDocument.operations['connections.update'], 200>
     proposable: false
+    scope: 'connections:write'
     paginated: false
   }
   'contacts.aggregate': {
@@ -13765,6 +13810,7 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['contacts.aggregate'], 200>
     aggregate: { fields: { sum: never; avg: never; min: 'name' | 'created_at' | 'updated_at'; max: 'name' | 'created_at' | 'updated_at'; group_by: 'name' | 'company_id' | 'owner_id' | 'merged_into_id' | 'created_by' | 'do_not_contact' }; kinds: { 'name': 'text'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'company_id': 'uuid'; 'owner_id': 'uuid'; 'merged_into_id': 'uuid'; 'created_by': 'uuid'; 'do_not_contact': 'boolean' }; money: {  } }
     proposable: false
+    scope: 'contacts:read'
     paginated: false
   }
   'contacts.create': {
@@ -13773,6 +13819,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['contacts.create']>
     result: ResultOf<ApiDocument.operations['contacts.create'], 201>
     proposable: true
+    scope: 'contacts:write'
     paginated: false
   }
   'contacts.delete': {
@@ -13781,6 +13828,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['contacts.delete']>
     result: undefined
     proposable: true
+    scope: 'contacts:write'
     paginated: false
   }
   'contacts.get': {
@@ -13789,6 +13837,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['contacts.get']>
     result: ResultOf<ApiDocument.operations['contacts.get'], 200>
     proposable: false
+    scope: 'contacts:read'
     paginated: false
   }
   'contacts.list': {
@@ -13798,6 +13847,7 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['contacts.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['contacts.list'], 200>>
     proposable: false
+    scope: 'contacts:read'
     paginated: true
   }
   'contacts.merge': {
@@ -13806,6 +13856,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['contacts.merge']>
     result: ResultOf<ApiDocument.operations['contacts.merge'], 200>
     proposable: true
+    scope: 'contacts:write'
     paginated: false
   }
   'contacts.property_keys': {
@@ -13814,6 +13865,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['contacts.property_keys']>
     result: ResultOf<ApiDocument.operations['contacts.property_keys'], 200>
     proposable: false
+    scope: 'contacts:read'
     paginated: false
   }
   'contacts.update': {
@@ -13822,6 +13874,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['contacts.update']>
     result: ResultOf<ApiDocument.operations['contacts.update'], 200>
     proposable: true
+    scope: 'contacts:write'
     paginated: false
   }
   'deals.aggregate': {
@@ -13831,6 +13884,7 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['deals.aggregate'], 200>
     aggregate: { fields: { sum: 'amount_minor'; avg: 'amount_minor'; min: 'name' | 'amount_minor' | 'currency' | 'expected_close_date' | 'closed_at' | 'created_at' | 'updated_at' | 'renewal_tier__c' | 'account_owner__c'; max: 'name' | 'amount_minor' | 'currency' | 'expected_close_date' | 'closed_at' | 'created_at' | 'updated_at' | 'renewal_tier__c' | 'account_owner__c'; group_by: 'name' | 'pipeline_id' | 'stage_id' | 'amount_minor' | 'currency' | 'expected_close_date' | 'owner_id' | 'company_id' | 'created_by' | 'renewal_tier__c' | 'account_owner__c' }; kinds: { 'amount_minor': 'integer'; 'name': 'text'; 'currency': 'text'; 'expected_close_date': 'text'; 'closed_at': 'timestamp'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'renewal_tier__c': 'text'; 'account_owner__c': 'text'; 'pipeline_id': 'uuid'; 'stage_id': 'uuid'; 'owner_id': 'uuid'; 'company_id': 'uuid'; 'created_by': 'uuid' }; money: { 'amount_minor': 'currency' } }
     proposable: false
+    scope: 'deals:read'
     paginated: false
   }
   'deals.create': {
@@ -13839,6 +13893,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['deals.create']>
     result: ResultOf<ApiDocument.operations['deals.create'], 201>
     proposable: true
+    scope: 'deals:write'
     paginated: false
   }
   'deals.delete': {
@@ -13847,6 +13902,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['deals.delete']>
     result: undefined
     proposable: true
+    scope: 'deals:write'
     paginated: false
   }
   'deals.get': {
@@ -13855,6 +13911,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['deals.get']>
     result: ResultOf<ApiDocument.operations['deals.get'], 200>
     proposable: false
+    scope: 'deals:read'
     paginated: false
   }
   'deals.list': {
@@ -13864,6 +13921,7 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['deals.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['deals.list'], 200>>
     proposable: false
+    scope: 'deals:read'
     paginated: true
   }
   'deals.move_stage': {
@@ -13872,6 +13930,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['deals.move_stage']>
     result: ResultOf<ApiDocument.operations['deals.move_stage'], 200>
     proposable: true
+    scope: 'deals:write'
     paginated: false
   }
   'deals.property_keys': {
@@ -13880,6 +13939,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['deals.property_keys']>
     result: ResultOf<ApiDocument.operations['deals.property_keys'], 200>
     proposable: false
+    scope: 'deals:read'
     paginated: false
   }
   'deals.update': {
@@ -13888,6 +13948,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['deals.update']>
     result: ResultOf<ApiDocument.operations['deals.update'], 200>
     proposable: true
+    scope: 'deals:write'
     paginated: false
   }
   'erasures.create': {
@@ -13896,6 +13957,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['erasures.create']>
     result: ResultOf<MetaDocument.operations['erasures.create'], 202>
     proposable: false
+    scope: 'contacts:write'
     paginated: false
   }
   'erasures.get': {
@@ -13904,6 +13966,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['erasures.get']>
     result: ResultOf<MetaDocument.operations['erasures.get'], 200>
     proposable: false
+    scope: 'contacts:read'
     paginated: false
   }
   'erasures.list': {
@@ -13913,6 +13976,7 @@ export type WorkspaceOperations = {
     result: ResultOf<MetaDocument.operations['erasures.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['erasures.list'], 200>>
     proposable: false
+    scope: 'contacts:read'
     paginated: true
   }
   'erasures.preview': {
@@ -13921,6 +13985,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['erasures.preview']>
     result: ResultOf<MetaDocument.operations['erasures.preview'], 200>
     proposable: false
+    scope: 'contacts:write'
     paginated: false
   }
   'events.get': {
@@ -13929,6 +13994,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['events.get']>
     result: ResultOf<ApiDocument.operations['events.get'], 200>
     proposable: false
+    scope: 'events:read'
     paginated: false
   }
   'events.list': {
@@ -13938,6 +14004,7 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['events.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['events.list'], 200>>
     proposable: false
+    scope: 'events:read'
     paginated: true
   }
   'files.content': {
@@ -13946,6 +14013,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['files.content']>
     result: Response
     proposable: false
+    scope: 'files:read'
     paginated: false
   }
   'files.get': {
@@ -13954,6 +14022,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['files.get']>
     result: ResultOf<ApiDocument.operations['files.get'], 200>
     proposable: false
+    scope: 'files:read'
     paginated: false
   }
   'files.list': {
@@ -13963,6 +14032,7 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['files.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['files.list'], 200>>
     proposable: false
+    scope: 'files:read'
     paginated: true
   }
   'forms.create': {
@@ -13971,6 +14041,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['forms.create']>
     result: ResultOf<MetaDocument.operations['forms.create'], 201>
     proposable: false
+    scope: 'forms:write'
     paginated: false
   }
   'forms.delete': {
@@ -13979,6 +14050,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['forms.delete']>
     result: undefined
     proposable: false
+    scope: 'forms:write'
     paginated: false
   }
   'forms.get': {
@@ -13987,6 +14059,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['forms.get']>
     result: ResultOf<MetaDocument.operations['forms.get'], 200>
     proposable: false
+    scope: 'forms:read'
     paginated: false
   }
   'forms.list': {
@@ -13996,6 +14069,7 @@ export type WorkspaceOperations = {
     result: ResultOf<MetaDocument.operations['forms.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['forms.list'], 200>>
     proposable: false
+    scope: 'forms:read'
     paginated: true
   }
   'forms.update': {
@@ -14004,6 +14078,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['forms.update']>
     result: ResultOf<MetaDocument.operations['forms.update'], 200>
     proposable: false
+    scope: 'forms:write'
     paginated: false
   }
   'identities.create': {
@@ -14012,6 +14087,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['identities.create']>
     result: ResultOf<ApiDocument.operations['identities.create'], 201>
     proposable: true
+    scope: 'contacts:write'
     paginated: false
   }
   'identities.delete': {
@@ -14020,6 +14096,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['identities.delete']>
     result: undefined
     proposable: true
+    scope: 'contacts:write'
     paginated: false
   }
   'identities.get': {
@@ -14028,6 +14105,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['identities.get']>
     result: ResultOf<ApiDocument.operations['identities.get'], 200>
     proposable: false
+    scope: 'contacts:read'
     paginated: false
   }
   'identities.list': {
@@ -14037,6 +14115,7 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['identities.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['identities.list'], 200>>
     proposable: false
+    scope: 'contacts:read'
     paginated: true
   }
   'identities.resolve': {
@@ -14045,6 +14124,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['identities.resolve']>
     result: ResultOf<ApiDocument.operations['identities.resolve'], 200>
     proposable: true
+    scope: 'contacts:write'
     paginated: false
   }
   'identities.update': {
@@ -14053,6 +14133,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['identities.update']>
     result: ResultOf<ApiDocument.operations['identities.update'], 200>
     proposable: true
+    scope: 'contacts:write'
     paginated: false
   }
   'interactions.create': {
@@ -14061,6 +14142,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['interactions.create']>
     result: ResultOf<ApiDocument.operations['interactions.create'], 201>
     proposable: false
+    scope: 'interactions:write'
     paginated: false
   }
   'interactions.delete': {
@@ -14069,6 +14151,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['interactions.delete']>
     result: undefined
     proposable: false
+    scope: 'interactions:write'
     paginated: false
   }
   'interactions.get': {
@@ -14077,6 +14160,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['interactions.get']>
     result: ResultOf<ApiDocument.operations['interactions.get'], 200>
     proposable: false
+    scope: 'interactions:read'
     paginated: false
   }
   'interactions.list': {
@@ -14086,6 +14170,7 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['interactions.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['interactions.list'], 200>>
     proposable: false
+    scope: 'interactions:read'
     paginated: true
   }
   'interactions.update': {
@@ -14094,6 +14179,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['interactions.update']>
     result: ResultOf<ApiDocument.operations['interactions.update'], 200>
     proposable: false
+    scope: 'interactions:write'
     paginated: false
   }
   'invitations.create': {
@@ -14102,6 +14188,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['invitations.create']>
     result: ResultOf<MetaDocument.operations['invitations.create'], 201>
     proposable: false
+    scope: 'invitations:write'
     paginated: false
   }
   'invitations.list': {
@@ -14111,6 +14198,7 @@ export type WorkspaceOperations = {
     result: ResultOf<MetaDocument.operations['invitations.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['invitations.list'], 200>>
     proposable: false
+    scope: 'invitations:read'
     paginated: true
   }
   'invitations.revoke': {
@@ -14119,6 +14207,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['invitations.revoke']>
     result: ResultOf<MetaDocument.operations['invitations.revoke'], 200>
     proposable: false
+    scope: 'invitations:write'
     paginated: false
   }
   'me.get': {
@@ -14127,6 +14216,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['me.get']>
     result: ResultOf<MetaDocument.operations['me.get'], 200>
     proposable: false
+    scope: null
     paginated: false
   }
   'memberships.delete': {
@@ -14135,6 +14225,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['memberships.delete']>
     result: ResultOf<MetaDocument.operations['memberships.delete'], 200>
     proposable: false
+    scope: 'members:write'
     paginated: false
   }
   'memberships.get': {
@@ -14143,6 +14234,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['memberships.get']>
     result: ResultOf<MetaDocument.operations['memberships.get'], 200>
     proposable: false
+    scope: 'members:read'
     paginated: false
   }
   'memberships.list': {
@@ -14152,6 +14244,7 @@ export type WorkspaceOperations = {
     result: ResultOf<MetaDocument.operations['memberships.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['memberships.list'], 200>>
     proposable: false
+    scope: 'members:read'
     paginated: true
   }
   'memberships.update': {
@@ -14160,6 +14253,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['memberships.update']>
     result: ResultOf<MetaDocument.operations['memberships.update'], 200>
     proposable: false
+    scope: 'members:write'
     paginated: false
   }
   'messages.content': {
@@ -14168,6 +14262,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['messages.content']>
     result: ResultOf<ApiDocument.operations['messages.content'], 200>
     proposable: false
+    scope: 'messages:read'
     paginated: false
   }
   'messages.get': {
@@ -14176,6 +14271,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['messages.get']>
     result: ResultOf<ApiDocument.operations['messages.get'], 200>
     proposable: false
+    scope: 'messages:read_metadata'
     paginated: false
   }
   'messages.list': {
@@ -14185,6 +14281,7 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['messages.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['messages.list'], 200>>
     proposable: false
+    scope: 'messages:read_metadata'
     paginated: true
   }
   'messages.send': {
@@ -14193,6 +14290,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['messages.send']>
     result: ResultOf<ApiDocument.operations['messages.send'], 202>
     proposable: true
+    scope: 'messages:write'
     paginated: false
   }
   'notes.create': {
@@ -14201,6 +14299,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['notes.create']>
     result: ResultOf<ApiDocument.operations['notes.create'], 201>
     proposable: true
+    scope: 'notes:write'
     paginated: false
   }
   'notes.delete': {
@@ -14209,6 +14308,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['notes.delete']>
     result: undefined
     proposable: true
+    scope: 'notes:write'
     paginated: false
   }
   'notes.get': {
@@ -14217,6 +14317,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['notes.get']>
     result: ResultOf<ApiDocument.operations['notes.get'], 200>
     proposable: false
+    scope: 'notes:read'
     paginated: false
   }
   'notes.list': {
@@ -14226,6 +14327,7 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['notes.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['notes.list'], 200>>
     proposable: false
+    scope: 'notes:read'
     paginated: true
   }
   'notes.update': {
@@ -14234,6 +14336,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['notes.update']>
     result: ResultOf<ApiDocument.operations['notes.update'], 200>
     proposable: true
+    scope: 'notes:write'
     paginated: false
   }
   'oauth_clients.create': {
@@ -14242,6 +14345,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['oauth_clients.create']>
     result: ResultOf<MetaDocument.operations['oauth_clients.create'], 201>
     proposable: false
+    scope: 'oauth_clients:write'
     paginated: false
   }
   'oauth_clients.delete': {
@@ -14250,6 +14354,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['oauth_clients.delete']>
     result: undefined
     proposable: false
+    scope: 'oauth_clients:write'
     paginated: false
   }
   'oauth_clients.get': {
@@ -14258,6 +14363,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['oauth_clients.get']>
     result: ResultOf<MetaDocument.operations['oauth_clients.get'], 200>
     proposable: false
+    scope: 'oauth_clients:read'
     paginated: false
   }
   'oauth_clients.list': {
@@ -14266,6 +14372,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['oauth_clients.list']>
     result: ResultOf<MetaDocument.operations['oauth_clients.list'], 200>
     proposable: false
+    scope: 'oauth_clients:read'
     paginated: false
   }
   'oauth_clients.update': {
@@ -14274,6 +14381,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['oauth_clients.update']>
     result: ResultOf<MetaDocument.operations['oauth_clients.update'], 200>
     proposable: false
+    scope: 'oauth_clients:write'
     paginated: false
   }
   'pipeline_stages.create': {
@@ -14282,6 +14390,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['pipeline_stages.create']>
     result: ResultOf<MetaDocument.operations['pipeline_stages.create'], 201>
     proposable: true
+    scope: 'pipelines:write'
     paginated: false
   }
   'pipeline_stages.delete': {
@@ -14290,6 +14399,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['pipeline_stages.delete']>
     result: undefined
     proposable: true
+    scope: 'pipelines:write'
     paginated: false
   }
   'pipeline_stages.get': {
@@ -14298,6 +14408,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['pipeline_stages.get']>
     result: ResultOf<MetaDocument.operations['pipeline_stages.get'], 200>
     proposable: false
+    scope: 'pipelines:read'
     paginated: false
   }
   'pipeline_stages.list': {
@@ -14307,6 +14418,7 @@ export type WorkspaceOperations = {
     result: ResultOf<MetaDocument.operations['pipeline_stages.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['pipeline_stages.list'], 200>>
     proposable: false
+    scope: 'pipelines:read'
     paginated: true
   }
   'pipeline_stages.update': {
@@ -14315,6 +14427,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['pipeline_stages.update']>
     result: ResultOf<MetaDocument.operations['pipeline_stages.update'], 200>
     proposable: true
+    scope: 'pipelines:write'
     paginated: false
   }
   'pipelines.create': {
@@ -14323,6 +14436,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['pipelines.create']>
     result: ResultOf<MetaDocument.operations['pipelines.create'], 201>
     proposable: true
+    scope: 'pipelines:write'
     paginated: false
   }
   'pipelines.delete': {
@@ -14331,6 +14445,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['pipelines.delete']>
     result: undefined
     proposable: true
+    scope: 'pipelines:write'
     paginated: false
   }
   'pipelines.get': {
@@ -14339,6 +14454,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['pipelines.get']>
     result: ResultOf<MetaDocument.operations['pipelines.get'], 200>
     proposable: false
+    scope: 'pipelines:read'
     paginated: false
   }
   'pipelines.list': {
@@ -14348,6 +14464,7 @@ export type WorkspaceOperations = {
     result: ResultOf<MetaDocument.operations['pipelines.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['pipelines.list'], 200>>
     proposable: false
+    scope: 'pipelines:read'
     paginated: true
   }
   'pipelines.update': {
@@ -14356,6 +14473,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['pipelines.update']>
     result: ResultOf<MetaDocument.operations['pipelines.update'], 200>
     proposable: true
+    scope: 'pipelines:write'
     paginated: false
   }
   'schema.get': {
@@ -14364,6 +14482,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['schema.get']>
     result: ResultOf<MetaDocument.operations['schema.get'], 200>
     proposable: false
+    scope: 'schema:read'
     paginated: false
   }
   'tags.create': {
@@ -14372,6 +14491,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['tags.create']>
     result: ResultOf<ApiDocument.operations['tags.create'], 201>
     proposable: true
+    scope: 'tags:write'
     paginated: false
   }
   'tags.delete': {
@@ -14380,6 +14500,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['tags.delete']>
     result: undefined
     proposable: true
+    scope: 'tags:write'
     paginated: false
   }
   'tags.get': {
@@ -14388,6 +14509,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['tags.get']>
     result: ResultOf<ApiDocument.operations['tags.get'], 200>
     proposable: false
+    scope: 'tags:read'
     paginated: false
   }
   'tags.list': {
@@ -14397,6 +14519,7 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['tags.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['tags.list'], 200>>
     proposable: false
+    scope: 'tags:read'
     paginated: true
   }
   'tags.update': {
@@ -14405,6 +14528,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['tags.update']>
     result: ResultOf<ApiDocument.operations['tags.update'], 200>
     proposable: true
+    scope: 'tags:write'
     paginated: false
   }
   'tasks.aggregate': {
@@ -14414,6 +14538,7 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['tasks.aggregate'], 200>
     aggregate: { fields: { sum: never; avg: never; min: 'title' | 'description' | 'status' | 'due_at' | 'completed_at' | 'created_at' | 'updated_at'; max: 'title' | 'description' | 'status' | 'due_at' | 'completed_at' | 'created_at' | 'updated_at'; group_by: 'title' | 'description' | 'status' | 'assignee_id' | 'created_by' }; kinds: { 'title': 'text'; 'description': 'text'; 'status': 'text'; 'due_at': 'timestamp'; 'completed_at': 'timestamp'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'assignee_id': 'uuid'; 'created_by': 'uuid' }; money: {  } }
     proposable: false
+    scope: 'tasks:read'
     paginated: false
   }
   'tasks.create': {
@@ -14422,6 +14547,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['tasks.create']>
     result: ResultOf<ApiDocument.operations['tasks.create'], 201>
     proposable: true
+    scope: 'tasks:write'
     paginated: false
   }
   'tasks.delete': {
@@ -14430,6 +14556,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['tasks.delete']>
     result: undefined
     proposable: true
+    scope: 'tasks:write'
     paginated: false
   }
   'tasks.get': {
@@ -14438,6 +14565,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['tasks.get']>
     result: ResultOf<ApiDocument.operations['tasks.get'], 200>
     proposable: false
+    scope: 'tasks:read'
     paginated: false
   }
   'tasks.list': {
@@ -14447,6 +14575,7 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['tasks.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['tasks.list'], 200>>
     proposable: false
+    scope: 'tasks:read'
     paginated: true
   }
   'tasks.property_keys': {
@@ -14455,6 +14584,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['tasks.property_keys']>
     result: ResultOf<ApiDocument.operations['tasks.property_keys'], 200>
     proposable: false
+    scope: 'tasks:read'
     paginated: false
   }
   'tasks.update': {
@@ -14463,6 +14593,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['tasks.update']>
     result: ResultOf<ApiDocument.operations['tasks.update'], 200>
     proposable: true
+    scope: 'tasks:write'
     paginated: false
   }
   'threads.get': {
@@ -14471,6 +14602,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<ApiDocument.operations['threads.get']>
     result: ResultOf<ApiDocument.operations['threads.get'], 200>
     proposable: false
+    scope: 'messages:read_metadata'
     paginated: false
   }
   'threads.list': {
@@ -14480,6 +14612,7 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['threads.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['threads.list'], 200>>
     proposable: false
+    scope: 'messages:read_metadata'
     paginated: true
   }
   'users.get': {
@@ -14488,6 +14621,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['users.get']>
     result: ResultOf<MetaDocument.operations['users.get'], 200>
     proposable: false
+    scope: 'members:read'
     paginated: false
   }
   'users.issue_reset_link': {
@@ -14496,6 +14630,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['users.issue_reset_link']>
     result: ResultOf<MetaDocument.operations['users.issue_reset_link'], 200>
     proposable: false
+    scope: 'members:write'
     paginated: false
   }
   'users.list': {
@@ -14505,6 +14640,7 @@ export type WorkspaceOperations = {
     result: ResultOf<MetaDocument.operations['users.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['users.list'], 200>>
     proposable: false
+    scope: 'members:read'
     paginated: true
   }
   'webhooks.create': {
@@ -14513,6 +14649,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['webhooks.create']>
     result: ResultOf<MetaDocument.operations['webhooks.create'], 201>
     proposable: false
+    scope: 'webhooks:write'
     paginated: false
   }
   'webhooks.delete': {
@@ -14521,6 +14658,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['webhooks.delete']>
     result: undefined
     proposable: false
+    scope: 'webhooks:write'
     paginated: false
   }
   'webhooks.deliveries': {
@@ -14530,6 +14668,7 @@ export type WorkspaceOperations = {
     result: ResultOf<MetaDocument.operations['webhooks.deliveries'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['webhooks.deliveries'], 200>>
     proposable: false
+    scope: 'webhooks:read'
     paginated: true
   }
   'webhooks.get': {
@@ -14538,6 +14677,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['webhooks.get']>
     result: ResultOf<MetaDocument.operations['webhooks.get'], 200>
     proposable: false
+    scope: 'webhooks:read'
     paginated: false
   }
   'webhooks.list': {
@@ -14547,6 +14687,7 @@ export type WorkspaceOperations = {
     result: ResultOf<MetaDocument.operations['webhooks.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['webhooks.list'], 200>>
     proposable: false
+    scope: 'webhooks:read'
     paginated: true
   }
   'webhooks.rotate_secret': {
@@ -14555,6 +14696,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['webhooks.rotate_secret']>
     result: ResultOf<MetaDocument.operations['webhooks.rotate_secret'], 200>
     proposable: false
+    scope: 'webhooks:write'
     paginated: false
   }
   'webhooks.update': {
@@ -14563,6 +14705,7 @@ export type WorkspaceOperations = {
     args: ArgsOf<MetaDocument.operations['webhooks.update']>
     result: ResultOf<MetaDocument.operations['webhooks.update'], 200>
     proposable: false
+    scope: 'webhooks:write'
     paginated: false
   }
 }

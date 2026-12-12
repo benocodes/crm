@@ -11,6 +11,7 @@ export type { ArgsOf, ItemOf, ResultOf, WithFilters } from './typing.js'
 export type { AnyEventOf, EventOf, EventTypeOf } from './typing.js'
 export type {
   ActionRequest,
+  All,
   Auth,
   CallOptions,
   Client,
@@ -21,6 +22,7 @@ export type {
   OperationMap,
   OperationShape,
   OperationTable,
+  Propose,
   Proposal,
 } from './types.js'
 export {

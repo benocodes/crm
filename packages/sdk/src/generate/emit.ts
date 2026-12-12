@@ -118,6 +118,8 @@ export async function emitTypes(
       ...(o.aggregate ? [`    aggregate: ${aggregateShape(o.aggregate)}`] : []),
       ...(o.paginated ? [`    item: ItemOf<${result}>`] : []),
       `    proposable: ${o.proposable}`,
+      `    scope: ${o.scope === null ? 'null' : q(o.scope)}`,
+      ...(o.alsoScope ? [`    also_scope: ${q(o.alsoScope)}`] : []),
       `    paginated: ${o.paginated}`,
       '  }',
     ].join('\n')

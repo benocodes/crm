@@ -202,6 +202,17 @@ The example package keeps its generated fixture in `workspace/` beside a checked
 
 The example package checks its declarations against the operation registry and its event-type map, not against a list typed twice.
 
+### The compiler checks the list
+
+TypeScript checks `scopes` and the calls in `run` against the types `vibase gen types` writes (the built-in ones ship with `@vibase/sdk`), so you find a missing scope before you deploy instead of as a `403` inside a step.
+
+- **An unknown scope is a type error on that entry.** `scopes: ['events:read', 'deal:read']` says `'"deal:read"' is not assignable ...` and suggests `"deals:read"`. The list must be literals in the file or an `as const` constant, because the owner reads it there; a `string[]` variable is refused. Your workspace's custom objects (`projects__c:read`) are in the list when you pass the map `vibase gen types` wrote.
+- **A list without `events:read` is a type error**, with the message `scopes must include events:read: without it no event is delivered`. The read scope of each type in `on` is not checked by the compiler: Vibase checks it when the deploy creates the subscription.
+- **A call outside the list is not callable.** With `scopes: ['events:read', 'deals:read']`, `vibase.tasks.create(...)` fails with `This expression is not callable. Type 'MissingScope<"tasks:write">' has no call signatures`: the scope to add is in the message. The compiler counts the same implications the server does: `write` includes `request_approval`, and `read` includes `read_metadata`. `.propose` is there when the list holds `<resource>:request_approval` (or `write`), whatever the direct call allows, so an automation that only holds `tasks:request_approval` can call `vibase.tasks.create.propose(...)` and not `vibase.tasks.create(...)`.
+- **What the compiler does not check** is what depends on the arguments or the row (an association needs read on both ends, a send needs the connection) and operations only a person may run. Vibase still answers those with `403` and the step ends.
+
+Rerun `vibase gen types --out <dir>` after you update `@vibase/sdk` or change your schema file: a map written by an older version carries no scopes, and then any string is accepted and no call is checked.
+
 ## Deploy it
 
 Deploying an automation (the Worker, the Workflow, the agent with those scopes and the webhook subscription) is one command of `vibase-server`, run from your instance folder: `vibase-server automations deploy`. [Deploy an automation](/guides/deploy-an-automation/) says what it creates, how to turn an automation off and how to take it down, with a worked example.

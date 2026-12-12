@@ -5,7 +5,11 @@ import { defineAutomation } from './index.js'
 // DX991 D3, D5 groups 2-4: the receiver, `fetch`. Reference: the receiver and the tests of the
 // webhook example it replaced: same bodies, same codes.
 const declare = (when?: (event: never) => boolean) =>
-  defineAutomation({ on: ['contact.created'], scopes: ['contacts:read'], ...(when ? { when: when as never } : {}) })
+  defineAutomation({
+    on: ['contact.created'],
+    scopes: ['events:read', 'contacts:read'],
+    ...(when ? { when: when as never } : {}),
+  })
 const NOW = () => Math.floor(Date.now() / 1000)
 
 describe('receiver: refusals, none of which starts a run (D3, group 2)', () => {

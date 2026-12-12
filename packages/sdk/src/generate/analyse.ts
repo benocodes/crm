@@ -15,6 +15,9 @@ export interface Analysed {
   status: number
   paginated: boolean
   proposable: boolean
+  /** DX993 D2: the operation's `x-vibase-scope`, `required` null when the document has none or the authority is the target's. */
+  scope: string | null
+  alsoScope?: string
   filters: Record<string, { kind: string; operators: string[]; max: number }>
   /** DX616 D2: the operation's `x-vibase-aggregate`, each named field's kind taken from the filters; absent when the document has none. */
   aggregate?: AnalysedAggregate
@@ -176,6 +179,9 @@ function analyseOperation(
   const resultSchema = jsonType ? deref(root, content[jsonType]?.schema) : {}
   const props = isObj(resultSchema.properties) ? resultSchema.properties : {}
   const proposal = op['x-vibase-proposal']
+  const declared = op['x-vibase-scope']
+  const scope = isObj(declared) && typeof declared.required === 'string' ? declared.required : null
+  const alsoScope = isObj(declared) && typeof declared.also === 'string' ? declared.also : undefined
   const aggregate =
     op['x-vibase-aggregate'] === undefined ? undefined : analyseAggregate(id, op['x-vibase-aggregate'], filters)
 
@@ -192,6 +198,8 @@ function analyseOperation(
     status: okStatus ? Number(okStatus) : 200,
     paginated: paginatedQuery && 'next_cursor' in props,
     proposable: isObj(proposal) && proposal.eligible === true,
+    scope,
+    ...(alsoScope ? { alsoScope } : {}),
     filters,
     ...(aggregate ? { aggregate } : {}),
   }

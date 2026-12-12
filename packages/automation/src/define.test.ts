@@ -4,30 +4,33 @@ import { defineAutomation } from './index.js'
 // DX991 D2, D7 group 1: the declaration's shape and its load-time refusals.
 describe('defineAutomation: the declaration (D2, D7)', () => {
   it('returns a frozen object with exactly the D2 keys, kind and version, and the given on and scopes', () => {
-    const a = defineAutomation({ on: ['contact.created', 'deal.created'], scopes: ['contacts:read', 'deals:read'] })
+    const a = defineAutomation({
+      on: ['contact.created', 'deal.created'],
+      scopes: ['events:read', 'contacts:read', 'deals:read'],
+    })
     expect(Object.isFrozen(a)).toBe(true)
     expect(Object.keys(a).sort()).toEqual(['client', 'fetch', 'kind', 'on', 'scopes', 'version'])
     expect(a.kind).toBe('vibase.automation')
     expect(a.version).toBe(1)
     expect(a.on).toEqual(['contact.created', 'deal.created'])
-    expect(a.scopes).toEqual(['contacts:read', 'deals:read'])
+    expect(a.scopes).toEqual(['events:read', 'contacts:read', 'deals:read'])
     expect(typeof a.fetch).toBe('function')
     expect(typeof a.client).toBe('function')
   })
   it('carries when only when one was given', () => {
     const when = () => true
-    const a = defineAutomation({ on: ['contact.created'], scopes: [], when })
+    const a = defineAutomation({ on: ['contact.created'], scopes: ['events:read'], when })
     expect(Object.keys(a).sort()).toEqual(['client', 'fetch', 'kind', 'on', 'scopes', 'version', 'when'])
     expect(a.when).toBe(when)
   })
   it('copies the lists: the declaration does not change when the caller edits the arrays it passed', () => {
     const on = ['contact.created'] as ['contact.created']
-    const scopes = ['contacts:read']
-    const a = defineAutomation({ on, scopes })
+    const scopes = ['events:read', 'contacts:read']
+    const a = defineAutomation({ on, scopes: scopes as ['events:read', 'contacts:read'] })
     on.push('contact.created')
     scopes.push('deals:write')
     expect(a.on).toEqual(['contact.created'])
-    expect(a.scopes).toEqual(['contacts:read'])
+    expect(a.scopes).toEqual(['events:read', 'contacts:read'])
     expect(Object.isFrozen(a.on)).toBe(true)
     expect(Object.isFrozen(a.scopes)).toBe(true)
   })

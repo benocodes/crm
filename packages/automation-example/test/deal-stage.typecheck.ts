@@ -23,21 +23,25 @@ export function typedFields(event: AutomationEvent<typeof automation>) {
 
 export const positives = [
   // the same declaration over the built-in events has no such field
-  defineAutomation({ on: ['deal.stage_changed'], scopes: [], when: (e) => e.after.stage_id !== '' }),
+  defineAutomation({ on: ['deal.stage_changed'], scopes: ['events:read'], when: (e) => e.after.stage_id !== '' }),
   defineAutomation({
     on: ['deal.stage_changed'],
-    scopes: [],
+    scopes: ['events:read'],
     events: workspaceEvents,
     operations: workspaceOperations,
     when: (e) => e.after.renewal_tier__c === 'strategic',
   }),
 ]
 
-// @ts-expect-error `on` names an event type the workspace does not have
-export const misspeltOn = defineAutomation({ on: ['deal.stage_chaged'], scopes: [], events: workspaceEvents })
+export const misspeltOn = defineAutomation({
+  // @ts-expect-error `on` names an event type the workspace does not have
+  on: ['deal.stage_chaged'],
+  scopes: ['events:read'],
+  events: workspaceEvents,
+})
 export const builtInHasNoField = defineAutomation({
   on: ['deal.stage_changed'],
-  scopes: [],
+  scopes: ['events:read'],
   // @ts-expect-error the built-in event has no workspace field
   when: (e) => e.after.renewal_tier__c === 'strategic',
 })

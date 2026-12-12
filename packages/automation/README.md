@@ -18,7 +18,7 @@ import { Automation, type AutomationEvent, defineAutomation, type WorkflowStep }
 
 const automation = defineAutomation({
   on: ['contact.created'],
-  scopes: ['contacts:read', 'tasks:request_approval'],
+  scopes: ['events:read', 'contacts:read', 'tasks:request_approval'],
 })
 export default automation
 

@@ -2,7 +2,7 @@
 import type { BuiltInEvents, BuiltInOperations, OperationMap } from '@vibase/sdk'
 import { makeClient } from './client.js'
 import { createReceiver } from './receiver.js'
-import type { AutomationConfig, AutomationDeclaration } from './types.js'
+import type { AutomationConfig, AutomationDeclaration, RequireEventsRead, ScopeOf } from './types.js'
 
 const fail = (field: string, problem: string): never => {
   throw new Error(`defineAutomation: ${field} ${problem}`)
@@ -12,8 +12,8 @@ export function defineAutomation<
   M = BuiltInEvents,
   Ops extends OperationMap = BuiltInOperations,
   const On extends readonly (keyof M & string)[] = readonly (keyof M & string)[],
-  const Scopes extends readonly string[] = readonly string[],
->(config: AutomationConfig<M, Ops, On, Scopes>): AutomationDeclaration<M, Ops, On, Scopes> {
+  const Scopes extends readonly ScopeOf<Ops>[] = readonly ScopeOf<Ops>[],
+>(config: AutomationConfig<M, Ops, On, Scopes> & RequireEventsRead<Scopes>): AutomationDeclaration<M, Ops, On, Scopes> {
   const { on, scopes, when, operations } = config as {
     on: unknown
     scopes: unknown
