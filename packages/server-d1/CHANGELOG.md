@@ -1,5 +1,23 @@
 # @vibase/server-d1
 
+## 0.7.0
+
+### Minor Changes
+
+- d7bb212: `vibase-server automations deploy [<name>...]` and `automations remove <name>`: deploy the automation files of the instance folder's `automations/` (written on `@vibase/automation`) to your Cloudflare account, each with its own agent holding exactly its declared scopes, key, Worker and Workflow, and webhook subscription, recorded in `automations/deployed.json`. New instance folders' `AGENTS.md` names the commands. Needs `@vibase/automation` installed in the folder and `vibase login` in it.
+- e38ae67: Google Calendar capture (part 1): migration `0008_calendar_capture.sql` adds three settings to connections, all off, and the calendar sync's own table. A connection's owner sets `capture_private_events`, `capture_internal_events` and `capture_events_without_contact` with `connections.update`, and the connection record gains `calendar_last_synced_at` and `calendar_last_error_code`. The SDK types now carry the three calendar settings and the two calendar sync fields. Upgrade instances to apply the migration.
+- f3c2fc6: Calendar events (part 2): agents read meetings with `calendar_events.list` and `calendar_events.get` (REST `/api/v1/calendar-events`, MCP, CLI, SDK) under the new scope `calendar_events:read`; filter by `contact_id` and `booked_at` to ask whether someone has booked since a time. Meetings can be linked to deals, companies and notes. A mailbox purge and a person's erasure now handle meetings: purge records count `calendar_events_removed` and `calendar_events_detached`, and the erasure preview counts `calendar_events`. A source's `external_id` may be 1,024 characters.
+- ca7d8fb: Calendar events (part 1): migration `0007_calendar_events.sql` adds the `calendar_events`, `calendar_event_attendees` and `calendar_event_sources` tables, shown by schema discovery. Nothing writes them yet and no operation reads them. Upgrade instances to apply it.
+- f9fe820: Google Calendar capture is on. Connecting or reconnecting a Google account now also asks for read-only calendar access, and each account that grants it has its primary calendar read about every minute. Connected accounts gain three Calendar settings, all off, and a Reconnect button for accounts without the permission. A mailbox purge also removes the calendar sync's own record. To turn it on: enable the Google Calendar API in your Google Cloud project, add the `calendar.events.readonly` scope to the OAuth consent screen, then reconnect accounts that are already connected.
+- b978e0f: The Google Calendar run: for one connection it reads what changed on the primary calendar, captures it, keeps its place between runs and records why a
+  run failed.
+- 1a09c0f: The instance now publishes its event catalog in `/api/v1/openapi.json`, in the OpenAPI 3.1 `webhooks` section: one entry per event type a webhook subscription can receive, with the shape of `before` and `after` per resource type (custom objects and `__c` fields included). The SDK's generated types carry the same section. `webhooks.create` and `webhooks.update` now answer `400 unknown_event_type` for an action no resource emits (`deal.stage_change`); existing subscriptions are left as they are.
+- cf3c80b: The OpenAPI documents carry each operation's required scope as `x-vibase-scope` (`required`, and `also` where a second scope passes the gate); account operations carry none. The API reference shows it as a `Scope` line.
+
+### Patch Changes
+
+- c257e71: `/health` no longer lists the custom object and field names of the attached schema file: `schema` is `null`, `{ digest }` or `{ digest, error }`. `status` and the redeploy/upgrade plan name the live file by digest and show names only from the local schema file.
+
 ## 0.6.1
 
 ### Patch Changes

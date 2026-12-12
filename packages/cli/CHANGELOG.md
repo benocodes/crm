@@ -1,5 +1,12 @@
 # @vibase/cli
 
+## 0.7.0
+
+### Minor Changes
+
+- cf3c80b: `vibase gen types` writes each operation's required scope into the workspace map (`scope`, `also_scope`), custom objects' `<object>__c:read` and `:write` included. Rerun it to get the scope checks of `@vibase/automation`.
+- ac56133: Typed events. `@vibase/sdk` exports `BuiltInEvents` (each event type to the event a webhook delivers), `builtInEvents` (each type's `resource_type` and `action`) and the helper types `EventTypeOf`, `EventOf`, `AnyEventOf` and `EventTable`. `vibase gen types` now also writes `WorkspaceEvents` and `workspaceEvents`, custom objects and `__c` fields included. Against an instance that does not publish its event catalog yet, both are empty.
+
 ## 0.6.1
 
 No changes in this release.
