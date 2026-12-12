@@ -19,11 +19,12 @@ const workspace = readdirSync(PACKAGES)
   }))
 
 describe('OPS262 workspace package names', () => {
-  it('finds the 16 workspace packages', () => {
+  it('finds the 17 workspace packages', () => {
     expect(workspace.map((w) => w.dir).sort()).toEqual([
       'api',
       'approvals-app',
       'auth',
+      'automation',
       'browser-app-example',
       'cli',
       'db',

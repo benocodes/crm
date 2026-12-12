@@ -14,6 +14,9 @@ const TESTS = '**/{src,scripts}/**/*.test.{ts,tsx}'
 // and expect its `#render` alias, so the shared projects never collect them.
 const UI_SUITES = '**/*.ui.test.tsx'
 // Not workspace tests: vendored sources, other worktrees (`.claude/worktrees/*`) and the knowledge repo. The root run starts at the repo root, so the globs reach them.
+// `@vibase/automation`'s suites import `cloudflare:*`, which Node cannot load: they run in the `automation` project below (and in the package's own config),
+// with the two specifiers aliased to the package's test stubs, so the shared projects leave them out (DX991).
+const AUTOMATION_SUITES = '**/packages/automation/**'
 const EXCLUDE = [...configDefaults.exclude, '**/dist/**', '**/vendor/**', '**/.claude/**', '**/knowledge/**']
 // Every package's Postgres setup is the same one: it reads `packages/db/.env.test.local` (written by `pnpm db:test:worktree`).
 const POSTGRES_SETUP = fileURLToPath(new URL('./packages/db/src/test-setup.ts', import.meta.url))
@@ -38,7 +41,7 @@ export const engineNeutralProject: TestProjectInlineConfiguration = {
     fileParallelism: true,
     name: 'engine-neutral',
     include: [TESTS],
-    exclude: [...EXCLUDE, UI_SUITES, '**/*.d1.test.ts', '**/*.postgres.test.ts'],
+    exclude: [...EXCLUDE, UI_SUITES, AUTOMATION_SUITES, '**/*.d1.test.ts', '**/*.postgres.test.ts'],
   },
 }
 // UI446 D3, UI460 D4: the auth pages' suites (`packages/server-d1/src/ui/*.ui.test.tsx`) and the workspace app's (`src/app/*.ui.test.tsx`) run on real React,
@@ -51,6 +54,22 @@ export const pageUiProject: TestProjectInlineConfiguration = {
     fileParallelism: true,
     name: 'page-ui',
     include: ['**/src/{ui,app}/**/*.ui.test.tsx'],
+    exclude: EXCLUDE,
+  },
+}
+const automationStub = (name: string) => fileURLToPath(new URL(`./packages/automation/test/${name}`, import.meta.url))
+export const automationProject: TestProjectInlineConfiguration = {
+  resolve: {
+    alias: [
+      { find: 'cloudflare:workers', replacement: automationStub('cloudflare-workers.ts') },
+      { find: 'cloudflare:workflows', replacement: automationStub('cloudflare-workflows.ts') },
+    ],
+  },
+  test: {
+    ...common,
+    fileParallelism: true,
+    name: 'automation',
+    include: ['**/packages/automation/src/**/*.test.ts'],
     exclude: EXCLUDE,
   },
 }
