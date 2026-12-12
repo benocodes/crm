@@ -11,6 +11,7 @@ Skills are short instruction files in the open [Agent Skills](https://agentskill
 | `vibase-crm` | Does CRM work: discover the schema, search before creating, link records, filter, aggregate, propose changes for approval, run outreach. |
 | `vibase-schema` | Adds fields to contacts, companies, deals and tasks, or new custom objects, in the schema file, and ships them with a redeploy. |
 | `vibase-build-app` | Builds a dashboard or front end on an instance with the TypeScript SDK and OAuth sign-in. |
+| `vibase-deploy` | Sets up a new instance in your Cloudflare account (`init`, `setup`), without ever handling your API token or the owner invitation link. |
 | `vibase-claim-agent-invite` | Claims an agent account from an invitation link and signs the CLI in as that agent (macOS). |
 
 ## Install
