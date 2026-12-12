@@ -30,7 +30,7 @@
   },
   "dependencies": {
     "@neon/config": "^1.14.6",
-    "@neon/env": "^1.6.3"
+    "@neon/env": "^2.1.11"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.7",
