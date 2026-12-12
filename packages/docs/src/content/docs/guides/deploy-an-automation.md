@@ -63,6 +63,8 @@ A lead fills in your form. Wait a few minutes, and if they have not booked a cal
 
 The `when` keeps everything but form submissions from starting a run. The scopes are `events:read`, the read scope of `interaction.created`, and what the run calls: identities are read with `contacts:read`, and `messages:write` sends directly. Choose `messages:request_approval` and `messages.send.propose` instead to have a person approve each email.
 
+The example sends only when exactly one mailbox is connected and active. With more than one it sends nothing and the run ends with `skipped` (`no_single_mailbox`). To send from a particular mailbox, replace the `find the mailbox` step with that mailbox's connection id (the `id` that `connections.list` returns) and pass it as `connection_id` to `messages.send`.
+
 ```ts title="automations/lead-followup.ts"
 // A lead fills in your form and does not book a call: follow up by email, from your connected mailbox, once the booking has had time to land.
 import { Automation, type AutomationEvent, defineAutomation, type WorkflowStep } from '@vibase/automation'
