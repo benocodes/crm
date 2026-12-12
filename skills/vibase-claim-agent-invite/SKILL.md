@@ -1,5 +1,5 @@
 ---
-name: claiming-an-agent-invite
+name: vibase-claim-agent-invite
 description: Claiming an agent invite using a browser - open a Vibase invitation link in an isolated browser session, create the agent account, keep its password in the macOS keychain, then sign the CLI in as that agent by device login under its own profile. Use when the user gives you an invite link (`<instance>/app/invite#token=...`) and asks you to claim your account, accept your invitation or sign in as your own agent.
 compatibility: Requires macOS (the keychain's security command), the agent-browser CLI and the vibase CLI.
 ---

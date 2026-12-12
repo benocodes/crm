@@ -31,7 +31,8 @@ Ask the person for these. Never guess them:
 
 ## The steps
 
-1. Make an empty folder for the instance and run `npx @vibase/server-d1 init` there, passing the answers as flags
+1. Make an empty folder for the instance and run `npx @vibase/server-d1@latest init` there (`@latest`, so a stale
+   npx cache or an older local copy is not what gets pinned), passing the answers as flags
    (`--env`, `--api-host` or `--workers-dev`, `--owner-email`, and `--transactional-email-from` when the person gave a
    sender; `--yes` skips its question once the person agrees to what it prints).
    It writes the instance folder and a secrets file outside it, and prints both paths. Nothing is installed globally.
