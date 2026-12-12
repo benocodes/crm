@@ -37,6 +37,6 @@ Rules for writing them:
 | `vibase-schema` | an agent or operator adding extension fields or custom objects in `vibase.schema.json`: where a fact belongs, names, object options (`taggable`), field kinds and options (`indexed`), refused changes, the redeploy | draft |
 | `vibase-build-app` | a developer or coding agent building a dashboard or front end with `@vibase/sdk` and first-party OAuth | draft |
 | `vibase-deploy` | an agent setting up a new instance for a person in their Cloudflare account (`vibase-server init`, `setup`), without touching the token or the owner link | draft |
-| `claiming-an-agent-invite` | an agent claiming its own agent account from an invite link, then signing the CLI in as that agent (macOS) | draft |
+| `vibase-claim-agent-invite` | an agent claiming its own agent account from an invite link, then signing the CLI in as that agent (macOS) | draft |
 
 Next candidates: webhooks and forms.
