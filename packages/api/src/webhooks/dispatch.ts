@@ -1,3 +1,4 @@
+import { WEBHOOK_DELIVERY_SCOPE } from './config.js'
 import { execute, type StorageBinding } from '@vibase/storage'
 import { feedVisibility } from '../events/operations.js'
 import { readStableFeed, type FeedEvent } from '../events/feed.js'
@@ -66,9 +67,7 @@ export async function eligibleSubscriptions(d: DispatchDeps): Promise<DispatchTa
   if (organizationId === null || d.port === null) return []
   const agents = (await execute(d.binding, { kind: 'internal', organizationId }, readEligibleAgents())).value
   const scopesOf = new Map(
-    agents
-      .filter((a) => agentScopeSet(d.registry, a.scopes).has({ resource: 'events', action: 'read' }))
-      .map((a) => [a.id, a.scopes]),
+    agents.filter((a) => agentScopeSet(d.registry, a.scopes).has(WEBHOOK_DELIVERY_SCOPE)).map((a) => [a.id, a.scopes]),
   )
   const rows = await d.port.dispatchable({ eligibleAgentIds: [...scopesOf.keys()] })
   return rows.map((r) => ({ ...r, scopes: scopesOf.get(r.agentId) ?? [] }))

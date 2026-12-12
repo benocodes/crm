@@ -44,8 +44,9 @@ import { Automation, type AutomationEvent, defineAutomation, type WorkflowStep }
 
 const automation = defineAutomation({
   on: ['interaction.created'],
-  // Exactly what `run` calls: read the interaction, its sender (an identity is read with `contacts:read`) and its text, find the mailbox, look for an earlier proposal, propose the send.
+  // `events:read` lets Vibase deliver to this agent; `interactions:read` is also the read scope of the subscribed type. The rest is what `run` calls: read the interaction, its sender (an identity is read with `contacts:read`) and its text, find the mailbox, look for an earlier proposal, propose the send.
   scopes: [
+    'events:read',
     'interactions:read',
     'contacts:read',
     'messages:read',
@@ -155,7 +156,8 @@ import { workspaceEvents, workspaceOperations } from './generated/operations.js'
 
 const automation = defineAutomation({
   on: ['deal.stage_changed'],
-  scopes: ['tasks:request_approval'],
+  // `events:read` lets Vibase deliver to this agent, `deals:read` is the read scope of the `deal.stage_changed` type it subscribes to, and `tasks:request_approval` is what `run` calls.
+  scopes: ['events:read', 'deals:read', 'tasks:request_approval'],
   events: workspaceEvents,
   operations: workspaceOperations,
   // `after` is the deal as it is now: a strategic renewal is the one this automation follows up.
@@ -192,8 +194,14 @@ The example package keeps its generated fixture in `workspace/` beside a checked
 
 ## Declare the right scopes
 
-`scopes` should be exactly what the run calls: a read of a resource is `<resource>:read`, and a proposal of an operation is `<resource>:request_approval` for the resource that operation writes. The example package checks its own declarations against the operation registry. An automation that calls something it did not declare is refused with `403 insufficient_scope`, which ends the step at once.
+`scopes` has three sources, and the deploy command refuses a file that lacks the first.
+
+- **`events:read`.** Vibase delivers an event only to an agent that holds it, so an automation without it is never run. `vibase-server automations deploy` refuses the file, and never adds the scope for you.
+- **The read scope of each type in `on`.** A subscription delivers exactly what its agent could read from the event feed: `interaction.created` needs `interactions:read`, `deal.stage_changed` needs `deals:read`. Vibase refuses the subscription when the agent cannot read a type.
+- **What `run` calls.** A read of a resource is `<resource>:read`, and a proposal of an operation is `<resource>:request_approval` for the resource that operation writes. An automation that calls something it did not declare is refused with `403 insufficient_scope`, which ends the step at once.
+
+The example package checks its declarations against the operation registry and its event-type map, not against a list typed twice.
 
 ## Deploy it
 
-Deploying an automation (the Worker, the Workflow, the agent with those scopes and the webhook subscription) is one command of `vibase-server`, run from your instance folder: `vibase-server automations deploy`.
+Deploying an automation (the Worker, the Workflow, the agent with those scopes and the webhook subscription) is one command of `vibase-server`, run from your instance folder: `vibase-server automations deploy`. [Deploy an automation](/guides/deploy-an-automation/) says what it creates, how to turn an automation off and how to take it down, with a worked example.

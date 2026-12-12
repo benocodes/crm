@@ -38,10 +38,10 @@ const CASES: Case[] = [
   {
     name: 'a narrowed scope list',
     change: (w) => {
-      w.declarations = [lead({ scopes: ['contacts:read', 'interactions:read'] })]
+      w.declarations = [lead({ scopes: ['contacts:read', 'events:read', 'interactions:read'] })]
     },
     resource: 'agents',
-    body: { scopes: ['contacts:read', 'interactions:read'] },
+    body: { scopes: ['contacts:read', 'events:read', 'interactions:read'] },
   },
   {
     name: 'a widened scope list',
@@ -49,7 +49,7 @@ const CASES: Case[] = [
       w.declarations = [lead({ scopes: [...lead().scopes, 'tasks:write'] })]
     },
     resource: 'agents',
-    body: { scopes: ['contacts:read', 'interactions:read', 'messages:write', 'tasks:write'] },
+    body: { scopes: ['contacts:read', 'events:read', 'interactions:read', 'messages:write', 'tasks:write'] },
   },
   {
     name: 'a changed type list',
@@ -93,7 +93,9 @@ describe('reconcile', () => {
 
   it('the same scopes and types in another order or twice are no change', async () => {
     const w = await deployed()
-    w.declarations = [lead({ scopes: ['messages:write', 'contacts:read', 'interactions:read', 'contacts:read'] })]
+    w.declarations = [
+      lead({ scopes: ['messages:write', 'contacts:read', 'events:read', 'interactions:read', 'contacts:read'] }),
+    ]
     expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
     expect(w.writes()).toEqual([`deploy ${W}`])
   })

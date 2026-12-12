@@ -4,8 +4,9 @@ import { Automation, type AutomationEvent, defineAutomation, type WorkflowStep }
 
 const automation = defineAutomation({
   on: ['interaction.created'],
-  // Exactly what `run` calls: read the interaction, its sender (an identity is read with `contacts:read`) and its text, find the mailbox, look for an earlier proposal, propose the send.
+  // `events:read` lets Vibase deliver to this agent; `interactions:read` is also the read scope of the subscribed type. The rest is what `run` calls: read the interaction, its sender (an identity is read with `contacts:read`) and its text, find the mailbox, look for an earlier proposal, propose the send.
   scopes: [
+    'events:read',
     'interactions:read',
     'contacts:read',
     'messages:read',

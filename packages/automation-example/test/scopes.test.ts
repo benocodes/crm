@@ -1,4 +1,4 @@
-import { createVibaseRegistry } from '@vibase/api'
+import { createVibaseRegistry, WEBHOOK_DELIVERY_SCOPE_STRING } from '@vibase/api'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { IDS, interactionEvent, setup } from './kit.js'
 import { workspaceOperations } from '../workspace/generated/operations.js'
@@ -46,12 +46,23 @@ export function neededScopes(requests: Array<{ method: string; path: string; bod
   return [...out].sort()
 }
 
+/** The read scope of an event type, from the registry's event-type map (the map `checkEventTypes` reads), never typed twice. */
+const eventTypes = createVibaseRegistry().eventTypes() as unknown as Map<string, { scope?: string; action?: string }>
+const readScopeOf = (type: string): string => {
+  const decl = eventTypes.get(type.slice(0, type.indexOf('.')))
+  if (!decl?.scope) throw new Error(`${type} has no read scope in the registry's event-type map`)
+  return `${decl.scope}:${decl.action ?? 'read'}`
+}
+/** What an automation's agent must hold (DX992 D15): the delivery scope, the read scope of each type it subscribes to, and what its calls need. */
+export const requiredScopes = (on: readonly string[], requests: Parameters<typeof neededScopes>[0]): string[] =>
+  [...new Set([WEBHOOK_DELIVERY_SCOPE_STRING, ...on.map(readScopeOf), ...neededScopes(requests)])].sort()
+
 describe('declared scopes are what the calls need (D11, D12)', () => {
   it('the reply automation: its scopes equal the scopes of every operation its run called', async () => {
     const { vibase, run } = setup(ReplyToInbound, interactionEvent())
     await run()
     expect(vibase.requests.length).toBeGreaterThan(4)
-    expect([...reply.scopes].sort()).toEqual(neededScopes(vibase.requests))
+    expect([...reply.scopes].sort()).toEqual(requiredScopes(reply.on, vibase.requests))
   })
   it('the deal-stage automation: the same, for its one proposal', async () => {
     const event = eventRecord({
@@ -69,12 +80,12 @@ describe('declared scopes are what the calls need (D11, D12)', () => {
     const { vibase, run } = setup(FollowUpStrategicDeal, event)
     await run()
     expect(vibase.requests).toHaveLength(1)
-    expect([...deal.scopes].sort()).toEqual(neededScopes(vibase.requests))
+    expect([...deal.scopes].sort()).toEqual(requiredScopes(deal.on, vibase.requests))
   })
   it('the reply run needs every scope it declares (no declared scope is dropped from the needed set)', async () => {
     const { vibase, run } = setup(ReplyToInbound, interactionEvent())
     await run()
-    const needed = neededScopes(vibase.requests)
+    const needed = requiredScopes(reply.on, vibase.requests)
     for (const scope of reply.scopes) expect(needed).toContain(scope)
   })
 })

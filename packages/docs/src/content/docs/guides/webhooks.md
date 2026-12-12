@@ -5,7 +5,7 @@ description: Have your instance call your workflow engine when something happens
 
 A webhook is how your instance tells your own workflow engine that something happened. Vibase does not run automations: it delivers a signed event to a URL you choose, and your engine (a Cloudflare Workflow, n8n, Windmill, or any HTTP endpoint) does the work with its own agent credentials.
 
-To receive events in a Cloudflare Worker, write the receiver and the Workflow as one file on `@vibase/automation`: it verifies the request, starts a Workflow run per event, answers at once, and the Workflow reads the new email and proposes a reply for approval. [Write an automation](/guides/write-an-automation/) shows the file.
+To receive events in a Cloudflare Worker, write the receiver and the Workflow as one file on `@vibase/automation`: it verifies the request, starts a Workflow run per event, answers at once, and the Workflow reads the new email and proposes a reply for approval. [Write an automation](/guides/write-an-automation/) shows the file and [Deploy an automation](/guides/deploy-an-automation/) deploys it with one command.
 
 ## Subscribe
 

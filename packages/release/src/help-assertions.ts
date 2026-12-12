@@ -38,6 +38,14 @@ export const SERVER_HELP_NEEDLES: ReadonlyArray<{ name: string; pattern: RegExp 
     name: 'button-install [--config <path>] [--dry-run]',
     pattern: /vibase-server button-install \[--config <path>\] \[--dry-run\]/,
   },
+  {
+    name: 'automations deploy [<name>...] [--adopt <agent-id>] [--dry-run] [--yes]',
+    pattern: /vibase-server automations deploy \[<name>\.\.\.\] \[--adopt <agent-id>\] \[--dry-run\] \[--yes\]/,
+  },
+  {
+    name: 'automations remove <name> [--dry-run] [--yes]',
+    pattern: /vibase-server automations remove <name> \[--dry-run\] \[--yes\]/,
+  },
   { name: 'the shared proceed? [Y/n] line', pattern: /proceed\? \[Y\/n\]/ },
 ]
 

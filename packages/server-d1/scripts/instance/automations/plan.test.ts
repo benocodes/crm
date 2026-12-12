@@ -7,8 +7,8 @@ import { type AutomationWorld, isWrite, lead, makeAutomations, urlOf, workerOf }
 
 afterEach(cleanup)
 
-const nurture = lead({ name: 'nurture', scopes: ['interactions:read', 'messages:write'] })
-const digest = lead({ name: 'digest', on: ['task.created'], scopes: ['tasks:read'] })
+const nurture = lead({ name: 'nurture', scopes: ['events:read', 'interactions:read', 'messages:write'] })
+const digest = lead({ name: 'digest', on: ['task.created'], scopes: ['events:read', 'tasks:read'] })
 
 /** `nurture` and `digest` deployed; then `welcome` is new, `nurture` loses a scope and gains a type, `digest` is as it was. */
 async function threeAutomations(o: Parameters<typeof makeAutomations>[1] = {}): Promise<AutomationWorld> {
@@ -16,7 +16,7 @@ async function threeAutomations(o: Parameters<typeof makeAutomations>[1] = {}): 
   expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
   w.declarations = [
     lead({ name: 'welcome' }),
-    { ...nurture, scopes: ['interactions:read'], on: ['interaction.created', 'interaction.updated'] },
+    { ...nurture, scopes: ['events:read', 'interactions:read'], on: ['interaction.created', 'interaction.updated'] },
     digest,
   ]
   w.reset()
@@ -49,7 +49,7 @@ describe('the plan', () => {
 
     expect(b.welcome).toContain('agent: create welcome')
     expect(b.welcome).toContain(
-      'scopes: contacts:read, interactions:read, messages:write (write includes request_approval)',
+      'scopes: contacts:read, events:read, interactions:read, messages:write (write includes request_approval)',
     )
     expect(b.welcome).toContain('key: issue')
     expect(b.welcome).toContain(`worker: deploy ${workerOf('welcome')} at ${urlOf('welcome')}`)
@@ -57,7 +57,7 @@ describe('the plan', () => {
     expect(b.welcome).toContain('subscription: create for interaction.created')
 
     expect(b.nurture).toContain(`agent: update ${nurtureAgent}: -messages:write`)
-    expect(b.nurture).toContain('scopes: interactions:read (write includes request_approval)')
+    expect(b.nurture).toContain('scopes: events:read, interactions:read (write includes request_approval)')
     expect(b.nurture).toContain('key: keep')
     expect(b.nurture).toContain('secrets: VIBASE_API_KEY keep, WEBHOOK_SECRET keep')
     expect(b.nurture).toContain(`subscription: update ${nurtureHook}: +interaction.updated`)

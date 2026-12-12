@@ -105,7 +105,7 @@ async function everyCall(): Promise<{ args: string[]; stdout: string }[]> {
   const go = async (...argv: string[]) => expect(await runAutomations([...argv, '--yes'], w.deps)).toBe(0)
   await go('deploy')
   const ids = w.state()['lead-followup']
-  w.declarations = [lead({ on: ['interaction.updated'], scopes: ['interactions:read'] })]
+  w.declarations = [lead({ on: ['interaction.updated'], scopes: ['events:read', 'interactions:read'] })]
   await go('deploy')
   w.fake.keys.get(ids.api_key_id)!.revoked_at = AT
   w.fake.workers.get(W)!.secrets.delete('WEBHOOK_SECRET')

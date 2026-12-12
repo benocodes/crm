@@ -69,7 +69,11 @@ export const automationProject: TestProjectInlineConfiguration = {
     ...common,
     fileParallelism: true,
     name: 'automation',
-    include: ['**/packages/automation/src/**/*.test.ts', '**/packages/automation-example/test/**/*.test.ts'],
+    include: [
+      '**/packages/automation/src/**/*.test.ts',
+      '**/packages/automation-example/test/**/*.test.ts',
+      '**/packages/docs/examples/**/*.test.ts',
+    ],
     exclude: EXCLUDE,
   },
 }

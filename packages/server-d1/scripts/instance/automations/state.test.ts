@@ -1,9 +1,6 @@
 // [[DX992]] D5: the ids live in `automations/deployed.json`, written as each record is made, canonical, with no secret and no time.
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { statSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
-import { INSTANCE_HELP, runInstance } from '../main.js'
 import { cleanup } from '../test-kit.js'
 import { runAutomations } from './command.js'
 import { type Call, isWrite, lead, makeAutomations, urlOf, workerOf } from './test-kit.js'
@@ -91,32 +88,5 @@ describe('the state file', () => {
     expect(w.err()).toContain('deployed.json')
     expect(w.calls.filter(isWrite)).toEqual([])
     expect(w.stateText()).toBe(text)
-  })
-})
-
-// Until the declaration reader and the Worker build exist (#995, which deletes this block), no command reaches the engine.
-describe('dormant', () => {
-  const instance = fileURLToPath(new URL('..', import.meta.url))
-
-  it('vibase-server has no automations command', async () => {
-    const out: string[] = []
-    const code = await runInstance(['automations', 'deploy'], {
-      stdout: (t) => void out.push(t),
-      stderr: (t) => void out.push(t),
-      env: {},
-    })
-    expect(code).toBe(2)
-    expect(out.join('')).toContain('unknown command "automations"')
-    expect(INSTANCE_HELP).not.toContain('automations')
-  })
-
-  it('no module of the program imports the engine', () => {
-    const sources = readdirSync(join(instance, '..'), { recursive: true, encoding: 'utf8' }).filter(
-      (f) => /\.tsx?$/.test(f) && !f.endsWith('.test.ts') && !f.startsWith(join('instance', 'automations')),
-    )
-    expect(sources.length).toBeGreaterThan(20)
-    expect(
-      sources.filter((f) => /from '[^']*automations\//.test(readFileSync(join(instance, '..', f), 'utf8'))),
-    ).toEqual([])
   })
 })

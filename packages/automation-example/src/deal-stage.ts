@@ -5,7 +5,8 @@ import { workspaceEvents, workspaceOperations } from '../workspace/generated/ope
 
 const automation = defineAutomation({
   on: ['deal.stage_changed'],
-  scopes: ['tasks:request_approval'],
+  // `events:read` lets Vibase deliver to this agent, `deals:read` is the read scope of the `deal.stage_changed` type it subscribes to, and `tasks:request_approval` is what `run` calls.
+  scopes: ['events:read', 'deals:read', 'tasks:request_approval'],
   events: workspaceEvents,
   operations: workspaceOperations,
   // `after` is the deal as it is now: a strategic renewal is the one this automation follows up.

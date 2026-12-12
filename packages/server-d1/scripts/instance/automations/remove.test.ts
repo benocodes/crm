@@ -72,6 +72,40 @@ describe('remove', () => {
     expectGone(w, ids)
   })
 
+  // [[DX992]] D10 amended: a delete that exits non-zero is asked about again; gone means done, with wrangler's own error as a note.
+  it.each([
+    ['Workflow', (c: Call) => c.args[0] === 'workflows', (w: AutomationWorld) => w.fake.workflows.delete(W)],
+    [
+      'Worker',
+      (c: Call) => c.tool === 'wrangler' && c.args[0] === 'delete',
+      (w: AutomationWorld) => w.fake.workers.delete(W),
+    ],
+  ])(
+    "a failed %s delete that left nothing behind is done: exit 0, the entry dropped, wrangler's error a note",
+    async (_what, match, vanish) => {
+      const { w, ids } = await deployed()
+      w.inject.fail = (c: Call) => {
+        if (!match(c)) return undefined
+        vanish(w)
+        return { status: 1, stdout: '', stderr: 'wrangler said something odd' }
+      }
+      expect(await remove(w)).toBe(0)
+      expect(w.out()).toMatch(/note: wrangler .* failed \(exit 1\): wrangler said something odd/)
+      expectGone(w, ids)
+    },
+  )
+
+  it.each([
+    ['Workflow', (c: Call) => c.args[0] === 'workflows', 'delete the Workflow'],
+    ['Worker', (c: Call) => c.tool === 'wrangler' && c.args[0] === 'delete', 'delete the Worker'],
+  ])('a failed %s delete that left it is exit 3 and keeps the entry', async (_what, match, step) => {
+    const { w, ids } = await deployed()
+    w.inject.fail = (c: Call) => (match(c) ? { status: 1, stdout: '', stderr: 'still there' } : undefined)
+    expect(await remove(w)).toBe(3)
+    expect(w.err()).toContain(step)
+    expect(w.state()['lead-followup']).toMatchObject(ids)
+  })
+
   it('finishes when every record is already gone', async () => {
     const { w, ids } = await deployed()
     w.fake.webhooks.get(ids.webhook_id)!.deleted = true
