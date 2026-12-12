@@ -4,10 +4,23 @@ import type { Operation, Registry } from '../registry.js'
 import { fullPath } from '../surfaces.js'
 import { aggregateDocument } from '../storage/aggregate.js'
 import { proposalMeta } from '../proposal.js'
+import { formatScope } from '../scopes.js'
 import type { AppEnv } from './app.js'
 
 /** `/tasks/{id}` -> `/tasks/:id`. */
 export const honoPath = (path: string): string => path.replace(/\{(\w+)\}/g, ':$1')
+
+/**
+ * [[DX993]] D1: the scope an operation requires, for the generator and the API reference. `required` is `null` when the authority is the
+ * target's and is decided in `prepare`; `also` is the second scope that passes the gate. Account operations need no scope and carry none.
+ */
+export function scopeMeta(op: Operation): { required: string | null; also?: string } | undefined {
+  if (op.kind === 'account') return undefined
+  return {
+    required: op.scope === null ? null : formatScope(op.scope),
+    ...(op.kind === 'tenant' && op.alsoScope ? { also: formatScope(op.alsoScope) } : {}),
+  }
+}
 
 /** Describes one operation in the OpenAPI document; routing and validation live in the adapter. */
 export function documentOperation(app: OpenAPIHono<AppEnv>, op: Operation): void {
@@ -23,6 +36,7 @@ export function documentOperation(app: OpenAPIHono<AppEnv>, op: Operation): void
     security: [{ bearerAuth: [] }],
     // [[AGT8]] D40: every tenant operation says whether it can be proposed, and with which scope.
     ...(op.kind === 'tenant' ? { 'x-vibase-proposal': proposalMeta(op) } : {}),
+    ...(op.kind === 'account' ? {} : { 'x-vibase-scope': scopeMeta(op) }),
     ...(op.aggregate ? { 'x-vibase-aggregate': aggregateDocument(op.aggregate) } : {}),
     request: {
       params: request?.params,

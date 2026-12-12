@@ -24,7 +24,7 @@ describe('an automation file loads under the cloudflare stubs (D1, D4, D9)', () 
       expect((list as unknown[]).every((s) => typeof s === 'string')).toBe(true)
     }
     expect(d.on).toEqual(['contact.created', 'deal.stage_changed'])
-    expect(d.scopes).toEqual(['contacts:read', 'deals:request_approval'])
+    expect(d.scopes).toEqual(['events:read', 'contacts:read', 'deals:request_approval'])
   })
   it('exactly one named export reaches the stub WorkflowEntrypoint, and it is the author class', () => {
     const named = Object.entries(sample).filter(([name]) => name !== 'default')

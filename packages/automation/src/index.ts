@@ -7,6 +7,10 @@ export type {
   AutomationEnv,
   AutomationEvent,
   ClientEnv,
+  Granted,
+  MissingScope,
+  ScopedClient,
+  ScopeOf,
   WorkflowBinding,
 } from './types.js'
 /** Cloudflare's own step object: annotate `run(event, step: WorkflowStep)` with it. */

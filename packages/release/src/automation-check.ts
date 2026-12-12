@@ -57,7 +57,7 @@ register('./hooks.mjs', import.meta.url)
 `
 const RUNTIME_CONSUMER = `import { Automation, defineAutomation } from '@vibase/automation'
 import { WorkflowEntrypoint } from 'cloudflare:workers'
-const automation = defineAutomation({ on: ['contact.created'], scopes: ['contacts:read'] })
+const automation = defineAutomation({ on: ['contact.created'], scopes: ['events:read', 'contacts:read'] })
 const out = {
   kind: automation.kind,
   version: automation.version,
@@ -71,7 +71,7 @@ console.log(JSON.stringify(out))
 `
 const TYPES_CONSUMER = `import { Automation, defineAutomation, type AutomationEvent, type WorkflowStep } from '@vibase/automation'
 
-const automation = defineAutomation({ on: ['contact.created'], scopes: ['contacts:read'] })
+const automation = defineAutomation({ on: ['contact.created'], scopes: ['events:read', 'contacts:read'] })
 export default automation
 
 export class CheckAutomation extends Automation<typeof automation> {
@@ -82,7 +82,7 @@ export class CheckAutomation extends Automation<typeof automation> {
   }
 }
 // @ts-expect-error an event type that does not exist
-defineAutomation({ on: ['nope.created'], scopes: [] })
+defineAutomation({ on: ['nope.created'], scopes: ['events:read'] })
 // @ts-expect-error scopes is a list of strings
 defineAutomation({ on: ['contact.created'], scopes: [1] })
 `
@@ -211,7 +211,7 @@ export function checkAutomationTarball(o: {
     ran.kind !== 'vibase.automation' ||
     ran.version !== 1 ||
     ran.on.join() !== 'contact.created' ||
-    ran.scopes.join() !== 'contacts:read' ||
+    ran.scopes.join() !== 'events:read,contacts:read' ||
     ran.fetch !== 'function' ||
     ran.client !== 'function' ||
     !ran.base

@@ -3,7 +3,7 @@ import { Automation, type AutomationEvent, defineAutomation, type WorkflowStep }
 
 const automation = defineAutomation({
   on: ['contact.created', 'deal.stage_changed'],
-  scopes: ['contacts:read', 'deals:request_approval'],
+  scopes: ['events:read', 'contacts:read', 'deals:request_approval'],
 })
 export default automation
 

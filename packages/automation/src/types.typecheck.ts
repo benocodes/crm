@@ -16,44 +16,51 @@ type LocalEvents = {
 declare const localEvents: EventTable<LocalEvents>
 
 // `on` takes the built-in types by default, refuses one that is not in the map, and takes a workspace type when `events` is passed.
-export const builtIn = defineAutomation({ on: ['contact.created', 'deal.stage_changed'], scopes: ['contacts:read'] })
+export const builtIn = defineAutomation({
+  on: ['contact.created', 'deal.stage_changed'],
+  scopes: ['events:read', 'contacts:read'],
+})
 export const refused = defineAutomation({
   // @ts-expect-error not an event type
   on: ['contact.exploded'],
-  scopes: [],
+  scopes: ['events:read'],
 })
-export const workspaceType = defineAutomation({ on: ['project__c.created'], scopes: [], events: localEvents })
+export const workspaceType = defineAutomation({
+  on: ['project__c.created'],
+  scopes: ['events:read'],
+  events: localEvents,
+})
 export const builtInRefusedByWorkspace = defineAutomation({
   // @ts-expect-error a built-in type is not in the workspace map
   on: ['contact.created'],
-  scopes: [],
+  scopes: ['events:read'],
   events: localEvents,
 })
 export const builtInTypeWithoutEvents = defineAutomation({
   // @ts-expect-error a workspace type is not in the built-in map
   on: ['project__c.created'],
-  scopes: [],
+  scopes: ['events:read'],
 })
 
 // `scopes` keeps its literals.
-export const scopes: Equals<typeof builtIn.scopes, readonly ['contacts:read']> = true
+export const scopes: Equals<typeof builtIn.scopes, readonly ['events:read', 'contacts:read']> = true
 export const onLiterals: Equals<typeof builtIn.on, readonly ['contact.created', 'deal.stage_changed']> = true
 
 // `when` is typed by the events `on` names.
 export const typedWhen = defineAutomation({
   on: ['deal.stage_changed'],
-  scopes: [],
+  scopes: ['events:read'],
   when: (event) => event.after.stage_id !== event.before?.stage_id,
 })
 export const wrongWhen = defineAutomation({
   on: ['deal.stage_changed'],
-  scopes: [],
+  scopes: ['events:read'],
   // @ts-expect-error a contact field is not on a deal event
   when: (event) => event.after.do_not_contact,
 })
 
 // `AutomationEvent<D>`: the payload narrows on `payload.type` to that type's before/after, and refuses a type outside `on`.
-const two = defineAutomation({ on: ['deal.stage_changed', 'contact.created'], scopes: [] })
+const two = defineAutomation({ on: ['deal.stage_changed', 'contact.created'], scopes: ['events:read'] })
 export function narrows(event: AutomationEvent<typeof two>) {
   const payload = event.payload
   if (payload.type === 'deal.stage_changed') {
@@ -75,7 +82,7 @@ export function workspacePayload(event: AutomationEvent<typeof workspaceType>) {
   event.payload.after.deadline
   return budget
 }
-const idEvent = defineAutomation({ on: ['contact.created'], scopes: [] })
+const idEvent = defineAutomation({ on: ['contact.created'], scopes: ['events:read'] })
 export const eventId: string = ({} as AutomationEvent<typeof idEvent>).instanceId
 
 // `automation.client(env)` is typed by the declaration's operations.
@@ -101,7 +108,7 @@ type LocalOps = {
 }
 export const withOperations = defineAutomation({
   on: ['project__c.created'],
-  scopes: [],
+  scopes: ['events:read'],
   events: localEvents,
   operations: localOperations,
 })
