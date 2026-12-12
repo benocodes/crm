@@ -110,7 +110,7 @@ async function boot(text: string) {
 }
 
 describe('the attached module has an object', () => {
-  it('serves its REST list, reports {digest, objects} in /health', async () => {
+  it('serves its REST list, reports {digest} only in /health', async () => {
     const { w, call, health } = await boot(WITH_OBJECT)
     const made = await call('POST', '/api/v1/projects__c', { name: 'Site rebuild' })
     expect(made.status, JSON.stringify(made.body)).toBe(201)
@@ -118,7 +118,8 @@ describe('the attached module has an object', () => {
     expect(list.status).toBe(200)
     expect(list.body.data).toHaveLength(1)
     const h = await health()
-    expect(h.schema).toEqual({ digest: sha256(WITH_OBJECT), objects: ['projects__c'] })
+    expect(h.schema).toEqual({ digest: sha256(WITH_OBJECT) })
+    expect(JSON.stringify(h)).not.toContain('projects__c')
     expect(h.status).toBe('ok')
     expect(w.logs.join('\n')).not.toMatch(/schema_invalid/)
   })
@@ -154,11 +155,9 @@ describe('the attached module extends contacts (CORE561 D12, D28, P2, P5)', () =
     const doc = (await call('GET', '/api/v1/openapi.json')).body
     expect(JSON.stringify(doc.paths['/api/v1/contacts'].post.requestBody)).toContain('u2c_tier__c')
     expect(JSON.stringify(doc.paths['/api/v1/contacts/{id}'].patch.requestBody)).toContain('u2c_tier__c')
-    expect((await health()).schema).toEqual({
-      digest: sha256(WITH_EXTEND),
-      objects: [],
-      fields: ['contacts.u2c_tier__c'],
-    })
+    const h = await health()
+    expect(h.schema).toEqual({ digest: sha256(WITH_EXTEND) })
+    expect(JSON.stringify(h)).not.toContain('u2c_tier__c')
     expect(w.logs.join('\n')).not.toMatch(/schema_invalid/)
   })
   it('an invalid extend fails closed: 503 on REST and /mcp, /health 200 with the error', async () => {
@@ -173,9 +172,9 @@ describe('the attached module extends contacts (CORE561 D12, D28, P2, P5)', () =
     expect(mcp.status).toBe(503)
     expect((await health()).schema).toEqual({ digest: sha256(INVALID_EXTEND), error: 'schema_invalid' })
   })
-  it('an objects-only module reports no fields key (CORE561 group 5)', async () => {
+  it('an objects-only module reports the digest key alone (#1000)', async () => {
     const { health } = await boot(WITH_OBJECT)
-    expect(Object.keys((await health()).schema).sort()).toEqual(['digest', 'objects'])
+    expect(Object.keys((await health()).schema)).toEqual(['digest'])
   })
 })
 

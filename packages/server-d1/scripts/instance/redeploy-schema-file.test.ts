@@ -326,11 +326,12 @@ describe('group 4: the digest guard matrix (D29, P1, P4)', () => {
     expect(u.w.out.join('\n')).toContain(A)
     expect(u.w.out.join('\n')).toContain(B)
   })
-  it('status prints the live digest and its objects', async () => {
+  it('status prints the live digest, never names from /health (#1000)', async () => {
     const live = { digest: A, objects: ['milestones__c', 'projects__c'] }
     const w = extWorld(extSim({ live }), HEALTH)
     await runStatus([], w.deps)
-    expect(w.out.join('\n')).toMatch(new RegExp(`schema: ${A}.*projects__c`))
+    expect(w.out.join('\n')).toMatch(new RegExp(`schema: ${A}`))
+    expect(w.out.join('\n')).not.toContain('projects__c')
     const none = extWorld(extSim({ live: null }), HEALTH)
     await runStatus([], none.deps)
     expect(none.out.join('\n')).toMatch(/schema: none/)
@@ -444,7 +445,7 @@ describe('group 4 (CORE561): the extend-only file is a file (P3)', () => {
     expect(code).toBe(2)
     expect(w.err.join('\n')).toContain('--schema <path>')
     expect(w.err.join('\n')).toContain('{"version":1,"define":{}}')
-    expect(w.err.join('\n')).toContain('contacts.tier__c')
+    expect(w.err.join('\n')).not.toContain('contacts.tier__c')
     expect(writes(w)).toEqual([])
   })
   it('an extend with no fields is the deliberate drop and passes the guard', async () => {
@@ -460,15 +461,15 @@ describe('group 4 (CORE561): the extend-only file is a file (P3)', () => {
     await applySchemaFile(sqliteD1(s.db), {}, parseSchemaFile(JSON.stringify(ext.x())).extend)
     expect((await go('upgrade', s, ['--yes'], { folderSchema: readFileSync(p, 'utf8') })).code).toBe(0)
   })
-  it('status and the plan line name the fields', async () => {
+  it('status and the plan line name the live digest and the run file fields, not live names (#1000)', async () => {
     const w = extWorld(extSim({ live }), HEALTH)
     await runStatus([], w.deps)
-    expect(w.out.join('\n')).toMatch(new RegExp(`schema: ${X}.*contacts\\.tier__c`))
+    expect(w.out.join('\n')).toMatch(new RegExp(`schema: ${X}`))
     const r = await go('redeploy', extSim({ live }), ['--schema', extFile('y.json', ext.y()), '--dry-run'])
     const out = r.w.out.join('\n')
     expect(out).toContain(X)
     expect(out).toContain(digestOf(ext.y()))
-    expect(out).toMatch(/schema: live .*contacts\.tier__c.* -> run .*contacts\.note__c/)
+    expect(out).toMatch(/schema: live [0-9a-f]{64} -> run .*contacts\.note__c/)
   })
   it('verify passes only the matching cell for an extend-only run', async () => {
     const p = extFile('x.json', ext.x())

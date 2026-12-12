@@ -57,16 +57,12 @@ export async function sha256Hex(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-/** What `/health.schema` says ([[CORE543]] P1, [[CORE561]] P2): `null` when the module declares no objects and extends nothing, else the digest and the names (plus `fields` only when the file extends), or the digest and the error marker. */
+/** What `/health.schema` says ([[CORE543]] P1, [[1000]]): `null` when the module declares no objects and extends nothing, else the digest (plus the error marker when it could not be loaded). Never names: `/health` is unauthenticated. */
 export async function schemaFileHealth(
   a: AttachedSchemaFile | undefined,
-): Promise<null | { digest: string; objects: string[]; fields?: string[] } | { digest: string; error: string }> {
+): Promise<null | { digest: string } | { digest: string; error: string }> {
   if (a === undefined) return null
   if (a.error) return { digest: await sha256Hex(a.text), error: SCHEMA_INVALID_CODE }
   if (a.objects.length === 0 && a.fields.length === 0) return null
-  return {
-    digest: await sha256Hex(a.text),
-    objects: a.objects,
-    ...(a.fields.length > 0 ? { fields: a.fields } : {}),
-  }
+  return { digest: await sha256Hex(a.text) }
 }

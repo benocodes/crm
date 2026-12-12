@@ -120,29 +120,16 @@ describe('group 2: the file, its digest and the live health (D26, P1)', () => {
     })
     expect(() => loadSchemaFile(p)).toThrow(/unknown_kind at extend\.contacts\.fields\.a__c/)
   })
-  it('/health.fields is read; an objects-less body with fields is a file, not none (CORE561 P2)', () => {
+  it('names an older build still sends are ignored: the digest alone is the file (#1000)', () => {
     expect(liveSchemaFileOf({ schema: { digest: 'd', objects: [], fields: ['contacts.x__c'] } })).toEqual({
       digest: 'd',
-      objects: [],
-      fields: ['contacts.x__c'],
     })
-    expect(liveSchemaFileOf({ schema: { digest: 'd', fields: ['contacts.x__c'] } })).toEqual({
-      digest: 'd',
-      objects: [],
-      fields: ['contacts.x__c'],
-    })
-    expect(liveSchemaFileOf({ schema: { digest: 'd', objects: ['a__c'] } })).toEqual({
-      digest: 'd',
-      objects: ['a__c'],
-    })
+    expect(liveSchemaFileOf({ schema: { digest: 'd', objects: ['a__c'] } })).toEqual({ digest: 'd' })
   })
   it('/health.schema is read as the four shapes; no key counts as none; an error counts as a file (P1)', () => {
     expect(liveSchemaFileOf({})).toBeNull()
     expect(liveSchemaFileOf({ schema: null })).toBeNull()
-    expect(liveSchemaFileOf({ schema: { digest: 'd', objects: ['a__c'] } })).toEqual({
-      digest: 'd',
-      objects: ['a__c'],
-    })
+    expect(liveSchemaFileOf({ schema: { digest: 'd' } })).toEqual({ digest: 'd' })
     expect(liveSchemaFileOf({ schema: { digest: 'd', error: 'schema_invalid' } })).toEqual({
       digest: 'd',
       error: 'schema_invalid',
