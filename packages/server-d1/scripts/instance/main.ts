@@ -15,6 +15,9 @@ import { runButtonInstall } from './button-install.js'
 import { runChangeHost } from './change-host.js'
 import { runRedeploy, runUpgrade } from './upgrade.js'
 import { runOwnerReset } from './owner-reset.js'
+import { runAutomations } from './automations/command.js'
+import { automationDeps } from './automations/wire.js'
+import type { AutomationDeps } from './automations/ports.js'
 import { lazyQuestion, makeQuestion } from './prompt.js'
 import { resolveFolderPackage } from './folder-package.js'
 import { FOLDERLESS_COMMANDS, requireFolderCopy } from './local-copy.js'
@@ -88,7 +91,19 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
       when there are several. With no owner at all it issues an owner invitation for --email instead. Needs only this instance's Cloudflare credentials.
       Better Auth instances only. --dry-run reads only and prints no link. Exit 0: done; 2: refused before any write; 3: failed after a write began (nothing was printed; run it again).
 
-  init --worker, upgrade, redeploy, setup, change-host and owner-reset print their plan, then ask \`proceed? [Y/n]\` once before the first change; --yes (-y), or no terminal on stdin, skips it. --dry-run never asks.
+  vibase-server automations deploy [<name>...] [--adopt <agent-id>] [--dry-run] [--yes] [--secrets-file <path>]
+      Deploys the automations of the folder's automations/ (every *.ts file directly in it; no name: all of them; with names, only those files are read): for each, an agent named after the file with exactly the
+      scopes its declaration lists, one key, a Worker and Workflow named vb-auto-<name>-<env> on workers.dev, and a subscription to its event types. Reads the declarations first (it loads each file in Node:
+      no I/O at module load), prints the plan, asks \`proceed? [Y/n]\` once, and records the ids in automations/deployed.json (commit it). Run again: it changes only what differs, and repairs a missing Worker,
+      secret, revoked key or deleted subscription; a disabled agent and a paused or Vibase-disabled subscription are left off (it says how to turn them on). --adopt <agent-id> takes over the existing agent of one named
+      automation whose state file entry is lost. Needs @vibase/automation installed in the folder, \`vibase login\` in the folder (agents:read, agents:write, webhooks:read and webhooks:write) and the Cloudflare credentials.
+      Exit 0: done, dry run or declined; 2: refused before any change; 3: failed after a change began (run it again, it resumes).
+
+  vibase-server automations remove <name> [--dry-run] [--yes] [--secrets-file <path>]
+      Takes one automation down: deletes its subscription, revokes its key, disables its agent (never deletes it), deletes its Workflow and Worker, then its entry of automations/deployed.json. Each step treats what is already gone as done.
+      The file in automations/ stays: delete it, or the next plain deploy refuses until you do or deploy it with --adopt. Exit codes as deploy.
+
+  init --worker, upgrade, redeploy, setup, change-host, owner-reset and automations print their plan, then ask \`proceed? [Y/n]\` once before the first change; --yes (-y), or no terminal on stdin, skips it. --dry-run never asks.
 
   vibase-server --version
       Prints vibase-server/<version> (<commit>) of this package.
@@ -222,7 +237,7 @@ export async function runInstance(
   argv: string[],
   io: { stdout(t: string): void; stderr(t: string): void; env: Record<string, string | undefined> },
   packageDir = fileURLToPath(new URL('..', import.meta.url)),
-  overrides: Partial<InstanceDeps> = {},
+  overrides: Partial<AutomationDeps> = {},
 ): Promise<number> {
   const [command, ...rest] = argv
   if (command === undefined || command === 'help' || command === '--help' || command === '-h') {
@@ -240,6 +255,7 @@ export async function runInstance(
     'button-install': runButtonInstall,
     'change-host': runChangeHost,
     'owner-reset': runOwnerReset,
+    automations: (args, d) => runAutomations(args, automationDeps(d)),
   }
   const run = commands[command]
   if (run) {

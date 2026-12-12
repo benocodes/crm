@@ -1,11 +1,11 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { clientPackageJson, sdkPackageJson, serverPackageJson } from './stage.js'
+import { automationPackageJson, clientPackageJson, sdkPackageJson, serverPackageJson } from './stage.js'
 
-// OPS262 D1, D2: every workspace package is @vibase/<directory>; every one stays private (only the three generated release
-// package.json files are ever published); the published names equal the workspace names, and the published package.json files
-// depend on no @vibase/* package.
+// OPS262 D1, D2: every workspace package is @vibase/<directory>; every one stays private (only the four generated release
+// package.json files, @vibase/cli, @vibase/server-d1, @vibase/sdk and @vibase/automation, are ever published); the published names equal the workspace names, and the published package.json files
+// depend on no @vibase/* package, except `@vibase/automation`, whose one dependency is `@vibase/sdk` at the release version ([[DX991]] D13).
 const PACKAGES = new URL('../../', import.meta.url).pathname
 const workspace = readdirSync(PACKAGES)
   .filter((d) => existsSync(join(PACKAGES, d, 'package.json')))
@@ -19,11 +19,13 @@ const workspace = readdirSync(PACKAGES)
   }))
 
 describe('OPS262 workspace package names', () => {
-  it('finds the 16 workspace packages', () => {
+  it('finds the 17 workspace packages', () => {
     expect(workspace.map((w) => w.dir).sort()).toEqual([
       'api',
       'approvals-app',
       'auth',
+      'automation',
+      'automation-example',
       'browser-app-example',
       'cli',
       'db',
@@ -36,7 +38,6 @@ describe('OPS262 workspace package names', () => {
       'storage-d1',
       'storage-postgres',
       'ui',
-      'webhook-receiver-example',
     ])
   })
   it('every package is named @vibase/<directory>', () => {
@@ -45,13 +46,14 @@ describe('OPS262 workspace package names', () => {
   it('every workspace package is private: true, so none can be published under the @vibase scope', () => {
     expect(workspace.filter((w) => w.pkg.private !== true).map((w) => w.dir)).toEqual([])
   })
-  it('the published package names equal the workspace names of cli, server-d1 and sdk', () => {
+  it('the published package names equal the workspace names of cli, server-d1, sdk and automation', () => {
     const byDir = Object.fromEntries(workspace.map((w) => [w.dir, w.pkg.name]))
     expect(clientPackageJson('1.2.3').name).toBe(byDir.cli)
     expect(serverPackageJson('1.2.3', '4.5.6', {}).name).toBe(byDir['server-d1'])
     expect(sdkPackageJson('1.2.3').name).toBe(byDir.sdk)
+    expect(automationPackageJson('1.2.3').name).toBe(byDir.automation)
   })
-  it('none of the three published package.json files depends on any @vibase/* package', () => {
+  it('none of the published package.json files depends on any @vibase/* package, except @vibase/automation on @vibase/sdk at its own version', () => {
     for (const p of [clientPackageJson('1.2.3'), serverPackageJson('1.2.3', '4.5.6', {}), sdkPackageJson('1.2.3')]) {
       const deps = Object.keys({
         ...(p.dependencies as object),
@@ -61,9 +63,19 @@ describe('OPS262 workspace package names', () => {
       })
       expect(deps.filter((d) => d.startsWith('@vibase/'))).toEqual([])
     }
+    const automation = automationPackageJson('1.2.3')
+    expect(automation.dependencies).toEqual({ '@vibase/sdk': '1.2.3' })
+    for (const field of ['devDependencies', 'optionalDependencies'])
+      expect(Object.keys((automation[field] as object) ?? {})).toEqual([])
+    expect(Object.keys(automation.peerDependencies as object)).toEqual(['@cloudflare/workers-types'])
   })
   it("each published package.json's repository.directory is the workspace folder of that package", () => {
-    for (const p of [clientPackageJson('1.2.3'), serverPackageJson('1.2.3', '4.5.6', {}), sdkPackageJson('1.2.3')]) {
+    for (const p of [
+      clientPackageJson('1.2.3'),
+      serverPackageJson('1.2.3', '4.5.6', {}),
+      sdkPackageJson('1.2.3'),
+      automationPackageJson('1.2.3'),
+    ]) {
       const { directory } = p.repository as { directory: string }
       const own = workspace.find((w) => w.pkg.name === p.name)
       expect(directory).toBe(`packages/${own?.dir}`)

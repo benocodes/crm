@@ -1,0 +1,26 @@
+{
+  "name": "@vibase/automation-example",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Two automations written on @vibase/automation: a reply drafter (an inbound email becomes a proposed reply) and a deal-stage follow-up over a workspace's own generated types (DX991 D12).",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "WRANGLER_SEND_METRICS=false wrangler deploy --dry-run --outdir dist",
+    "dev": "wrangler dev --local --port 8789",
+    "test": "vitest run --config vitest.config.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@vibase/automation": "workspace:*",
+    "@vibase/sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261113.1",
+    "@types/node": "^22",
+    "@vibase/api": "workspace:*",
+    "typescript": "5.9.3",
+    "vitest": "5.0.3",
+    "wrangler": "4.168.0"
+  }
+}

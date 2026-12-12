@@ -1,5 +1,5 @@
 # [[OPS210]] D19, D24 / [[OPS237]]: build and check the release tarballs from a fresh checkout. Dispatch: upload them as a workflow artifact.
-# The version is the fixed group of packages/cli, packages/server-d1 and packages/sdk (changesets, version.yml); a tag must be v<version>. A `v*` tag: the same, then a DRAFT GitHub Release carrying exactly the four tarballs (CLI, server, SDK, and the Deploy button's template) and SHA256SUMS. Nothing is published to npm; a person does that.
+# The version is the fixed group of packages/cli, packages/server-d1, packages/sdk and packages/automation (changesets, version.yml); a tag must be v<version>. A `v*` tag: the same, then a DRAFT GitHub Release carrying exactly the five tarballs (CLI, server, SDK, automation, and the Deploy button's template) and SHA256SUMS. Nothing is published to npm; a person does that.
 name: release
 
 on:
@@ -59,6 +59,7 @@ jobs:
             packages/release/dist/vibase-cli-*.tgz
             packages/release/dist/vibase-server-d1-*.tgz
             packages/release/dist/vibase-sdk-*.tgz
+            packages/release/dist/vibase-automation-*.tgz
             packages/release/dist/vibase-template-*.tgz
             packages/release/dist/SHA256SUMS
           if-no-files-found: error
@@ -80,4 +81,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ls -1 assets
-          gh release create "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "$GITHUB_REF_NAME" --notes "Draft release $GITHUB_REF_NAME: the four tarballs (@vibase/cli, @vibase/server-d1, @vibase/sdk and the Deploy to Cloudflare template, built from this tag) and SHA256SUMS. Changes: packages/cli/CHANGELOG.md, packages/server-d1/CHANGELOG.md and packages/sdk/CHANGELOG.md at this tag. Check the tarballs against SHA256SUMS, then publish to npm (SDK first, then server, then client), then update the template repository (the last step of pnpm prepare-release says how), and publish this release by hand."
+          gh release create "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "$GITHUB_REF_NAME" --notes "Draft release $GITHUB_REF_NAME: the five tarballs (@vibase/cli, @vibase/server-d1, @vibase/sdk, @vibase/automation and the Deploy to Cloudflare template, built from this tag) and SHA256SUMS. Changes: packages/cli/CHANGELOG.md, packages/server-d1/CHANGELOG.md, packages/sdk/CHANGELOG.md and packages/automation/CHANGELOG.md at this tag. Check the tarballs against SHA256SUMS, then publish to npm (SDK first, then automation, then server, then client), then update the template repository (the last step of pnpm prepare-release says how), and publish this release by hand."

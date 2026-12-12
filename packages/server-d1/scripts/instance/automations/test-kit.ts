@@ -76,6 +76,14 @@ export interface Fake {
   issued: string[]
   /** `config get profiles.<name>.server`. */
   profiles: Record<string, string>
+  /** The server the machine's `default` profile signs in to, which a call that names no server reaches (the real client's last resort). */
+  defaultServer: string
+  /** The `default_profile` of the machine's config; `null`: none set. */
+  defaultProfile: string | null
+  /** Every `vibase` call that reached a server other than the folder's instance, with the argv: it must stay empty. */
+  foreign: { server: string; args: string[] }[]
+  /** The Cloudflare account holds the instance's own Worker. */
+  instanceInAccount: boolean
 }
 
 export interface Injected {
@@ -191,6 +199,10 @@ export function makeAutomations(
     catalog: [...CATALOG],
     issued: [],
     profiles: {},
+    defaultServer: API_ORIGIN,
+    defaultProfile: null,
+    foreign: [],
+    instanceInAccount: true,
     ...o.fake,
   }
   const calls: Call[] = []
@@ -205,9 +217,19 @@ export function makeAutomations(
   }
 
   const vibase = (args: string[]): VibaseResult => {
+    const [resource, action] = args
+    if (resource !== 'config') {
+      // The real client's rule: `--server` wins over everything; without it the profile's server, else the default profile's. A credential is only used for the server it belongs to.
+      const named = flag(args, '--server')
+      const profile = flag(args, '--profile')
+      const profileServer = profile === undefined ? fake.defaultServer : fake.profiles[profile]
+      const target = named ?? profileServer
+      if (named !== undefined && profileServer !== undefined && profileServer !== named)
+        return apiFail('no_credential', `no credential for ${named}: run \`vibase login --server ${named}\``, 2)
+      if (target !== API_ORIGIN) fake.foreign.push({ server: String(target), args })
+    }
     if (fake.loggedOut)
       return apiFail('no_credential', `no credential for ${API_ORIGIN}: run \`vibase login\` in this folder`, 2)
-    const [resource, action] = args
     const id = args[2] !== undefined && !args[2].startsWith('--') ? args[2] : undefined
     const body = flag(args, '--data') === undefined ? {} : JSON.parse(flag(args, '--data')!)
     const missing = (what: string) => apiFail('not_found', `${what} not found`)
@@ -218,8 +240,9 @@ export function makeAutomations(
     })
     switch (`${resource} ${action}`) {
       case 'config get': {
+        if (id === 'default_profile') return ok(fake.defaultProfile)
         const name = /^profiles\.(.+)\.server$/.exec(id ?? '')?.[1] ?? ''
-        return ok(fake.profiles[name] ?? null)
+        return ok(fake.profiles[name] ?? (name === 'default' ? fake.defaultServer : null))
       }
       case 'me get':
         return ok({
@@ -382,6 +405,8 @@ export function makeAutomations(
             ? json(404, { success: false, errors: [] })
             : json(200, { success: true, result: { subdomain: fake.subdomain } })
         const script = /^workers\/scripts\/([^/]+)\/settings$/.exec(path)?.[1]
+        if (script !== undefined && script === validSettings().worker && fake.instanceInAccount)
+          return json(200, { success: true, result: { bindings: [] } })
         if (script !== undefined) {
           const w = fake.workers.get(script)
           if (!w) return json(404, { success: false, errors: [{ code: 10007 }] })
@@ -422,7 +447,10 @@ export function makeAutomations(
         calls.push(call)
         return inject.fail?.(call) ?? wrangler(args, opts.input)
       },
-      declarations: async () => w.declarations,
+      declarations: async (_dir, names) => ({
+        declarations: names.length === 0 ? w.declarations : w.declarations.filter((d) => names.includes(d.name)),
+        files: w.declarations.map((d) => d.name),
+      }),
       buildWorker: async (request) => {
         builds.push(request)
         const dir = mkdtempSync(join(configDir, `${request.name}-`))
@@ -457,6 +485,6 @@ export function makeAutomations(
 export const lead = (over: Partial<AutomationDeclaration> = {}): AutomationDeclaration => ({
   name: 'lead-followup',
   on: ['interaction.created'],
-  scopes: ['contacts:read', 'interactions:read', 'messages:write'],
+  scopes: ['contacts:read', 'events:read', 'interactions:read', 'messages:write'],
   ...over,
 })

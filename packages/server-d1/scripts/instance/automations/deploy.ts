@@ -7,12 +7,17 @@ import { ABORT_LINE, confirmProceed } from '../prompt.js'
 import { InstanceRefusal } from '../types.js'
 import { HOOK_SECRET, KEY_SECRET, planAutomation, planLines, type Plan } from './plan.js'
 import type { AutomationDeclaration, AutomationDeps } from './ports.js'
-import { checkLogin, openSession, type Session } from './session.js'
+import { checkAccount, checkLogin, openSession, type Session } from './session.js'
 import { readState, STATE_FILE, writeState, type State, type StateEntry } from './state.js'
 import type { Progress } from './progress.js'
 
 /** D4. */
 const NAME = /^[a-z][a-z0-9-]{0,39}$/
+/**
+ * [[DX992]] D15: the scope an agent needs for its subscription to be delivered to. Held here as a string, and a test holds it equal to `@vibase/api`'s own
+ * `WEBHOOK_DELIVERY_SCOPE_STRING`, which the dispatcher reads.
+ */
+export const DELIVERY_SCOPE = 'events:read'
 /** A Worker served on workers.dev is a DNS label. */
 const MAX_WORKER_NAME = 63
 
@@ -26,10 +31,10 @@ export interface DeployOptions {
 
 export const workerName = (automation: string, env: string): string => `vb-auto-${automation}-${env}`
 
-function select(all: AutomationDeclaration[], names: string[], env: string): AutomationDeclaration[] {
-  const unknown = names.filter((n) => !all.some((a) => a.name === n))
+function select(read: AutomationDeclaration[], files: string[], names: string[], env: string): AutomationDeclaration[] {
+  const unknown = names.filter((n) => !files.includes(n))
   if (unknown.length > 0) throw new InstanceRefusal(`there is no automation ${unknown.join(', ')} in automations/`)
-  const chosen = names.length === 0 ? all : all.filter((a) => names.includes(a.name))
+  const chosen = names.length === 0 ? read : read.filter((a) => names.includes(a.name))
   for (const a of chosen) {
     if (!NAME.test(a.name))
       throw new InstanceRefusal(
@@ -41,6 +46,10 @@ function select(all: AutomationDeclaration[], names: string[], env: string): Aut
         `${a.name}: its Worker would be named ${worker}, longer than the ${MAX_WORKER_NAME} characters workers.dev allows: shorten the file's name`,
       )
     if (a.on.length === 0) throw new InstanceRefusal(`${a.name}: it names no event type in \`on\``)
+    if (!a.scopes.includes(DELIVERY_SCOPE))
+      throw new InstanceRefusal(
+        `${a.name}: its scopes lack ${DELIVERY_SCOPE}: Vibase delivers no event to an agent without it, so the automation would never run. Add '${DELIVERY_SCOPE}' to scopes in automations/${a.name}.ts (a deploy never adds a scope itself)`,
+      )
   }
   return chosen
 }
@@ -83,14 +92,15 @@ async function accountSubdomain(s: Session): Promise<string> {
 export async function deploy(o: DeployOptions, deps: AutomationDeps, progress: Progress): Promise<void> {
   const s = openSession(o.secretsFile, deps)
   progress.redact = s.redact
-  const all = await deps.declarations(s.folder.dir)
+  const { declarations: read, files } = await deps.declarations(s.folder.dir, o.names)
   if (o.adopt !== undefined && o.names.length !== 1)
     throw new InstanceRefusal(
       '--adopt needs exactly one automation: vibase-server automations deploy <name> --adopt <agent-id>',
     )
-  const chosen = select(all, o.names, s.settings.env)
+  const chosen = select(read, files, o.names, s.settings.env)
   const state = readState(s.folder.dir)
   checkLogin(s)
+  await checkAccount(s)
   await checkCatalog(s, chosen)
   const subdomain = chosen.length > 0 ? await accountSubdomain(s) : ''
   const plans: Plan[] = []
@@ -121,7 +131,7 @@ export async function deploy(o: DeployOptions, deps: AutomationDeps, progress: P
   for (const p of plans) for (const line of planLines(p)) deps.out(line)
   // D10: deploy never removes anything; it says what has no file.
   for (const name of Object.keys(state))
-    if (!all.some((a) => a.name === name))
+    if (!files.includes(name))
       deps.out(
         `${name}: recorded in ${STATE_FILE} but there is no automation file; it is left as it is (remove it with vibase-server automations remove ${name})`,
       )

@@ -117,14 +117,14 @@ describe('first deploy', () => {
   })
 
   it('an event type the agent cannot read is exit 3 with no subscription; adding the scope and running again converges', async () => {
-    const w = makeAutomations([lead({ scopes: ['contacts:read'] })])
+    const w = makeAutomations([lead({ scopes: ['contacts:read', 'events:read'] })])
     expect(await deploy(w)).toBe(3)
     expect(w.err()).toContain('create the subscription failed')
     expect(w.err()).toContain('event_type_not_readable')
     expect(w.fake.webhooks.size).toBe(0)
     expect(w.fake.workers.get(W)!.secrets.has('WEBHOOK_SECRET')).toBe(false)
     const agent = only(w.fake.agents)
-    w.declarations = [lead({ scopes: ['contacts:read', 'interactions:read'] })]
+    w.declarations = [lead({ scopes: ['contacts:read', 'events:read', 'interactions:read'] })]
     w.reset()
     expect(await deploy(w)).toBe(0)
     expect(w.writes()).toEqual([

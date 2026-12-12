@@ -1,9 +1,11 @@
 // [[DX992]] D3, D4, D8: every check that can refuse runs before the first write: exit 2, a message naming what is missing, and nothing changed,
 // on a real run and on a dry run alike.
+import { WEBHOOK_DELIVERY_SCOPE_STRING } from '@vibase/api'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ACCOUNT, cleanup, TOKEN, validSettings } from '../test-kit.js'
 import { InstanceRefusal } from '../types.js'
 import { runAutomations } from './command.js'
+import { DELIVERY_SCOPE } from './deploy.js'
 import { type AutomationWorld, isWrite, lead, makeAutomations, urlOf, workerOf } from './test-kit.js'
 
 afterEach(cleanup)
@@ -176,5 +178,46 @@ describe('arguments', () => {
     expect(await runAutomations(['deploy', 'nurture', '--yes'], w.deps)).toBe(0)
     expect(Object.keys(w.state())).toEqual(['nurture'])
     expect([...w.fake.workers.keys()]).toEqual([workerOf('nurture')])
+  })
+})
+
+// [[DX992]] D15 ([[DX995]] 995.20): an automation that does not declare the delivery scope is never delivered to, so it is refused before any write.
+describe('preflight refuses: an automation that lacks events:read', () => {
+  const without = () => lead({ scopes: ['contacts:read', 'interactions:read'] })
+
+  it.each(['--yes', '--dry-run'])(
+    'a first deploy (%s): exit 2, names the scope and the file, writes nothing',
+    async (flag) => {
+      const w = makeAutomations([lead({ name: 'fine' }), without()])
+      expect(await runAutomations(['deploy', flag], w.deps)).toBe(2)
+      expect(w.err()).toMatch(/lead-followup: its scopes lack events:read/)
+      expect(w.err()).toContain('automations/lead-followup.ts')
+      expect(w.calls.filter(isWrite)).toEqual([])
+      expect(w.stateText()).toBeNull()
+    },
+  )
+
+  it.each(['--yes', '--dry-run'])(
+    'a re-deploy of a recorded automation (%s) is refused the same way and changes nothing',
+    async (flag) => {
+      const w = makeAutomations([lead()])
+      expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
+      const recorded = w.stateText()
+      w.declarations = [without()]
+      w.reset()
+      expect(await runAutomations(['deploy', flag], w.deps)).toBe(2)
+      expect(w.calls.filter(isWrite)).toEqual([])
+      expect(w.stateText()).toBe(recorded)
+    },
+  )
+
+  it('a deploy never adds the scope itself', async () => {
+    const w = makeAutomations([without()])
+    await runAutomations(['deploy', '--yes'], w.deps)
+    expect([...w.fake.agents.values()]).toEqual([])
+  })
+
+  it("the required scope is the one @vibase/api's dispatcher reads", () => {
+    expect(DELIVERY_SCOPE).toBe(WEBHOOK_DELIVERY_SCOPE_STRING)
   })
 })

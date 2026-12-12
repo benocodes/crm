@@ -1,3 +1,4 @@
+import { WEBHOOK_DELIVERY_SCOPE } from './config.js'
 import { sql } from 'kysely'
 import { defineOperation, execute, readAll, unit, type PreparedOperation, type StorageBinding } from '@vibase/storage'
 import { decodeBase64 } from '../connections/config.js'
@@ -341,7 +342,7 @@ async function sendWave(
   const sendable: Candidate[] = []
   for (const row of rows) {
     if (row.deleted || row.agentMissing) recorded.set(row.id, cancel(row, 'cancelled_subscription'))
-    else if (!row.agentLive || !agentScopeSet(d.registry, row.scopes).has({ resource: 'events', action: 'read' }))
+    else if (!row.agentLive || !agentScopeSet(d.registry, row.scopes).has(WEBHOOK_DELIVERY_SCOPE))
       recorded.set(row.id, cancel(row, 'cancelled_scope'))
     else sendable.push(row)
   }

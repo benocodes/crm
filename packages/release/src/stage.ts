@@ -241,6 +241,53 @@ export function sdkPackageJson(version: string): Record<string, unknown> {
   }
 }
 
+/** The published paths of `@vibase/automation` ([[DX991]] D13): the one entry and the manifest, as the SDK's. */
+export const AUTOMATION_EXPORTS: Record<string, unknown> = {
+  '.': { types: './dist/index.d.ts', default: './dist/index.js' },
+  './package.json': './package.json',
+}
+
+/**
+ * The published `package.json` of `@vibase/automation` ([[DX991]] D13): ESM only, no side effects, no bin, and exactly one dependency, `@vibase/sdk` at the release version
+ * (the one edge the OPS262 workspace rule allows, [[DX997]] D13). `@cloudflare/workers-types` is an optional peer: an author's own project provides it, and a plain `npm install` of the package does not pull it in.
+ */
+export function automationPackageJson(version: string): Record<string, unknown> {
+  return {
+    name: '@vibase/automation',
+    version,
+    description:
+      'Write a Vibase automation as one file: defineAutomation, the Automation base class and the typed client, for a Cloudflare Workflow that runs on Vibase events.',
+    license: 'MIT',
+    ...packageLinks('automation'),
+    type: 'module',
+    sideEffects: false,
+    engines: ENGINES,
+    publishConfig: PUBLISH_CONFIG,
+    exports: AUTOMATION_EXPORTS,
+    dependencies: { '@vibase/sdk': version },
+    peerDependencies: { '@cloudflare/workers-types': '*' },
+    peerDependenciesMeta: { '@cloudflare/workers-types': { optional: true } },
+  }
+}
+
+export interface AutomationStageInput {
+  outDir: string
+  version: string
+  license: string
+  automationReadme: string
+  /** The built `dist/` directory (`buildAutomation`'s `<outDir>/dist`), copied to `dist/`. */
+  automationDistDir: string
+}
+
+/** `@vibase/automation`: `LICENSE`, `README.md`, the generated `package.json` and the built `dist/` ([[DX991]] D13). */
+export function stageAutomation(i: AutomationStageInput): void {
+  const out = i.outDir
+  for (const f of listFiles(i.automationDistDir)) copyInto(join(out, 'dist', f), join(i.automationDistDir, f))
+  writeFileSync(join(out, 'LICENSE'), i.license)
+  writeFileSync(join(out, 'README.md'), i.automationReadme)
+  writeFileSync(join(out, 'package.json'), `${JSON.stringify(automationPackageJson(i.version), null, 2)}\n`)
+}
+
 export interface SdkStageInput {
   outDir: string
   version: string

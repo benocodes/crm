@@ -64,10 +64,18 @@ function errorOf(stderr: string): { code: string; message: string } | null {
   return null
 }
 
-export function vibaseClient(run: VibaseRunner, cwd: string, env: Record<string, string>) {
+export function vibaseClient(run: VibaseRunner, cwd: string, env: Record<string, string>, server: string) {
+  /** The profile the calls are bound to, once one is known to sign in to `server`. */
+  let profile: string | null = null
+  /**
+   * Every call that reaches an instance names it: `--server <origin>` overrides the client's own choice (VIBASE_SERVER, the folder's `vibase.json`,
+   * the default profile), and the client only uses a credential that belongs to that server, so a call can never land on another instance ([[DX995]] 995.16).
+   */
+  const bound = (args: string[]): string[] =>
+    args[0] === 'config' ? args : [...args, '--server', server, ...(profile === null ? [] : ['--profile', profile])]
   /** The child's stdout. stderr is read only on failure: the CLI also writes notices there on success. */
   const call = (args: string[]): string => {
-    const r = run(args, { cwd, env })
+    const r = run(bound(args), { cwd, env })
     if (r.missing) throw new InstanceRefusal(NOT_INSTALLED)
     if (r.status === 0) return r.stdout
     const e = errorOf(r.stderr)
@@ -110,11 +118,21 @@ export function vibaseClient(run: VibaseRunner, cwd: string, env: Record<string,
   const data = (body: unknown) => ['--data', JSON.stringify(body)]
 
   return {
+    /** From now on the calls carry `--profile <name>`: the caller has checked that it signs in to this client's server. */
+    bindProfile(name: string): void {
+      profile = name
+    },
     /** The scopes the login holds on the instance. */
     scopes(): string[] {
       const me = one<{ active_organization?: { scopes?: unknown } | null }>(['me', 'get'])
       const scopes = me.active_organization?.scopes
       return Array.isArray(scopes) ? scopes.map(String) : []
+    },
+    /** The machine's default profile, `null` when it has none. */
+    defaultProfile(): string | null {
+      const args = ['config', 'get', 'default_profile']
+      const v = parse(args, call(args))
+      return typeof v === 'string' ? v : null
     },
     /** The server a profile of this machine signs in to; `null` when there is no such profile. */
     profileServer(name: string): string | null {

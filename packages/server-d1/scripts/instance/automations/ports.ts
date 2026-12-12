@@ -1,5 +1,5 @@
 // What the automation commands are given ([[DX992]]): the folder's own dependencies, the `vibase` child process (D2), and the two ports whose
-// contract is another spec's: each automation file's declaration ([[DX991]]) and the build of its Worker (D11). Nothing wires them yet (#995).
+// contract is another spec's: each automation file's declaration ([[DX991]]) and the build of its Worker (D11). `wire.ts` builds the real ones.
 import type { InstanceDeps, RunResult } from '../types.js'
 
 /** One automation file as it declares itself: `name` is the file's base name (D4), `on` its event types, `scopes` what its agent holds. */
@@ -19,6 +19,12 @@ export interface BuildRequest {
   vibaseUrl: string
 }
 
+/** What the reader answers ([[DX995]] 995.2): the declarations of the files it was asked for, and the name of every automation file of the folder. */
+export interface AutomationFiles {
+  declarations: AutomationDeclaration[]
+  files: string[]
+}
+
 export interface VibaseResult extends RunResult {
   /** The `vibase` program was not found. */
   missing?: boolean
@@ -29,8 +35,8 @@ export type VibaseRunner = (args: string[], opts: { cwd: string; env: Record<str
 export interface AutomationDeps extends InstanceDeps {
   /** Runs the person's `vibase` (D2). */
   runVibase: VibaseRunner
-  /** Every automation of the folder. A file that cannot be read is an `InstanceRefusal`. */
-  declarations(folderDir: string): Promise<AutomationDeclaration[]>
+  /** The declarations of the named automations (all of them, with no name) and every automation file's name; a named file that cannot be read is an `InstanceRefusal`, an unnamed one is never read. */
+  declarations(folderDir: string, names: string[]): Promise<AutomationFiles>
   /** Writes the Worker's build and answers the config to hand to `wrangler deploy`. Writes nothing outside the folder's cache. */
   buildWorker(request: BuildRequest): Promise<{ configPath: string }>
 }

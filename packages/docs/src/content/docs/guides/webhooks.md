@@ -5,11 +5,13 @@ description: Have your instance call your workflow engine when something happens
 
 A webhook is how your instance tells your own workflow engine that something happened. Vibase does not run automations: it delivers a signed event to a URL you choose, and your engine (a Cloudflare Workflow, n8n, Windmill, or any HTTP endpoint) does the work with its own agent credentials.
 
-A complete, copyable receiver for Cloudflare Workers lives in the repository at `packages/webhook-receiver-example`. It verifies the request, starts a Workflow, answers at once, and the Workflow reads the new email and proposes a reply for approval.
+To receive events in a Cloudflare Worker, write the receiver and the Workflow as one file on `@vibase/automation`: it verifies the request, starts a Workflow run per event, answers at once, and the Workflow reads the new email and proposes a reply for approval. [Write an automation](/guides/write-an-automation/) shows the file and [Deploy an automation](/guides/deploy-an-automation/) deploys it with one command.
 
 ## Subscribe
 
 An agent subscribes with `POST /meta/v1/webhooks`. It needs `webhooks:write` to manage subscriptions and `webhooks:read` to list them and see their deliveries. It also needs `events:read` and the read scope of every event type it subscribes to, because a subscription delivers exactly what that agent could read from the event feed.
+
+`events:read` is checked when events are dispatched, not when the subscription is created. A subscription whose agent lacks it is created without error and never receives an event, so if deliveries do not arrive, check the agent's scopes first (`events:read` and the read scope of each subscribed type). [Deploy an automation](/guides/deploy-an-automation/) refuses a file that does not list `events:read`.
 
 Changes to subscriptions themselves (created, updated, deleted, secret rotated) are recorded in the audit log, read with `audit.list` (`audit:read`), not in the event feed: there is no event type for them to subscribe to.
 
@@ -54,7 +56,7 @@ const event = wh.verify(rawBody, {
 }) // throws when the signature or the timestamp is wrong
 ```
 
-In a Worker you can do the same with Web Crypto and no dependency: `packages/webhook-receiver-example/src/verify.ts` is about forty lines.
+In a Worker, `@vibase/automation` does this check with Web Crypto and no extra dependency, so an automation file never writes it.
 
 ## Answer fast, then work
 
@@ -109,7 +111,7 @@ Pass the response's `next_cursor` as `after` until it is `null`. `vibase events 
 | Who | Scopes |
 |---|---|
 | The subscribing agent | `webhooks:write`, `webhooks:read`, `events:read`, and the read scope of each subscribed type (`interactions:read` for `interaction.created`) |
-| The workflow's agent (the example) | `interactions:read`, `identities:read`, `messages:read`, `connections:read`, `action_requests:read`, and `messages:request_approval` to propose a reply (`messages:write` to send directly) |
+| The workflow's agent (the example) | `interactions:read`, `contacts:read`, `messages:read`, `connections:read`, `action_requests:read`, and `messages:request_approval` to propose a reply (`messages:write` to send directly) |
 
 The two can be the same agent or different ones. Keeping them apart means the key your workflow engine holds cannot change subscriptions.
 

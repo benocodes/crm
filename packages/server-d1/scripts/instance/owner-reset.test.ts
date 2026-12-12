@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runInstance, INSTANCE_HELP } from './main.js'
 import { runOwnerReset } from './owner-reset.js'
-import { serverHelpProblems } from '../../../release/src/help-assertions.js'
+import { SERVER_HELP_NEEDLES, serverHelpProblems } from '../../../release/src/help-assertions.js'
 import { ownerResetSuite, SECRET, BASE, type Driver, type RunOptions } from '../owner-reset.suite.js'
 import { SECRETS_TEXT, cleanup, controlSettings, makeWorld } from './test-kit.js'
 
@@ -143,12 +143,14 @@ describe('6. help and routing', () => {
         INSTANCE_HELP.replace('vibase-server owner-reset [--email <owner>]', 'vibase-server owner-reset'),
       ),
     ).toEqual(['owner-reset [--email <owner>] [--dry-run] [--yes]'])
-    expect(serverHelpProblems('')).toHaveLength(11)
+    expect(serverHelpProblems('')).toHaveLength(SERVER_HELP_NEEDLES.length)
     expect(serverHelpProblems(`${INSTANCE_HELP}\nNeeds CONFIRM_REMOTE=1. No prompts.`)).toEqual([
       'no CONFIRM_REMOTE',
       'no "No prompts"',
     ])
-    expect(serverHelpProblems(INSTANCE_HELP.replace(/ \[--yes\]/g, ''))).toHaveLength(6)
+    expect(serverHelpProblems(INSTANCE_HELP.replace(/ \[--yes\]/g, ''))).toHaveLength(
+      SERVER_HELP_NEEDLES.filter((n) => n.pattern.source.includes('\\[--yes\\]')).length,
+    )
   })
   it('runInstance routes owner-reset to the command (a missing --env is its refusal, not "unknown command")', async () => {
     const out: string[] = []

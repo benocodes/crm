@@ -151,11 +151,24 @@ describe('3. AGENTS.md is static and has one writer', () => {
       'never sign in',
       'redeploy',
       'only when the person asks',
+      'automations deploy',
+      'automations remove <name>',
       '.env',
       'wrangler.jsonc',
       'skills-lock.json',
     ])
       expect(t, needle).toContain(needle)
+  })
+  it('DX995 D13: the automations line sits under "Changing the instance", a new folder gets it, and an existing AGENTS.md is never rewritten by init', async () => {
+    const a = mk()
+    expect(await runInit(ARGS, a.deps)).toBe(0)
+    const text = read(a, 'AGENTS.md')
+    const section = text.slice(text.indexOf('## Changing the instance'), text.indexOf('## Never'))
+    expect(section).toMatch(/automations\/.*automations deploy.*automations remove <name>.*only when the person asks/s)
+    const b = mk()
+    writeFileSync(join(b.folder, 'AGENTS.md'), 'mine\n')
+    expect(await runInit(ARGS, b.deps)).toBe(0)
+    expect(read(b, 'AGENTS.md')).toBe('mine\n')
   })
   it('no module in scripts/instance but the agent-files writer names AGENTS.md or CLAUDE.md', () => {
     const dir = new URL('./', import.meta.url)

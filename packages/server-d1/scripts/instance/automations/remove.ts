@@ -8,7 +8,7 @@ import { InstanceRefusal } from '../types.js'
 import { workflowExists } from './cloudflare.js'
 import type { AutomationDeps } from './ports.js'
 import type { Progress } from './progress.js'
-import { checkLogin, openSession } from './session.js'
+import { checkAccount, checkLogin, openSession } from './session.js'
 import { readState, STATE_FILE, writeState } from './state.js'
 import { VibaseFailure } from './vibase-cli.js'
 
@@ -26,6 +26,7 @@ export async function remove(o: RemoveOptions, deps: AutomationDeps, progress: P
   const entry = Object.hasOwn(state, o.name) ? state[o.name] : undefined
   if (!entry) throw new InstanceRefusal(`${o.name} is not deployed: ${STATE_FILE} has no entry for it`)
   checkLogin(s)
+  await checkAccount(s)
 
   deps.out(`remove ${o.name}`)
   if (entry.webhook_id) deps.out(`  subscription ${entry.webhook_id}: delete`)
@@ -61,13 +62,22 @@ export async function remove(o: RemoveOptions, deps: AutomationDeps, progress: P
     gone('agent')
   }
   // Asked of Cloudflare first: wrangler's own words for "not there" are not a contract.
+  /** D10 amended ([[DX995]] 995.24): a delete that failed but left nothing behind is done, with wrangler's error as a note; one that left it is a failure. */
+  const deleteIt = async (args: string[], exists: () => Promise<boolean>) => {
+    try {
+      s.wrangler(args, { cwd: deps.tmpRoot })
+    } catch (e) {
+      if (await exists()) throw e
+      deps.out(`note: ${e instanceof Error ? e.message : 'the delete failed'}; Cloudflare reports it gone`)
+    }
+  }
+  const workflowThere = () => workflowExists(s.creds, entry.worker, deps.fetch)
+  const workerThere = async () => (await readWorkerSettings(s.creds, entry.worker, deps.fetch)) !== null
   step('delete the Workflow')
-  if (await workflowExists(s.creds, entry.worker, deps.fetch))
-    s.wrangler(['workflows', 'delete', entry.worker], { cwd: deps.tmpRoot })
+  if (await workflowThere()) await deleteIt(['workflows', 'delete', entry.worker], workflowThere)
   else gone('Workflow')
   step('delete the Worker')
-  if ((await readWorkerSettings(s.creds, entry.worker, deps.fetch)) !== null)
-    s.wrangler(['delete', entry.worker], { cwd: deps.tmpRoot })
+  if (await workerThere()) await deleteIt(['delete', entry.worker], workerThere)
   else gone('Worker')
   step(`write ${STATE_FILE}`)
   delete state[o.name]

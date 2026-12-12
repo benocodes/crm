@@ -1,0 +1,207 @@
+---
+title: Write an automation
+description: Write one file that says which Vibase events start it and holds the steps, on Cloudflare Workflows, with @vibase/automation.
+---
+
+An automation is your own code, running on Cloudflare Workflows in your own Cloudflare account. Vibase does not run it: it delivers a signed [webhook](/guides/webhooks/) when something happens, and your Workflow does the work with its own agent key. `@vibase/automation` is the package that turns that into one file: the declaration of which events start it and which scopes its agent holds, and a class that holds the steps. It does the signature check, the one-run-per-event start and the client for you.
+
+```bash
+npm install @vibase/automation @vibase/sdk
+npm install -D @cloudflare/workers-types
+```
+
+## The shape of a file
+
+An automation file has a default export and one named class.
+
+- **The default export** is `defineAutomation({ on, scopes, when? })`. `on` lists the event types that start a run (`<resource>.<action>`, such as `interaction.created`; at least one, none repeated). `scopes` lists the scopes of the automation's agent, written as the owner will read them. `when` is an optional synchronous function of the event that says whether this event is about the automation. The declaration is also the Worker's request handler: it accepts only a signed `POST`, answers `200` and starts nothing for an event type outside `on` or one `when` rejects, and otherwise starts one Workflow run with the event's `webhook-id` as the instance id. A re-delivery of the same event finds the run already started and counts as success.
+- **The class** extends `Automation<typeof automation>` and has one method, `run(event, step)`. `event.payload` is the Vibase event, typed by the types in `on`, so `event.payload.type` narrows `before` and `after`. `step` is Cloudflare's `WorkflowStep`.
+- `automation.client(this.env)` is the typed client from `@vibase/sdk`, signed with the automation's agent key. A refusal that a retry cannot change (a `4xx` other than `408`, `409`, `425` and `429`) ends the step at once; a `5xx` or a network error retries.
+
+The Worker's environment holds three values the deploy sets, `VIBASE_URL`, `VIBASE_API_KEY` and `WEBHOOK_SECRET`, and the Workflow binding `AUTOMATION`. Secrets never go in the file.
+
+## Rules for the steps
+
+Cloudflare draws a flow diagram of a Workflow from its `run` method, and a retried Workflow replays from the last finished step. These rules keep both working.
+
+- **Write `step` calls directly in `run`.** The diagram is clearest that way. A step may also sit in a module-level function that `run` calls (it is drawn as a called function). A callback or a method of another class is untested: do not use them.
+- **Give each side of a branch its own named step.** `if (...) await step.do('a', ...) else await step.do('b', ...)`, never one step name used on both sides.
+- **Branch only on `event.payload` or on what a step returned.** State computed outside a step is not kept across retries.
+- **A step returns plain data under 1 MiB.** Write anything larger to R2 and return a reference. A class instance or a function is not allowed, and neither is a client result with an `unknown` field: return the fields you need (`{ request_id: request.id }`), not the whole answer.
+- **Use `when` for which events matter and `if` for what to do.** `when` runs in the receiver, so an event it rejects costs no Workflow run; it can only look at the event. A condition that needs a read is an `if` in `run`.
+- **A model call is an ordinary step.** Use any library; later steps use its stored result, so a retry does not call the model again.
+- **No input or output at module load.** The deploy command reads the file in Node to learn its `on` and `scopes`, so the top level of the file only declares.
+- **Try it with `request_approval` first.** Declare `request_approval` scopes, read the proposals the automation makes in your instance, and change a scope to `write` only when you trust what it does. `write` includes proposing, so a send or an update can still go for approval.
+
+## Example: reply to an email by proposal
+
+An inbound email becomes a proposed reply. The `when` keeps outbound mail and reactions from starting a run; the four steps read the message, find the mailbox it came to, draft the text with a plain function and propose a send in reply mode. The proposal waits for a person or an agent with `messages:write` to approve it. Asking for an earlier proposal on the interaction first means a retried step or a replayed event never proposes twice.
+
+```ts
+// An inbound email becomes a proposed reply: the declaration says which events start a run and which scopes the agent holds;
+// the class holds the steps. Every step returns plain data, so a retry replays only the step that failed.
+import { Automation, type AutomationEvent, defineAutomation, type WorkflowStep } from '@vibase/automation'
+
+const automation = defineAutomation({
+  on: ['interaction.created'],
+  // `events:read` lets Vibase deliver to this agent; `interactions:read` is also the read scope of the subscribed type. The rest is what `run` calls: read the interaction, its sender (an identity is read with `contacts:read`) and its text, find the mailbox, look for an earlier proposal, propose the send.
+  scopes: [
+    'events:read',
+    'interactions:read',
+    'contacts:read',
+    'messages:read',
+    'connections:read',
+    'action_requests:read',
+    'messages:request_approval',
+  ],
+  // Runs in the receiver, so an outbound message or a reaction starts no Workflow run at all.
+  when: (event) => event.after.kind === 'message' && event.after.direction === 'inbound',
+})
+export default automation
+
+/** Every step talks to Vibase, so each retries on a transport or 5xx error; the client ends a step at once on a refusal that cannot change. */
+const VIBASE_STEP = {
+  retries: { limit: 4, delay: '10 seconds', backoff: 'exponential' },
+  timeout: '1 minute',
+} as const
+/** The message text is capped so a step's result stays far below the platform's limit. */
+const MAX_CONTENT_CHARS = 20_000
+
+/** The reply text. Replace it with your own logic: a model call (the Vercel AI SDK, for example) belongs here. A pure function, so the example needs no key and runs offline. */
+export function draftReply(message: { from: string; content: string }): string {
+  const asked = message.content.trim().split('\n')[0]?.slice(0, 200) ?? ''
+  return `Hello,\n\nThanks for your message ("${asked}"). We have received it and will reply in full shortly.\n\nBest regards`
+}
+
+export class ReplyToInbound extends Automation<typeof automation> {
+  async run(event: AutomationEvent<typeof automation>, step: WorkflowStep) {
+    const vibase = automation.client(this.env)
+    const interactionId = event.payload.resource_id
+
+    const read = await step.do('read-message', VIBASE_STEP, async () => {
+      const interaction = await vibase.interactions.get({ id: interactionId })
+      if (
+        interaction.kind !== 'message' ||
+        interaction.direction !== 'inbound' ||
+        !interaction.message_id ||
+        !interaction.thread_id
+      )
+        return { skip: 'not_inbound_email' }
+      // The sender is the interaction's `from` participant: its identity's value is the address to answer.
+      const from = interaction.participants.find((p) => p.role === 'from')
+      if (!from) return { skip: 'no_sender' }
+      const sender = await vibase.identities.get({ id: from.identity_id })
+      const content = await vibase.messages.content({ id: interaction.message_id })
+      return {
+        skip: null,
+        thread_id: interaction.thread_id,
+        sender: sender.value,
+        content: content.content.slice(0, MAX_CONTENT_CHARS),
+        recipient_identities: interaction.participants
+          .filter((p) => p.role === 'to' || p.role === 'cc')
+          .map((p) => p.identity_id),
+      }
+    })
+    if (read.skip !== null) return { outcome: 'skipped', reason: read.skip }
+
+    // The mailbox that received the message is the one to answer from. If none matches (a forwarded or aliased mailbox), the only active connection is used; with several, the example does not guess.
+    const connectionId = await step.do('find-connection', VIBASE_STEP, async () => {
+      const active = (await vibase.connections.list({ limit: 200 })).data.filter((c) => c.status === 'active')
+      const received = active.filter((c) => read.recipient_identities.includes(c.identity_id))
+      if (received.length >= 1) return received[0]?.id ?? null
+      return active.length === 1 ? (active[0]?.id ?? null) : null
+    })
+    if (connectionId === null) return { outcome: 'skipped', reason: 'no_matching_connection' }
+
+    const body = await step.do('draft-reply', async () => draftReply({ from: read.sender, content: read.content }))
+
+    return step.do('propose-reply', VIBASE_STEP, async () => {
+      // A retried step (or a replayed event) must not propose twice: ask first, for any request about this interaction.
+      const earlier = (
+        await vibase.actionRequests.list({ interaction_id: interactionId, operation: 'messages.send', limit: 1 })
+      ).data[0]
+      if (earlier) return { outcome: 'proposed', request_id: earlier.id, created: false }
+      const created = await vibase.messages.send.propose(
+        {
+          connection_id: connectionId,
+          mode: 'reply',
+          thread_id: read.thread_id,
+          to: [read.sender],
+          body,
+          // The send's own idempotency key: one reply per interaction, even if a proposal is approved twice.
+          idempotency_key: `reply-${interactionId}`,
+        },
+        {
+          reason: 'Draft reply to an inbound email, proposed by the automation example.',
+          interaction_id: interactionId,
+        },
+      )
+      return { outcome: 'proposed', request_id: created.id, created: true }
+    })
+  }
+}
+```
+
+`draftReply` is a pure function so the example needs no key. Put your model call there, as its own step.
+
+## Example: a deal's stage changed
+
+A workspace can add its own `__c` fields to deals. `vibase gen types --out <dir>` writes the typed map of your instance's operations, custom objects and `__c` fields (the `<dir>` is a subfolder, so it is not read as an automation), and `defineAutomation` takes it as `events` and `operations`. Then `event.payload.after.renewal_tier__c` is a typed field, a misspelling is a compile error, and an event type that is not in `on` cannot be compared against.
+
+```ts
+// A deal moves stage in a workspace that has its own field on deals: the types come from `vibase gen types` for the workspace's schema file
+// (`vibase gen types --out automations/generated`), so `renewal_tier__c` is a typed field of the event, not an `unknown`.
+import { Automation, type AutomationEvent, defineAutomation, type WorkflowStep } from '@vibase/automation'
+import { workspaceEvents, workspaceOperations } from './generated/operations.js'
+
+const automation = defineAutomation({
+  on: ['deal.stage_changed'],
+  // `events:read` lets Vibase deliver to this agent, `deals:read` is the read scope of the `deal.stage_changed` type it subscribes to, and `tasks:request_approval` is what `run` calls.
+  scopes: ['events:read', 'deals:read', 'tasks:request_approval'],
+  events: workspaceEvents,
+  operations: workspaceOperations,
+  // `after` is the deal as it is now: a strategic renewal is the one this automation follows up.
+  when: (event) => event.after.renewal_tier__c === 'strategic',
+})
+export default automation
+
+export class FollowUpStrategicDeal extends Automation<typeof automation> {
+  async run(event: AutomationEvent<typeof automation>, step: WorkflowStep) {
+    const vibase = automation.client(this.env)
+    const { before, after } = event.payload
+    const moved = { from: before?.stage_id ?? null, to: after.stage_id }
+
+    return step.do('propose-follow-up', async () => {
+      const request = await vibase.tasks.create.propose(
+        {
+          title: `Follow up on ${after.name}`,
+          description: `The deal ${after.id} (owner ${after.account_owner__c ?? 'unassigned'}) moved from stage ${moved.from ?? 'none'} to ${moved.to}.`,
+        },
+        {
+          reason: 'A strategic renewal changed stage, proposed by the automation example.',
+          dedup_key: event.payload.id,
+        },
+      )
+      return { request_id: request.id }
+    })
+  }
+}
+```
+
+The file's `when` makes a strategic renewal the only event worth a run. The run reads `before?.stage_id` and `after.stage_id` off the event and proposes one follow-up task, with the event id as its `dedup_key`.
+
+The example package keeps its generated fixture in `workspace/` beside a checked-in schema file, so its tests can regenerate and compare it.
+
+## Declare the right scopes
+
+`scopes` has three sources, and the deploy command refuses a file that lacks the first.
+
+- **`events:read`.** Vibase delivers an event only to an agent that holds it, so an automation without it is never run. `vibase-server automations deploy` refuses the file, and never adds the scope for you.
+- **The read scope of each type in `on`.** A subscription delivers exactly what its agent could read from the event feed: `interaction.created` needs `interactions:read`, `deal.stage_changed` needs `deals:read`. Vibase refuses the subscription when the agent cannot read a type.
+- **What `run` calls.** A read of a resource is `<resource>:read`, and a proposal of an operation is `<resource>:request_approval` for the resource that operation writes. An automation that calls something it did not declare is refused with `403 insufficient_scope`, which ends the step at once.
+
+The example package checks its declarations against the operation registry and its event-type map, not against a list typed twice.
+
+## Deploy it
+
+Deploying an automation (the Worker, the Workflow, the agent with those scopes and the webhook subscription) is one command of `vibase-server`, run from your instance folder: `vibase-server automations deploy`. [Deploy an automation](/guides/deploy-an-automation/) says what it creates, how to turn an automation off and how to take it down, with a worked example.

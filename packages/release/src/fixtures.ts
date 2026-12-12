@@ -116,4 +116,33 @@ export function sdkSources(): {
     sdkDistDir: dist,
   }
 }
+/** [[DX991]] D13: a small valid built automation package (`dist/` with an `index` and a `define` module, each with its declaration file, importing the two runtime modules and the SDK) plus the README and licence text `stageAutomation` takes. */
+export function automationSources(): {
+  root: string
+  version: string
+  license: string
+  automationReadme: string
+  automationDistDir: string
+} {
+  const root = mkdtempSync(join(tmpdir(), 'dx991-src-'))
+  const dist = join(root, 'dist')
+  mkdirSync(dist, { recursive: true })
+  writeFileSync(join(dist, 'index.js'), "export { defineAutomation } from './define.js'\n")
+  writeFileSync(join(dist, 'index.d.ts'), "export { defineAutomation } from './define.js'\n")
+  writeFileSync(
+    join(dist, 'define.js'),
+    "import { createClient } from '@vibase/sdk'\nimport { NonRetryableError } from 'cloudflare:workflows'\nimport { WorkflowEntrypoint } from 'cloudflare:workers'\nexport const defineAutomation = (c) => ({ c, createClient, NonRetryableError, WorkflowEntrypoint })\n",
+  )
+  writeFileSync(
+    join(dist, 'define.d.ts'),
+    "import type { Client } from '@vibase/sdk'\nexport declare const defineAutomation: (c: object) => { client: Client }\n",
+  )
+  return {
+    root,
+    version: '0.1.0',
+    license: 'LICENSE text\n',
+    automationReadme: '# @vibase/automation\n\nnpm install @vibase/automation @vibase/sdk\n',
+    automationDistDir: dist,
+  }
+}
 export type { ManifestInput }
