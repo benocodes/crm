@@ -2,20 +2,27 @@ export { createClient } from './client.js'
 export type { Filter } from './filters.js'
 export { sessionToken, type SessionTokenOptions } from './session.js'
 export { isVibaseError, VibaseError } from './errors.js'
-export type { BuiltInOperations } from './generated/types.js'
+export type { BuiltInEvents, BuiltInOperations } from './generated/types.js'
+/** Every event type a webhook subscription can name, with its resource type and action (DX990 D6). */
+export { builtInEvents } from './generated/operations.js'
 /** The helper types a generated workspace map is written with (DX604 D3). */
 export type { ArgsOf, ItemOf, ResultOf, WithFilters } from './typing.js'
+/** The helper types that read an event map (DX990 D7). */
+export type { AnyEventOf, EventOf, EventTypeOf } from './typing.js'
 export type {
   ActionRequest,
+  All,
   Auth,
   CallOptions,
   Client,
   ClientOptions,
+  EventTable,
   Method,
   OperationEntry,
   OperationMap,
   OperationShape,
   OperationTable,
+  Propose,
   Proposal,
 } from './types.js'
 export {

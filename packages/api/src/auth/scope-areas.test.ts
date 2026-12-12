@@ -36,7 +36,7 @@ describe('scope areas (UI449 D1, D2)', () => {
   it('the six areas and their resources are the spec’s (custom holds no fixed resource: it is a name rule, CORE543 P6)', () => {
     expect(SCOPE_AREAS.map((a) => [a.key, [...a.resources]])).toEqual([
       ['crm', ['contacts', 'companies', 'deals', 'pipelines', 'tasks', 'notes', 'tags', 'associations']],
-      ['messages', ['interactions', 'messages', 'files', 'connections', 'blocked_senders', 'forms']],
+      ['messages', ['interactions', 'calendar_events', 'messages', 'files', 'connections', 'blocked_senders', 'forms']],
       ['activity', ['events', 'action_requests']],
       ['integrations', ['webhooks', 'schema']],
       ['admin', ['members', 'agents', 'invitations', 'oauth_clients', 'audit']],

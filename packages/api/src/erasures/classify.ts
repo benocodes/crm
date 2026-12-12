@@ -10,6 +10,9 @@
 // once, which the preview counts by type. Nothing is listed, titled or cut, and nothing is left for the owner to choose: the rules decide (921.1). Free text is not searched for mentions
 // (875.73).
 //
+// [[CORE980]] D18, D18a: a meeting is a conversation too. One the person attends only with the team goes whole; every other one that names them, now or in
+// its history, is kept without them.
+//
 // It is a READ, through the reader it is handed, and writes nothing: no row, no event. `erasures.preview` (`preview.ts`) and `erasures.create` call it.
 // It is not a snapshot: it reads in a few batches, and the engine (#878) judges again by rule inside the unit that removes.
 //
@@ -79,8 +82,11 @@ export interface ErasureClassification {
     interactions: string[]
     notes: string[]
     tasks: string[]
+    calendar_events: string[]
     custom_records: RecordRef[]
   }
+  /** [[CORE980]] D18a: how many attendee rows of the person's leave meetings that are kept. */
+  attendees_cleared: number
   /**
    * D8 as amended (921.4): each kept record the person took part in (a thread or a logged interaction with others) or was linked to (the other end of a live
    * link with a D4 record, or a row a reference of which is nulled), once whatever the reasons, sorted by type then id. A message or a captured interaction is
@@ -262,6 +268,56 @@ function judgeConversations(rows: readonly ParticipantRow[], person: ReadonlySet
     sortedIds(found.keys()).map((id) => found.get(id)!)
   return { erase: ids(true), withOthers: ids(false), team: inOrder(team), outside: inOrder(outside) }
 }
+
+// ---- meetings ([[CORE980]] D18) --------------------------------------------------------------------------
+
+/** Each (meeting, identity) pair of the meetings one of these identities attends. */
+function attendeesOfTheirs(qc: QueryContext, identityIds: readonly string[]): Read['query'] {
+  const db = loose(qc)
+  return db
+    .selectFrom('calendar_event_attendees')
+    .innerJoin('identities', 'identities.id', 'calendar_event_attendees.identity_id')
+    .leftJoin('contacts', 'contacts.id', 'identities.contact_id')
+    .select([
+      'calendar_event_attendees.event_id as conversation',
+      'identities.id as identity_id',
+      'identities.own',
+      'identities.kind',
+      'identities.value',
+      'identities.contact_id',
+      'contacts.name as contact_name',
+    ])
+    .where(
+      'calendar_event_attendees.event_id',
+      'in',
+      db
+        .selectFrom('calendar_event_attendees')
+        .select('calendar_event_attendees.event_id')
+        .where(memberOf(qc, 'calendar_event_attendees', 'identity_id', identityIds)),
+    )
+}
+
+/**
+ * The meetings whose history names one of `identities` (a parenthesised set): an event of a meeting that is still there, not yet emptied, whose `before`
+ * or `after` lists one among its attendees. A provider that takes someone off a meeting leaves no row of theirs, only this.
+ */
+export const meetingsOnceNaming = (qc: QueryContext, identities: ReturnType<typeof sql>) =>
+  loose(qc)
+    .selectFrom('events')
+    .select('events.resource_id as id')
+    .distinct()
+    .where('events.type', 'in', ['calendar_event.created', 'calendar_event.updated'])
+    .where('events.scrubbed_at', 'is', null)
+    .where(
+      sql<SqlBool>`(${sql.join(
+        (['before', 'after'] as const).map(
+          (column) => sql`exists (select 1 from json_each(${sql.ref(`events.${column}`)}, '$.attendees') as "a"
+            where json_extract("a"."value", '$.identity_id') in ${identities})`,
+        ),
+        sql` or `,
+      )})`,
+    )
+    .where(sql<SqlBool>`exists (select 1 from "calendar_events" as "c" where "c"."id" = "events"."resource_id")`)
 
 // ---- action requests and executions (D6, 876.5) ------------------------------------------------------
 
@@ -747,6 +803,10 @@ export async function classifyErasure(
     ),
     threads: readAll(participantsOf(qc, 'thread', identityIds)),
     logged: readAll(participantsOf(qc, 'logged', identityIds)),
+    meetings: readAll(attendeesOfTheirs(qc, identityIds)),
+    onceInMeetings: readAll(
+      meetingsOnceNaming(qc, sql`(select "value" from json_each(${JSON.stringify(identityIds)}))`),
+    ),
     // 876.7: every address row with the value of an erased email identity, whatever connection and soft-deleted or not.
     blocked: readAll(
       qc.db
@@ -781,8 +841,15 @@ export async function classifyErasure(
   const person = new Set(identityIds)
   const threads = judgeConversations(rowsOf<ParticipantRow>(found, 'threads'), person)
   const logged = judgeConversations(rowsOf<ParticipantRow>(found, 'logged'), person)
-  const team = new Map([...threads.team, ...logged.team].map((t) => [t.identity_id, t]))
-  const outside = new Map([...threads.outside, ...logged.outside].map((o) => [o.identity_id, o]))
+  const attended = rowsOf<ParticipantRow>(found, 'meetings')
+  const meetings = judgeConversations(attended, person)
+  const team = new Map([...threads.team, ...logged.team, ...meetings.team].map((t) => [t.identity_id, t]))
+  const outside = new Map([...threads.outside, ...logged.outside, ...meetings.outside].map((o) => [o.identity_id, o]))
+  const keptMeetings = new Set(meetings.withOthers)
+  const attendeesCleared = attended.filter((a) => person.has(a.identity_id) && keptMeetings.has(a.conversation)).length
+  // One they were taken off is kept: nothing says it was only theirs.
+  for (const { id } of rowsOf<{ id: string }>(found, 'onceInMeetings'))
+    if (!meetings.erase.includes(id)) keptMeetings.add(id)
   const required = rowsOf<RecordRef>(found, 'required')
     .map(({ type, id }) => ({ type, id }))
     .sort(byTypeThenId)
@@ -819,6 +886,7 @@ export async function classifyErasure(
     ...required.map((r) => key(r.type, r.id)),
     ...threads.erase.map((i) => key('threads', i)),
     ...logged.erase.map((i) => key('interactions', i)),
+    ...meetings.erase.map((i) => key('calendar_events', i)),
     ...rowsOf<{ id: string }>(parts, 'interactions').map((r) => key('interactions', r.id)),
     ...rowsOf<{ id: string }>(parts, 'files').map((r) => key('files', r.id)),
   ])
@@ -857,6 +925,7 @@ export async function classifyErasure(
     interactions: logged.erase,
     notes: ofType('notes'),
     tasks: ofType('tasks'),
+    calendar_events: meetings.erase,
     custom_records: erasedRecords.filter((r) => r.type !== 'notes' && r.type !== 'tasks').sort(byTypeThenId),
   }
   const refOf = (record: string): RecordRef => {
@@ -884,6 +953,7 @@ export async function classifyErasure(
   const kept = new Set([
     ...threads.withOthers.map((i) => key('threads', i)),
     ...logged.withOthers.map((i) => key('interactions', i)),
+    ...[...keptMeetings].map((i) => key('calendar_events', i)),
   ])
   for (const record of linked) {
     const thread = record.type === 'messages' || record.type === 'interactions' ? threadOf.get(record.id) : null
@@ -908,6 +978,7 @@ export async function classifyErasure(
       action_requests: ids('anchored'),
     },
     unless_kept: unlessKept,
+    attendees_cleared: attendeesCleared,
     kept: [...kept].map(refOf).sort(byTypeThenId),
     kept_counts: { action_requests: count('requests'), action_executions: count('executions') },
     references_to_null: toNull,

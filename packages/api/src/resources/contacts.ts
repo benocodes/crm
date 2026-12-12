@@ -45,6 +45,8 @@ export function defineContacts(ext: ExtensionFields | undefined, builtIns: () =>
           surface: 'api',
           name: 'contacts',
           eventName: 'contact',
+          // Written by contacts.merge.
+          emits: ['merged'],
           table: 'contacts',
           associable: true,
           taggable: true, // [[CORE915]] D2: one of the five tables a tag labels ([[CORE129]] D8)

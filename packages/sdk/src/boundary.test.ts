@@ -5,12 +5,14 @@ import { build } from 'esbuild'
 import { describe, expect, it } from 'vitest'
 
 // DX603 D1: the runtime entry imports nothing from node:* or @vibase/*, and bundles for a browser and for workerd.
+// DX991 D8: nor from cloudflare:* (the automation helper, @vibase/automation, is the one that does).
 const SRC = dirname(fileURLToPath(import.meta.url))
 
 const specifiers = (source: string): string[] =>
   [...source.matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map((m) => m[1])
 
-export const forbidden = (specifier: string) => specifier.startsWith('node:') || specifier.startsWith('@vibase/')
+export const forbidden = (specifier: string) =>
+  specifier.startsWith('node:') || specifier.startsWith('@vibase/') || specifier.startsWith('cloudflare:')
 
 /** The files the runtime entry reaches through relative imports (types included: they ship in the same module graph). */
 function runtimeFiles(entry: string): string[] {
@@ -29,9 +31,9 @@ function runtimeFiles(entry: string): string[] {
 }
 
 describe('DX603 D1 runtime boundary', () => {
-  it('flags node: and @vibase/ specifiers and nothing else (a planted import is caught)', () => {
-    const planted = `import { x } from 'node:fs'\nimport type { y } from '@vibase/api'\nimport { z } from './errors.js'\nconst w = await import('node:path')`
-    expect(specifiers(planted).filter(forbidden)).toEqual(['node:fs', '@vibase/api', 'node:path'])
+  it('flags node:, cloudflare: and @vibase/ specifiers and nothing else (a planted import is caught)', () => {
+    const planted = `import { x } from 'node:fs'\nimport type { y } from '@vibase/api'\nimport { z } from './errors.js'\nconst w = await import('node:path')\nimport { v } from 'cloudflare:workers'`
+    expect(specifiers(planted).filter(forbidden)).toEqual(['node:fs', '@vibase/api', 'node:path', 'cloudflare:workers'])
   })
 
   it('no file the runtime entry reaches imports node:* or @vibase/*, and none is under generate/', () => {

@@ -16,6 +16,8 @@ export const PURGE_COUNT_NAMES = [
   'events_scrubbed',
   'links_removed',
   'requests_detached',
+  'calendar_events_removed',
+  'calendar_events_detached',
 ] as const
 export type PurgeCounts = Record<(typeof PURGE_COUNT_NAMES)[number], number>
 
@@ -30,6 +32,9 @@ const counts = z.object({
   events_scrubbed: count('Events of removed records emptied of their content.'),
   links_removed: count('Links to removed records removed.'),
   requests_detached: count('Action requests that no longer point at a removed record.'),
+  // Optional: a purge that finished before meetings were counted stored neither name.
+  calendar_events_removed: count('Meetings removed: only this mailbox reported them.').optional(),
+  calendar_events_detached: count('Meetings kept because another connection also reports them.').optional(),
 })
 
 const record = z.object({
@@ -61,6 +66,8 @@ export const connectionPurges = withColumnFilters(
       surface: 'meta',
       name: 'connection_purges',
       eventName: 'connection_purge',
+      // Written by the request and its run.
+      emits: ['created', 'updated'],
       table: 'connection_purges',
       scopeResource: 'connections',
       d1Only: true,

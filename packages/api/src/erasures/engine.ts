@@ -2,7 +2,9 @@
 // Its one caller is the job runner (`jobs/job-runner.ts`, pinned by `job-runner-callers.test.ts`); `erasures.create` (`request.ts`) queues the record. Given a
 // queued `erasures` row, as the request unit leaves it (the person's contacts and identities soft-deleted), `runErasure` works in D16's order, in
 // bounded chunks, by the rules alone (nothing is kept or erased by id, 921.10):
-//   1. `conversations`: removes whole every captured thread only between the person and the team (D5);
+//   1. `conversations`: removes whole every captured thread only between the person and the team (D5), then does the meetings ([[CORE980]] D18): one the
+//      person attends only with the team goes whole; every other one that names them loses their attendee rows, has its events scrubbed and gets one new
+//      `calendar_event.updated`;
 //   2. `records`: removes D4's custom records, the logged interactions only theirs and D5's notes, tasks and custom records, then closes D5's judgement;
 //      `unlinked`: then soft-deletes every live link to what is gone;
 //   3. `interactions`: takes the person's participant rows out of every interaction the erasure keeps, scrubs that interaction's events and writes one
@@ -61,6 +63,7 @@ import {
 } from '../connections/captured-removal.js'
 import { eventSetStatement } from '../outbox.js'
 import type { AnyResource } from '../registry.js'
+import { calendarEvents } from '../resources/calendar-events.js'
 import { connections } from '../resources/connections.js'
 import { interactions } from '../resources/interactions.js'
 import { afterOf, columnsOf } from '../storage/crud.js'
@@ -96,6 +99,7 @@ import {
   keptInteractions,
   liveLinks,
   loggedOnlyTheirs,
+  meetingsOnlyTheirs,
   requiredColumn,
   selections,
   unique,
@@ -506,6 +510,136 @@ function conversationChunk(env: InternalEnv, erasureId: string, threads: readonl
         ...unstage(qc, staged),
       ]
       return unit({ steps, events: detached.events, decode: () => undefined })
+    },
+  })
+}
+
+// ---- chunk (1b): meetings -------------------------------------------------------------------------------
+
+/**
+ * [[CORE980]] D18, D18a: of these meetings, those still only between the person and the team go whole, with their attendees and sources; the others
+ * lose the person's attendee rows. Every event of each is scrubbed, and each one kept gets one `calendar_event.updated` and a new stamp, so a sync
+ * that read it before this cannot write the person back into an event.
+ */
+function meetingChunk(env: InternalEnv, erasureId: string, ids: readonly string[]): PreparedOperation<void> {
+  const attendeesOf = (qc: QueryContext) =>
+    qc.db.selectFrom('calendar_event_attendees').where(memberOf(qc, 'calendar_event_attendees', 'event_id', ids))
+  const sourcesOf = (qc: QueryContext) =>
+    qc.db.selectFrom('calendar_event_sources').where(memberOf(qc, 'calendar_event_sources', 'event_id', ids))
+  // The guarded sets, each row as one text. Read and asserted by the same query.
+  const attendeeSet = (qc: QueryContext) =>
+    attendeesOf(qc).select(
+      sql<string>`json_array("calendar_event_attendees"."id", "calendar_event_attendees"."event_id", "calendar_event_attendees"."identity_id")`.as(
+        'fp',
+      ),
+    )
+  const sourceSet = (qc: QueryContext) =>
+    sourcesOf(qc).select(
+      sql<string>`json_array("calendar_event_sources"."id", "calendar_event_sources"."event_id")`.as('fp'),
+    )
+  const identitySet = (qc: QueryContext) =>
+    qc.db
+      .selectFrom('identities')
+      .where('identities.id', 'in', attendeesOf(qc).select('calendar_event_attendees.identity_id'))
+      .select(identityFingerprint.as('fp'))
+  return defineOperation<void>({
+    name: 'erasure.meetings',
+    mutates: true,
+    reads: (qc) => ({
+      erasure: readMaybe(erasureRow(qc, erasureId)),
+      meetings: readAll(
+        qc.db
+          .selectFrom('calendar_events')
+          .select('calendar_events.id')
+          .where(memberOf(qc, 'calendar_events', 'id', ids)),
+      ),
+      judged: readAll(
+        meetingsOnlyTheirs(qc, erasureId).where(memberOf(qc, 'calendar_event_attendees', 'event_id', ids)),
+      ),
+      attendees: readAll(
+        attendeesOf(qc).select([
+          'calendar_event_attendees.id',
+          'calendar_event_attendees.event_id',
+          'calendar_event_attendees.identity_id',
+        ]),
+      ),
+      attendeeSet: readAll(attendeeSet(qc)),
+      sources: readAll(sourcesOf(qc).select(['calendar_event_sources.id', 'calendar_event_sources.event_id'])),
+      sourceSet: readAll(sourceSet(qc)),
+      identitySet: readAll(identitySet(qc)),
+      links: readAll(linkRows(qc, ids)),
+      linkSet: readAll(linkSet(qc, ids)),
+      events: readAll(unscrubbed(qc, ids)),
+    }),
+    build: (found, qc) => {
+      const at = env.now.toISOString()
+      const erasure = found.maybe('erasure')!
+      const text = (name: string) => rowsOf<{ fp: string }>(found, name)
+      const meetings = idsOf(rowsOf(found, 'meetings'))
+      const whole = new Set(idsOf(rowsOf(found, 'judged')))
+      const gone = meetings.filter((id) => whole.has(id))
+      const kept = meetings.filter((id) => !whole.has(id))
+      const theirIds = new Set(JSON.parse(erasure.identity_ids as string) as string[])
+      const attendees = idsOf(
+        rowsOf<{ id: string; event_id: string; identity_id: string }>(found, 'attendees').filter(
+          (a) => whole.has(a.event_id) || theirIds.has(a.identity_id),
+        ),
+      )
+      const sources = idsOf(
+        rowsOf<{ id: string; event_id: string }>(found, 'sources').filter((s) => whole.has(s.event_id)),
+      )
+      const events = kept.map((id) => ({ eventId: env.newId(), resourceId: id, before: null }))
+      const type = `${calendarEvents.eventName}.updated`
+      const progress = JSON.parse(erasure.progress as string) as Progress
+      // A meeting that goes stays an erased record to D5, as a thread does: its links are left for `unlinked`.
+      const linked = rowsOf<Links>(found, 'links').some(
+        (l) => l.deleted_at === null && (whole.has(l.a_id) || whole.has(l.b_id)),
+      )
+      const steps: Step[] = [
+        unchanged(qc, attendeeSet(qc), text('attendeeSet')),
+        unchanged(qc, identitySet(qc), text('identitySet')),
+        unchanged(qc, sourceSet(qc), text('sourceSet')),
+        unchanged(qc, linkSet(qc, ids), text('linkSet')),
+        progressUnchanged(qc, erasureId, erasure.progress as string),
+        noNewEvents(qc, meetings, eventCount(found, 'events', new Set(meetings))),
+        // A kept meeting's id is staged to scrub its events only.
+        stage(qc, meetings),
+        step(
+          qc.db.deleteFrom('calendar_event_attendees').where(memberOf(qc, 'calendar_event_attendees', 'id', attendees)),
+        ),
+        step(qc.db.deleteFrom('calendar_event_sources').where(memberOf(qc, 'calendar_event_sources', 'id', sources))),
+        step(qc.db.deleteFrom('calendar_events').where(memberOf(qc, 'calendar_events', 'id', gone))),
+        step(
+          qc.db
+            .updateTable('calendar_events')
+            .set({ updated_at: at })
+            .where(memberOf(qc, 'calendar_events', 'id', kept)),
+        ),
+        scrub(qc, at, meetings),
+        // After the scrub, while the id is still staged, as a kept interaction's: the new event is not emptied. No `before`: it would name the person.
+        step(
+          eventSetStatement(qc, {
+            at,
+            actorId: erasure.created_by as string,
+            type,
+            resourceType: calendarEvents.eventName,
+            after: afterOf(calendarEvents),
+            rows: events,
+          }),
+        ),
+        ...(linked ? [writeProgress(qc, erasureId, { ...progress, links_pending: true })] : []),
+        ...unstage(qc, meetings),
+      ]
+      return unit({
+        steps,
+        events: events.map((e) => ({
+          id: e.eventId,
+          type,
+          resourceType: calendarEvents.eventName,
+          resourceId: e.resourceId,
+        })),
+        decode: () => undefined,
+      })
     },
   })
 }
@@ -1286,7 +1420,7 @@ function personChunk(
     reads: (qc) => ({ events: readAll(unscrubbed(qc, ids)) }),
     build: (found, qc) => {
       const at = env.now.toISOString()
-      // A participant row (an identity), a reference or a request anchor (a contact) that appeared since the selection. An identity attached to a contact
+      // A participant or attendee row (an identity), a reference or a request anchor (a contact) that appeared since the selection. An identity attached to a contact
       // since is left to the foreign key.
       const named =
         table === 'identities'
@@ -1295,6 +1429,10 @@ function personChunk(
                 .selectFrom('interaction_participants')
                 .select('interaction_participants.id')
                 .where(memberOf(qc, 'interaction_participants', 'identity_id', ids)),
+              qc.db
+                .selectFrom('calendar_event_attendees')
+                .select('calendar_event_attendees.id')
+                .where(memberOf(qc, 'calendar_event_attendees', 'identity_id', ids)),
             ]
           : [
               qc.db
@@ -1361,6 +1499,8 @@ async function next(
     const threads = capped(whole.map((t) => ({ thread: t.id, size: t.size })))
     return { phase: 'conversations', run: (env) => conversationChunk(env, erasureId, threads) }
   }
+  const meetings = idsOf(rows('meetings'))
+  if (meetings.length > 0) return { phase: 'conversations', run: (env) => meetingChunk(env, erasureId, meetings) }
   const records = await judgeRecordsLeft(read, erasure, defs, found, size)
   if (records.chunk.length > 0) return { phase: 'records', run: (env) => recordChunk(env, erasure, defs, records) }
   if (!erasure.progress.records_done) return { phase: 'records', run: () => closeRecords(erasure) }

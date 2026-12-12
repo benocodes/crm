@@ -604,6 +604,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/calendar-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List calendar_events
+         * @description Meetings on the connected calendars: when each starts and ends, whether it is confirmed, tentative or cancelled, when it was booked and who attends. To ask whether a contact has booked a meeting since a time, filter contact_id and booked_at (add status=neq.cancelled to leave out cancelled ones). Upcoming meetings: start_at=gte.<now> with sort=start_at and order=asc. Example: vibase calendar-events list --contact-id <id> --booked-at gte.2026-12-01T09:00:00Z
+         */
+        get: operations["calendar_events.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar-events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a calendar_event
+         * @description One meeting with its attendees (by identity) and the connections that report it. Example: vibase calendar-events get <id>
+         */
+        get: operations["calendar_events.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/associations": {
         parameters: {
             query?: never;
@@ -919,9 +959,3577 @@ export interface paths {
         trace?: never;
     };
 }
-export type webhooks = Record<string, never>;
+export interface webhooks {
+    "task.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A task record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "task.created";
+                        /** @enum {string} */
+                        resource_type: "task";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.task"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "task.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A task record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "task.deleted";
+                        /** @enum {string} */
+                        resource_type: "task";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.task"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "task.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A task record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "task.updated";
+                        /** @enum {string} */
+                        resource_type: "task";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.task"] | null;
+                        after: components["schemas"]["event_image.task"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "company.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A company record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "company.created";
+                        /** @enum {string} */
+                        resource_type: "company";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.company"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "company.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A company record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "company.deleted";
+                        /** @enum {string} */
+                        resource_type: "company";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.company"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "company.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A company record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "company.updated";
+                        /** @enum {string} */
+                        resource_type: "company";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.company"] | null;
+                        after: components["schemas"]["event_image.company"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "contact.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A contact record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "contact.created";
+                        /** @enum {string} */
+                        resource_type: "contact";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.contact"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "contact.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A contact record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "contact.deleted";
+                        /** @enum {string} */
+                        resource_type: "contact";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.contact"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "contact.merged": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A contact was merged into another and removed (contacts.merge); after is the removed contact. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "contact.merged";
+                        /** @enum {string} */
+                        resource_type: "contact";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.contact"] | null;
+                        after: components["schemas"]["event_image.contact"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "contact.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A contact record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "contact.updated";
+                        /** @enum {string} */
+                        resource_type: "contact";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.contact"] | null;
+                        after: components["schemas"]["event_image.contact"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "identity.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A identity record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "identity.created";
+                        /** @enum {string} */
+                        resource_type: "identity";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.identity"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "identity.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A identity record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "identity.deleted";
+                        /** @enum {string} */
+                        resource_type: "identity";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.identity"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "identity.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A identity record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "identity.updated";
+                        /** @enum {string} */
+                        resource_type: "identity";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.identity"] | null;
+                        after: components["schemas"]["event_image.identity"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "note.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A note record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "note.created";
+                        /** @enum {string} */
+                        resource_type: "note";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.note"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "note.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A note record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "note.deleted";
+                        /** @enum {string} */
+                        resource_type: "note";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.note"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "note.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A note record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "note.updated";
+                        /** @enum {string} */
+                        resource_type: "note";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.note"] | null;
+                        after: components["schemas"]["event_image.note"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "tag.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A tag record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "tag.created";
+                        /** @enum {string} */
+                        resource_type: "tag";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.tag"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "tag.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A tag record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "tag.deleted";
+                        /** @enum {string} */
+                        resource_type: "tag";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.tag"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "tag.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A tag record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "tag.updated";
+                        /** @enum {string} */
+                        resource_type: "tag";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.tag"] | null;
+                        after: components["schemas"]["event_image.tag"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "pipeline.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A pipeline record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "pipeline.created";
+                        /** @enum {string} */
+                        resource_type: "pipeline";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.pipeline"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "pipeline.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A pipeline record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "pipeline.deleted";
+                        /** @enum {string} */
+                        resource_type: "pipeline";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.pipeline"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "pipeline.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A pipeline record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "pipeline.updated";
+                        /** @enum {string} */
+                        resource_type: "pipeline";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.pipeline"] | null;
+                        after: components["schemas"]["event_image.pipeline"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "pipeline_stage.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A pipeline_stage record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "pipeline_stage.created";
+                        /** @enum {string} */
+                        resource_type: "pipeline_stage";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.pipeline_stage"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "pipeline_stage.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A pipeline_stage record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "pipeline_stage.deleted";
+                        /** @enum {string} */
+                        resource_type: "pipeline_stage";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.pipeline_stage"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "pipeline_stage.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A pipeline_stage record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "pipeline_stage.updated";
+                        /** @enum {string} */
+                        resource_type: "pipeline_stage";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.pipeline_stage"] | null;
+                        after: components["schemas"]["event_image.pipeline_stage"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "deal.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A deal record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "deal.created";
+                        /** @enum {string} */
+                        resource_type: "deal";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.deal"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "deal.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A deal record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "deal.deleted";
+                        /** @enum {string} */
+                        resource_type: "deal";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.deal"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "deal.stage_changed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A deal moved to another stage (deals.move_stage). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "deal.stage_changed";
+                        /** @enum {string} */
+                        resource_type: "deal";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.deal"] | null;
+                        after: components["schemas"]["event_image.deal"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "deal.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A deal record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "deal.updated";
+                        /** @enum {string} */
+                        resource_type: "deal";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.deal"] | null;
+                        after: components["schemas"]["event_image.deal"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "connection.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A connection record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "connection.created";
+                        /** @enum {string} */
+                        resource_type: "connection";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.connection"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "connection.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A connection record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "connection.deleted";
+                        /** @enum {string} */
+                        resource_type: "connection";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.connection"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "connection.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A connection record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "connection.updated";
+                        /** @enum {string} */
+                        resource_type: "connection";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.connection"] | null;
+                        after: components["schemas"]["event_image.connection"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "connection_purge.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A connection_purge record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "connection_purge.created";
+                        /** @enum {string} */
+                        resource_type: "connection_purge";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.connection_purge"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "connection_purge.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A connection_purge record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "connection_purge.updated";
+                        /** @enum {string} */
+                        resource_type: "connection_purge";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.connection_purge"] | null;
+                        after: components["schemas"]["event_image.connection_purge"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "erasure.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A erasure record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "erasure.created";
+                        /** @enum {string} */
+                        resource_type: "erasure";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.erasure"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "erasure.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A erasure record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "erasure.updated";
+                        /** @enum {string} */
+                        resource_type: "erasure";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.erasure"] | null;
+                        after: components["schemas"]["event_image.erasure"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "blocked_sender.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A blocked_sender record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "blocked_sender.created";
+                        /** @enum {string} */
+                        resource_type: "blocked_sender";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.blocked_sender"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "blocked_sender.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A blocked_sender record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "blocked_sender.deleted";
+                        /** @enum {string} */
+                        resource_type: "blocked_sender";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.blocked_sender"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "form.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A form record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "form.created";
+                        /** @enum {string} */
+                        resource_type: "form";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.form"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "form.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A form record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "form.deleted";
+                        /** @enum {string} */
+                        resource_type: "form";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.form"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "form.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A form record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "form.updated";
+                        /** @enum {string} */
+                        resource_type: "form";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.form"] | null;
+                        after: components["schemas"]["event_image.form"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "thread.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A thread record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "thread.created";
+                        /** @enum {string} */
+                        resource_type: "thread";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.thread"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "message.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A message record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "message.created";
+                        /** @enum {string} */
+                        resource_type: "message";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.message"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "interaction.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A interaction record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "interaction.created";
+                        /** @enum {string} */
+                        resource_type: "interaction";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.interaction"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "interaction.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A interaction record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "interaction.deleted";
+                        /** @enum {string} */
+                        resource_type: "interaction";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.interaction"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "interaction.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A interaction record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "interaction.updated";
+                        /** @enum {string} */
+                        resource_type: "interaction";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.interaction"] | null;
+                        after: components["schemas"]["event_image.interaction"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "file.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A file record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "file.created";
+                        /** @enum {string} */
+                        resource_type: "file";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.file"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "calendar_event.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A calendar_event record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "calendar_event.created";
+                        /** @enum {string} */
+                        resource_type: "calendar_event";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.calendar_event"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "calendar_event.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A calendar_event record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "calendar_event.updated";
+                        /** @enum {string} */
+                        resource_type: "calendar_event";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.calendar_event"] | null;
+                        after: components["schemas"]["event_image.calendar_event"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "membership.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A membership record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "membership.created";
+                        /** @enum {string} */
+                        resource_type: "membership";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.membership"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "membership.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A membership record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "membership.deleted";
+                        /** @enum {string} */
+                        resource_type: "membership";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.membership"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "membership.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A membership record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "membership.updated";
+                        /** @enum {string} */
+                        resource_type: "membership";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.membership"] | null;
+                        after: components["schemas"]["event_image.membership"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "agent.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A agent record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "agent.created";
+                        /** @enum {string} */
+                        resource_type: "agent";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.agent"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "agent.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A agent record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "agent.updated";
+                        /** @enum {string} */
+                        resource_type: "agent";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.agent"] | null;
+                        after: components["schemas"]["event_image.agent"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "association.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A association record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "association.created";
+                        /** @enum {string} */
+                        resource_type: "association";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.association"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "association.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A association record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "association.deleted";
+                        /** @enum {string} */
+                        resource_type: "association";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.association"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "association.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A association record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "association.updated";
+                        /** @enum {string} */
+                        resource_type: "association";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.association"] | null;
+                        after: components["schemas"]["event_image.association"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "organization.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A organization record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "organization.created";
+                        /** @enum {string} */
+                        resource_type: "organization";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.organization"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "organization.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A organization record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "organization.updated";
+                        /** @enum {string} */
+                        resource_type: "organization";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.organization"] | null;
+                        after: components["schemas"]["event_image.organization"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+}
 export interface components {
-    schemas: never;
+    schemas: {
+        "event_image.task": {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            description: string | null;
+            /** @enum {string} */
+            status: "open" | "done";
+            due_at: string | null;
+            completed_at: string | null;
+            /** Format: uuid */
+            assignee_id: string | null;
+            /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
+            additional_props: {
+                [key: string]: string | number | boolean;
+            };
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.company": {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            domain: string | null;
+            /** Format: uuid */
+            owner_id: string | null;
+            /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
+            additional_props: {
+                [key: string]: string | number | boolean;
+            };
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.contact": {
+            /** Format: uuid */
+            id: string;
+            name: string | null;
+            /** Format: uuid */
+            company_id: string | null;
+            /** Format: uuid */
+            owner_id: string | null;
+            /** Format: uuid */
+            merged_into_id: string | null;
+            /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
+            additional_props: {
+                [key: string]: string | number | boolean;
+            };
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+            do_not_contact: boolean;
+        };
+        "event_image.identity": {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "email" | "phone" | "linkedin" | "x" | "github" | "instagram" | "facebook" | "tiktok";
+            value: string;
+            /** Format: uuid */
+            contact_id: string | null;
+            own: boolean;
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.note": {
+            /** Format: uuid */
+            id: string;
+            title: string | null;
+            content: string;
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.tag": {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string | null;
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.pipeline": {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.pipeline_stage": {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            pipeline_id: string;
+            name: string;
+            /** @enum {string} */
+            kind: "open" | "won" | "lost";
+            position: number;
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.deal": {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            pipeline_id: string;
+            /** Format: uuid */
+            stage_id: string;
+            amount_minor: number | null;
+            currency: string | null;
+            expected_close_date: string | null;
+            /** Format: uuid */
+            owner_id: string | null;
+            /** Format: uuid */
+            company_id: string | null;
+            closed_at: string | null;
+            /** @description A flat object of extra facts about this record that no typed field holds. Keys: lowercase snake_case, at most 64 characters, at most one ":" prefix separator, no dot or double underscore. Values: a string of at most 1000 characters, a finite number or a boolean; no nested objects, arrays or stored null. At most 50 keys and 8192 bytes of compact JSON in all. Writing is a merge patch: the keys you send are set, a key sent as null is removed, keys you do not name are kept; the whole bag cannot be replaced and additional_props: null is refused. Convention: a plain fact about the thing takes a plain shared key (linkedin_title) so agents reuse it; a judgment (a grade, a classification) takes the judging agent's prefix (scorer:lead_grade). Reads return the whole bag, {} when empty. */
+            additional_props: {
+                [key: string]: string | number | boolean;
+            };
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.connection": {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description The provider of the account; google only for now.
+             * @enum {string}
+             */
+            provider: "google";
+            /** @description The provider's stable id for the account (Google's `sub`). Not the address: an address can change. */
+            account_id: string;
+            /**
+             * Format: uuid
+             * @description The own identity that is the connected mailbox's address.
+             */
+            identity_id: string;
+            /**
+             * Format: uuid
+             * @description The user who owns the connection now; the person whose approval sends from it. A reconnect by another person moves it.
+             */
+            owner_id: string;
+            /**
+             * @description active works; reauth_required when the provider refused the stored grant; suspended when the owner is no longer admitted. A reconnect makes it active again.
+             * @enum {string}
+             */
+            status: "active" | "reauth_required" | "suspended";
+            /** @description The OAuth scopes the person granted at the provider. */
+            granted_scopes: string[];
+            /** @description When the connection was made or last reconnected. */
+            connected_at: string;
+            /** @description The Gmail label ids whose messages are captured, sorted; INBOX and SENT by default and never empty ([[CHN406]] D4). Change them with connections.update. */
+            capture_labels: string[];
+            /** @description This connection's own blocked addresses and domains, sorted by kind then value (lowercase); none by default. They are the live blocked_senders rows with this connection_id, shown to anyone who can read the connection; instance-wide entries (no connection_id) are not listed here. */
+            blocked_senders: {
+                /** @enum {string} */
+                kind: "address" | "domain";
+                value: string;
+            }[];
+            /** @description Whether mail from group addresses is left out of capture; true by default for a new connection. */
+            exclude_group_addresses: boolean;
+            /** @description Whether mail from personal-mail domains is left out of capture; true by default for a new connection. */
+            exclude_personal_domains: boolean;
+            /**
+             * @description Which captured mail gives an address a contact: sent (the default for a new connection) only the recipients of mail this mailbox sent, sent_and_received every counterparty, none nobody. An address that gets no contact is recorded unattached. Applies to mail captured from now on.
+             * @enum {string}
+             */
+            contact_creation: "sent_and_received" | "sent" | "none";
+            /** @description Whether Google Calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to Google Calendar capture only. */
+            capture_private_events: boolean;
+            /** @description Whether Google Calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to Google Calendar capture only. */
+            capture_internal_events: boolean;
+            /** @description Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only. */
+            capture_events_without_contact: boolean;
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.connection_purge": {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description The provider of the purged account.
+             * @enum {string}
+             */
+            provider: "google";
+            /** @description The provider's stable id for the account whose mail is removed. */
+            account_id: string;
+            /**
+             * Format: uuid
+             * @description The connection the purge was asked on.
+             */
+            connection_id: string;
+            /** @description The mailbox's address. */
+            mailbox: string;
+            /**
+             * @description queued until it starts, running while it removes mail, done once nothing of the mailbox is left.
+             * @enum {string}
+             */
+            status: "queued" | "running" | "done";
+            /** @description How much went, once done; null before. */
+            counts: {
+                /** @description Messages removed: only this mailbox held them. */
+                messages_removed: number;
+                /** @description Messages kept because another mailbox or a form also holds them. */
+                messages_detached: number;
+                /** @description Threads removed. */
+                threads_removed: number;
+                /** @description Captured interactions removed. */
+                interactions_removed: number;
+                /** @description Attachment files removed. */
+                files_removed: number;
+                /** @description Stored objects (message bodies and attachment bytes) deleted. */
+                objects_deleted: number;
+                /** @description Events of removed records emptied of their content. */
+                events_scrubbed: number;
+                /** @description Links to removed records removed. */
+                links_removed: number;
+                /** @description Action requests that no longer point at a removed record. */
+                requests_detached: number;
+                /** @description Meetings removed: only this mailbox reported them. */
+                calendar_events_removed?: number;
+                /** @description Meetings kept because another connection also reports them. */
+                calendar_events_detached?: number;
+            } | null;
+            /**
+             * Format: uuid
+             * @description The person who asked for the purge.
+             */
+            created_by: string;
+            created_at: string;
+            /** @description When the status last changed. */
+            updated_at: string;
+            /** @description When the purge finished; null until done. */
+            finished_at: string | null;
+        };
+        "event_image.erasure": {
+            /** Format: uuid */
+            id: string;
+            /** @description The person’s contacts: the one asked for first, then every contact merged into it. */
+            contact_ids: string[];
+            /** @description The person’s identities. */
+            identity_ids: string[];
+            /**
+             * @description queued until the work is finished, done once it is.
+             * @enum {string}
+             */
+            status: "queued" | "done";
+            /**
+             * Format: uuid
+             * @description The person who asked for the erasure.
+             */
+            created_by: string;
+            created_at: string;
+            /** @description When the status last changed. */
+            updated_at: string;
+            /** @description When the erasure finished; null until done. */
+            finished_at: string | null;
+        };
+        "event_image.blocked_sender": {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The connection (mailbox) this entry applies to; null: the entry applies to every mailbox and every form of the instance. Anyone who can read blocked senders sees every entry, a mailbox's included.
+             */
+            connection_id: string | null;
+            /**
+             * @description address: one sender (user@example.com); domain: every sender at a bare domain (example.com).
+             * @enum {string}
+             */
+            kind: "address" | "domain";
+            /** @description The address or domain, stored trimmed and lowercase. */
+            value: string;
+            /**
+             * Format: uuid
+             * @description The person who added the entry.
+             */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.form": {
+            /**
+             * Format: uuid
+             * @description The form's id; also the id of the form's agent, which every capture from the form is attributed to.
+             */
+            id: string;
+            /** @description The form name, unique among live forms ignoring ASCII case. */
+            name: string;
+            /** @description The id a website embeds: frm_ and 26 lowercase base32 characters. Minted by the vault, never changes. */
+            public_id: string;
+            /** @description Whether the form accepts submissions. */
+            enabled: boolean;
+            /** @description The submitted key holding the email address; at least one of email_field and phone_field is set. */
+            email_field: string | null;
+            /** @description The submitted key holding the phone number. */
+            phone_field: string | null;
+            /** @description The submitted key holding the submitter's name. */
+            name_field: string | null;
+            /** @description The consent wording shown beside the form (1 to 2000 characters). */
+            consent_text: string | null;
+            /**
+             * @description The visitor check a submission must pass: 'none' (no check; the honeypot, origin allow-list, blocklist and rate limits still apply) or 'turnstile' (Cloudflare Turnstile, verified server-side).
+             * @enum {string}
+             */
+            challenge: "none" | "turnstile";
+            /** @description The browser origins allowed to post to the form, stored normalised (https://example.com, no path), sorted. Empty: no browser origin is admitted. */
+            allowed_origins: string[];
+            /**
+             * Format: uuid
+             * @description The owner who created the form.
+             */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.thread": {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
+            subject: string | null;
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+        };
+        "event_image.message": {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            thread_id: string;
+            /** @enum {string} */
+            channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
+            /** @enum {string} */
+            kind: "message" | "reaction";
+            external_id: string;
+            in_reply_to: string | null;
+            occurred_at: string;
+            /** @description The first 200 characters of the body. Present only with messages:read. */
+            preview?: string;
+            version: number;
+            retracted_at: string | null;
+            /** @description Attachment metadata. Present only with messages:read. */
+            attachments?: {
+                /** Format: uuid */
+                id: string;
+                position: number;
+                /** @enum {string} */
+                type: "image" | "file" | "video" | "audio";
+                name: string | null;
+                mime_type: string | null;
+                size_bytes: number | null;
+                inline: boolean;
+                content_id: string | null;
+                /** @enum {string} */
+                fetch_status: "stored" | "pending" | "failed" | "skipped";
+                /** Format: uuid */
+                file_id: string | null;
+            }[];
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+        };
+        "event_image.interaction": {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "message" | "reaction" | "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment";
+            /** @enum {string} */
+            channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
+            /** @enum {string} */
+            direction: "inbound" | "outbound";
+            occurred_at: string;
+            /** @enum {string} */
+            origin: "captured" | "logged";
+            summary: string | null;
+            external_ref: string | null;
+            /** Format: uuid */
+            thread_id: string | null;
+            /** Format: uuid */
+            message_id: string | null;
+            participants: {
+                /** Format: uuid */
+                identity_id: string;
+                /** @enum {string} */
+                role: "from" | "to" | "cc" | "bcc";
+                name: string | null;
+            }[];
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.file": {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            mime_type: string;
+            size_bytes: number;
+            sha256: string;
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+        };
+        "event_image.calendar_event": {
+            /** Format: uuid */
+            id: string;
+            title: string | null;
+            /** @description When it starts (UTC). An all-day event starts at 00:00 of its first day. */
+            start_at: string;
+            /** @description When it ends (UTC). An all-day event ends at 00:00 of the day after its last. */
+            end_at: string;
+            all_day: boolean;
+            /**
+             * @description A cancelled meeting stays, marked cancelled.
+             * @enum {string}
+             */
+            status: "confirmed" | "tentative" | "cancelled";
+            /** @description Where it is; often the video link. */
+            location: string | null;
+            /** @description The iCalendar UID, when the provider reports one. */
+            ical_uid: string | null;
+            /** @description When the meeting was booked or first put on a calendar. */
+            booked_at: string;
+            /** @description Who attends, by identity: the contact behind an attendee is the identity’s contact. */
+            attendees: {
+                /** Format: uuid */
+                identity_id: string;
+                /** @enum {string} */
+                role: "organizer" | "attendee";
+                /** @enum {string} */
+                response: "needs_action" | "accepted" | "declined" | "tentative";
+                name: string | null;
+            }[];
+            /** @description The connections that report the meeting, each with the id its provider uses for it. */
+            sources: {
+                /** Format: uuid */
+                connection_id: string;
+                external_id: string;
+            }[];
+            /** Format: uuid */
+            created_by: string;
+            /** @description When Vibase first heard of it; use booked_at for when it was booked. */
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.membership": {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            user_id: string;
+            /** @enum {string} */
+            role: "owner" | "member";
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.agent": {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            scopes: string[];
+            disabled_at: string | null;
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+            auth_provider: string | null;
+            auth_subject: string | null;
+            auth_client_id: string | null;
+            /** Format: uuid */
+            delegated_by: string | null;
+        };
+        "event_image.association": {
+            [key: string]: unknown;
+        };
+        "event_image.organization": {
+            [key: string]: unknown;
+        };
+    };
     responses: never;
     parameters: never;
     requestBodies: never;
@@ -3932,6 +7540,184 @@ export interface operations {
             };
         };
     };
+    "calendar_events.list": {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor: pass the next_cursor of the previous page back unchanged. With sort it must come from a page with the same sort and order; without sort it is the id of the last record. */
+                after?: string;
+                limit?: number;
+                /** @description Filter by status (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: status=ilike.*acme*. A range is two conditions: status=gte.a&status=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send status=eq.<value> for a literal. */
+                status?: string | string[];
+                identity_id?: string;
+                contact_id?: string;
+                connection_id?: string;
+                /** @description Filter by id (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send id=eq.<value> for a literal. */
+                id?: string | string[];
+                /** @description Filter by title (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: title=ilike.*acme*. A range is two conditions: title=gte.a&title=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send title=eq.<value> for a literal. */
+                title?: string | string[];
+                /** @description Filter by start_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: start_at=gte.2026-11-01. A range is two conditions: start_at=gte.2026-11-01&start_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send start_at=eq.<value> for a literal. */
+                start_at?: string | string[];
+                /** @description Filter by end_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: end_at=gte.2026-11-01. A range is two conditions: end_at=gte.2026-11-01&end_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send end_at=eq.<value> for a literal. */
+                end_at?: string | string[];
+                /** @description Filter by all_day (boolean). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq. Example: all_day=eq.true. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send all_day=eq.<value> for a literal. */
+                all_day?: string | string[];
+                /** @description Filter by location (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: location=ilike.*acme*. A range is two conditions: location=gte.a&location=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send location=eq.<value> for a literal. */
+                location?: string | string[];
+                /** @description Filter by ical_uid (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: ical_uid=ilike.*acme*. A range is two conditions: ical_uid=gte.a&ical_uid=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send ical_uid=eq.<value> for a literal. */
+                ical_uid?: string | string[];
+                /** @description Filter by booked_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: booked_at=gte.2026-11-01. A range is two conditions: booked_at=gte.2026-11-01&booked_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send booked_at=eq.<value> for a literal. */
+                booked_at?: string | string[];
+                /** @description Filter by created_by (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: created_by=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send created_by=eq.<value> for a literal. */
+                created_by?: string | string[];
+                /** @description Filter by created_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: created_at=gte.2026-11-01. A range is two conditions: created_at=gte.2026-11-01&created_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send created_at=eq.<value> for a literal. */
+                created_at?: string | string[];
+                /** @description Filter by updated_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: updated_at=gte.2026-11-01. A range is two conditions: updated_at=gte.2026-11-01&updated_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send updated_at=eq.<value> for a literal. */
+                updated_at?: string | string[];
+                /** @description Sort by id or created_at or updated_at or start_at or booked_at. Stored columns need only this list's read scope; derived fields need the scopes that show them. null sorts as the lowest value: first in asc, last in desc. Ties break on id in the same direction. Newest first: sort=created_at&order=desc; for mail use sort=occurred_at&order=desc. Without sort the list is in ascending id order with UUID cursors. Paging is by keyset, not a snapshot: values can rise between pages (or fall), so a record may repeat in asc or be missed in desc. In descending mail date order, newly arrived mail ahead of the cursor is not seen; backfilled older mail behind it is. A complete walk uses the default order. An incremental walk also uses the default ascending id order. Mail created_at uses a temporary sort over the workspace's rows; id is indexed and follows capture order. */
+                sort?: "id" | "created_at" | "updated_at" | "start_at" | "booked_at";
+                /** @description Sort direction: asc (default) or desc. Needs sort. */
+                order?: "asc" | "desc";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            title: string | null;
+                            /** @description When it starts (UTC). An all-day event starts at 00:00 of its first day. */
+                            start_at: string;
+                            /** @description When it ends (UTC). An all-day event ends at 00:00 of the day after its last. */
+                            end_at: string;
+                            all_day: boolean;
+                            /**
+                             * @description A cancelled meeting stays, marked cancelled.
+                             * @enum {string}
+                             */
+                            status: "confirmed" | "tentative" | "cancelled";
+                            /** @description Where it is; often the video link. */
+                            location: string | null;
+                            /** @description The iCalendar UID, when the provider reports one. */
+                            ical_uid: string | null;
+                            /** @description When the meeting was booked or first put on a calendar. */
+                            booked_at: string;
+                            /** @description Who attends, by identity: the contact behind an attendee is the identity’s contact. */
+                            attendees: {
+                                /** Format: uuid */
+                                identity_id: string;
+                                /** @enum {string} */
+                                role: "organizer" | "attendee";
+                                /** @enum {string} */
+                                response: "needs_action" | "accepted" | "declined" | "tentative";
+                                name: string | null;
+                            }[];
+                            /** @description The connections that report the meeting, each with the id its provider uses for it. */
+                            sources: {
+                                /** Format: uuid */
+                                connection_id: string;
+                                external_id: string;
+                            }[];
+                            /** Format: uuid */
+                            created_by: string;
+                            /** @description When Vibase first heard of it; use booked_at for when it was booked. */
+                            created_at: string;
+                            updated_at: string;
+                        }[];
+                        /** @description Opaque cursor for the next page, or null at the end. Pass it back as after, with the same sort and order. */
+                        next_cursor: string | null;
+                    };
+                };
+            };
+        };
+    };
+    "calendar_events.get": {
+        parameters: {
+            query?: {
+                include?: "associations";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        title: string | null;
+                        /** @description When it starts (UTC). An all-day event starts at 00:00 of its first day. */
+                        start_at: string;
+                        /** @description When it ends (UTC). An all-day event ends at 00:00 of the day after its last. */
+                        end_at: string;
+                        all_day: boolean;
+                        /**
+                         * @description A cancelled meeting stays, marked cancelled.
+                         * @enum {string}
+                         */
+                        status: "confirmed" | "tentative" | "cancelled";
+                        /** @description Where it is; often the video link. */
+                        location: string | null;
+                        /** @description The iCalendar UID, when the provider reports one. */
+                        ical_uid: string | null;
+                        /** @description When the meeting was booked or first put on a calendar. */
+                        booked_at: string;
+                        /** @description Who attends, by identity: the contact behind an attendee is the identity’s contact. */
+                        attendees: {
+                            /** Format: uuid */
+                            identity_id: string;
+                            /** @enum {string} */
+                            role: "organizer" | "attendee";
+                            /** @enum {string} */
+                            response: "needs_action" | "accepted" | "declined" | "tentative";
+                            name: string | null;
+                        }[];
+                        /** @description The connections that report the meeting, each with the id its provider uses for it. */
+                        sources: {
+                            /** Format: uuid */
+                            connection_id: string;
+                            external_id: string;
+                        }[];
+                        /** Format: uuid */
+                        created_by: string;
+                        /** @description When Vibase first heard of it; use booked_at for when it was booked. */
+                        created_at: string;
+                        updated_at: string;
+                        associations?: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            relation: "related_to";
+                            neighbour_type: string;
+                            /** Format: uuid */
+                            neighbour_id: string;
+                            /** Format: uuid */
+                            created_by: string;
+                            created_at: string;
+                        }[];
+                        associations_truncated?: boolean;
+                    };
+                };
+            };
+        };
+    };
     "associations.list": {
         parameters: {
             query: {
@@ -5379,8 +9165,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change a connection's capture settings: which labels are captured, who is blocked, who becomes a contact
-         * @description Human only, and only the connection's owner: send any of capture_labels, blocked_senders, exclude_group_addresses, exclude_personal_domains and contact_creation; a list replaces the whole list and a field you leave out is untouched; blocked_senders is the mailbox's own entries (rows of blocked_senders with this connection_id): an entry kept stays, one removed is lifted, one added is created, each with its event, and anyone who reads blocked senders can see them. Answers 200 with the connection record. Works on a connection that needs a reconnect too. Anything not listed (owner, status, provider) is refused with 400. 403 user_required for an agent; 404 for an unknown or disconnected connection; 403 not_connection_owner for someone else's. Example: vibase connections update <id> --contact-creation sent --capture-labels '["INBOX","Label_1"]'
+         * Change a connection's capture settings: which mail labels and calendar events are captured, who is blocked, who becomes a contact
+         * @description Human only, and only the connection's owner: send any of capture_labels, blocked_senders, exclude_group_addresses, exclude_personal_domains and contact_creation (mail), and capture_private_events, capture_internal_events and capture_events_without_contact (Google Calendar events, all false by default); a list replaces the whole list and a field you leave out is untouched; blocked_senders is the mailbox's own entries (rows of blocked_senders with this connection_id): an entry kept stays, one removed is lifted, one added is created, each with its event, and anyone who reads blocked senders can see them. Answers 200 with the connection record. Works on a connection that needs a reconnect too. Anything not listed (owner, status, provider) is refused with 400. 403 user_required for an agent; 404 for an unknown or disconnected connection; 403 not_connection_owner for someone else's. Example: vibase connections update <id> --contact-creation sent --capture-labels '["INBOX","Label_1"]'
          */
         patch: operations["connections.update"];
         trace?: never;
@@ -6488,6 +10274,12 @@ export interface operations {
                 exclude_personal_domains?: string | string[];
                 /** @description Filter by contact_creation (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: contact_creation=ilike.*acme*. A range is two conditions: contact_creation=gte.a&contact_creation=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send contact_creation=eq.<value> for a literal. */
                 contact_creation?: string | string[];
+                /** @description Filter by capture_private_events (boolean). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq. Example: capture_private_events=eq.true. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send capture_private_events=eq.<value> for a literal. */
+                capture_private_events?: string | string[];
+                /** @description Filter by capture_internal_events (boolean). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq. Example: capture_internal_events=eq.true. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send capture_internal_events=eq.<value> for a literal. */
+                capture_internal_events?: string | string[];
+                /** @description Filter by capture_events_without_contact (boolean). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq. Example: capture_events_without_contact=eq.true. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send capture_events_without_contact=eq.<value> for a literal. */
+                capture_events_without_contact?: string | string[];
                 /** @description Filter by created_by (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: created_by=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send created_by=eq.<value> for a literal. */
                 created_by?: string | string[];
                 /** @description Filter by created_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: created_at=gte.2026-11-01. A range is two conditions: created_at=gte.2026-11-01&created_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send created_at=eq.<value> for a literal. */
@@ -6560,6 +10352,12 @@ export interface operations {
                              * @enum {string}
                              */
                             contact_creation: "sent_and_received" | "sent" | "none";
+                            /** @description Whether Google Calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to Google Calendar capture only. */
+                            capture_private_events: boolean;
+                            /** @description Whether Google Calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to Google Calendar capture only. */
+                            capture_internal_events: boolean;
+                            /** @description Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only. */
+                            capture_events_without_contact: boolean;
                             /** Format: uuid */
                             created_by: string;
                             created_at: string;
@@ -6572,6 +10370,10 @@ export interface operations {
                             syncing?: boolean;
                             /** @description When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only. */
                             disconnected_at?: string | null;
+                            /** @description When Google Calendar was last brought up to date; null until a calendar sync has finished. Derived, read-only. */
+                            calendar_last_synced_at?: string | null;
+                            /** @description A short code for the last Google Calendar sync failure; null when the last run was fine or none ran. Derived, read-only. */
+                            calendar_last_error_code?: string | null;
                         }[];
                         /** @description Opaque cursor for the next page, or null at the end. Pass it back as after, with the same sort and order. */
                         next_cursor: string | null;
@@ -6643,6 +10445,12 @@ export interface operations {
                          * @enum {string}
                          */
                         contact_creation: "sent_and_received" | "sent" | "none";
+                        /** @description Whether Google Calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to Google Calendar capture only. */
+                        capture_private_events: boolean;
+                        /** @description Whether Google Calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to Google Calendar capture only. */
+                        capture_internal_events: boolean;
+                        /** @description Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only. */
+                        capture_events_without_contact: boolean;
                         /** Format: uuid */
                         created_by: string;
                         created_at: string;
@@ -6655,6 +10463,10 @@ export interface operations {
                         syncing?: boolean;
                         /** @description When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only. */
                         disconnected_at?: string | null;
+                        /** @description When Google Calendar was last brought up to date; null until a calendar sync has finished. Derived, read-only. */
+                        calendar_last_synced_at?: string | null;
+                        /** @description A short code for the last Google Calendar sync failure; null when the last run was fine or none ran. Derived, read-only. */
+                        calendar_last_error_code?: string | null;
                     };
                 };
             };
@@ -6710,6 +10522,12 @@ export interface operations {
                      * @enum {string}
                      */
                     contact_creation?: "sent_and_received" | "sent" | "none";
+                    /** @description Whether Google Calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to Google Calendar capture only. */
+                    capture_private_events?: boolean;
+                    /** @description Whether Google Calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to Google Calendar capture only. */
+                    capture_internal_events?: boolean;
+                    /** @description Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only. */
+                    capture_events_without_contact?: boolean;
                 };
             };
         };
@@ -6766,6 +10584,12 @@ export interface operations {
                          * @enum {string}
                          */
                         contact_creation: "sent_and_received" | "sent" | "none";
+                        /** @description Whether Google Calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to Google Calendar capture only. */
+                        capture_private_events: boolean;
+                        /** @description Whether Google Calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to Google Calendar capture only. */
+                        capture_internal_events: boolean;
+                        /** @description Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only. */
+                        capture_events_without_contact: boolean;
                         /** Format: uuid */
                         created_by: string;
                         created_at: string;
@@ -6778,6 +10602,10 @@ export interface operations {
                         syncing?: boolean;
                         /** @description When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only. */
                         disconnected_at?: string | null;
+                        /** @description When Google Calendar was last brought up to date; null until a calendar sync has finished. Derived, read-only. */
+                        calendar_last_synced_at?: string | null;
+                        /** @description A short code for the last Google Calendar sync failure; null when the last run was fine or none ran. Derived, read-only. */
+                        calendar_last_error_code?: string | null;
                     };
                 };
             };
@@ -6869,6 +10697,10 @@ export interface operations {
                                 links_removed: number;
                                 /** @description Action requests that no longer point at a removed record. */
                                 requests_detached: number;
+                                /** @description Meetings removed: only this mailbox reported them. */
+                                calendar_events_removed?: number;
+                                /** @description Meetings kept because another connection also reports them. */
+                                calendar_events_detached?: number;
                             } | null;
                             /**
                              * Format: uuid
@@ -6961,6 +10793,10 @@ export interface operations {
                             links_removed: number;
                             /** @description Action requests that no longer point at a removed record. */
                             requests_detached: number;
+                            /** @description Meetings removed: only this mailbox reported them. */
+                            calendar_events_removed?: number;
+                            /** @description Meetings kept because another connection also reports them. */
+                            calendar_events_detached?: number;
                         } | null;
                         /**
                          * Format: uuid
@@ -7859,6 +11695,10 @@ export interface operations {
                             links_removed: number;
                             /** @description Action requests that no longer point at a removed record. */
                             requests_detached: number;
+                            /** @description Meetings removed: only this mailbox reported them. */
+                            calendar_events_removed?: number;
+                            /** @description Meetings kept because another connection also reports them. */
+                            calendar_events_detached?: number;
                         } | null;
                         /**
                          * Format: uuid
@@ -8963,16 +12803,17 @@ export interface operations {
                         }[];
                         /** @description Complete numbers, compared whole by erasures.create. Nothing is listed. */
                         counts: {
-                            /** @description What will be erased, by record type: contacts, identities, threads (one per conversation, whole), interactions (logged), notes, tasks and each declared custom object, 0 when there is none. */
+                            /** @description What will be erased, by record type: contacts, identities, threads (one per conversation, whole), interactions (logged), calendar_events (meetings only between them and the team, whole), notes, tasks and each declared custom object, 0 when there is none. */
                             erase: {
                                 [key: string]: number;
                             };
-                            /** @description The kept records the person took part in or was linked to, by record type, each counted once: threads, interactions, deals, companies, notes, tasks, action_requests, action_executions and each declared custom object, 0 when there is none; any other type only when it has some. */
+                            /** @description The kept records the person took part in or was linked to, by record type, each counted once: threads, interactions, calendar_events (meetings with others, which lose the person), deals, companies, notes, tasks, action_requests, action_executions and each declared custom object, 0 when there is none; any other type only when it has some. */
                             keep: {
                                 [key: string]: number;
                             };
                             /** @description The rows naming the person that are removed from, or nulled in, what is kept. */
                             cleared: {
+                                /** @description Their entries on conversations and logged interactions, and their attendee rows on kept meetings. */
                                 participants: number;
                                 links: number;
                                 /** @description A block on their address is erased too, so their mail is captured again. */
@@ -9540,6 +13381,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['action_executions.get']>
     result: ResultOf<ApiDocument.operations['action_executions.get'], 200>
     proposable: false
+    scope: null
     paginated: false
   }
   'action_executions.list': {
@@ -9549,6 +13391,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['action_executions.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['action_executions.list'], 200>>
     proposable: false
+    scope: null
     paginated: true
   }
   'action_requests.approve': {
@@ -9557,6 +13400,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['action_requests.approve']>
     result: ResultOf<ApiDocument.operations['action_requests.approve'], 200>
     proposable: false
+    scope: null
     paginated: false
   }
   'action_requests.create': {
@@ -9565,6 +13409,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['action_requests.create']>
     result: ResultOf<ApiDocument.operations['action_requests.create'], 201>
     proposable: false
+    scope: null
     paginated: false
   }
   'action_requests.get': {
@@ -9573,6 +13418,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['action_requests.get']>
     result: ResultOf<ApiDocument.operations['action_requests.get'], 200>
     proposable: false
+    scope: 'action_requests:read'
     paginated: false
   }
   'action_requests.list': {
@@ -9582,6 +13428,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['action_requests.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['action_requests.list'], 200>>
     proposable: false
+    scope: 'action_requests:read'
     paginated: true
   }
   'action_requests.reject': {
@@ -9590,6 +13437,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['action_requests.reject']>
     result: ResultOf<ApiDocument.operations['action_requests.reject'], 200>
     proposable: false
+    scope: null
     paginated: false
   }
   'action_requests.withdraw': {
@@ -9598,6 +13446,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['action_requests.withdraw']>
     result: ResultOf<ApiDocument.operations['action_requests.withdraw'], 200>
     proposable: false
+    scope: null
     paginated: false
   }
   'agents.create': {
@@ -9606,6 +13455,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['agents.create']>
     result: ResultOf<MetaDocument.operations['agents.create'], 201>
     proposable: false
+    scope: 'agents:write'
     paginated: false
   }
   'agents.get': {
@@ -9614,6 +13464,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['agents.get']>
     result: ResultOf<MetaDocument.operations['agents.get'], 200>
     proposable: false
+    scope: 'agents:read'
     paginated: false
   }
   'agents.list': {
@@ -9623,6 +13474,7 @@ export type BuiltInOperations = {
     result: ResultOf<MetaDocument.operations['agents.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['agents.list'], 200>>
     proposable: false
+    scope: 'agents:read'
     paginated: true
   }
   'agents.update': {
@@ -9631,6 +13483,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['agents.update']>
     result: ResultOf<MetaDocument.operations['agents.update'], 200>
     proposable: false
+    scope: 'agents:write'
     paginated: false
   }
   'api_keys.create': {
@@ -9639,6 +13492,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['api_keys.create']>
     result: ResultOf<MetaDocument.operations['api_keys.create'], 201>
     proposable: false
+    scope: 'agents:write'
     paginated: false
   }
   'api_keys.get': {
@@ -9647,6 +13501,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['api_keys.get']>
     result: ResultOf<MetaDocument.operations['api_keys.get'], 200>
     proposable: false
+    scope: 'agents:read'
     paginated: false
   }
   'api_keys.list': {
@@ -9656,6 +13511,7 @@ export type BuiltInOperations = {
     result: ResultOf<MetaDocument.operations['api_keys.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['api_keys.list'], 200>>
     proposable: false
+    scope: 'agents:read'
     paginated: true
   }
   'api_keys.revoke': {
@@ -9664,6 +13520,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['api_keys.revoke']>
     result: ResultOf<MetaDocument.operations['api_keys.revoke'], 200>
     proposable: false
+    scope: 'agents:write'
     paginated: false
   }
   'associations.create': {
@@ -9672,6 +13529,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['associations.create']>
     result: ResultOf<ApiDocument.operations['associations.create'], 201>
     proposable: true
+    scope: 'associations:write'
     paginated: false
   }
   'associations.delete': {
@@ -9680,6 +13538,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['associations.delete']>
     result: undefined
     proposable: true
+    scope: 'associations:write'
     paginated: false
   }
   'associations.get': {
@@ -9688,6 +13547,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['associations.get']>
     result: ResultOf<ApiDocument.operations['associations.get'], 200>
     proposable: false
+    scope: 'associations:read'
     paginated: false
   }
   'associations.list': {
@@ -9697,6 +13557,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['associations.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['associations.list'], 200>>
     proposable: false
+    scope: 'associations:read'
     paginated: true
   }
   'audit.list': {
@@ -9706,6 +13567,7 @@ export type BuiltInOperations = {
     result: ResultOf<MetaDocument.operations['audit.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['audit.list'], 200>>
     proposable: false
+    scope: 'audit:read'
     paginated: true
   }
   'blocked_senders.create': {
@@ -9714,6 +13576,8 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['blocked_senders.create']>
     result: ResultOf<MetaDocument.operations['blocked_senders.create'], 201>
     proposable: false
+    scope: 'blocked_senders:write'
+    also_scope: 'connections:write'
     paginated: false
   }
   'blocked_senders.delete': {
@@ -9722,6 +13586,8 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['blocked_senders.delete']>
     result: undefined
     proposable: false
+    scope: 'blocked_senders:write'
+    also_scope: 'connections:write'
     paginated: false
   }
   'blocked_senders.get': {
@@ -9730,6 +13596,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['blocked_senders.get']>
     result: ResultOf<MetaDocument.operations['blocked_senders.get'], 200>
     proposable: false
+    scope: 'blocked_senders:read'
     paginated: false
   }
   'blocked_senders.list': {
@@ -9739,6 +13606,26 @@ export type BuiltInOperations = {
     result: ResultOf<MetaDocument.operations['blocked_senders.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['blocked_senders.list'], 200>>
     proposable: false
+    scope: 'blocked_senders:read'
+    paginated: true
+  }
+  'calendar_events.get': {
+    namespace: 'calendarEvents'
+    method: 'get'
+    args: ArgsOf<ApiDocument.operations['calendar_events.get']>
+    result: ResultOf<ApiDocument.operations['calendar_events.get'], 200>
+    proposable: false
+    scope: 'calendar_events:read'
+    paginated: false
+  }
+  'calendar_events.list': {
+    namespace: 'calendarEvents'
+    method: 'list'
+    args: WithFilters<ArgsOf<ApiDocument.operations['calendar_events.list']>, { 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'title': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'start_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'end_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'all_day': ['boolean', 'eq' | 'neq']; 'location': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'ical_uid': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'booked_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    result: ResultOf<ApiDocument.operations['calendar_events.list'], 200>
+    item: ItemOf<ResultOf<ApiDocument.operations['calendar_events.list'], 200>>
+    proposable: false
+    scope: 'calendar_events:read'
     paginated: true
   }
   'companies.aggregate': {
@@ -9748,6 +13635,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['companies.aggregate'], 200>
     aggregate: { fields: { sum: never; avg: never; min: 'name' | 'domain' | 'created_at' | 'updated_at'; max: 'name' | 'domain' | 'created_at' | 'updated_at'; group_by: 'name' | 'domain' | 'owner_id' | 'created_by' }; kinds: { 'name': 'text'; 'domain': 'text'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'owner_id': 'uuid'; 'created_by': 'uuid' }; money: {  } }
     proposable: false
+    scope: 'companies:read'
     paginated: false
   }
   'companies.create': {
@@ -9756,6 +13644,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['companies.create']>
     result: ResultOf<ApiDocument.operations['companies.create'], 201>
     proposable: true
+    scope: 'companies:write'
     paginated: false
   }
   'companies.delete': {
@@ -9764,6 +13653,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['companies.delete']>
     result: undefined
     proposable: true
+    scope: 'companies:write'
     paginated: false
   }
   'companies.get': {
@@ -9772,6 +13662,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['companies.get']>
     result: ResultOf<ApiDocument.operations['companies.get'], 200>
     proposable: false
+    scope: 'companies:read'
     paginated: false
   }
   'companies.list': {
@@ -9781,6 +13672,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['companies.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['companies.list'], 200>>
     proposable: false
+    scope: 'companies:read'
     paginated: true
   }
   'companies.property_keys': {
@@ -9789,6 +13681,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['companies.property_keys']>
     result: ResultOf<ApiDocument.operations['companies.property_keys'], 200>
     proposable: false
+    scope: 'companies:read'
     paginated: false
   }
   'companies.update': {
@@ -9797,6 +13690,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['companies.update']>
     result: ResultOf<ApiDocument.operations['companies.update'], 200>
     proposable: true
+    scope: 'companies:write'
     paginated: false
   }
   'connection_purges.get': {
@@ -9805,6 +13699,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['connection_purges.get']>
     result: ResultOf<MetaDocument.operations['connection_purges.get'], 200>
     proposable: false
+    scope: 'connections:read'
     paginated: false
   }
   'connection_purges.list': {
@@ -9814,6 +13709,7 @@ export type BuiltInOperations = {
     result: ResultOf<MetaDocument.operations['connection_purges.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['connection_purges.list'], 200>>
     proposable: false
+    scope: 'connections:read'
     paginated: true
   }
   'connections.authorize': {
@@ -9822,6 +13718,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['connections.authorize']>
     result: ResultOf<MetaDocument.operations['connections.authorize'], 200>
     proposable: false
+    scope: 'connections:write'
     paginated: false
   }
   'connections.delete': {
@@ -9830,6 +13727,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['connections.delete']>
     result: undefined
     proposable: false
+    scope: 'connections:write'
     paginated: false
   }
   'connections.get': {
@@ -9838,15 +13736,17 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['connections.get']>
     result: ResultOf<MetaDocument.operations['connections.get'], 200>
     proposable: false
+    scope: 'connections:read'
     paginated: false
   }
   'connections.list': {
     namespace: 'connections'
     method: 'list'
-    args: WithFilters<ArgsOf<MetaDocument.operations['connections.list']>, { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'provider': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'account_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'identity_id': ['uuid', 'eq' | 'neq' | 'in']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in']; 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'connected_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'exclude_group_addresses': ['boolean', 'eq' | 'neq']; 'exclude_personal_domains': ['boolean', 'eq' | 'neq']; 'contact_creation': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    args: WithFilters<ArgsOf<MetaDocument.operations['connections.list']>, { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'provider': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'account_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'identity_id': ['uuid', 'eq' | 'neq' | 'in']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in']; 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'connected_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'exclude_group_addresses': ['boolean', 'eq' | 'neq']; 'exclude_personal_domains': ['boolean', 'eq' | 'neq']; 'contact_creation': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'capture_private_events': ['boolean', 'eq' | 'neq']; 'capture_internal_events': ['boolean', 'eq' | 'neq']; 'capture_events_without_contact': ['boolean', 'eq' | 'neq']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
     result: ResultOf<MetaDocument.operations['connections.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['connections.list'], 200>>
     proposable: false
+    scope: 'connections:read'
     paginated: true
   }
   'connections.purge': {
@@ -9855,6 +13755,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['connections.purge']>
     result: ResultOf<MetaDocument.operations['connections.purge'], 202>
     proposable: false
+    scope: 'connections:write'
     paginated: false
   }
   'connections.sync': {
@@ -9863,6 +13764,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['connections.sync']>
     result: ResultOf<MetaDocument.operations['connections.sync'], 202>
     proposable: false
+    scope: 'connections:write'
     paginated: false
   }
   'connections.update': {
@@ -9871,6 +13773,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['connections.update']>
     result: ResultOf<MetaDocument.operations['connections.update'], 200>
     proposable: false
+    scope: 'connections:write'
     paginated: false
   }
   'contacts.aggregate': {
@@ -9880,6 +13783,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['contacts.aggregate'], 200>
     aggregate: { fields: { sum: never; avg: never; min: 'name' | 'created_at' | 'updated_at'; max: 'name' | 'created_at' | 'updated_at'; group_by: 'name' | 'company_id' | 'owner_id' | 'merged_into_id' | 'created_by' | 'do_not_contact' }; kinds: { 'name': 'text'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'company_id': 'uuid'; 'owner_id': 'uuid'; 'merged_into_id': 'uuid'; 'created_by': 'uuid'; 'do_not_contact': 'boolean' }; money: {  } }
     proposable: false
+    scope: 'contacts:read'
     paginated: false
   }
   'contacts.create': {
@@ -9888,6 +13792,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['contacts.create']>
     result: ResultOf<ApiDocument.operations['contacts.create'], 201>
     proposable: true
+    scope: 'contacts:write'
     paginated: false
   }
   'contacts.delete': {
@@ -9896,6 +13801,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['contacts.delete']>
     result: undefined
     proposable: true
+    scope: 'contacts:write'
     paginated: false
   }
   'contacts.get': {
@@ -9904,6 +13810,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['contacts.get']>
     result: ResultOf<ApiDocument.operations['contacts.get'], 200>
     proposable: false
+    scope: 'contacts:read'
     paginated: false
   }
   'contacts.list': {
@@ -9913,6 +13820,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['contacts.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['contacts.list'], 200>>
     proposable: false
+    scope: 'contacts:read'
     paginated: true
   }
   'contacts.merge': {
@@ -9921,6 +13829,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['contacts.merge']>
     result: ResultOf<ApiDocument.operations['contacts.merge'], 200>
     proposable: true
+    scope: 'contacts:write'
     paginated: false
   }
   'contacts.property_keys': {
@@ -9929,6 +13838,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['contacts.property_keys']>
     result: ResultOf<ApiDocument.operations['contacts.property_keys'], 200>
     proposable: false
+    scope: 'contacts:read'
     paginated: false
   }
   'contacts.update': {
@@ -9937,6 +13847,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['contacts.update']>
     result: ResultOf<ApiDocument.operations['contacts.update'], 200>
     proposable: true
+    scope: 'contacts:write'
     paginated: false
   }
   'deals.aggregate': {
@@ -9946,6 +13857,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['deals.aggregate'], 200>
     aggregate: { fields: { sum: 'amount_minor'; avg: 'amount_minor'; min: 'name' | 'amount_minor' | 'currency' | 'expected_close_date' | 'closed_at' | 'created_at' | 'updated_at'; max: 'name' | 'amount_minor' | 'currency' | 'expected_close_date' | 'closed_at' | 'created_at' | 'updated_at'; group_by: 'name' | 'pipeline_id' | 'stage_id' | 'amount_minor' | 'currency' | 'expected_close_date' | 'owner_id' | 'company_id' | 'created_by' }; kinds: { 'amount_minor': 'integer'; 'name': 'text'; 'currency': 'text'; 'expected_close_date': 'text'; 'closed_at': 'timestamp'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'pipeline_id': 'uuid'; 'stage_id': 'uuid'; 'owner_id': 'uuid'; 'company_id': 'uuid'; 'created_by': 'uuid' }; money: { 'amount_minor': 'currency' } }
     proposable: false
+    scope: 'deals:read'
     paginated: false
   }
   'deals.create': {
@@ -9954,6 +13866,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['deals.create']>
     result: ResultOf<ApiDocument.operations['deals.create'], 201>
     proposable: true
+    scope: 'deals:write'
     paginated: false
   }
   'deals.delete': {
@@ -9962,6 +13875,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['deals.delete']>
     result: undefined
     proposable: true
+    scope: 'deals:write'
     paginated: false
   }
   'deals.get': {
@@ -9970,6 +13884,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['deals.get']>
     result: ResultOf<ApiDocument.operations['deals.get'], 200>
     proposable: false
+    scope: 'deals:read'
     paginated: false
   }
   'deals.list': {
@@ -9979,6 +13894,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['deals.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['deals.list'], 200>>
     proposable: false
+    scope: 'deals:read'
     paginated: true
   }
   'deals.move_stage': {
@@ -9987,6 +13903,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['deals.move_stage']>
     result: ResultOf<ApiDocument.operations['deals.move_stage'], 200>
     proposable: true
+    scope: 'deals:write'
     paginated: false
   }
   'deals.property_keys': {
@@ -9995,6 +13912,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['deals.property_keys']>
     result: ResultOf<ApiDocument.operations['deals.property_keys'], 200>
     proposable: false
+    scope: 'deals:read'
     paginated: false
   }
   'deals.update': {
@@ -10003,6 +13921,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['deals.update']>
     result: ResultOf<ApiDocument.operations['deals.update'], 200>
     proposable: true
+    scope: 'deals:write'
     paginated: false
   }
   'erasures.create': {
@@ -10011,6 +13930,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['erasures.create']>
     result: ResultOf<MetaDocument.operations['erasures.create'], 202>
     proposable: false
+    scope: 'contacts:write'
     paginated: false
   }
   'erasures.get': {
@@ -10019,6 +13939,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['erasures.get']>
     result: ResultOf<MetaDocument.operations['erasures.get'], 200>
     proposable: false
+    scope: 'contacts:read'
     paginated: false
   }
   'erasures.list': {
@@ -10028,6 +13949,7 @@ export type BuiltInOperations = {
     result: ResultOf<MetaDocument.operations['erasures.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['erasures.list'], 200>>
     proposable: false
+    scope: 'contacts:read'
     paginated: true
   }
   'erasures.preview': {
@@ -10036,6 +13958,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['erasures.preview']>
     result: ResultOf<MetaDocument.operations['erasures.preview'], 200>
     proposable: false
+    scope: 'contacts:write'
     paginated: false
   }
   'events.get': {
@@ -10044,6 +13967,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['events.get']>
     result: ResultOf<ApiDocument.operations['events.get'], 200>
     proposable: false
+    scope: 'events:read'
     paginated: false
   }
   'events.list': {
@@ -10053,6 +13977,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['events.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['events.list'], 200>>
     proposable: false
+    scope: 'events:read'
     paginated: true
   }
   'files.content': {
@@ -10061,6 +13986,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['files.content']>
     result: Response
     proposable: false
+    scope: 'files:read'
     paginated: false
   }
   'files.get': {
@@ -10069,6 +13995,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['files.get']>
     result: ResultOf<ApiDocument.operations['files.get'], 200>
     proposable: false
+    scope: 'files:read'
     paginated: false
   }
   'files.list': {
@@ -10078,6 +14005,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['files.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['files.list'], 200>>
     proposable: false
+    scope: 'files:read'
     paginated: true
   }
   'forms.create': {
@@ -10086,6 +14014,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['forms.create']>
     result: ResultOf<MetaDocument.operations['forms.create'], 201>
     proposable: false
+    scope: 'forms:write'
     paginated: false
   }
   'forms.delete': {
@@ -10094,6 +14023,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['forms.delete']>
     result: undefined
     proposable: false
+    scope: 'forms:write'
     paginated: false
   }
   'forms.get': {
@@ -10102,6 +14032,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['forms.get']>
     result: ResultOf<MetaDocument.operations['forms.get'], 200>
     proposable: false
+    scope: 'forms:read'
     paginated: false
   }
   'forms.list': {
@@ -10111,6 +14042,7 @@ export type BuiltInOperations = {
     result: ResultOf<MetaDocument.operations['forms.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['forms.list'], 200>>
     proposable: false
+    scope: 'forms:read'
     paginated: true
   }
   'forms.update': {
@@ -10119,6 +14051,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['forms.update']>
     result: ResultOf<MetaDocument.operations['forms.update'], 200>
     proposable: false
+    scope: 'forms:write'
     paginated: false
   }
   'identities.create': {
@@ -10127,6 +14060,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['identities.create']>
     result: ResultOf<ApiDocument.operations['identities.create'], 201>
     proposable: true
+    scope: 'contacts:write'
     paginated: false
   }
   'identities.delete': {
@@ -10135,6 +14069,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['identities.delete']>
     result: undefined
     proposable: true
+    scope: 'contacts:write'
     paginated: false
   }
   'identities.get': {
@@ -10143,6 +14078,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['identities.get']>
     result: ResultOf<ApiDocument.operations['identities.get'], 200>
     proposable: false
+    scope: 'contacts:read'
     paginated: false
   }
   'identities.list': {
@@ -10152,6 +14088,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['identities.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['identities.list'], 200>>
     proposable: false
+    scope: 'contacts:read'
     paginated: true
   }
   'identities.resolve': {
@@ -10160,6 +14097,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['identities.resolve']>
     result: ResultOf<ApiDocument.operations['identities.resolve'], 200>
     proposable: true
+    scope: 'contacts:write'
     paginated: false
   }
   'identities.update': {
@@ -10168,6 +14106,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['identities.update']>
     result: ResultOf<ApiDocument.operations['identities.update'], 200>
     proposable: true
+    scope: 'contacts:write'
     paginated: false
   }
   'interactions.create': {
@@ -10176,6 +14115,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['interactions.create']>
     result: ResultOf<ApiDocument.operations['interactions.create'], 201>
     proposable: false
+    scope: 'interactions:write'
     paginated: false
   }
   'interactions.delete': {
@@ -10184,6 +14124,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['interactions.delete']>
     result: undefined
     proposable: false
+    scope: 'interactions:write'
     paginated: false
   }
   'interactions.get': {
@@ -10192,6 +14133,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['interactions.get']>
     result: ResultOf<ApiDocument.operations['interactions.get'], 200>
     proposable: false
+    scope: 'interactions:read'
     paginated: false
   }
   'interactions.list': {
@@ -10201,6 +14143,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['interactions.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['interactions.list'], 200>>
     proposable: false
+    scope: 'interactions:read'
     paginated: true
   }
   'interactions.update': {
@@ -10209,6 +14152,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['interactions.update']>
     result: ResultOf<ApiDocument.operations['interactions.update'], 200>
     proposable: false
+    scope: 'interactions:write'
     paginated: false
   }
   'invitations.create': {
@@ -10217,6 +14161,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['invitations.create']>
     result: ResultOf<MetaDocument.operations['invitations.create'], 201>
     proposable: false
+    scope: 'invitations:write'
     paginated: false
   }
   'invitations.list': {
@@ -10226,6 +14171,7 @@ export type BuiltInOperations = {
     result: ResultOf<MetaDocument.operations['invitations.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['invitations.list'], 200>>
     proposable: false
+    scope: 'invitations:read'
     paginated: true
   }
   'invitations.revoke': {
@@ -10234,6 +14180,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['invitations.revoke']>
     result: ResultOf<MetaDocument.operations['invitations.revoke'], 200>
     proposable: false
+    scope: 'invitations:write'
     paginated: false
   }
   'me.get': {
@@ -10242,6 +14189,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['me.get']>
     result: ResultOf<MetaDocument.operations['me.get'], 200>
     proposable: false
+    scope: null
     paginated: false
   }
   'memberships.delete': {
@@ -10250,6 +14198,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['memberships.delete']>
     result: ResultOf<MetaDocument.operations['memberships.delete'], 200>
     proposable: false
+    scope: 'members:write'
     paginated: false
   }
   'memberships.get': {
@@ -10258,6 +14207,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['memberships.get']>
     result: ResultOf<MetaDocument.operations['memberships.get'], 200>
     proposable: false
+    scope: 'members:read'
     paginated: false
   }
   'memberships.list': {
@@ -10267,6 +14217,7 @@ export type BuiltInOperations = {
     result: ResultOf<MetaDocument.operations['memberships.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['memberships.list'], 200>>
     proposable: false
+    scope: 'members:read'
     paginated: true
   }
   'memberships.update': {
@@ -10275,6 +14226,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['memberships.update']>
     result: ResultOf<MetaDocument.operations['memberships.update'], 200>
     proposable: false
+    scope: 'members:write'
     paginated: false
   }
   'messages.content': {
@@ -10283,6 +14235,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['messages.content']>
     result: ResultOf<ApiDocument.operations['messages.content'], 200>
     proposable: false
+    scope: 'messages:read'
     paginated: false
   }
   'messages.get': {
@@ -10291,6 +14244,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['messages.get']>
     result: ResultOf<ApiDocument.operations['messages.get'], 200>
     proposable: false
+    scope: 'messages:read_metadata'
     paginated: false
   }
   'messages.list': {
@@ -10300,6 +14254,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['messages.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['messages.list'], 200>>
     proposable: false
+    scope: 'messages:read_metadata'
     paginated: true
   }
   'messages.send': {
@@ -10308,6 +14263,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['messages.send']>
     result: ResultOf<ApiDocument.operations['messages.send'], 202>
     proposable: true
+    scope: 'messages:write'
     paginated: false
   }
   'notes.create': {
@@ -10316,6 +14272,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['notes.create']>
     result: ResultOf<ApiDocument.operations['notes.create'], 201>
     proposable: true
+    scope: 'notes:write'
     paginated: false
   }
   'notes.delete': {
@@ -10324,6 +14281,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['notes.delete']>
     result: undefined
     proposable: true
+    scope: 'notes:write'
     paginated: false
   }
   'notes.get': {
@@ -10332,6 +14290,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['notes.get']>
     result: ResultOf<ApiDocument.operations['notes.get'], 200>
     proposable: false
+    scope: 'notes:read'
     paginated: false
   }
   'notes.list': {
@@ -10341,6 +14300,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['notes.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['notes.list'], 200>>
     proposable: false
+    scope: 'notes:read'
     paginated: true
   }
   'notes.update': {
@@ -10349,6 +14309,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['notes.update']>
     result: ResultOf<ApiDocument.operations['notes.update'], 200>
     proposable: true
+    scope: 'notes:write'
     paginated: false
   }
   'oauth_clients.create': {
@@ -10357,6 +14318,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['oauth_clients.create']>
     result: ResultOf<MetaDocument.operations['oauth_clients.create'], 201>
     proposable: false
+    scope: 'oauth_clients:write'
     paginated: false
   }
   'oauth_clients.delete': {
@@ -10365,6 +14327,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['oauth_clients.delete']>
     result: undefined
     proposable: false
+    scope: 'oauth_clients:write'
     paginated: false
   }
   'oauth_clients.get': {
@@ -10373,6 +14336,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['oauth_clients.get']>
     result: ResultOf<MetaDocument.operations['oauth_clients.get'], 200>
     proposable: false
+    scope: 'oauth_clients:read'
     paginated: false
   }
   'oauth_clients.list': {
@@ -10381,6 +14345,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['oauth_clients.list']>
     result: ResultOf<MetaDocument.operations['oauth_clients.list'], 200>
     proposable: false
+    scope: 'oauth_clients:read'
     paginated: false
   }
   'oauth_clients.update': {
@@ -10389,6 +14354,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['oauth_clients.update']>
     result: ResultOf<MetaDocument.operations['oauth_clients.update'], 200>
     proposable: false
+    scope: 'oauth_clients:write'
     paginated: false
   }
   'pipeline_stages.create': {
@@ -10397,6 +14363,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['pipeline_stages.create']>
     result: ResultOf<MetaDocument.operations['pipeline_stages.create'], 201>
     proposable: true
+    scope: 'pipelines:write'
     paginated: false
   }
   'pipeline_stages.delete': {
@@ -10405,6 +14372,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['pipeline_stages.delete']>
     result: undefined
     proposable: true
+    scope: 'pipelines:write'
     paginated: false
   }
   'pipeline_stages.get': {
@@ -10413,6 +14381,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['pipeline_stages.get']>
     result: ResultOf<MetaDocument.operations['pipeline_stages.get'], 200>
     proposable: false
+    scope: 'pipelines:read'
     paginated: false
   }
   'pipeline_stages.list': {
@@ -10422,6 +14391,7 @@ export type BuiltInOperations = {
     result: ResultOf<MetaDocument.operations['pipeline_stages.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['pipeline_stages.list'], 200>>
     proposable: false
+    scope: 'pipelines:read'
     paginated: true
   }
   'pipeline_stages.update': {
@@ -10430,6 +14400,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['pipeline_stages.update']>
     result: ResultOf<MetaDocument.operations['pipeline_stages.update'], 200>
     proposable: true
+    scope: 'pipelines:write'
     paginated: false
   }
   'pipelines.create': {
@@ -10438,6 +14409,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['pipelines.create']>
     result: ResultOf<MetaDocument.operations['pipelines.create'], 201>
     proposable: true
+    scope: 'pipelines:write'
     paginated: false
   }
   'pipelines.delete': {
@@ -10446,6 +14418,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['pipelines.delete']>
     result: undefined
     proposable: true
+    scope: 'pipelines:write'
     paginated: false
   }
   'pipelines.get': {
@@ -10454,6 +14427,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['pipelines.get']>
     result: ResultOf<MetaDocument.operations['pipelines.get'], 200>
     proposable: false
+    scope: 'pipelines:read'
     paginated: false
   }
   'pipelines.list': {
@@ -10463,6 +14437,7 @@ export type BuiltInOperations = {
     result: ResultOf<MetaDocument.operations['pipelines.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['pipelines.list'], 200>>
     proposable: false
+    scope: 'pipelines:read'
     paginated: true
   }
   'pipelines.update': {
@@ -10471,6 +14446,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['pipelines.update']>
     result: ResultOf<MetaDocument.operations['pipelines.update'], 200>
     proposable: true
+    scope: 'pipelines:write'
     paginated: false
   }
   'schema.get': {
@@ -10479,6 +14455,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['schema.get']>
     result: ResultOf<MetaDocument.operations['schema.get'], 200>
     proposable: false
+    scope: 'schema:read'
     paginated: false
   }
   'tags.create': {
@@ -10487,6 +14464,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['tags.create']>
     result: ResultOf<ApiDocument.operations['tags.create'], 201>
     proposable: true
+    scope: 'tags:write'
     paginated: false
   }
   'tags.delete': {
@@ -10495,6 +14473,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['tags.delete']>
     result: undefined
     proposable: true
+    scope: 'tags:write'
     paginated: false
   }
   'tags.get': {
@@ -10503,6 +14482,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['tags.get']>
     result: ResultOf<ApiDocument.operations['tags.get'], 200>
     proposable: false
+    scope: 'tags:read'
     paginated: false
   }
   'tags.list': {
@@ -10512,6 +14492,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['tags.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['tags.list'], 200>>
     proposable: false
+    scope: 'tags:read'
     paginated: true
   }
   'tags.update': {
@@ -10520,6 +14501,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['tags.update']>
     result: ResultOf<ApiDocument.operations['tags.update'], 200>
     proposable: true
+    scope: 'tags:write'
     paginated: false
   }
   'tasks.aggregate': {
@@ -10529,6 +14511,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['tasks.aggregate'], 200>
     aggregate: { fields: { sum: never; avg: never; min: 'title' | 'description' | 'status' | 'due_at' | 'completed_at' | 'created_at' | 'updated_at'; max: 'title' | 'description' | 'status' | 'due_at' | 'completed_at' | 'created_at' | 'updated_at'; group_by: 'title' | 'description' | 'status' | 'assignee_id' | 'created_by' }; kinds: { 'title': 'text'; 'description': 'text'; 'status': 'text'; 'due_at': 'timestamp'; 'completed_at': 'timestamp'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'assignee_id': 'uuid'; 'created_by': 'uuid' }; money: {  } }
     proposable: false
+    scope: 'tasks:read'
     paginated: false
   }
   'tasks.create': {
@@ -10537,6 +14520,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['tasks.create']>
     result: ResultOf<ApiDocument.operations['tasks.create'], 201>
     proposable: true
+    scope: 'tasks:write'
     paginated: false
   }
   'tasks.delete': {
@@ -10545,6 +14529,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['tasks.delete']>
     result: undefined
     proposable: true
+    scope: 'tasks:write'
     paginated: false
   }
   'tasks.get': {
@@ -10553,6 +14538,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['tasks.get']>
     result: ResultOf<ApiDocument.operations['tasks.get'], 200>
     proposable: false
+    scope: 'tasks:read'
     paginated: false
   }
   'tasks.list': {
@@ -10562,6 +14548,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['tasks.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['tasks.list'], 200>>
     proposable: false
+    scope: 'tasks:read'
     paginated: true
   }
   'tasks.property_keys': {
@@ -10570,6 +14557,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['tasks.property_keys']>
     result: ResultOf<ApiDocument.operations['tasks.property_keys'], 200>
     proposable: false
+    scope: 'tasks:read'
     paginated: false
   }
   'tasks.update': {
@@ -10578,6 +14566,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['tasks.update']>
     result: ResultOf<ApiDocument.operations['tasks.update'], 200>
     proposable: true
+    scope: 'tasks:write'
     paginated: false
   }
   'threads.get': {
@@ -10586,6 +14575,7 @@ export type BuiltInOperations = {
     args: ArgsOf<ApiDocument.operations['threads.get']>
     result: ResultOf<ApiDocument.operations['threads.get'], 200>
     proposable: false
+    scope: 'messages:read_metadata'
     paginated: false
   }
   'threads.list': {
@@ -10595,6 +14585,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['threads.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['threads.list'], 200>>
     proposable: false
+    scope: 'messages:read_metadata'
     paginated: true
   }
   'users.get': {
@@ -10603,6 +14594,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['users.get']>
     result: ResultOf<MetaDocument.operations['users.get'], 200>
     proposable: false
+    scope: 'members:read'
     paginated: false
   }
   'users.issue_reset_link': {
@@ -10611,6 +14603,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['users.issue_reset_link']>
     result: ResultOf<MetaDocument.operations['users.issue_reset_link'], 200>
     proposable: false
+    scope: 'members:write'
     paginated: false
   }
   'users.list': {
@@ -10620,6 +14613,7 @@ export type BuiltInOperations = {
     result: ResultOf<MetaDocument.operations['users.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['users.list'], 200>>
     proposable: false
+    scope: 'members:read'
     paginated: true
   }
   'webhooks.create': {
@@ -10628,6 +14622,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['webhooks.create']>
     result: ResultOf<MetaDocument.operations['webhooks.create'], 201>
     proposable: false
+    scope: 'webhooks:write'
     paginated: false
   }
   'webhooks.delete': {
@@ -10636,6 +14631,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['webhooks.delete']>
     result: undefined
     proposable: false
+    scope: 'webhooks:write'
     paginated: false
   }
   'webhooks.deliveries': {
@@ -10645,6 +14641,7 @@ export type BuiltInOperations = {
     result: ResultOf<MetaDocument.operations['webhooks.deliveries'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['webhooks.deliveries'], 200>>
     proposable: false
+    scope: 'webhooks:read'
     paginated: true
   }
   'webhooks.get': {
@@ -10653,6 +14650,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['webhooks.get']>
     result: ResultOf<MetaDocument.operations['webhooks.get'], 200>
     proposable: false
+    scope: 'webhooks:read'
     paginated: false
   }
   'webhooks.list': {
@@ -10662,6 +14660,7 @@ export type BuiltInOperations = {
     result: ResultOf<MetaDocument.operations['webhooks.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['webhooks.list'], 200>>
     proposable: false
+    scope: 'webhooks:read'
     paginated: true
   }
   'webhooks.rotate_secret': {
@@ -10670,6 +14669,7 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['webhooks.rotate_secret']>
     result: ResultOf<MetaDocument.operations['webhooks.rotate_secret'], 200>
     proposable: false
+    scope: 'webhooks:write'
     paginated: false
   }
   'webhooks.update': {
@@ -10678,6 +14678,70 @@ export type BuiltInOperations = {
     args: ArgsOf<MetaDocument.operations['webhooks.update']>
     result: ResultOf<MetaDocument.operations['webhooks.update'], 200>
     proposable: false
+    scope: 'webhooks:write'
     paginated: false
   }
+}
+
+/** The event map: for each event type, the event as a webhook delivers it (DX990 D6). */
+export type BuiltInEvents = {
+  'agent.created': ApiDocument.webhooks['agent.created']['post']['requestBody']['content']['application/json']
+  'agent.updated': ApiDocument.webhooks['agent.updated']['post']['requestBody']['content']['application/json']
+  'association.created': ApiDocument.webhooks['association.created']['post']['requestBody']['content']['application/json']
+  'association.deleted': ApiDocument.webhooks['association.deleted']['post']['requestBody']['content']['application/json']
+  'association.updated': ApiDocument.webhooks['association.updated']['post']['requestBody']['content']['application/json']
+  'blocked_sender.created': ApiDocument.webhooks['blocked_sender.created']['post']['requestBody']['content']['application/json']
+  'blocked_sender.deleted': ApiDocument.webhooks['blocked_sender.deleted']['post']['requestBody']['content']['application/json']
+  'calendar_event.created': ApiDocument.webhooks['calendar_event.created']['post']['requestBody']['content']['application/json']
+  'calendar_event.updated': ApiDocument.webhooks['calendar_event.updated']['post']['requestBody']['content']['application/json']
+  'company.created': ApiDocument.webhooks['company.created']['post']['requestBody']['content']['application/json']
+  'company.deleted': ApiDocument.webhooks['company.deleted']['post']['requestBody']['content']['application/json']
+  'company.updated': ApiDocument.webhooks['company.updated']['post']['requestBody']['content']['application/json']
+  'connection.created': ApiDocument.webhooks['connection.created']['post']['requestBody']['content']['application/json']
+  'connection.deleted': ApiDocument.webhooks['connection.deleted']['post']['requestBody']['content']['application/json']
+  'connection.updated': ApiDocument.webhooks['connection.updated']['post']['requestBody']['content']['application/json']
+  'connection_purge.created': ApiDocument.webhooks['connection_purge.created']['post']['requestBody']['content']['application/json']
+  'connection_purge.updated': ApiDocument.webhooks['connection_purge.updated']['post']['requestBody']['content']['application/json']
+  'contact.created': ApiDocument.webhooks['contact.created']['post']['requestBody']['content']['application/json']
+  'contact.deleted': ApiDocument.webhooks['contact.deleted']['post']['requestBody']['content']['application/json']
+  'contact.merged': ApiDocument.webhooks['contact.merged']['post']['requestBody']['content']['application/json']
+  'contact.updated': ApiDocument.webhooks['contact.updated']['post']['requestBody']['content']['application/json']
+  'deal.created': ApiDocument.webhooks['deal.created']['post']['requestBody']['content']['application/json']
+  'deal.deleted': ApiDocument.webhooks['deal.deleted']['post']['requestBody']['content']['application/json']
+  'deal.stage_changed': ApiDocument.webhooks['deal.stage_changed']['post']['requestBody']['content']['application/json']
+  'deal.updated': ApiDocument.webhooks['deal.updated']['post']['requestBody']['content']['application/json']
+  'erasure.created': ApiDocument.webhooks['erasure.created']['post']['requestBody']['content']['application/json']
+  'erasure.updated': ApiDocument.webhooks['erasure.updated']['post']['requestBody']['content']['application/json']
+  'file.created': ApiDocument.webhooks['file.created']['post']['requestBody']['content']['application/json']
+  'form.created': ApiDocument.webhooks['form.created']['post']['requestBody']['content']['application/json']
+  'form.deleted': ApiDocument.webhooks['form.deleted']['post']['requestBody']['content']['application/json']
+  'form.updated': ApiDocument.webhooks['form.updated']['post']['requestBody']['content']['application/json']
+  'identity.created': ApiDocument.webhooks['identity.created']['post']['requestBody']['content']['application/json']
+  'identity.deleted': ApiDocument.webhooks['identity.deleted']['post']['requestBody']['content']['application/json']
+  'identity.updated': ApiDocument.webhooks['identity.updated']['post']['requestBody']['content']['application/json']
+  'interaction.created': ApiDocument.webhooks['interaction.created']['post']['requestBody']['content']['application/json']
+  'interaction.deleted': ApiDocument.webhooks['interaction.deleted']['post']['requestBody']['content']['application/json']
+  'interaction.updated': ApiDocument.webhooks['interaction.updated']['post']['requestBody']['content']['application/json']
+  'membership.created': ApiDocument.webhooks['membership.created']['post']['requestBody']['content']['application/json']
+  'membership.deleted': ApiDocument.webhooks['membership.deleted']['post']['requestBody']['content']['application/json']
+  'membership.updated': ApiDocument.webhooks['membership.updated']['post']['requestBody']['content']['application/json']
+  'message.created': ApiDocument.webhooks['message.created']['post']['requestBody']['content']['application/json']
+  'note.created': ApiDocument.webhooks['note.created']['post']['requestBody']['content']['application/json']
+  'note.deleted': ApiDocument.webhooks['note.deleted']['post']['requestBody']['content']['application/json']
+  'note.updated': ApiDocument.webhooks['note.updated']['post']['requestBody']['content']['application/json']
+  'organization.created': ApiDocument.webhooks['organization.created']['post']['requestBody']['content']['application/json']
+  'organization.updated': ApiDocument.webhooks['organization.updated']['post']['requestBody']['content']['application/json']
+  'pipeline.created': ApiDocument.webhooks['pipeline.created']['post']['requestBody']['content']['application/json']
+  'pipeline.deleted': ApiDocument.webhooks['pipeline.deleted']['post']['requestBody']['content']['application/json']
+  'pipeline.updated': ApiDocument.webhooks['pipeline.updated']['post']['requestBody']['content']['application/json']
+  'pipeline_stage.created': ApiDocument.webhooks['pipeline_stage.created']['post']['requestBody']['content']['application/json']
+  'pipeline_stage.deleted': ApiDocument.webhooks['pipeline_stage.deleted']['post']['requestBody']['content']['application/json']
+  'pipeline_stage.updated': ApiDocument.webhooks['pipeline_stage.updated']['post']['requestBody']['content']['application/json']
+  'tag.created': ApiDocument.webhooks['tag.created']['post']['requestBody']['content']['application/json']
+  'tag.deleted': ApiDocument.webhooks['tag.deleted']['post']['requestBody']['content']['application/json']
+  'tag.updated': ApiDocument.webhooks['tag.updated']['post']['requestBody']['content']['application/json']
+  'task.created': ApiDocument.webhooks['task.created']['post']['requestBody']['content']['application/json']
+  'task.deleted': ApiDocument.webhooks['task.deleted']['post']['requestBody']['content']['application/json']
+  'task.updated': ApiDocument.webhooks['task.updated']['post']['requestBody']['content']['application/json']
+  'thread.created': ApiDocument.webhooks['thread.created']['post']['requestBody']['content']['application/json']
 }

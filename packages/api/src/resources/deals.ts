@@ -84,6 +84,8 @@ export function defineDeals(ext: ExtensionFields | undefined, builtIns: () => Bu
             surface: 'api',
             name: 'deals',
             eventName: 'deal',
+            // Written by deals.move_stage.
+            emits: ['stage_changed'],
             table: 'deals',
             record,
             derived: dealDerived,
@@ -94,7 +96,7 @@ export function defineDeals(ext: ExtensionFields | undefined, builtIns: () => Bu
             associable: true,
             taggable: true, // [[CORE915]] D2: one of the five tables a tag labels ([[CORE129]] D8)
             // [[CORE130]] D14: a deal links to the records around it; deal-deal and deal-interaction links are refused (the 400 names this list).
-            neighbours: ['companies', 'contacts', 'notes', 'tags', 'tasks', 'threads'],
+            neighbours: ['calendar_events', 'companies', 'contacts', 'notes', 'tags', 'tasks', 'threads'],
             override: { delete: (env, id) => deleteDealOperation(env, id as string, builtIns()) },
             customFilters: {
               status: statusFilter,

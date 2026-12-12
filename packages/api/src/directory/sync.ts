@@ -74,6 +74,12 @@ export type RefreshArgs = {
 }
 
 const INTERNAL_NULL = { kind: 'internal', organizationId: null } as const
+/** The events a snapshot writes for memberships, as one table the catalog's scan reads ([[DX990]] D2). */
+const MEMBERSHIP_EVENTS = {
+  created: 'membership.created',
+  updated: 'membership.updated',
+  deleted: 'membership.deleted',
+} as const
 const ORG_COLUMNS = Object.keys(organizationRecord.shape)
 const MEMBERSHIP_COLUMNS = Object.keys(membershipRecord.shape)
 
@@ -512,18 +518,19 @@ export function reconcileOperation(a: ReconcileArgs): PreparedOperation<Reconcil
       )
       // events, one set statement per kind (not gated on changes(): the exactly() above is what guarantees the set)
       const eventSet = (
-        type: string,
+        change: keyof typeof MEMBERSHIP_EVENTS,
         rows: Array<{ eventId: string; resourceId: string; before: Record<string, unknown> | null }>,
         after: boolean,
       ) => {
         if (rows.length === 0) return
+        const type = MEMBERSHIP_EVENTS[change]
         note(0)
         steps.push(
           step(
             eventSetStatement(qc, {
               at,
               actorId: sys.id,
-              type,
+              type: MEMBERSHIP_EVENTS[change],
               resourceType: 'membership',
               after: after ? { table: 'memberships', columns: MEMBERSHIP_COLUMNS } : null,
               rows,
@@ -533,17 +540,17 @@ export function reconcileOperation(a: ReconcileArgs): PreparedOperation<Reconcil
         for (const r of rows) events.push({ id: r.eventId, type, resourceType: 'membership', resourceId: r.resourceId })
       }
       eventSet(
-        'membership.created',
+        'created',
         creates.map((c) => ({ eventId: c.eventId, resourceId: c.id, before: null })),
         true,
       )
       eventSet(
-        'membership.updated',
+        'updated',
         toRerole.map((r) => ({ eventId: a.env.newId(), resourceId: r.row.id as string, before: memberRecord(r.row) })),
         true,
       )
       eventSet(
-        'membership.deleted',
+        'deleted',
         toDelete.map((m) => ({ eventId: a.env.newId(), resourceId: m.id as string, before: memberRecord(m) })),
         false,
       )

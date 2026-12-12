@@ -61,6 +61,8 @@ export const CONTACT_REFERENCES: readonly ContactReference[] = [
 export const IDENTITY_REFERENCES: readonly { table: string; column: string }[] = [
   { table: 'interaction_participants', column: 'identity_id' },
   { table: 'connections', column: 'identity_id' },
+  // [[CORE980]] D18: a meeting's attendees follow their identities through a merge, as interaction participants do.
+  { table: 'calendar_event_attendees', column: 'identity_id' },
 ]
 
 /**
@@ -263,7 +265,8 @@ export function mergeOperation(
           duplicates = rows.filter((r) => taken.has(keyOf(r as Record<string, unknown>)))
           moving = rows.filter((r) => !taken.has(keyOf(r as Record<string, unknown>)))
         }
-        const eventType = (action: string) => `${entry.def.eventName}.${action}`
+        const deletedType = `${entry.def.eventName}.deleted`
+        const updatedType = `${entry.def.eventName}.updated`
         const where = (ids: readonly string[]) => {
           let q = loose(qc)
             .updateTable(entry.table)
@@ -296,7 +299,7 @@ export function mergeOperation(
               eventSetStatement(qc, {
                 at,
                 actorId: env.actor.id,
-                type: eventType('deleted'),
+                type: deletedType,
                 resourceType: entry.def.eventName,
                 after: null,
                 rows: evs,
@@ -304,7 +307,7 @@ export function mergeOperation(
               label('first-event'),
             ),
           )
-          events.push(...receipts(evs, eventType('deleted')))
+          events.push(...receipts(evs, deletedType))
         }
 
         const ids = moving.map((r) => r.id as string)
@@ -324,7 +327,7 @@ export function mergeOperation(
             eventSetStatement(qc, {
               at,
               actorId: env.actor.id,
-              type: eventType('updated'),
+              type: updatedType,
               resourceType: entry.def.eventName,
               after: afterOf(entry.def),
               rows: evs,
@@ -332,7 +335,7 @@ export function mergeOperation(
             label('first-event'),
           ),
         )
-        events.push(...receipts(evs, eventType('updated')))
+        events.push(...receipts(evs, updatedType))
       })
 
       // Associations: the source's live edges. A self-association or a duplicate of a live survivor edge is soft-deleted; the rest move.

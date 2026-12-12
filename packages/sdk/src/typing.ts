@@ -115,3 +115,12 @@ export type AggregateMethod<Args, S extends AggregateShape> = {
     options?: { signal?: AbortSignal },
   ): Promise<AggregateAnswer<A, S>>
 }
+
+/** The event types of an event map (`BuiltInEvents`, or a generated `WorkspaceEvents`), DX990 D7. */
+export type EventTypeOf<M> = keyof M & string
+
+/** The event of one type: `EventOf<WorkspaceEvents, 'deal.stage_changed'>`. */
+export type EventOf<M, T extends EventTypeOf<M>> = M[T]
+
+/** Any event of the map, told apart by `type`: comparing it narrows `before` and `after`. */
+export type AnyEventOf<M> = M[EventTypeOf<M>]

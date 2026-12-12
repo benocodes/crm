@@ -745,6 +745,12 @@ export const CONVENTION_EXEMPTIONS: readonly ConventionExemption[] = [
   },
   {
     database: 'crm',
+    table: 'calendar_sync_state',
+    column: 'run_id',
+    reason: 'a Workflow run id supplied by the sync trigger, as on connection_sync_state ([[CHN983]])',
+  },
+  {
+    database: 'crm',
     table: 'connection_purges',
     column: 'account_id',
     reason: "the provider's account id, as on connections ([[CHN858]])",
@@ -753,6 +759,12 @@ export const CONVENTION_EXEMPTIONS: readonly ConventionExemption[] = [
   { database: 'crm', table: 'message_sources', column: 'provider_message_id', reason: "the provider's message id" },
   { database: 'crm', table: 'message_sources', column: 'provider_thread_id', reason: "the provider's thread id" },
   { database: 'crm', table: 'thread_sources', column: 'provider_thread_id', reason: "the provider's thread id" },
+  {
+    database: 'crm',
+    table: 'calendar_event_sources',
+    column: 'external_id',
+    reason: "the calendar provider's id for the meeting ([[CORE980]])",
+  },
   {
     database: 'crm',
     table: 'message_attachments',

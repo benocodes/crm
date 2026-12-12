@@ -13,6 +13,8 @@ export const files = withColumnFilters(
       surface: 'api',
       name: 'files',
       eventName: 'file',
+      // Written by capture.
+      emits: ['created'],
       table: 'files',
       // [[CORE805]] D10: a file on a contact or a company is one association; a file is live when its row exists (no `deleted_at`).
       associable: true,

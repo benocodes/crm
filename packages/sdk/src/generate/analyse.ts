@@ -15,6 +15,9 @@ export interface Analysed {
   status: number
   paginated: boolean
   proposable: boolean
+  /** DX993 D2: the operation's `x-vibase-scope`, `required` null when the document has none or the authority is the target's. */
+  scope: string | null
+  alsoScope?: string
   filters: Record<string, { kind: string; operators: string[]; max: number }>
   /** DX616 D2: the operation's `x-vibase-aggregate`, each named field's kind taken from the filters; absent when the document has none. */
   aggregate?: AnalysedAggregate
@@ -176,6 +179,9 @@ function analyseOperation(
   const resultSchema = jsonType ? deref(root, content[jsonType]?.schema) : {}
   const props = isObj(resultSchema.properties) ? resultSchema.properties : {}
   const proposal = op['x-vibase-proposal']
+  const declared = op['x-vibase-scope']
+  const scope = isObj(declared) && typeof declared.required === 'string' ? declared.required : null
+  const alsoScope = isObj(declared) && typeof declared.also === 'string' ? declared.also : undefined
   const aggregate =
     op['x-vibase-aggregate'] === undefined ? undefined : analyseAggregate(id, op['x-vibase-aggregate'], filters)
 
@@ -192,6 +198,8 @@ function analyseOperation(
     status: okStatus ? Number(okStatus) : 200,
     paginated: paginatedQuery && 'next_cursor' in props,
     proposable: isObj(proposal) && proposal.eligible === true,
+    scope,
+    ...(alsoScope ? { alsoScope } : {}),
     filters,
     ...(aggregate ? { aggregate } : {}),
   }
@@ -231,4 +239,39 @@ export function analyseDocuments(documents: { api: unknown; meta: unknown }): An
     }
   }
   return [...byId.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+}
+
+/** One event type of the catalog (DX990 D6): `<resourceType>.<action>`. */
+export interface AnalysedEvent {
+  type: string
+  resourceType: string
+  action: string
+}
+
+const EVENT_TYPE = /^([a-z][a-z0-9_]*)\.([a-z][a-z0-9_]*)$/
+
+/**
+ * Reads the event catalog: the `api` document's `webhooks` section, one event per entry, sorted by type (DX990 D6). A
+ * document without the section (an instance older than the catalog) has no events. Refused, naming the key: a key that
+ * is not `<resource>.<action>` in lower case, an entry with no JSON request body to type the event from, and a body
+ * whose `type` is not exactly the key (the union of all events is told apart by it).
+ */
+export function analyseEvents(api: unknown): AnalysedEvent[] {
+  const webhooks = isObj(api) && isObj(api.webhooks) ? api.webhooks : {}
+  return Object.keys(webhooks)
+    .sort()
+    .map((type) => {
+      const bad = (why: string) => new Error(`event "${type}": ${why}`)
+      const parts = EVENT_TYPE.exec(type)
+      if (!parts) throw bad('the key must be <resource>.<action> in lower case')
+      const content = deref(api, deref(api, deref(api, webhooks[type]).post).requestBody).content
+      // `application/json` exactly: the map entry indexes that key, so any other would emit types that do not compile.
+      const json = isObj(content) ? content['application/json'] : undefined
+      if (!json) throw bad('the entry must be a post with a JSON request body')
+      const body = deref(api, json.schema)
+      const values = deref(api, body.properties?.type).enum
+      if (!Array.isArray(values) || values.length !== 1 || values[0] !== type)
+        throw bad(`the body's type must be the enum ["${type}"]`)
+      return { type, resourceType: parts[1], action: parts[2] }
+    })
 }

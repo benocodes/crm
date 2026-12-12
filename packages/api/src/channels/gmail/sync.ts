@@ -204,7 +204,8 @@ const markReauth = (deps: StatusDeps, connectionId: string, ownerId: string): Pr
 
 /**
  * The status change both failures share ([[CHN5]] D16, D69; the sync run's `suspended`, D33): one unit as the owner sets the status, records `errorCode` on the
- * state row and emits one `connection.updated`; guarded on `active`, so a repeat writes and emits nothing.
+ * state row and emits one `connection.updated`; guarded on `active`, so a repeat writes and emits nothing. The calendar run passes `onMailState: false`:
+ * it records its own code and leaves mail's sync state alone ([[CHN985]]).
  */
 export async function markConnectionStatus(
   deps: StatusDeps,
@@ -212,6 +213,7 @@ export async function markConnectionStatus(
   ownerId: string,
   status: 'reauth_required' | 'suspended',
   errorCode: string,
+  { onMailState = true }: { onMailState?: boolean } = {},
 ): Promise<void> {
   const env = envOf(deps, ownerId)
   const at = env.now.toISOString()
@@ -265,12 +267,16 @@ export async function markConnectionStatus(
             }),
             'first-event',
           ),
-          step(
-            qc.db
-              .updateTable('connection_sync_state')
-              .set({ last_error_code: errorCode, last_error_at: at })
-              .where('connection_id', '=', before.id),
-          ),
+          ...(onMailState
+            ? [
+                step(
+                  qc.db
+                    .updateTable('connection_sync_state')
+                    .set({ last_error_code: errorCode, last_error_at: at })
+                    .where('connection_id', '=', before.id),
+                ),
+              ]
+            : []),
           assertStep(qc, eventExists),
         ],
         events: [receipt],

@@ -41,3 +41,11 @@ export function parseWebhooksConfig(env: Record<string, string | undefined>): {
 /** The startup log line: the names of the malformed variables, never a value. */
 export const webhooksConfigNotice = (problems: readonly string[]): string =>
   `[webhooks] webhook secrets are not available: fix ${problems.join(', ')}`
+
+/**
+ * The scope an agent must hold for its subscriptions to be delivered to (the dispatch filter, [[DX990]] D2) and still be sent to (the send-time check): one fact,
+ * read by both, and by `vibase-server automations deploy`, which refuses an automation that does not declare it ([[DX992]] D15).
+ */
+export const WEBHOOK_DELIVERY_SCOPE = { resource: 'events', action: 'read' } as const
+/** The same scope as an agent's stored string. */
+export const WEBHOOK_DELIVERY_SCOPE_STRING = `${WEBHOOK_DELIVERY_SCOPE.resource}:${WEBHOOK_DELIVERY_SCOPE.action}`

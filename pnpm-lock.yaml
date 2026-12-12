@@ -136,7 +136,7 @@ importers:
         version: 5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       wrangler:
         specifier: 4.168.0
-        version: 4.168.0(@types/node@22.20.5)(vitest@5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
+        version: 4.168.0(@cloudflare/workers-types@5.20261113.1)(@types/node@22.20.5)(vitest@5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
 
   packages/auth:
     dependencies:
@@ -181,6 +181,59 @@ importers:
         specifier: 5.0.3
         version: 5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
+  packages/automation:
+    dependencies:
+      '@vibase/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 5.20261113.1
+        version: 5.20261113.1
+      '@types/node':
+        specifier: ^22
+        version: 22.20.5
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      standardwebhooks:
+        specifier: 1.1.1
+        version: 1.1.1
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: 5.0.3
+        version: 5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/automation-example:
+    dependencies:
+      '@vibase/automation':
+        specifier: workspace:*
+        version: link:../automation
+      '@vibase/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 5.20261113.1
+        version: 5.20261113.1
+      '@types/node':
+        specifier: ^22
+        version: 22.20.5
+      '@vibase/api':
+        specifier: workspace:*
+        version: link:../api
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: 5.0.3
+        version: 5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      wrangler:
+        specifier: 4.168.0
+        version: 4.168.0(@cloudflare/workers-types@5.20261113.1)(@types/node@22.20.5)(vitest@5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
+
   packages/browser-app-example:
     dependencies:
       '@vibase/sdk':
@@ -207,7 +260,7 @@ importers:
         version: 5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       wrangler:
         specifier: 4.168.0
-        version: 4.168.0(@types/node@22.20.5)(vitest@5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
+        version: 4.168.0(@cloudflare/workers-types@5.20261113.1)(@types/node@22.20.5)(vitest@5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
 
   packages/cli:
     devDependencies:
@@ -288,6 +341,12 @@ importers:
       '@vibase/api':
         specifier: workspace:*
         version: link:../api
+      '@vibase/automation':
+        specifier: workspace:*
+        version: link:../automation
+      '@vibase/sdk':
+        specifier: workspace:*
+        version: link:../sdk
       sharp:
         specifier: ^0.35.5
         version: 0.35.5(@types/node@22.20.5)
@@ -652,30 +711,6 @@ importers:
       vitest:
         specifier: 5.0.3
         version: 5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-
-  packages/webhook-receiver-example:
-    devDependencies:
-      '@types/node':
-        specifier: ^22
-        version: 22.20.5
-      '@vibase/api':
-        specifier: workspace:*
-        version: link:../api
-      esbuild:
-        specifier: 0.28.2
-        version: 0.28.2
-      standardwebhooks:
-        specifier: 1.1.1
-        version: 1.1.1
-      typescript:
-        specifier: 7.0.2
-        version: 7.0.2
-      vitest:
-        specifier: 5.0.3
-        version: 5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-      wrangler:
-        specifier: 4.168.0
-        version: 4.168.0(@types/node@22.20.5)(vitest@5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
 
 packages:
 
@@ -9070,7 +9105,7 @@ snapshots:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.0.3
       estree-walker: 3.0.3
-      magic-string: 1.4.3
+      magic-string: 1.4.5
     optionalDependencies:
       vite: 8.3.4(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
 
@@ -9079,7 +9114,7 @@ snapshots:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.0.3
       estree-walker: 3.0.3
-      magic-string: 1.4.3
+      magic-string: 1.4.5
     optionalDependencies:
       vite: 8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
 
@@ -9088,7 +9123,7 @@ snapshots:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.0.3
       estree-walker: 3.0.3
-      magic-string: 1.4.3
+      magic-string: 1.4.5
     optionalDependencies:
       vite: 8.4.0(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
 
@@ -12306,7 +12341,7 @@ snapshots:
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
-      magic-string: 1.4.3
+      magic-string: 1.4.5
       obug: 2.2.1
       picomatch: 4.0.7
       std-env: 4.3.0
@@ -12328,7 +12363,7 @@ snapshots:
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
-      magic-string: 1.4.3
+      magic-string: 1.4.5
       obug: 2.2.1
       picomatch: 4.0.7
       std-env: 4.3.0
@@ -12350,7 +12385,7 @@ snapshots:
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
-      magic-string: 1.4.3
+      magic-string: 1.4.5
       obug: 2.2.1
       picomatch: 4.0.7
       std-env: 4.3.0
@@ -12506,11 +12541,11 @@ snapshots:
       '@cloudflare/workerd-linux-arm64': 1.20261123.1
       '@cloudflare/workerd-windows-64': 1.20261123.1
 
-  wrangler@4.168.0(@types/node@22.20.5)(vitest@5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.3.4(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))):
+  wrangler@4.168.0(@cloudflare/workers-types@5.20261113.1)(@types/node@22.20.5)(vitest@5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))):
     dependencies:
       '@cloudflare/kv-asset-handler': 0.5.1
       '@cloudflare/unenv-preset': 2.16.2(unenv@2.0.0-rc.24)(workerd@1.20261123.1)
-      '@cloudflare/workers-utils': 0.57.0(vitest@5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.3.4(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
+      '@cloudflare/workers-utils': 0.57.0(vitest@5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
       '@cspotcode/source-map-support': 0.8.1
       '@types/yargs': 17.0.24
       cloudflare: 5.2.0
@@ -12522,6 +12557,7 @@ snapshots:
       unenv: 2.0.0-rc.24
       workerd: 1.20261123.1
     optionalDependencies:
+      '@cloudflare/workers-types': 5.20261113.1
       fsevents: 2.3.3
     transitivePeerDependencies:
       - '@types/node'
@@ -12531,11 +12567,11 @@ snapshots:
       - utf-8-validate
       - vitest
 
-  wrangler@4.168.0(@types/node@22.20.5)(vitest@5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))):
+  wrangler@4.168.0(@types/node@22.20.5)(vitest@5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.3.4(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))):
     dependencies:
       '@cloudflare/kv-asset-handler': 0.5.1
       '@cloudflare/unenv-preset': 2.16.2(unenv@2.0.0-rc.24)(workerd@1.20261123.1)
-      '@cloudflare/workers-utils': 0.57.0(vitest@5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
+      '@cloudflare/workers-utils': 0.57.0(vitest@5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.3.4(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
       '@cspotcode/source-map-support': 0.8.1
       '@types/yargs': 17.0.24
       cloudflare: 5.2.0

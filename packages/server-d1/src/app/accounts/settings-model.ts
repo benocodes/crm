@@ -27,6 +27,10 @@ export interface SettingsValues {
   excludeGroupAddresses: boolean
   excludePersonalDomains: boolean
   contactCreation: ContactCreation
+  /** [[CHN986]] ([[CHN983]] D4): the three Google Calendar switches. */
+  capturePrivateEvents: boolean
+  captureInternalEvents: boolean
+  captureEventsWithoutContact: boolean
 }
 export interface CaptureRecord {
   capture_labels?: string[]
@@ -34,6 +38,9 @@ export interface CaptureRecord {
   exclude_group_addresses?: boolean
   exclude_personal_domains?: boolean
   contact_creation?: ContactCreation
+  capture_private_events?: boolean
+  capture_internal_events?: boolean
+  capture_events_without_contact?: boolean
 }
 export interface UpdateBody {
   capture_labels?: string[]
@@ -41,6 +48,9 @@ export interface UpdateBody {
   exclude_group_addresses?: boolean
   exclude_personal_domains?: boolean
   contact_creation?: ContactCreation
+  capture_private_events?: boolean
+  capture_internal_events?: boolean
+  capture_events_without_contact?: boolean
 }
 export type UpdateResult =
   | { kind: 'unchanged' }
@@ -48,6 +58,39 @@ export type UpdateResult =
   | { kind: 'changes'; body: UpdateBody }
 
 export const NO_LABELS = 'Choose at least one label.'
+
+/** [[CHN983]] D1: the permission a Google connection needs for its calendar to be read. */
+export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events.readonly'
+/** [[CHN983]] D17: the Calendar group's switches, in the order they are offered. */
+export const CALENDAR_SWITCHES = [
+  { value: 'capturePrivateEvents', field: 'capture_private_events', label: 'Capture private events' },
+  {
+    value: 'captureInternalEvents',
+    field: 'capture_internal_events',
+    label: 'Capture internal-only events (including ones with only you)',
+  },
+  {
+    value: 'captureEventsWithoutContact',
+    field: 'capture_events_without_contact',
+    label: 'Capture events with no existing contact',
+  },
+] as const
+
+const SOON = 'Vibase tries again within a minute.'
+const UNFINISHED = `The calendar could not be read to the end. ${SOON}`
+const CALENDAR_ERRORS: Record<string, string> = {
+  calendar_scope_missing: 'Calendar access was removed at Google. Reconnect to grant it again.',
+  calendar_api_disabled:
+    "The Google Calendar API is not enabled in this instance's Google Cloud project. Vibase tries again every hour.",
+  calendar_rate_limited: `Google asked Vibase to slow down. ${SOON}`,
+  calendar_server_error: `Google Calendar had an error. ${SOON}`,
+  calendar_request_failed: `Google Calendar refused the request. ${SOON}`,
+  calendar_sync_expired: UNFINISHED,
+  calendar_page_changed: UNFINISHED,
+  invalid_grant: 'Google no longer accepts this connection. Reconnect it from Connected accounts.',
+}
+/** A `calendar_last_error_code` in words; a code this page does not know is shown as it is. */
+export const calendarErrorText = (code: string): string => CALENDAR_ERRORS[code] ?? `Calendar sync failed (${code}).`
 
 export function valuesFromRecord(r: CaptureRecord): SettingsValues {
   const stored = r.capture_labels ?? []
@@ -58,6 +101,9 @@ export function valuesFromRecord(r: CaptureRecord): SettingsValues {
     excludeGroupAddresses: r.exclude_group_addresses ?? false,
     excludePersonalDomains: r.exclude_personal_domains ?? false,
     contactCreation: r.contact_creation ?? 'sent',
+    capturePrivateEvents: r.capture_private_events ?? false,
+    captureInternalEvents: r.capture_internal_events ?? false,
+    captureEventsWithoutContact: r.capture_events_without_contact ?? false,
   }
 }
 
@@ -89,6 +135,7 @@ export function buildUpdate(initial: SettingsValues, current: SettingsValues): U
   if (current.excludePersonalDomains !== initial.excludePersonalDomains)
     body.exclude_personal_domains = current.excludePersonalDomains
   if (current.contactCreation !== initial.contactCreation) body.contact_creation = current.contactCreation
+  for (const s of CALENDAR_SWITCHES) if (current[s.value] !== initial[s.value]) body[s.field] = current[s.value]
   return Object.keys(body).length === 0 ? { kind: 'unchanged' } : { kind: 'changes', body }
 }
 

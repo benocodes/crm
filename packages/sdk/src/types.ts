@@ -17,6 +17,13 @@ export interface OperationShape {
   item?: unknown
   proposable: boolean
   paginated: boolean
+  /**
+   * DX993 D2: the scope the operation requires (`null`: the authority is the target's), from the document's `x-vibase-scope`. Absent in a map
+   * generated before it, whose operations then go unchecked by `@vibase/automation`. Types only: the runtime table does not carry it.
+   */
+  scope?: string | null
+  /** DX993 D2: a second scope that also passes the gate (today `blocked_senders` writes, `connections:write`). */
+  also_scope?: string
   /** An aggregate operation's field lists, kinds and money fields (DX616 D2); absent on every other operation. */
   aggregate?: AggregateShape
 }
@@ -51,6 +58,14 @@ export interface OperationEntry<O extends OperationShape = OperationShape> {
 /** The runtime table, typed by the map it was generated with, so `createClient` infers the map from it. */
 export type OperationTable<Ops extends OperationMap> = { readonly [K in keyof Ops]: OperationEntry<Ops[K]> }
 
+/** The runtime event table, typed by the event map it was generated with (DX990 D6): each event type's two halves. */
+export type EventTable<M> = {
+  readonly [K in keyof M]: {
+    readonly resource_type: K extends `${infer R}.${string}` ? R : string
+    readonly action: K extends `${string}.${infer A}` ? A : string
+  }
+}
+
 export interface CallOptions {
   signal?: AbortSignal
 }
@@ -76,12 +91,12 @@ export type ActionRequest<Ops extends OperationMap, Id extends keyof Ops> = Omit
   'operation' | 'arguments'
 > & { operation: Id; arguments: Ops[Id]['args'] }
 
-type All<O extends OperationShape> =
+export type All<O extends OperationShape> =
   Record<never, never> extends O['args']
     ? (args?: O['args'], options?: CallOptions) => AsyncIterable<O['item']>
     : (args: O['args'], options?: CallOptions) => AsyncIterable<O['item']>
 
-type Propose<Ops extends OperationMap, K extends keyof Ops> = (
+export type Propose<Ops extends OperationMap, K extends keyof Ops> = (
   args: Ops[K]['args'],
   proposal: Proposal<Ops>,
   options?: CallOptions,

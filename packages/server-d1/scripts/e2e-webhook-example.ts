@@ -1,5 +1,5 @@
 // API221: disposable workerd/D1/R2 acceptance of the webhook receiver example ([[API7]] D21). Two workers in one Miniflare: the vault (this package's bundle) and the example receiver
-// (`packages/webhook-receiver-example`). A real Gmail fixture is captured through the real GMAIL_SYNC Workflow, the per-minute cron dispatches and signs the delivery, the receiver verifies it
+// (`packages/automation-example`). A real Gmail fixture is captured through the real GMAIL_SYNC Workflow, the per-minute cron dispatches and signs the delivery, the receiver verifies it
 // and starts its Workflow, and the Workflow proposes a reply through the vault's REST API. Google's hosts are answered by FakeGmail; every other outbound host is refused. Nothing leaves the machine.
 // pnpm -C packages/server-d1 e2e:webhook-example
 import assert from 'node:assert/strict'
@@ -102,7 +102,7 @@ const options = () => ({
       modulesRoot: dir,
       compatibilityDate: '2026-07-30',
       compatibilityFlags: ['nodejs_compat'],
-      workflows: { REPLY_WORKFLOW: { name: 'webhook-example-e2e-reply', className: 'ReplyWorkflow' } },
+      workflows: { AUTOMATION: { name: 'webhook-example-e2e-reply', className: 'ReplyToInbound' } },
       bindings: { WEBHOOK_SECRET: secret, VIBASE_URL: 'http://vibase.test', VIBASE_API_KEY: agentKey },
       outboundService: async (req: Request) => {
         const u = new URL(req.url)
@@ -132,7 +132,7 @@ try {
       logLevel: 'warning',
     })
   await bundle(fileURLToPath(new URL('../src/worker.ts', import.meta.url)), vibaseBundle)
-  await bundle(fileURLToPath(new URL('../../webhook-receiver-example/src/index.ts', import.meta.url)), receiverBundle)
+  await bundle(fileURLToPath(new URL('../../automation-example/src/worker.ts', import.meta.url)), receiverBundle)
   console.log(`bundles: vibase ${statSync(vibaseBundle).size} bytes, receiver ${statSync(receiverBundle).size} bytes`)
   mf = new Miniflare(options() as never)
   await mf.ready
@@ -213,6 +213,7 @@ try {
       'webhooks:write',
       'events:read',
       'interactions:read',
+      'contacts:read',
       'messages:read',
       'messages:request_approval',
       'action_requests:read',
@@ -264,9 +265,9 @@ try {
   const instance = async () =>
     (
       await mf!.getBindings<{
-        REPLY_WORKFLOW: { get(id: string): Promise<{ status(): Promise<{ status: string }> }> }
+        AUTOMATION: { get(id: string): Promise<{ status(): Promise<{ status: string }> }> }
       }>('receiver')
-    ).REPLY_WORKFLOW.get(event.id)
+    ).AUTOMATION.get(event.id)
   await poll('workflow complete', async () => (await (await instance()).status()).status === 'complete')
   // 4. Exactly one pending reply proposal, from the agent, on the event's thread.
   const proposals = async () =>
@@ -304,7 +305,7 @@ try {
   assert.equal(forged.status, 401)
   await assert.rejects(
     async () =>
-      (await mf!.getBindings<{ REPLY_WORKFLOW: { get(id: string): Promise<unknown> } }>('receiver')).REPLY_WORKFLOW.get(
+      (await mf!.getBindings<{ AUTOMATION: { get(id: string): Promise<unknown> } }>('receiver')).AUTOMATION.get(
         'forged-event-id',
       ),
     'no instance for the forged event',

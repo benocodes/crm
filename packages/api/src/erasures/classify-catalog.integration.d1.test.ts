@@ -21,6 +21,9 @@ const REMOVED = [
   'files',
   'notes',
   'tasks',
+  'calendar_events',
+  'calendar_event_attendees',
+  'calendar_event_sources',
 ]
 const removed = (table: string) => REMOVED.includes(table) || table.endsWith('__c')
 
@@ -42,6 +45,9 @@ const RULES: Record<string, string> = {
   'message_attachments.file_id -> files': 'D5: removed with its message (CHN857 D7)',
   'interaction_participants.interaction_id -> interactions': 'D5: removed with its interaction',
   'action_requests.interaction_id -> interactions': 'CHN857 D8: the anchor is set to null',
+  'calendar_event_attendees.identity_id -> identities': 'CORE980 D18: every attendee row naming an erased identity',
+  'calendar_event_attendees.event_id -> calendar_events': 'CORE980 D18: removed with a calendar event erased whole',
+  'calendar_event_sources.event_id -> calendar_events': 'CORE980 D18: removed with a calendar event erased whole',
 }
 
 /** A reference of a `__c` table or a `__c` column of an extensible built-in: the classifier reads these from the live schema (D27, D28), declared or not. */

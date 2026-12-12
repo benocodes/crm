@@ -22,6 +22,7 @@ import { DisconnectDialog } from './disconnect-dialog.js'
 import { type GmailApi, useGmailSettings } from './gmail-panel.js'
 import { ConnectionSettings, type SettingsApi } from './settings.js'
 import { PurgeDialog } from './purge-dialog.js'
+import { useConnectGmail } from './use-connect-gmail.js'
 import { usePurgePolling } from './use-purge-polling.js'
 import {
   type AccountRowModel,
@@ -73,11 +74,7 @@ type Load =
     }
 
 const LIST_UNREADABLE = 'The mailboxes could not be read. Try again.'
-// [[UI828]] D8, 830.3: a `501 provider_not_configured` on Connect. The owner meets it only in a race: their button needs a configured view.
-const NOT_CONFIGURED = 'Gmail is not set up yet. Ask the workspace owner to set it up.'
-const NOT_CONFIGURED_OWNER = 'Gmail is not set up yet. Set it up on the Channels card.'
 const SET_UP_ABOVE = 'Set up a channel above to connect an account.'
-const CONNECT_FAILED = 'Could not start connecting. Try again.'
 
 /** D6, D12: without `connections:read` nothing is read. [[UI828]] D1: `?connection=<id>`, then `?channel=<id>`, then the lists, chosen once per mount. */
 export function AccountsPage(props: AccountsPageProps) {
@@ -97,6 +94,7 @@ export function AccountsPage(props: AccountsPageProps) {
         api={props.api}
         connectionId={connectionId}
         userId={props.userId}
+        workspaceOwner={props.workspaceRole === 'owner'}
         scopes={props.scopes}
         {...(props.navigate ? { navigate: props.navigate } : {})}
       />
@@ -170,39 +168,8 @@ function AccountsList({
     }
   }, [api, access, attempt])
 
-  // D3: one flow for Connect Gmail and Reconnect. Busy while waiting; the guard makes a second click (a row action has no disabled state) a no-op.
-  const [busy, setBusy] = useState(false)
-  const [notice, setNotice] = useState<string | null>(null)
-  const inFlight = useRef(false)
-  async function connect(): Promise<void> {
-    if (inFlight.current) return
-    inFlight.current = true
-    setBusy(true)
-    setNotice(null)
-    let leaving = false
-    try {
-      const r = await api.authorizeGmail()
-      if (r.status === 200 && r.body?.authorize_url) {
-        leaving = true // the page is going away: it stays busy
-        navigate(r.body.authorize_url)
-        return
-      }
-      setNotice(
-        r.status === 501 && r.code === 'provider_not_configured'
-          ? owner
-            ? NOT_CONFIGURED_OWNER
-            : NOT_CONFIGURED
-          : `${CONNECT_FAILED} (${r.code ?? r.status})`,
-      )
-    } catch {
-      setNotice(CONNECT_FAILED)
-    } finally {
-      if (!leaving) {
-        inFlight.current = false
-        setBusy(false)
-      }
-    }
-  }
+  // D3: one flow for Connect Gmail and Reconnect.
+  const { connect, busy, notice } = useConnectGmail(api, owner, navigate)
 
   // [[UI468]] D9, P5: a sync outcome sits on its row until the list is read again; the guard makes a second click on a busy row a no-op.
   const [notes, setNotes] = useState<Record<string, Extract<RowNote, { kind: 'note' }>>>({})

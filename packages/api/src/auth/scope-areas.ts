@@ -25,7 +25,7 @@ export const SCOPE_AREAS: readonly ScopeArea[] = [
     key: 'messages',
     name: 'Messages',
     sentence: 'Your emails, calendar events and chats, their attachments, and the mailboxes and forms behind them.',
-    resources: ['interactions', 'messages', 'files', 'connections', 'blocked_senders', 'forms'],
+    resources: ['interactions', 'calendar_events', 'messages', 'files', 'connections', 'blocked_senders', 'forms'],
   },
   {
     key: 'activity',
@@ -70,6 +70,7 @@ export const RESOURCE_LABELS: Readonly<Record<string, string>> = {
   tags: 'Tags',
   associations: 'Links between records',
   interactions: 'Interactions: emails, meetings, calls and logged contact',
+  calendar_events: 'Meetings',
   messages: 'Message content and sending',
   files: 'Attachments and files',
   connections: 'Connected mailboxes',

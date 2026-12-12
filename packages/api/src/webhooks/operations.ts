@@ -156,7 +156,7 @@ const lower = (s: string) => s.toLowerCase()
 const unique = (types: readonly string[]) => [...new Set(types)]
 
 /**
- * D3: every type must name a resource type the registry's event-type map knows (`unknown_event_type`) and the agent must be able to see it through the feed (`event_type_not_readable`):
+ * D3: every type must name a resource type the registry's event-type map knows and, for a catalogued one, an action it emits ([[DX990]] D5: both `unknown_event_type`), and the agent must be able to see it through the feed (`event_type_not_readable`):
  * the agent's own read scopes and identity (D19's owner predicate), never the caller's. A type with no entry, or an `invisible` one, is not readable (`action_request.*` today).
  */
 export function checkEventTypes(
@@ -165,10 +165,17 @@ export function checkEventTypes(
   types: readonly string[],
 ): void {
   const map = registry.eventTypes()
+  const catalog = registry.eventCatalog()
   const resourceOf = (type: string) => type.slice(0, type.indexOf('.'))
   for (const type of types) {
-    if (!map.has(resourceOf(type)))
-      throw new ApiError(400, 'unknown_event_type', `unknown event type ${type}: no resource type ${resourceOf(type)}`)
+    const resource = resourceOf(type)
+    if (!map.has(resource))
+      throw new ApiError(400, 'unknown_event_type', `unknown event type ${type}: no resource type ${resource}`)
+    // An invisible type has no catalog entry: it is refused below, as not readable.
+    const actions = catalog.get(resource)
+    const action = type.slice(resource.length + 1)
+    if (actions && !actions.includes(action))
+      throw new ApiError(400, 'unknown_event_type', `unknown event type ${type}: ${resource} has no ${action} event`)
   }
   const vis = feedVisibility(registry, {
     scopes: agentScopeSet(

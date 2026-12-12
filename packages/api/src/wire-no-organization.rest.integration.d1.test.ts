@@ -60,6 +60,13 @@ const ORGANISATION_SUBJECT = new Set<string>(['me.get'])
 const toolName = (op: string) => op.replace('.', '_')
 
 describe('no operation answers organization_id but the organisation reads: the served OpenAPI documents and MCP tools/list', () => {
+  it("no event of the api document's webhooks section names it ([[DX990]] D1)", async () => {
+    const doc = (await (await app.request('/api/v1/openapi.json')).json()) as any
+    const entries = Object.entries<any>(doc.webhooks ?? {})
+    expect(entries.map(([type]) => type)).toEqual(expect.arrayContaining(['contact.updated', 'projects__c.created']))
+    for (const [type, item] of entries) expect(mentions(item, doc.components.schemas), type).toEqual([])
+  })
+
   it('walks every registered operation, custom object and control operations included', () => {
     const names = registry.operations().map((o) => o.name)
     expect(names).toContain('projects__c.list')

@@ -5,14 +5,25 @@ import { createVibaseRegistry } from '../operations.js'
 describe('associations registration', () => {
   const registry = createVibaseRegistry()
 
-  it('exactly contacts, companies, deals, tasks, notes, tags, files, threads and interactions are associable', () => {
+  it('exactly contacts, companies, deals, tasks, notes, tags, files, threads, interactions and calendar events are associable', () => {
     expect(
       registry
         .resources()
         .filter((d) => d.associable)
         .map((d) => d.table)
         .sort(),
-    ).toEqual(['companies', 'contacts', 'deals', 'files', 'interactions', 'notes', 'tags', 'tasks', 'threads'])
+    ).toEqual([
+      'calendar_events',
+      'companies',
+      'contacts',
+      'deals',
+      'files',
+      'interactions',
+      'notes',
+      'tags',
+      'tasks',
+      'threads',
+    ])
   })
 
   it('declares associations.create/get/delete/list under the associations scopes', () => {

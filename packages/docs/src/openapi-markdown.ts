@@ -127,6 +127,13 @@ function proposal(operation: Operation): string | undefined {
   return `cannot be proposed for approval${p.reason ? ` (${p.reason})` : ''}`
 }
 
+function scopeLine(operation: Operation): string | undefined {
+  const s = operation['x-vibase-scope'] as { required?: string | null; also?: string } | undefined
+  if (!s) return undefined
+  if (s.required === null || s.required === undefined) return 'authority decided by the target operation'
+  return `\`${s.required}\`${s.also ? `, or \`${s.also}\`` : ''}`
+}
+
 function operationBody(document: OpenApiDocument, op: Op): string {
   const { operation } = op
   const lines: string[] = [`\`${endpoint(op)}\``, '']
@@ -134,6 +141,7 @@ function operationBody(document: OpenApiDocument, op: Op): string {
     operation.operationId && `- Operation: \`${operation.operationId}\``,
     `- Tag: \`${op.tag}\``,
     `- Authentication: ${authentication(document, operation)}`,
+    scopeLine(operation) && `- Scope: ${scopeLine(operation)}`,
     proposal(operation) && `- Approval: ${proposal(operation)}`,
   ].filter(Boolean) as string[]
   lines.push(...facts)
@@ -179,7 +187,9 @@ function operationBody(document: OpenApiDocument, op: Op): string {
     }
   }
 
-  const vendorFields = Object.entries(operation).filter(([key]) => key.startsWith('x-') && key !== 'x-vibase-proposal')
+  const vendorFields = Object.entries(operation).filter(
+    ([key]) => key.startsWith('x-') && key !== 'x-vibase-proposal' && key !== 'x-vibase-scope',
+  )
   for (const [key, value] of vendorFields) lines.push('', `## \`${key}\``, '', json(value))
   return lines.join('\n')
 }

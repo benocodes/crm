@@ -56,7 +56,7 @@ import { contentDisposition } from './binary.js'
 import { SURFACES, SURFACE_PREFIX, SURFACE_TITLE, fullPath, openApiPath } from '../surfaces.js'
 import { originMatches } from '../origins.js'
 import { MCP_PATH, mcpMethodNotAllowed, mcpPost } from '../mcp/handler.js'
-import { documentOperation, honoPath, registerSecurityScheme } from './openapi.js'
+import { documentEvents, documentOperation, honoPath, registerSecurityScheme, withoutEvents } from './openapi.js'
 
 /** The Gmail surface of an app ([[CHN5]] D58, [[CHN737]] D5). Every Gmail use calls `load`; a null `config` is "unconfigured": the callback answers 404 and `connections.authorize` 501. */
 export interface GmailAppOptions extends GmailLoader {
@@ -512,6 +512,8 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
     })
   }
 
+  documentEvents(app, registry)
+
   // [[CHN737]] D7: a root route, not an operation: no OpenAPI entry, MCP tool or scope. The credential is the bearer token, authenticated as for `/v1`.
   if (options.connectorSettings)
     app.on(
@@ -604,10 +606,11 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
       const all = app.getOpenAPI31Document({
         openapi: '3.1.0',
         info: { title: SURFACE_TITLE[surface], version: options.version ?? '0.0.0-dev' },
-      }) as { paths?: Record<string, unknown> }
+      }) as { paths?: Record<string, unknown>; webhooks?: unknown; components?: { schemas?: Record<string, unknown> } }
       const prefix = SURFACE_PREFIX[surface] + '/'
       const paths = Object.fromEntries(Object.entries(all.paths ?? {}).filter(([p]) => p.startsWith(prefix)))
-      return c.json({ ...all, paths })
+      // [[DX990]] D1: the events are in the document whose surface lists them.
+      return c.json({ ...(surface === 'api' ? all : withoutEvents(all)), paths })
     })
   }
   return app

@@ -30,6 +30,7 @@ If \`vibase\` is not installed, run \`npm i -g @vibase/cli\`. If it says there i
 Edit \`vibase.schema.json\` (read \`${AGENT_SKILLS[3]}\` first) or the version in \`package.json\`, then run \`npx vibase-server redeploy\` or \`npx vibase-server upgrade\`,
 only when the person asks for that change: these deploy to their Cloudflare account. Without a Cloudflare token on this
 machine or in \`.env\` they refuse; do not look for one.
+An automation is a file in \`automations/\`: \`npx vibase-server automations deploy\` deploys it to their Cloudflare account and \`automations remove <name>\` takes it down; run either only when the person asks.
 
 ## Never
 

@@ -41,6 +41,7 @@ place('meta', 'connections', ['list', 'get', 'delete', 'update', 'authorize', 's
 place('meta', 'connection_purges', ['list', 'get'])
 place('meta', 'erasures', ['list', 'get', 'preview', 'create'])
 place('meta', 'blocked_senders', ['list', 'get', 'create', 'delete'])
+place('api', 'calendar_events', ['list', 'get'])
 place('meta', 'forms', CRUD)
 place('meta', 'api_keys', [...CRUD, 'revoke'])
 place('meta', 'audit', ['list'])
@@ -136,7 +137,7 @@ describe('placement (D6)', () => {
         'webhooks.update',
       ].sort(),
     )
-    expect(ops.length).toBe(139)
+    expect(ops.length).toBe(141)
   })
   it('names stay unique across both surfaces', () => {
     expect(new Set(ops.map((o) => o.name)).size).toBe(ops.length)

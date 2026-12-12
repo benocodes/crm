@@ -1,5 +1,5 @@
 // `pnpm release:build [--allow-dirty]` ([[OPS210]] D2-D6, [[OPS240]]): builds `packages/release/dist/vibase-cli-<version>.tgz` (`@vibase/cli`), `vibase-server-d1-<version>.tgz`
-// (`@vibase/server-d1`), `vibase-sdk-<version>.tgz` (`@vibase/sdk`, [[OPS693]]) and one `SHA256SUMS`. Nothing is published, nothing leaves the machine.
+// (`@vibase/server-d1`), `vibase-sdk-<version>.tgz` (`@vibase/sdk`, [[OPS693]]), `vibase-automation-<version>.tgz` (`@vibase/automation`, [[DX991]] D13), the template tarball and one `SHA256SUMS`. Nothing is published, nothing leaves the machine.
 // The Worker is built by `wrangler deploy --dry-run --outdir` against a config derived from `packages/server-d1/wrangler.jsonc`'s top level (no `env`
 // blocks, so no instance id) and run with a minimal environment: no Cloudflare credential, no `.env` is read.
 import { execFileSync } from 'node:child_process'
@@ -15,10 +15,17 @@ import { buildUi } from '../../server-d1/scripts/build-ui.js'
 import { buildInstance } from '../../server-d1/scripts/instance/build.js'
 import { envDatabaseIds, assertNoForbidden } from '../src/forbidden.js'
 import { releaseCommit } from '../src/git.js'
-import { assertClientLayout, assertCommit, assertSdkLayout, assertServerLayout } from '../src/layout.js'
+import {
+  assertAutomationLayout,
+  assertClientLayout,
+  assertCommit,
+  assertSdkLayout,
+  assertServerLayout,
+} from '../src/layout.js'
 import { listFiles } from '../src/manifest.js'
 import { readReleaseVersion } from '../src/version.js'
 import { packRelease } from '../src/pack.js'
+import { buildAutomation } from '../src/automation-build.js'
 import { buildSdk } from '../src/sdk-build.js'
 import { stageTemplate } from '../src/template.js'
 import {
@@ -26,6 +33,7 @@ import {
   readRuntimeDependencies,
   readWranglerVersion,
   stageClient,
+  stageAutomation,
   stageSdk,
   listSkillNames,
   stageServer,
@@ -48,6 +56,7 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
   client: string
   server: string
   sdk: string
+  automation: string
   template?: string
   sums: string
   version: string
@@ -113,12 +122,16 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
     }
     const sdkBuild = join(work, 'sdk-build')
     await buildSdk({ outDir: sdkBuild })
+    const automationBuild = join(work, 'automation-build')
+    await buildAutomation({ outDir: automationBuild, sdkDistDir: join(sdkBuild, 'dist') })
     const clientDir = join(work, 'package-cli')
     const serverDir = join(work, 'package-server-d1')
     mkdirSync(clientDir)
     mkdirSync(serverDir)
     const sdkDir = join(work, 'package-sdk')
     mkdirSync(sdkDir)
+    const automationDir = join(work, 'package-automation')
+    mkdirSync(automationDir)
     stageClient({ ...common, outDir: clientDir })
     const manifest = stageServer({ ...common, outDir: serverDir })
     stageSdk({
@@ -128,18 +141,37 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
       sdkReadme: readFileSync(join(REPO, 'packages', 'sdk', 'README.md'), 'utf8'),
       sdkDistDir: join(sdkBuild, 'dist'),
     })
+    stageAutomation({
+      outDir: automationDir,
+      version,
+      license: common.license,
+      automationReadme: readFileSync(join(REPO, 'packages', 'automation', 'README.md'), 'utf8'),
+      automationDistDir: join(automationBuild, 'dist'),
+    })
     const databaseIds = envDatabaseIds(sourceConfig)
-    for (const dir of [clientDir, serverDir, sdkDir]) assertNoForbidden(dir, { databaseIds })
+    for (const dir of [clientDir, serverDir, sdkDir, automationDir]) assertNoForbidden(dir, { databaseIds })
     assertClientLayout(clientDir, version)
     assertServerLayout(serverDir, version, listSkillNames(common.skillsDir))
     assertSdkLayout(sdkDir, version)
+    assertAutomationLayout(automationDir, version)
     console.log(`sdk: ${listFiles(sdkDir).length} files staged, scanned for forbidden content, layout asserted`)
+    console.log(
+      `automation: ${listFiles(automationDir).length} files staged, scanned for forbidden content, layout asserted`,
+    )
     assertCommit(manifest.commit)
     // [[OPS784]] D10, P2: the Deploy button's template, staged beside the tarballs with the exact pin, then packed into a release asset (P5).
     stageTemplate({ srcDir: join(PKG, 'template'), outDir: join(DIST, 'template'), version, databaseIds })
     console.log(`template: staged to ${join(DIST, 'template')} with ${'@vibase/server-d1'} pinned at ${version}`)
     return {
-      ...packRelease({ clientDir, serverDir, sdkDir, dist: DIST, version, templateDir: join(DIST, 'template') }),
+      ...packRelease({
+        clientDir,
+        serverDir,
+        sdkDir,
+        automationDir,
+        dist: DIST,
+        version,
+        templateDir: join(DIST, 'template'),
+      }),
       version,
       commit,
     }
@@ -149,10 +181,10 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const { client, server, sdk, template, sums, version, commit } = await buildRelease({
+  const { client, server, sdk, automation, template, sums, version, commit } = await buildRelease({
     allowDirty: process.argv.includes('--allow-dirty'),
   })
   console.log(
-    `built ${client}\nbuilt ${server}\nbuilt ${sdk}\nbuilt ${template}\nwrote ${sums}\nversion ${version}, commit ${commit}`,
+    `built ${client}\nbuilt ${server}\nbuilt ${sdk}\nbuilt ${automation}\nbuilt ${template}\nwrote ${sums}\nversion ${version}, commit ${commit}`,
   )
 }

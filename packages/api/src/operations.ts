@@ -35,6 +35,7 @@ import { interactions } from './resources/interactions.js'
 import { messages } from './resources/messages.js'
 import { threads } from './resources/threads.js'
 import { blockedSenders } from './resources/blocked-senders.js'
+import { calendarEvents } from './resources/calendar-events.js'
 import { forms } from './resources/forms.js'
 import { memberships } from './resources/memberships.js'
 import { notes } from './resources/notes.js'
@@ -97,6 +98,7 @@ export function createVibaseRegistry(
   // [[CORE848]]: D1 only too. No replan: a row changed meanwhile is `409 conflict`, as for every update and delete.
   for (const name of ['interactions.update', 'interactions.delete'])
     registry.decorate(name, (op) => ({ ...op, d1Only: true }))
+  registry.registerResource(calendarEvents)
   assertNeighbours(endpointTypesOf(registry.resources()))
   for (const op of associationOperations(() => registry.resources())) registry.register(op)
   for (const op of contentOperations()) registry.register(op)
@@ -111,8 +113,12 @@ export function createVibaseRegistry(
   const memberWrites = withMembershipWrites(memberships, options.members ?? null)
   registry.decorate('memberships.update', memberWrites.update).decorate('memberships.delete', memberWrites.delete)
   // [[API6]] D4: the feed's visibility map. Definitions register their own `eventName`; these are the types no definition names or that the feed hides.
-  registry.registerEventType('association', { scope: 'associations', edge: true })
-  registry.registerEventType('organization', { scope: 'members' })
+  registry.registerEventType('association', {
+    scope: 'associations',
+    edge: true,
+    actions: ['created', 'updated', 'deleted'],
+  })
+  registry.registerEventType('organization', { scope: 'members', actions: ['created', 'updated'] })
   for (const op of adminOperations()) registry.register(op)
   for (const op of apiKeyOperations(options.apiKeys ?? null)) registry.register(op)
   for (const op of invitationOperations(options.invitations ?? null)) registry.register(op)

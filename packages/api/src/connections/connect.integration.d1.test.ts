@@ -15,7 +15,7 @@ import { fixedGmailLoader } from '../test/gmail-loader.js'
 import { deploymentGmailLoader } from './gmail-loader.js'
 import { openToken } from './credentials.js'
 import type { CredentialStore } from './credential-store.js'
-import { GMAIL_READONLY, GMAIL_SEND } from './google.js'
+import { CALENDAR_EVENTS_READONLY, GMAIL_READONLY, GMAIL_SEND } from './google.js'
 import { signState } from './state.js'
 import { namedInSchema } from '@vibase/storage-d1/test'
 import { ensureConnection } from '../test/capture-kit.js'
@@ -31,7 +31,7 @@ const ENV = {
   PUBLIC_BASE_URL: 'https://vibase.test',
 }
 const BASE = 'https://vibase.test'
-const SCOPES_ALL = ['openid', 'email', GMAIL_READONLY, GMAIL_SEND]
+const SCOPES_ALL = ['openid', 'email', GMAIL_READONLY, GMAIL_SEND, CALENDAR_EVENTS_READONLY]
 const ANN: FakeAccount = {
   sub: 'sub-ann',
   email: 'ann@example.test',
@@ -322,9 +322,23 @@ describe('connect, happy path (one unit, acting as the user)', () => {
 })
 
 describe('requested and granted Gmail scopes (user decision 2026-11-05)', () => {
-  it('asks for gmail.readonly and gmail.send in one consent', async () => {
+  it('asks for gmail.readonly, gmail.send and calendar.events.readonly in one consent', async () => {
     const scope = new URL((await authorize()).authorize_url).searchParams.get('scope')!.split(' ')
-    expect(scope).toEqual(['openid', 'email', GMAIL_READONLY, GMAIL_SEND])
+    expect(scope).toEqual([
+      'openid',
+      'email',
+      GMAIL_READONLY,
+      GMAIL_SEND,
+      'https://www.googleapis.com/auth/calendar.events.readonly',
+    ])
+  })
+
+  // [[CHN986]] ([[CHN983]] D1): the calendar permission is optional; the grant records what Google gave.
+  it('a grant without the calendar permission connects, with no scope_missing, and granted_scopes lacks it', async () => {
+    const res = await connect(ANN, { consent: { granted: ['openid', 'email', GMAIL_READONLY, GMAIL_SEND] } })
+    expect(res.status).toBe(200)
+    expect(await res.text()).not.toContain('scope_missing')
+    expect((await rows('connections'))[0]!.granted_scopes).toEqual(['openid', 'email', GMAIL_READONLY, GMAIL_SEND])
   })
 
   it('a grant with readonly but without send still connects, and the stored grant records what was granted', async () => {

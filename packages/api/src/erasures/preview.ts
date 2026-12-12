@@ -22,14 +22,16 @@ const byType = (description: string) => z.record(z.string(), count).describe(des
 export const countsSchema = z
   .strictObject({
     erase: byType(
-      'What will be erased, by record type: contacts, identities, threads (one per conversation, whole), interactions (logged), notes, tasks and each declared custom object, 0 when there is none.',
+      'What will be erased, by record type: contacts, identities, threads (one per conversation, whole), interactions (logged), calendar_events (meetings only between them and the team, whole), notes, tasks and each declared custom object, 0 when there is none.',
     ),
     keep: byType(
-      'The kept records the person took part in or was linked to, by record type, each counted once: threads, interactions, deals, companies, notes, tasks, action_requests, action_executions and each declared custom object, 0 when there is none; any other type only when it has some.',
+      'The kept records the person took part in or was linked to, by record type, each counted once: threads, interactions, calendar_events (meetings with others, which lose the person), deals, companies, notes, tasks, action_requests, action_executions and each declared custom object, 0 when there is none; any other type only when it has some.',
     ),
     cleared: z
       .strictObject({
-        participants: count,
+        participants: count.describe(
+          'Their entries on conversations and logged interactions, and their attendee rows on kept meetings.',
+        ),
         links: count,
         blocked_senders: count.describe('A block on their address is erased too, so their mail is captured again.'),
         anchored_requests: count,
@@ -95,6 +97,7 @@ export function countsOf(c: ErasureClassification, definitions: ErasureDefinitio
     [
       'threads',
       'interactions',
+      'calendar_events',
       'deals',
       'companies',
       'notes',
@@ -109,13 +112,14 @@ export function countsOf(c: ErasureClassification, definitions: ErasureDefinitio
   keep.action_executions = c.kept_counts.action_executions
   return {
     erase: tally(
-      ['contacts', 'identities', 'threads', 'interactions', 'notes', 'tasks', ...custom],
+      ['contacts', 'identities', 'threads', 'interactions', 'calendar_events', 'notes', 'tasks', ...custom],
       [
         ...of('contacts', c.always.contacts),
         ...of('identities', c.always.identities),
         ...c.always.custom_records,
         ...of('threads', c.unless_kept.threads),
         ...of('interactions', c.unless_kept.interactions),
+        ...of('calendar_events', c.unless_kept.calendar_events),
         ...of('notes', c.unless_kept.notes),
         ...of('tasks', c.unless_kept.tasks),
         ...c.unless_kept.custom_records,
@@ -123,7 +127,7 @@ export function countsOf(c: ErasureClassification, definitions: ErasureDefinitio
     ),
     keep,
     cleared: {
-      participants: c.always.participants.length,
+      participants: c.always.participants.length + c.attendees_cleared,
       links: c.always.links.length,
       blocked_senders: c.always.blocked_senders.length,
       anchored_requests: c.always.action_requests.length,

@@ -21,6 +21,9 @@ export type ConnectionRecord = {
   exclude_group_addresses: boolean
   exclude_personal_domains: boolean
   contact_creation: 'sent_and_received' | 'sent' | 'none'
+  capture_private_events: boolean
+  capture_internal_events: boolean
+  capture_events_without_contact: boolean
   created_by: string
   created_at: string
   updated_at: string
@@ -28,7 +31,25 @@ export type ConnectionRecord = {
   last_error_code?: string | null
   syncing?: boolean
   disconnected_at?: string | null
+  calendar_last_synced_at?: string | null
+  calendar_last_error_code?: string | null
 }
+
+/** [[CHN983]] D4, D5: what each calendar setting does, said once: the record schema, `connections.update`'s body and the schema catalog (`schema.get`) use them. */
+export const CALENDAR_SETTING_DESCRIPTIONS = {
+  capture_private_events:
+    'Whether Google Calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to Google Calendar capture only.',
+  capture_internal_events:
+    'Whether Google Calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to Google Calendar capture only.',
+  capture_events_without_contact:
+    'Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only.',
+} as const
+
+/** [[CHN983]] D16: the meaning of the two derived calendar fields, said once. */
+export const CALENDAR_LAST_SYNCED_DESCRIPTION =
+  'When Google Calendar was last brought up to date; null until a calendar sync has finished. Derived, read-only.'
+export const CALENDAR_LAST_ERROR_DESCRIPTION =
+  'A short code for the last Google Calendar sync failure; null when the last run was fine or none ran. Derived, read-only.'
 
 /** The meaning of `disconnected_at`, said once: the record schema and the schema catalog (`schema.get`) both use it ([[CHN857]] D4). */
 export const DISCONNECTED_AT_DESCRIPTION =
@@ -78,6 +99,9 @@ const record = z.object({
     .describe(
       'Which captured mail gives an address a contact: sent (the default for a new connection) only the recipients of mail this mailbox sent, sent_and_received every counterparty, none nobody. An address that gets no contact is recorded unattached. Applies to mail captured from now on.',
     ),
+  capture_private_events: z.boolean().describe(CALENDAR_SETTING_DESCRIPTIONS.capture_private_events),
+  capture_internal_events: z.boolean().describe(CALENDAR_SETTING_DESCRIPTIONS.capture_internal_events),
+  capture_events_without_contact: z.boolean().describe(CALENDAR_SETTING_DESCRIPTIONS.capture_events_without_contact),
   created_by: z.uuid(),
   created_at: z.string(),
   updated_at: z.string(),
@@ -95,11 +119,13 @@ const record = z.object({
     ),
   syncing: z.boolean().optional().describe(SYNCING_DESCRIPTION),
   disconnected_at: z.string().nullable().optional().describe(DISCONNECTED_AT_DESCRIPTION),
+  calendar_last_synced_at: z.string().nullable().optional().describe(CALENDAR_LAST_SYNCED_DESCRIPTION),
+  calendar_last_error_code: z.string().nullable().optional().describe(CALENDAR_LAST_ERROR_DESCRIPTION),
 })
 
 /** The correlated scalar of a derived field: one indexed lookup by the connection id (the machinery tables key on it). */
 const fromMachinery =
-  (table: 'connection_sync_cursors' | 'connection_sync_state', column: string) =>
+  (table: 'connection_sync_cursors' | 'connection_sync_state' | 'calendar_sync_state', column: string) =>
   (_qc: QueryContext, parent: (column: string) => Expression<unknown>): Expression<unknown> =>
     sql`(select ${sql.ref(`${table}.${column}`)} from ${sql.table(table)} where ${sql.ref(`${table}.connection_id`)} = ${parent('id')})`
 
@@ -125,6 +151,8 @@ const derived = {
   syncing: { kind: 'boolean', expression: syncing },
   // The row's `deleted_at` ([[CHN857]] D4): derived, so no event carries it.
   disconnected_at: { kind: 'timestamp', expression: (_qc, parent) => parent('deleted_at') },
+  calendar_last_synced_at: { kind: 'timestamp', expression: fromMachinery('calendar_sync_state', 'last_success_at') },
+  calendar_last_error_code: { kind: 'text', expression: fromMachinery('calendar_sync_state', 'last_error_code') },
 } as const satisfies Record<string, DerivedDecl>
 
 /**
@@ -141,6 +169,8 @@ export const connections = withColumnFilters(
       surface: 'meta',
       name: 'connections',
       eventName: 'connection',
+      // Written by connect, settings, sync and erasure.
+      emits: ['created', 'updated'],
       table: 'connections',
       d1Only: true,
       operations: ['list', 'get', 'delete'],

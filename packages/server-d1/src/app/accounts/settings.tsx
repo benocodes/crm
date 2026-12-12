@@ -17,23 +17,32 @@ import type { ConnectionRecord } from '../session/types.js'
 import { DisconnectDialog } from './disconnect-dialog.js'
 import {
   buildUpdate,
+  CALENDAR_SCOPE,
+  CALENDAR_SWITCHES,
+  calendarErrorText,
   type ContactCreation,
   saveAction,
   SYSTEM_LABEL_OPTIONS,
   type SettingsValues,
   valuesFromRecord,
 } from './settings-model.js'
+import { useConnectGmail } from './use-connect-gmail.js'
 import { disconnected, statusOf } from './view-model.js'
 
-export type SettingsApi = Pick<Api, 'connection' | 'identityAddress' | 'updateConnection' | 'deleteConnection'>
+export type SettingsApi = Pick<
+  Api,
+  'connection' | 'identityAddress' | 'updateConnection' | 'deleteConnection' | 'authorizeGmail'
+>
 
 export interface ConnectionSettingsProps {
   api: SettingsApi
   connectionId: string
   /** `me.get`'s user id: only the connection's owner edits. */
   userId: string
+  /** The person owns the workspace, which only changes what a refused Reconnect says. */
+  workspaceOwner: boolean
   scopes: readonly string[]
-  /** The seam for the full-page load back to `/app/accounts` after Disconnect; default `window.location.assign`. */
+  /** The seam for a full-page load: back to `/app/accounts` after Disconnect, or to Google on Reconnect; default `window.location.assign`. */
   navigate?: (url: string) => void
 }
 
@@ -64,6 +73,7 @@ export function ConnectionSettings({
   api,
   connectionId,
   userId,
+  workspaceOwner,
   scopes,
   navigate = (url) => window.location.assign(url),
 }: ConnectionSettingsProps) {
@@ -137,6 +147,7 @@ export function ConnectionSettings({
       editable={load.record.owner_id === userId && scopes.includes('connections:write')}
       canDisconnect={scopes.includes('connections:write')}
       own={load.record.owner_id === userId}
+      workspaceOwner={workspaceOwner}
       navigate={navigate}
       reload={() => setAttempt((n) => n + 1)}
     />
@@ -150,6 +161,7 @@ function SettingsBody({
   editable,
   canDisconnect,
   own,
+  workspaceOwner,
   navigate,
   reload,
 }: {
@@ -159,6 +171,7 @@ function SettingsBody({
   editable: boolean
   canDisconnect: boolean
   own: boolean
+  workspaceOwner: boolean
   navigate: (url: string) => void
   reload: () => void
 }) {
@@ -171,6 +184,8 @@ function SettingsBody({
   const [confirming, setConfirming] = useState(false)
   const inFlight = useRef(false)
   const status = statusOf(record.status)
+  // 986.6: Reconnect only for the connection's owner (a reconnect moves ownership to whoever consents, [[UI458]] D3), who can write.
+  const reconnect = useConnectGmail(api, workspaceOwner, navigate)
 
   const plan = buildUpdate(base, values)
   const edit = (next: Partial<SettingsValues>) => {
@@ -230,6 +245,7 @@ function SettingsBody({
           <div className="flex items-center gap-2">
             <StatusBadge tone={status.tone}>{status.text}</StatusBadge>
           </div>
+          {reconnect.notice ? <Alert variant="error">{reconnect.notice}</Alert> : null}
           {editable ? (
             <>
               <LabelsSection id={id} values={values} edit={edit} />
@@ -277,6 +293,15 @@ function SettingsBody({
                   onChange={(contactCreation) => edit({ contactCreation: contactCreation as ContactCreation })}
                 />
               </SettingsSection>
+              {record.provider === 'google' ? (
+                <CalendarSection
+                  id={id}
+                  record={record}
+                  values={values}
+                  edit={edit}
+                  reconnect={{ start: () => void reconnect.connect(), busy: reconnect.busy }}
+                />
+              ) : null}
               {formError ? <Alert variant="error">{formError}</Alert> : null}
               {saved ? <Alert variant="success">Saved.</Alert> : null}
               <div>
@@ -289,6 +314,7 @@ function SettingsBody({
             <>
               <p className="text-sm text-muted-foreground">{READ_ONLY_LINE}</p>
               <ReadOnlySections values={base} />
+              {record.provider === 'google' ? <ReadOnlyCalendarSection record={record} values={base} /> : null}
             </>
           )}
         </div>
@@ -384,5 +410,76 @@ function ReadOnlySections({ values }: { values: SettingsValues }) {
         </SettingsRow>
       </SettingsSection>
     </>
+  )
+}
+
+const CALENDAR_DESCRIPTION =
+  'Meetings on your primary Google Calendar are captured when someone on them is already a contact. Private and internal-only ones are left out unless you turn them on.'
+const NOT_GRANTED = 'Calendar access was not granted'
+
+const calendarGranted = (record: ConnectionRecord) => record.granted_scopes?.includes(CALENDAR_SCOPE) ?? false
+
+/** [[CHN986]] ([[CHN983]] D17): the three switches, saved with the mail settings; without the permission, how to grant it. */
+function CalendarSection({
+  id,
+  record,
+  values,
+  edit,
+  reconnect,
+}: {
+  id: string
+  record: ConnectionRecord
+  values: SettingsValues
+  edit: (next: Partial<SettingsValues>) => void
+  reconnect: { start: () => void; busy: boolean }
+}) {
+  const granted = calendarGranted(record)
+  const code = record.calendar_last_error_code
+  return (
+    <SettingsSection title="Calendar" description={CALENDAR_DESCRIPTION}>
+      <div className="flex flex-col gap-4">
+        {!granted ? <p className="text-sm">{NOT_GRANTED}</p> : null}
+        {granted && code ? <Alert variant="error">{calendarErrorText(code)}</Alert> : null}
+        {granted
+          ? CALENDAR_SWITCHES.map((s) => (
+              <SettingsRow key={s.field} label={s.label} htmlFor={`${id}-${s.field}`}>
+                <ui.Switch
+                  id={`${id}-${s.field}`}
+                  checked={values[s.value]}
+                  onCheckedChange={(on) => edit({ [s.value]: on })}
+                />
+              </SettingsRow>
+            ))
+          : null}
+        {!granted || code === 'calendar_scope_missing' ? (
+          <div>
+            <Button variant="secondary" busy={reconnect.busy} onClick={reconnect.start}>
+              Reconnect
+            </Button>
+          </div>
+        ) : null}
+      </div>
+    </SettingsSection>
+  )
+}
+
+function ReadOnlyCalendarSection({ record, values }: { record: ConnectionRecord; values: SettingsValues }) {
+  if (!calendarGranted(record))
+    return (
+      <SettingsSection title="Calendar">
+        <p className="text-sm">{NOT_GRANTED}</p>
+      </SettingsSection>
+    )
+  return (
+    <SettingsSection title="Calendar" readOnly>
+      {record.calendar_last_error_code ? (
+        <SettingsRow label="Last problem">{calendarErrorText(record.calendar_last_error_code)}</SettingsRow>
+      ) : null}
+      {CALENDAR_SWITCHES.map((s) => (
+        <SettingsRow key={s.field} label={s.label}>
+          {values[s.value] ? 'On' : 'Off'}
+        </SettingsRow>
+      ))}
+    </SettingsSection>
   )
 }

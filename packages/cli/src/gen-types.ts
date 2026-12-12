@@ -178,6 +178,8 @@ export async function genTypes(words: string[], args: string[], help: boolean, d
 `,
     operationsName: 'workspaceOperations',
     mapName: 'WorkspaceOperations',
+    eventsName: 'workspaceEvents',
+    eventMapName: 'WorkspaceEvents',
     tableFrom: '@vibase/sdk',
     helpersFrom: '@vibase/sdk',
   }

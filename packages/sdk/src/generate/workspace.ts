@@ -48,6 +48,8 @@ export async function generateWorkspace(options: {
     header: header(label, documents),
     operationsName: 'workspaceOperations',
     mapName: 'WorkspaceOperations',
+    eventsName: 'workspaceEvents',
+    eventMapName: 'WorkspaceEvents',
     tableFrom: '@vibase/sdk',
     helpersFrom: '@vibase/sdk',
   }

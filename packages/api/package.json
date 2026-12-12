@@ -19,6 +19,8 @@
     "./test/channels": "./src/test/channels.ts",
     "./test/gmail": "./src/test/gmail.ts",
     "./test/gmail-sync": "./src/test/gmail-sync.ts",
+    "./test/calendar": "./src/channels/gcal/test/fake-calendar.ts",
+    "./test/calendar-events": "./src/channels/gcal/test/events.ts",
     "./test/google": "./src/test/google.ts",
     "./test/push": "./src/test/push.ts",
     "./test/gmail-fixtures": "./src/test/gmail-fixtures.ts",

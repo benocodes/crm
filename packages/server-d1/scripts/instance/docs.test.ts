@@ -76,6 +76,7 @@ const SERVER_COMMANDS = [
   'owner-reset',
   'change-host',
   'button-install',
+  'automations',
 ]
 // [[DX956]] D6: a command outside a folder is refused before its parser runs, so the probe runs in a folder (its `vibase.json` is never read: the parser judges the flag first) that counts as the running package's own copy.
 const PROBE_PACKAGE = '/nonexistent-package-dir'
@@ -100,7 +101,7 @@ function accepts(command: string, flag: string): Promise<boolean> {
         }
         const err: string[] = []
         await runInstance(
-          [command, flag],
+          [...command.split(' '), flag],
           { stdout: () => {}, stderr: (t) => void err.push(t), env: {} },
           PROBE_PACKAGE,
           { cwd: probeFolder, folderPackageDir: () => PROBE_PACKAGE },
@@ -119,8 +120,12 @@ async function serverProblems(rest: string[], where: string): Promise<string[]> 
   if (!command || !SERVER_COMMANDS.includes(command))
     return [`${where}: "${command ?? ''}" is not a vibase-server command`]
   const out: string[] = []
+  // `automations` takes a verb first: its flags belong to `deploy` or `remove`.
+  const probed = command === 'automations' ? `automations ${args[0] ?? ''}` : command
+  if (command === 'automations' && !['deploy', 'remove'].includes(args[0] ?? ''))
+    return [`${where}: "automations ${args[0] ?? ''}" is not a vibase-server command`]
   for (const f of flagsOf(args))
-    if (!(await accepts(command, f))) out.push(`${where}: vibase-server ${command} does not accept ${f}`)
+    if (!(await accepts(probed, f))) out.push(`${where}: vibase-server ${probed} does not accept ${f}`)
   return out
 }
 
@@ -240,7 +245,7 @@ export async function pageProblems(md: string, name: string): Promise<string[]> 
 }
 
 const FENCE = '```'
-const PAGES = ['getting-started/quickstart', ...DEPLOYMENT]
+const PAGES = ['getting-started/quickstart', ...DEPLOYMENT, 'guides/deploy-an-automation']
 
 describe('the docs name only what the programs have (D20, P4)', () => {
   it.each(PAGES)('%s: every command line is a real command with real flags', async (p) => {
@@ -657,5 +662,37 @@ describe('OPS757: setup installs only, in the docs', () => {
   })
   it('the upgrade page names how the webhook scopes reach a Clerk catalog: it does not (no command)', () => {
     expect(page('deployment/upgrade')).not.toMatch(/run setup/i)
+  })
+})
+
+// [[DX995]] group 7 ([[DX992]] D13): the Deploy an automation page tells what the command does.
+describe('DX995: the Deploy an automation page', () => {
+  const md = () => page('guides/deploy-an-automation')
+  it('its commands are real (the PAGES check above covers it) and it has them', async () => {
+    expect(await pageProblems(md(), 'guides/deploy-an-automation')).toEqual([])
+    expect(md()).toContain('npx vibase-server automations deploy')
+    expect(md()).toContain('npx vibase-server automations remove')
+  })
+  it('a bad flag on an automations line is an offender (the scan sees it)', async () => {
+    expect(await pageProblems('```bash\nnpx vibase-server automations deploy --nope\n```\n', 'x')).not.toEqual([])
+    expect(await pageProblems('```bash\nnpx vibase-server automations bogus\n```\n', 'x')).not.toEqual([])
+  })
+  it('states the leftover-file refusal, that remove disables and never deletes the agent, and the authority it needs', () => {
+    expect(md()).toMatch(/A plain `deploy` then refuses[^.]*delete the file, or deploy it again with `--adopt/)
+    expect(md()).toMatch(/disables the agent \(it never deletes it/)
+    expect(md()).toContain('agents:write')
+    expect(md()).toContain('webhooks:write')
+    expect(md()).toContain('deployed.json')
+  })
+  it('states that the file must declare events:read and that deploy refuses without it (DX992 D15)', () => {
+    expect(md()).toMatch(/The scopes the file must declare/)
+    expect(md()).toMatch(/Vibase delivers an event to an agent only when the agent holds `events:read`/)
+    expect(md()).toMatch(/refuses a file whose `scopes` lack it \(exit 2, before any change\)/)
+    expect(md()).toMatch(/read scope of each event type in `on`/)
+  })
+  it('the guides link each other and the webhooks guide points to the page', () => {
+    expect(page('guides/webhooks')).toContain('/guides/deploy-an-automation/')
+    expect(page('guides/write-an-automation')).toContain('/guides/deploy-an-automation/')
+    expect(md()).toContain('/guides/write-an-automation/')
   })
 })

@@ -22,6 +22,7 @@ describe('identity definitions', () => {
       'audit:read',
       'blocked_senders:read',
       'blocked_senders:write',
+      'calendar_events:read',
       'companies:read',
       'companies:request_approval',
       'companies:write',

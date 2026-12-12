@@ -37,8 +37,14 @@ describe('event types at create (D3)', () => {
     const letters = 'abcdefghijklmnopqrstuvwxyz'.split('')
     refused(await post(a, { event_types: letters.slice(0, 21).map((c) => `task.${c}`) }), 400, 'validation_error')
     expect(await rows()).toEqual([])
-    const twenty = await post(a, { event_types: letters.slice(0, 20).map((c) => `task.${c}`) })
-    expect([twenty.status, twenty.body.event_types.length]).toEqual([201, 20])
+    // [[DX990]] D5: 20 real types, so an agent that can read their resources.
+    const types = [...k.registry.eventCatalog()]
+      .flatMap(([resource, actions]) => actions.map((action) => `${resource}.${action}`))
+      .filter((type) => !type.startsWith('association.'))
+      .slice(0, 20)
+    const reader = await k.seedAgent(k.registry.declaredScopes().filter((s) => /:read(_metadata)?$/.test(s)))
+    const twenty = await post(reader, { event_types: types })
+    expect([twenty.status, twenty.body.event_types?.length], twenty.text).toEqual([201, 20])
   })
 
   it('a resource type the registry does not know: 400 unknown_event_type', async () => {

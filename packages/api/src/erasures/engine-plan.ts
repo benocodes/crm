@@ -30,6 +30,7 @@ import {
   judgedTables,
   key,
   linksOfRecords,
+  meetingsOnceNaming,
   recordTables,
   referenceValues,
   referringRecords,
@@ -92,7 +93,7 @@ export const idsOf = (rows: readonly { id: string }[]) => rows.map((r) => r.id)
 export const unique = <T>(values: readonly T[]) => [...new Set(values)]
 const idOf = (record: string) => record.slice(record.indexOf(':') + 1)
 /** What a conversation takes with it. D5 judges none of these. */
-const CAPTURED = ['threads', 'interactions', 'files']
+const CAPTURED = ['threads', 'interactions', 'files', 'calendar_events']
 export const sortedRefs = (records: readonly RecordRef[]) =>
   [...records].sort((a, b) => (key(a.type, a.id) < key(b.type, b.id) ? -1 : 1))
 
@@ -134,15 +135,19 @@ const person = (erasureId: string) =>
   sql<string>`(select "value" from "erasures", json_each("erasures"."identity_ids") where "erasures"."id" = ${erasureId})`
 
 /**
- * Someone from outside takes part in an interaction `where` matches (over `i`, the interaction): not the person, and not the team as it stood when the
- * erasure was asked for (878.16). An identity written at or after that instant counts as outside, so a later `own` only keeps more.
+ * Whether the identity `d` is someone from outside: not the person, and not the team as it stood when the erasure was asked for (878.16). An identity
+ * written at or after that instant counts as outside, so a later `own` only keeps more.
  */
+const fromOutside = (erasureId: string) =>
+  sql<SqlBool>`"d"."id" not in ${person(erasureId)}
+      and ("d"."own" = 0 or "d"."updated_at" >= (select "created_at" from "erasures" where "erasures"."id" = ${erasureId}))`
+
+/** Someone from outside takes part in an interaction `where` matches (over `i`, the interaction). */
 const outsider = (erasureId: string, where: ReturnType<typeof sql>) =>
   sql<SqlBool>`exists (select 1 from "interactions" as "i"
     join "interaction_participants" as "p" on "p"."interaction_id" = "i"."id"
     join "identities" as "d" on "d"."id" = "p"."identity_id"
-    where ${where} and "d"."id" not in ${person(erasureId)}
-      and ("d"."own" = 0 or "d"."updated_at" >= (select "created_at" from "erasures" where "erasures"."id" = ${erasureId})))`
+    where ${where} and ${fromOutside(erasureId)})`
 
 /** The interactions naming one of the person's identities. */
 const theirs = (qc: QueryContext, erasureId: string) =>
@@ -178,6 +183,37 @@ export const keptInteractions = (qc: QueryContext, erasureId: string) =>
     .where(
       sql<SqlBool>`("interactions"."message_id" is not null
         or ${outsider(erasureId, sql`"i"."id" = "interactions"."id"`)})`,
+    )
+
+/** [[CORE980]] D18: the meetings the person attends only with the team. Judgement of the calendar chunk. */
+export const meetingsOnlyTheirs = (qc: QueryContext, erasureId: string) =>
+  qc.db
+    .selectFrom('calendar_event_attendees')
+    .select('calendar_event_attendees.event_id as id')
+    .distinct()
+    .where(sql<SqlBool>`"calendar_event_attendees"."identity_id" in ${person(erasureId)}`)
+    .where(
+      sql<SqlBool>`not exists (select 1 from "calendar_event_attendees" as "a" join "identities" as "d" on "d"."id" = "a"."identity_id"
+        where "a"."event_id" = "calendar_event_attendees"."event_id" and ${fromOutside(erasureId)})`,
+    )
+
+/** [[CORE980]] D18, D18a: every meeting that still names the person, by an attendee row or in an event not yet emptied. */
+export const meetingsNaming = (qc: QueryContext, erasureId: string) =>
+  qc.db
+    .selectFrom('calendar_events')
+    .select('calendar_events.id')
+    .where((eb) =>
+      eb.or([
+        eb(
+          'calendar_events.id',
+          'in',
+          eb
+            .selectFrom('calendar_event_attendees')
+            .select('calendar_event_attendees.event_id')
+            .where(sql<SqlBool>`"calendar_event_attendees"."identity_id" in ${person(erasureId)}`),
+        ),
+        sql<SqlBool>`"calendar_events"."id" in ${meetingsOnceNaming(qc, person(erasureId))}`,
+      ]),
     )
 
 /** The messages of the thread `thread` names: what a chunk that takes or reads it holds (878.18). */
@@ -294,6 +330,7 @@ export function selections(e: Erasure, defs: ErasureDefinitions, size: number): 
       const reads: Record<string, Read> = {
         conversations: readAll(conversations(qc, e.id).select(messagesIn('interactions.thread_id')).limit(size)),
         ...requiredRecords(qc, defs, e.contactIds),
+        meetings: readAll(meetingsNaming(qc, e.id).limit(size)),
         logged: readAll(loggedOnlyTheirs(qc, e.id)),
         interactions: readAll(keptInteractions(qc, e.id).limit(size)),
         blocked: readAll(blockedSenders(qc, e).select('blocked_senders.id').limit(size)),

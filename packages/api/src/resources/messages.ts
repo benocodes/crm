@@ -28,6 +28,8 @@ export const messages = withColumnFilters(
       surface: 'api',
       name: 'messages',
       eventName: 'message',
+      // Written by capture.
+      emits: ['created'],
       table: 'messages',
       scopeResource: 'messages',
       readAction: 'read_metadata',

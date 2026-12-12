@@ -1,4 +1,4 @@
-import type { Analysed, AnalysedAggregate } from './analyse.js'
+import type { Analysed, AnalysedAggregate, AnalysedEvent } from './analyse.js'
 
 /** Turns one OpenAPI document into TypeScript declarations: the text `astToString(await openapiTS(document))` gives (DX694 D4). The core takes it from its caller, so it imports no translator. */
 export type Translator = (document: unknown) => Promise<string>
@@ -11,7 +11,10 @@ export interface EmitProfile {
   /** The table's export name and the map's type name. */
   operationsName: string
   mapName: string
-  /** The module `OperationTable` is imported from, and the one the helper types (`ArgsOf`, ...) are. */
+  /** The event table's export name and the event map's type name (DX990 D6). */
+  eventsName: string
+  eventMapName: string
+  /** The module `OperationTable` and `EventTable` are imported from, and the one the helper types (`ArgsOf`, ...) are. */
   tableFrom: string
   helpersFrom: string
 }
@@ -24,6 +27,8 @@ export const BUILT_IN_PROFILE: EmitProfile = {
   header: HEADER,
   operationsName: 'builtInOperations',
   mapName: 'BuiltInOperations',
+  eventsName: 'builtInEvents',
+  eventMapName: 'BuiltInEvents',
   tableFrom: '../types.js',
   helpersFrom: '../typing.js',
 }
@@ -32,8 +37,12 @@ const lit = (value: unknown, indent: number): string =>
   JSON.stringify(value, null, 2).replace(/\n/g, `\n${' '.repeat(indent)}`)
 const q = (s: string) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
 
-/** The table: where each operation lives and where each argument goes (D2, D5, D12). */
-export function emitOperations(ops: Analysed[], profile: EmitProfile = BUILT_IN_PROFILE): string {
+/** The tables: where each operation lives and where each argument goes (D2, D5, D12), and each event type's two halves (DX990 D6). */
+export function emitOperations(
+  ops: Analysed[],
+  events: AnalysedEvent[],
+  profile: EmitProfile = BUILT_IN_PROFILE,
+): string {
   const rows = ops.map((o) => {
     const entry = {
       namespace: o.namespace,
@@ -50,14 +59,23 @@ export function emitOperations(ops: Analysed[], profile: EmitProfile = BUILT_IN_
     }
     return `  ${q(o.id)}: ${lit(entry, 2)},`
   })
-  return `${profile.header}import type { OperationTable } from '${profile.tableFrom}'
-import type { ${profile.mapName} } from './types.js'
+  const eventRows = events.map(
+    (e) => `  ${q(e.type)}: { resource_type: ${q(e.resourceType)}, action: ${q(e.action)} },\n`,
+  )
+  return `${profile.header}import type { EventTable, OperationTable } from '${profile.tableFrom}'
+import type { ${profile.eventMapName}, ${profile.mapName} } from './types.js'
 
 export const ${profile.operationsName}: OperationTable<${profile.mapName}> = {
 ${rows.join('\n')}
 }
+
+export const ${profile.eventsName}: EventTable<${profile.eventMapName}> = {${eventRows.length ? `\n${eventRows.join('')}` : ''}}
 `
 }
+
+/** The event map's entry (DX990 D6): the event is the request body the `api` document gives for it, read, not inlined. */
+const eventEntry = (type: string) =>
+  `  ${q(type)}: ApiDocument.webhooks[${q(type)}]['post']['requestBody']['content']['application/json']\n`
 
 const union = (names: string[]) => (names.length ? names.map(q).join(' | ') : 'never')
 /** DX616 D2: the type-level spec of one aggregate operation, on one line (the fallback test strips it by that): the field union per function and `group_by`, every field's kind and the money fields. */
@@ -70,10 +88,11 @@ const aggregateShape = (a: AnalysedAggregate): string =>
     .map(([f, c]) => `${q(f)}: ${q(c)}`)
     .join('; ')} } }`
 
-/** The map: the translator's text for each document, and `BuiltInOperations` over it (D3, D12). */
+/** The maps: the translator's text for each document, and `BuiltInOperations` and `BuiltInEvents` over it (D3, D12; DX990 D6). */
 export async function emitTypes(
   documents: { api: unknown; meta: unknown },
   ops: Analysed[],
+  events: AnalysedEvent[],
   profile: EmitProfile,
   translate: Translator,
 ): Promise<string> {
@@ -99,6 +118,8 @@ export async function emitTypes(
       ...(o.aggregate ? [`    aggregate: ${aggregateShape(o.aggregate)}`] : []),
       ...(o.paginated ? [`    item: ItemOf<${result}>`] : []),
       `    proposable: ${o.proposable}`,
+      `    scope: ${o.scope === null ? 'null' : q(o.scope)}`,
+      ...(o.alsoScope ? [`    also_scope: ${q(o.alsoScope)}`] : []),
       `    paginated: ${o.paginated}`,
       '  }',
     ].join('\n')
@@ -119,5 +140,10 @@ ${meta}
 export type ${profile.mapName} = {
 ${entries.join('\n')}
 }
+
+/** The event map: for each event type, the event as a webhook delivers it (DX990 D6). */
+export type ${profile.eventMapName} = ${
+    events.length ? `{\n${events.map((e) => eventEntry(e.type)).join('')}}` : 'Record<never, never>'
+  }
 `
 }

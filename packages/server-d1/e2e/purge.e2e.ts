@@ -9,6 +9,8 @@
 //   pnpm -C packages/server-d1 build && pnpm exec wrangler dev --local --port 8787 --test-scheduled     (wait until ready, then:)
 //   E2E_INVITE_URL=<url> pnpm -C packages/server-d1 e2e:purge
 //   stop the dev server, then:  pnpm exec tsx e2e/purge-check-r2.ts      (the R2 half of the expected end state, A's and C's; it must print "R2: PASS")
+// [[CORE982]] ([[CORE980]] D17, D17a), in steps 2 and 5: the meeting only A reports goes, the one B also reports stays with B's source alone and one new
+// `calendar_event.updated`, and the record counts one removed and one detached.
 // [[CORE941]] ([[CORE919]] D3, D14): the purge no longer runs on the tick or in the request. The request that queues it dispatches it on `waitUntil` and the tick dispatches any job still queued; the job itself runs as an instance of
 // the `JOBS` Workflow (`vb-jobs`, `JobWorkflow`) that `wrangler dev --local` runs on its local Workflows engine: that is a premise, and a job that never leaves `queued` stops the run. The Worker log shows `[dispatch] jobs: purge dispatched <id>` from
 // the request and `[cron] * * * * *: purge dispatched <id>` or `held` from a tick, and no line of a purge running on the tick.
@@ -50,6 +52,7 @@ interface Seed {
   aOnly: Parts
   shared: Parts
   bOnly: Parts
+  meetings: { aOnly: string; shared: string }
   removedIds: string[]
   removedMessages: number
   removedEvents: number
@@ -60,6 +63,8 @@ let context: BrowserContext
 let page: Page
 let seed: Seed
 let purgeId: string
+/** The events of the shared meeting before the purge. */
+let sharedBefore: string[]
 /** operationId -> path template, from the documents the Worker serves. */
 const paths = new Map<string, { method: string; path: string }>()
 test.describe.configure({ mode: 'serial' })
@@ -89,6 +94,22 @@ async function api(operation: string, args: { id?: string; query?: string; body?
     },
     { method: op!.method.toUpperCase(), url, body: args.body },
   )
+}
+async function allEvents() {
+  const events: { id: string; type: string; resource_id: string }[] = []
+  let after: string | null = null
+  do {
+    const res: { status: number; body: { data: typeof events; next_cursor: string | null } } = await api(
+      'events.list',
+      {
+        query: `limit=200${after ? `&after=${after}` : ''}`,
+      },
+    )
+    expect(res.status).toBe(200)
+    events.push(...res.body.data)
+    after = res.body.next_cursor
+  } while (after)
+  return events
 }
 const localRows = (sql: string): Array<Record<string, unknown>> => {
   const out = execFileSync('pnpm', ['exec', 'wrangler', 'd1', 'execute', 'DB', '--local', '--json', '--command', sql], {
@@ -138,6 +159,13 @@ test('2. the seed: mailboxes A, B and C with mail, readable before the purge', a
   expect((await api('files.get', { id: seed.aOnly.files[0]! })).status).toBe(200)
   const ids = ((await api('connections.list')).body.data as { id: string }[]).map((c) => c.id)
   expect(ids).toEqual(expect.arrayContaining([seed.a.id, seed.b.id, seed.c.id]))
+  const meetings = await api('calendar_events.list', { query: `connection_id=${seed.a.id}` })
+  expect(meetings.status, JSON.stringify(meetings.body)).toBe(200)
+  expect((meetings.body.data as { id: string }[]).map((m) => m.id).sort()).toEqual(
+    [seed.meetings.aOnly, seed.meetings.shared].sort(),
+  )
+  sharedBefore = (await allEvents()).filter((e) => e.resource_id === seed.meetings.shared).map((e) => e.id)
+  expect(sharedBefore.length).toBeGreaterThan(0)
 })
 
 test('3. a wrong confirm is refused; the address queues the purge; asking again answers with the same record', async () => {
@@ -186,17 +214,15 @@ test('5. A is listed only as disconnected, what only it brought is gone with its
   ] as const)
     expect((await api(operation, { id })).status, `${operation} ${id}`).toBe(404)
 
-  const events: { resource_id: string }[] = []
-  let after: string | null = null
-  do {
-    const res: { status: number; body: { data: { resource_id: string }[]; next_cursor: string | null } } = await api(
-      'events.list',
-      { query: `limit=200${after ? `&after=${after}` : ''}` },
-    )
-    expect(res.status).toBe(200)
-    events.push(...res.body.data)
-    after = res.body.next_cursor
-  } while (after)
+  expect((await api('calendar_events.get', { id: seed.meetings.aOnly })).status).toBe(404)
+  const kept = await api('calendar_events.get', { id: seed.meetings.shared })
+  expect(kept.status, JSON.stringify(kept.body)).toBe(200)
+  expect(kept.body.sources.map((s: { connection_id: string }) => s.connection_id)).toEqual([seed.b.id])
+
+  const events = await allEvents()
+  expect(
+    events.filter((e) => e.resource_id === seed.meetings.shared && !sharedBefore.includes(e.id)).map((e) => e.type),
+  ).toEqual(['calendar_event.updated'])
   expect(events.length).toBeGreaterThan(0)
   expect(events.filter((v) => seed.removedIds.includes(v.resource_id))).toEqual([])
 
@@ -221,6 +247,8 @@ test('5. A is listed only as disconnected, what only it brought is gone with its
     events_scrubbed: seed.removedEvents,
     links_removed: 0,
     requests_detached: 0,
+    calendar_events_removed: 1,
+    calendar_events_detached: 1,
   })
 })
 

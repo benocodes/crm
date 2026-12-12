@@ -103,9 +103,16 @@ export function workflowProblems(src: string): string[] {
       .split('\n')
       .map((p) => p.trim())
       .filter(Boolean)
-    for (const want of ['vibase-cli-', 'vibase-server-d1-', 'vibase-sdk-*.tgz', 'vibase-template-', 'SHA256SUMS'])
+    for (const want of [
+      'vibase-cli-',
+      'vibase-server-d1-',
+      'vibase-sdk-*.tgz',
+      'vibase-automation-*.tgz',
+      'vibase-template-',
+      'SHA256SUMS',
+    ])
       if (!paths.some((p) => p.includes(want))) out.push(`the artifact does not carry ${want}`)
-    if (paths.length !== 5) out.push(`the artifact carries ${paths.length} paths, expected exactly 5`)
+    if (paths.length !== 6) out.push(`the artifact carries ${paths.length} paths, expected exactly 6`)
     if (upload.with?.['retention-days'] !== 7) out.push('retention-days must be 7')
   }
   // The draft release.
@@ -115,10 +122,13 @@ export function workflowProblems(src: string): string[] {
     if (!/gh release create/.test(rel[0]!)) out.push('the release must be created with gh release create')
     if (!/--draft(\s|$)/.test(rel[0]!)) out.push('the release is not created as a draft')
     if (/gh release (edit|upload|delete)/.test(rel[0]!)) out.push('the workflow must never edit or replace a release')
-    if (!/CHANGELOG\.md/.test(rel[0]!)) out.push('the draft body must point to the three CHANGELOG.md files')
+    if (!/CHANGELOG\.md/.test(rel[0]!)) out.push('the draft body must point to the CHANGELOG.md files')
     if (!/packages\/sdk\/CHANGELOG\.md/.test(rel[0]!))
       out.push('the draft body must point to packages/sdk/CHANGELOG.md')
+    if (!/packages\/automation\/CHANGELOG\.md/.test(rel[0]!))
+      out.push('the draft body must point to packages/automation/CHANGELOG.md')
     if (!/@vibase\/sdk|the SDK/.test(rel[0]!)) out.push('the draft body must name the SDK')
+    if (!/@vibase\/automation/.test(rel[0]!)) out.push('the draft body must name @vibase/automation')
   }
   return out
 }
@@ -285,6 +295,16 @@ describe('release.yml (D19, D24, P3)', () => {
     'the SDK tarball dropped from the artifact',
     (t) => t.replace(/^ +packages\/release\/dist\/vibase-sdk-\*\.tgz\n/m, ''),
     /vibase-sdk-/,
+  )
+  mutate(
+    'the automation tarball dropped from the artifact',
+    (t) => t.replace(/^ +packages\/release\/dist\/vibase-automation-\*\.tgz\n/m, ''),
+    /vibase-automation-/,
+  )
+  mutate(
+    'the draft notes without the automation changelog',
+    (t) => t.replace(/packages\/automation\/CHANGELOG\.md/g, 'x'),
+    /packages\/automation\/CHANGELOG/,
   )
   mutate(
     'the template tarball dropped from the artifact',
