@@ -1,5 +1,16 @@
 # @vibase/sdk
 
+## 0.7.0
+
+### Minor Changes
+
+- e38ae67: Google Calendar capture (part 1): migration `0008_calendar_capture.sql` adds three settings to connections, all off, and the calendar sync's own table. A connection's owner sets `capture_private_events`, `capture_internal_events` and `capture_events_without_contact` with `connections.update`, and the connection record gains `calendar_last_synced_at` and `calendar_last_error_code`. The SDK types now carry the three calendar settings and the two calendar sync fields. Upgrade instances to apply the migration.
+- f3c2fc6: Calendar events (part 2): agents read meetings with `calendar_events.list` and `calendar_events.get` (REST `/api/v1/calendar-events`, MCP, CLI, SDK) under the new scope `calendar_events:read`; filter by `contact_id` and `booked_at` to ask whether someone has booked since a time. Meetings can be linked to deals, companies and notes. A mailbox purge and a person's erasure now handle meetings: purge records count `calendar_events_removed` and `calendar_events_detached`, and the erasure preview counts `calendar_events`. A source's `external_id` may be 1,024 characters.
+- f9fe820: Google Calendar capture is on. Connecting or reconnecting a Google account now also asks for read-only calendar access, and each account that grants it has its primary calendar read about every minute. Connected accounts gain three Calendar settings, all off, and a Reconnect button for accounts without the permission. A mailbox purge also removes the calendar sync's own record. To turn it on: enable the Google Calendar API in your Google Cloud project, add the `calendar.events.readonly` scope to the OAuth consent screen, then reconnect accounts that are already connected.
+- 1a09c0f: The instance now publishes its event catalog in `/api/v1/openapi.json`, in the OpenAPI 3.1 `webhooks` section: one entry per event type a webhook subscription can receive, with the shape of `before` and `after` per resource type (custom objects and `__c` fields included). The SDK's generated types carry the same section. `webhooks.create` and `webhooks.update` now answer `400 unknown_event_type` for an action no resource emits (`deal.stage_change`); existing subscriptions are left as they are.
+- cf3c80b: The generated operation map carries each operation's `scope` (and `also_scope`), read from the document's `x-vibase-scope`; `OperationShape` gains both as optional, so a map generated earlier still compiles. `All` and `Propose` are exported as types. The runtime operation table is unchanged.
+- ac56133: Typed events. `@vibase/sdk` exports `BuiltInEvents` (each event type to the event a webhook delivers), `builtInEvents` (each type's `resource_type` and `action`) and the helper types `EventTypeOf`, `EventOf`, `AnyEventOf` and `EventTable`. `vibase gen types` now also writes `WorkspaceEvents` and `workspaceEvents`, custom objects and `__c` fields included. Against an instance that does not publish its event catalog yet, both are empty.
+
 ## 0.6.1
 
 No changes in this release.
