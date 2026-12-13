@@ -2,6 +2,7 @@ import { defineConfig } from 'astro/config'
 import starlight from '@astrojs/starlight'
 import { sections } from './src/nav.mjs'
 import { openApiSchemas } from './src/openapi-schemas.mjs'
+import { posthogSnippet } from './src/posthog.mjs'
 import starlightOpenAPI, { openAPISidebarGroups } from 'starlight-openapi'
 
 const site = process.env.DOCS_SITE_URL || 'https://docs.vibase.ai'
@@ -29,6 +30,7 @@ export default defineConfig({
         { tag: 'meta', attrs: { property: 'og:image:alt', content: 'Vibase' } },
         { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } },
         { tag: 'meta', attrs: { name: 'twitter:image', content: ogImage } },
+        { tag: 'script', content: posthogSnippet },
       ],
       customCss: ['./src/styles/custom.css'],
       plugins: [
