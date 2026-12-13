@@ -14,7 +14,8 @@ If an instance already exists and you only want to use it, see [using Vibase](/g
 Open your coding agent (Claude Code, Codex or another) in an empty folder and give it this prompt:
 
 ```text
-Read https://docs.vibase.ai/.well-known/agent-skills/vibase-deploy/SKILL.md and set up a new Vibase instance in my Cloudflare account.
+Read https://docs.vibase.ai/.well-known/agent-skills/vibase-deploy/SKILL.md
+and set up a new Vibase instance in my Cloudflare account.
 ```
 
 It asks for the instance name, domain and owner email, then runs the steps below. It never handles your Cloudflare token: you put that in the secrets file yourself. You still need everything in the next section.
