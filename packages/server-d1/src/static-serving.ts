@@ -41,6 +41,8 @@ function withHeaders(res: Response, csp: string): Response {
   out.headers.set('content-security-policy', csp)
   out.headers.set('x-content-type-options', 'nosniff')
   out.headers.set('referrer-policy', 'strict-origin-when-cross-origin')
+  // #1010: the workspace app and the auth pages are never for crawlers.
+  out.headers.set('x-robots-tag', 'noindex, nofollow')
   if ((out.headers.get('content-type') ?? '').startsWith('text/html')) out.headers.set('cache-control', 'no-store')
   return out
 }
