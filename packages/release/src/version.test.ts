@@ -266,17 +266,10 @@ describe('changeset version in a scratch copy (D25)', () => {
     for (const name of ['@vibase/automation', '@vibase/sdk', '@vibase/server-d1', '@vibase/cli'])
       expect(versions[name], name).toBe(BUMPED)
   })
-  it("the repository's own pending changesets name @vibase/automation, and `changeset status` bumps it with the group", () => {
-    const out = execFileSync(join(REPO, 'node_modules', '.bin', 'changeset'), ['status'], {
-      cwd: REPO,
-      encoding: 'utf8',
-      env: { ...process.env, CI: '1' },
-    })
-    for (const name of ['@vibase/automation', '@vibase/sdk', '@vibase/server-d1', '@vibase/cli'])
-      expect(out, name).toContain(name)
-    expect(readFileSync(join(REPO, '.changeset', 'dx991-automation-package.md'), 'utf8')).toContain(
-      "'@vibase/automation'",
-    )
+  it("the repository's changeset config puts @vibase/automation in the fixed group (read from the file, true on every commit)", () => {
+    const fixed = json(join(REPO, '.changeset', 'config.json')).fixed as string[][]
+    expect(fixed).toHaveLength(1)
+    expect([...fixed[0]].sort()).toEqual(['@vibase/automation', '@vibase/cli', '@vibase/sdk', '@vibase/server-d1'])
   })
   it('mutation: with @vibase/cli dropped from the fixed group the client is left behind (so the check above would be red)', () => {
     const { versions } = scratchVersion((c) => {
