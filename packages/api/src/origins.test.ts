@@ -10,6 +10,10 @@ describe('group 1: the grammar through parseOriginList (CORS)', () => {
   it.each([
     'https://*.hq.vibase.ai',
     'https://*.hq.vibase.ai:8443',
+    'http://localhost:*',
+    'http://127.0.0.1:*',
+    'https://app.example.com:*',
+    'https://*.example.com:*',
     'http://*.example.com',
     'http://*.localhost:5173',
     'https://*.com',
@@ -42,6 +46,19 @@ describe('group 1: the grammar through parseOriginList (CORS)', () => {
     'ftp://*.a.com',
     'https://*.a.com:99999',
     'https://*.A.com',
+    'https://*.1.2.3.4:*',
+    'https://*:*',
+    'https://*.*',
+    'http://localhost:80*',
+    'http://localhost:*0',
+    'http://localhost:**',
+    'http://local*:*',
+    'http://*:5173',
+    'localhost:*',
+    'chrome-extension://abcdefghijklmnopabcdefghijklmnop:*',
+    'http://localhost:*/path',
+    'http://[::1]:*',
+    'ftp://localhost:*',
   ])('refuses %s, naming the var and its own value as today', (entry) => {
     expect(() => wild(entry)).toThrow(`CORS_ALLOWED_ORIGINS: "${entry}" is not an origin`)
   })
@@ -56,6 +73,11 @@ describe('group 1: the grammar through parseOriginList (CORS)', () => {
   it('parseWildcardOrigin returns the base origin, undefined for an exact entry', () => {
     expect(parseWildcardOrigin('https://*.hq.vibase.ai:8443')).toBe('https://hq.vibase.ai:8443')
     expect(parseWildcardOrigin('https://hq.vibase.ai')).toBeUndefined()
+  })
+
+  it('parseWildcardOrigin returns the base origin without the port for a port wildcard', () => {
+    expect(parseWildcardOrigin('http://localhost:*')).toBe('http://localhost')
+    expect(parseWildcardOrigin('https://*.example.com:*')).toBe('https://example.com')
   })
 })
 
