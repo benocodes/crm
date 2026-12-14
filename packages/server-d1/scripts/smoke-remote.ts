@@ -1,5 +1,5 @@
 // Smoke of a deployed instance ([[OPS4]] C9):
-//   pnpm -C packages/server-d1 smoke:remote -- --base <url> --phase before|after --expect-version <sha>
+//   pnpm -C packages/server-d1 smoke:remote -- --base <url> --phase before|after --expect-version <full 40-char sha, or the package version>
 // Phase `after` reads the operator key from VIBASE_SMOKED1_VB_OPERATOR_KEY (.env.smoked1); the key is only ever placed in the
 // `authorization` header and failure details print a status and an error code, never a header or a body.
 import { fileURLToPath } from 'node:url'
@@ -12,9 +12,17 @@ import {
   ROOT_DOC_CHECK,
   afterHealthOk,
   errCode,
+  matchedBuildField,
 } from './smoke-checks.js'
 
 export { afterHealthOk }
+
+/** The `before` health check: 200 ok, not yet initialised, and the expected build ([[CORE61]]; #1018). */
+export function beforeHealthOk(status: number, json: Json | null, expected: string): boolean {
+  return (
+    status === 200 && json?.status === 'ok' && json?.initialised === false && matchedBuildField(json, expected) !== null
+  )
+}
 
 export function percentile(sortedMs: number[], p: number): number {
   const rank = Math.max(1, Math.ceil((p / 100) * sortedMs.length))
@@ -57,11 +65,13 @@ async function call(base: string, method: string, path: string, key?: string | n
 
 async function before(base: string, version: string): Promise<void> {
   const h = await call(base, 'GET', '/health')
-  check(
-    'health -> 200 ok, initialised false, version',
-    h.status === 200 && h.json?.status === 'ok' && h.json?.initialised === false && h.json?.version === version,
-    { status: h.status, initialised: h.json?.initialised, version: h.json?.version },
-  )
+  check('health -> 200 ok, initialised false, version', beforeHealthOk(h.status, h.json, version), {
+    status: h.status,
+    initialised: h.json?.initialised,
+    version: h.json?.version,
+    commit: h.json?.commit,
+    matched: matchedBuildField(h.json, version),
+  })
   const t = await call(base, 'GET', '/api/v1/tasks')
   check(
     'GET /api/v1/tasks (no auth) -> 503 not_initialised',
@@ -94,6 +104,8 @@ async function after(base: string, version: string, key: string): Promise<void> 
     status: h.status,
     initialised: h.json?.initialised,
     version: h.json?.version,
+    commit: h.json?.commit,
+    matched: matchedBuildField(h.json, version),
     migrations: h.json?.migrations,
   })
   const root = await call(base, 'GET', ROOT_DOC_CHECK.path)
