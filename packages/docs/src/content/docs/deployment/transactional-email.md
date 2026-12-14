@@ -8,7 +8,7 @@ Vibase sends two messages of its own:
 - **Invitations.** When an owner invites a person or an agent, Vibase emails the link to the invited address.
 - **Password resets.** A person who forgets their password chooses **Forgot password?** on the sign-in page and gets a reset link by email.
 
-They go out through [Cloudflare Email Service](https://developers.cloudflare.com/email-service/), from one sender address you choose, such as `invites@example.com`. Vibase sends them under the name "Vibase". This is separate from [Gmail](/deployment/sign-in-and-email/#gmail), which brings your team's own mail into the CRM.
+They go out through [Cloudflare Email Service](https://developers.cloudflare.com/email-service/), from one sender address you choose, such as `invites@example.com`. Vibase sends them under the name "Vibase". This is separate from [Gmail](/guides/gmail/), which brings your team's own mail into the CRM.
 
 Transactional email works with the built-in sign-in (Better Auth) only. On an instance that uses [Clerk](/deployment/clerk/), Clerk sends its own mail and this page does not apply.
 

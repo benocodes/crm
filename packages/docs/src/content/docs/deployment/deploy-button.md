@@ -33,7 +33,7 @@ Open `https://<host>/app/setup` and [claim the instance](/deployment/claim/). Un
 
 ## Add Gmail
 
-Gmail is off until Vibase has a Google OAuth client. Sign in as the owner, open **Connected accounts** (`https://<host>/app/accounts`) and set it up there, then connect a mailbox. See [Gmail](/deployment/sign-in-and-email/#gmail). After the claim, Gmail is set in the app, not in the repository.
+Gmail is off until Vibase has a Google OAuth client. Sign in as the owner, open **Connected accounts** (`https://<host>/app/accounts`) and set it up there, then connect a mailbox. See [Gmail](/guides/gmail/). After the claim, Gmail is set in the app, not in the repository.
 
 ## Turn on email
 

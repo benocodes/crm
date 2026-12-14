@@ -32,6 +32,7 @@ export const sections = [
   {
     label: 'Connect your channels',
     items: [
+      { label: 'Gmail', slug: 'guides/gmail' },
       { label: 'Google Calendar meetings', slug: 'guides/calendar' },
       { label: 'Website forms', slug: 'guides/forms' },
     ],
@@ -65,7 +66,7 @@ export const sections = [
     label: 'Deployment recipes',
     items: [
       { label: 'workers.dev and custom domains', slug: 'deployment/domains' },
-      { label: 'Google sign-in and email', slug: 'deployment/sign-in-and-email' },
+      { label: 'Google sign-in', slug: 'deployment/sign-in-and-email' },
       { label: 'Send invitations and password resets by email', slug: 'deployment/transactional-email' },
       { label: 'Recover the owner', slug: 'deployment/recover-owner' },
       { label: 'Attach an existing instance', slug: 'deployment/attach' },

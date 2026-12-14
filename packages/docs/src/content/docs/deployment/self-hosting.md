@@ -119,7 +119,7 @@ Now [sign in with the CLI](/getting-started/quickstart/), then [invite your agen
 
 - [Upgrade, redeploy and roll back](/deployment/upgrade/)
 - [workers.dev and custom domains](/deployment/domains/)
-- [Google sign-in and email](/deployment/sign-in-and-email/)
+- [Google sign-in](/deployment/sign-in-and-email/)
 - [Send invitations and password resets by email](/deployment/transactional-email/)
 - [Recover the owner](/deployment/recover-owner/)
 - [Attach an existing instance](/deployment/attach/): an instance that is already deployed, with no folder yet
@@ -128,4 +128,4 @@ Now [sign in with the CLI](/getting-started/quickstart/), then [invite your agen
 - [Install from a release tarball](/deployment/release-tarball/)
 - [Use Clerk instead of Better Auth](/deployment/clerk/)
 - [Deploy from source](/deployment/from-source/)
-- Gmail needs a Google OAuth client (and Pub/Sub for live push). You can add it after the install: sign in as the owner and set it up on **Connected accounts** (`https://<your host>/app/accounts`), then connect the mailbox there. See [Gmail](/deployment/sign-in-and-email/#gmail).
+- Gmail needs a Google OAuth client (and Pub/Sub for live push). You can add it after the install: sign in as the owner and set it up on **Connected accounts** (`https://<your host>/app/accounts`), then connect the mailbox there. See [Gmail](/guides/gmail/).
