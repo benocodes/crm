@@ -1,6 +1,6 @@
 {
   "name": "@vibase/automation",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "private": true,
   "description": "The Vibase automation helper: defineAutomation, the Automation base class and the typed client for a Cloudflare Workflow that runs on Vibase events (DX991).",
   "license": "MIT",
