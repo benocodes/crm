@@ -1,6 +1,6 @@
 // [[CORE326]]: the instance must have its control-plane database (setup:remote --env <name> adds it): the Worker answers 500 without one in every auth mode.
 // The AGT165 E2E on a deployed instance (the charter's steps 3 to 5), after the branch is migrated and deployed:
-//   pnpm -C packages/server-d1 e2e:rail -- --base https://api.smoked1.vibase.ai --expect-version <sha> [--wait-seconds 240]
+//   pnpm -C packages/server-d1 e2e:rail -- --base https://api.smoked1.vibase.ai --expect-version <full 40-char sha, or the package version> [--wait-seconds 240]
 // It proposes `tasks.create` with an `expires_at` two minutes ahead, polls the request once a minute until the per-minute cron expires it, and checks what
 // the cron did: the request is `expired`, decided by the system principal, no task of that title exists, and the execution list is empty (no enqueued
 // operation is registered in production before #166). The key is read from `.env.smoked1`: VIBASE_SMOKED1_VB_RAIL_KEY (an agent holding tasks:request_approval,
@@ -8,6 +8,7 @@
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { RemoteRefusal, loadRemoteEnv } from './remote.js'
+import { matchedBuildField } from './smoke-checks.js'
 
 type Json = Record<string, unknown>
 let failed = 0
@@ -49,6 +50,15 @@ export function parseArgsOf(argv: string[]): { base: string; expectVersion: stri
   }
 }
 
+/** The health line: 200, the expected build in `commit` or `version` (#1018), and migrations current. */
+export function railHealthOk(status: number, json: Record<string, unknown> | null, expected: string): boolean {
+  return (
+    status === 200 &&
+    matchedBuildField(json, expected) !== null &&
+    (json?.migrations as Record<string, unknown> | undefined)?.status === 'current'
+  )
+}
+
 /** The key of the smoked1 rail check: the rail agent's, else the operator's ([[OPS265]] D15). */
 export function railKeyOf(env: NodeJS.ProcessEnv): string {
   const key = env.VIBASE_SMOKED1_VB_RAIL_KEY || env.VIBASE_SMOKED1_VB_OPERATOR_KEY
@@ -67,8 +77,14 @@ async function main(): Promise<void> {
   const migrations = health.json?.migrations as Json | undefined
   check(
     'health: the branch is deployed and the database is current',
-    health.status === 200 && health.json?.version === args.expectVersion && migrations?.status === 'current',
-    { status: health.status, version: health.json?.version, migrations },
+    railHealthOk(health.status, health.json, args.expectVersion),
+    {
+      status: health.status,
+      version: health.json?.version,
+      commit: health.json?.commit,
+      matched: matchedBuildField(health.json, args.expectVersion),
+      migrations,
+    },
   )
 
   const title = `E2E expiry ${Date.now()}`

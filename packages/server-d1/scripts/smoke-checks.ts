@@ -2,6 +2,18 @@
 // `vibase-server upgrade` (which runs `keylessChecks` after its verify). Everything here is a plain GET; nothing sends an operator key.
 type Json = Record<string, unknown>
 
+/**
+ * Which `/health` field carries the expected build, or null. A `deploy:remote` build stamps the full sha into `version`
+ * and `commit`; a `release:build` build reports the package version in `version` and the sha in `commit` (#1018).
+ * Exact equality only: a short sha matches neither.
+ */
+export function matchedBuildField(json: Json | null, expected: string): 'commit' | 'version' | null {
+  if (!expected) return null
+  if (json?.commit === expected) return 'commit'
+  if (json?.version === expected) return 'version'
+  return null
+}
+
 /** The `after` health check: initialised, the expected version, and every core migration applied ([[CORE61]] D7). `accept` widens the status for a rollback (`ahead`). */
 export function afterHealthOk(
   status: number,
@@ -13,7 +25,7 @@ export function afterHealthOk(
   return (
     status === 200 &&
     json?.initialised === true &&
-    json?.version === version &&
+    matchedBuildField(json, version) !== null &&
     typeof m === 'string' &&
     accept.includes(m)
   )

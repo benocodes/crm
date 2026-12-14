@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { RemoteRefusal } from './remote.js'
-import { afterHealthOk, operatorKeyOf, parseSmokeArgs, percentile } from './smoke-remote.js'
+import { afterHealthOk, beforeHealthOk, operatorKeyOf, parseSmokeArgs, percentile } from './smoke-remote.js'
+import { matchedBuildField } from './smoke-checks.js'
 
 describe('percentile (nearest rank)', () => {
   const xs = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
@@ -46,5 +47,39 @@ describe('operatorKeyOf ([[OPS265]] D15)', () => {
     expect(() => operatorKeyOf({ VAULT_SMOKED1_OPERATOR_KEY: 'vk_old' })).toThrow(
       'VIBASE_SMOKED1_VB_OPERATOR_KEY must be set',
     )
+  })
+})
+
+const SHA = 'a'.repeat(40)
+describe('matchedBuildField (#1018)', () => {
+  it('a deploy build: version and commit both carry the sha (commit is reported)', () => {
+    expect(matchedBuildField({ version: SHA, commit: SHA }, SHA)).toBe('commit')
+  })
+  it('a release build: the sha matches commit, not version', () => {
+    expect(matchedBuildField({ version: '0.6.1', commit: SHA }, SHA)).toBe('commit')
+  })
+  it('the package version matches version', () => {
+    expect(matchedBuildField({ version: '0.6.1', commit: SHA }, '0.6.1')).toBe('version')
+  })
+  it('refuses when neither matches, a short sha, or a missing field', () => {
+    expect(matchedBuildField({ version: '0.6.1', commit: SHA }, 'b'.repeat(40))).toBeNull()
+    expect(matchedBuildField({ version: '0.6.1', commit: SHA }, SHA.slice(0, 7))).toBeNull()
+    expect(matchedBuildField(null, SHA)).toBeNull()
+    expect(matchedBuildField({}, SHA)).toBeNull()
+  })
+  it('afterHealthOk accepts a release build by commit and still needs current migrations', () => {
+    const h = { status: 'ok', initialised: true, version: '0.6.1', commit: SHA, migrations: { status: 'current' } }
+    expect(afterHealthOk(200, h, SHA)).toBe(true)
+    expect(afterHealthOk(200, h, SHA.slice(0, 7))).toBe(false)
+    expect(afterHealthOk(200, { ...h, migrations: { status: 'behind' } }, SHA)).toBe(false)
+  })
+})
+
+describe('beforeHealthOk (#1018)', () => {
+  const h = { status: 'ok', initialised: false, version: '0.6.1', commit: SHA }
+  it('accepts a release build by commit, refuses a short sha and an initialised instance', () => {
+    expect(beforeHealthOk(200, h, SHA)).toBe(true)
+    expect(beforeHealthOk(200, h, SHA.slice(0, 7))).toBe(false)
+    expect(beforeHealthOk(200, { ...h, initialised: true }, SHA)).toBe(false)
   })
 })
