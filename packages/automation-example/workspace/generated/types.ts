@@ -4525,6 +4525,7 @@ export interface components {
             auth_client_id: string | null;
             /** Format: uuid */
             delegated_by: string | null;
+            automation_name: string | null;
         };
         "event_image.association": {
             [key: string]: unknown;
@@ -9512,7 +9513,7 @@ export interface paths {
         head?: never;
         /**
          * Update a agent
-         * @description Change an agent: its name, scopes (the whole list, or add_scopes and remove_scopes) or disabled flag. 409 form_principal for the agent of a form (live or deleted): that agent is managed by its form, so rename, disable or delete the form instead. A connector (an agent a person signed in through an OAuth client) can be narrowed only within what the person approved at sign-in: 409 scope_not_consented for a scope outside it, and a later sign-in with a different list replaces the change; for a limit no sign-in can change, use an agent account. When the call adds a scope to an agent account, sign_in_notice says it reaches the agent when it signs in again with vibase login; for a connector it says so for any change of its list; it is null for an API-key agent, which applies at once, and when nothing changed. Example: vibase agents update <id> --disabled true
+         * @description Change an agent: its name, scopes (the whole list, or add_scopes and remove_scopes) or disabled flag. 409 form_principal for the agent of a form (live or deleted): that agent is managed by its form, so rename, disable or delete the form instead. A connector (an agent a person signed in through an OAuth client) can be narrowed only within what the person approved at sign-in: 409 scope_not_consented for a scope outside it, and a later sign-in with a different list replaces the change; for a limit no sign-in can change, use an agent account. When the call adds a scope to an agent account, sign_in_notice says it reaches the agent when it signs in again with vibase login; for a connector it says so for any change of its list; it is null for an API-key agent, which applies at once, and when nothing changed. automation_name marks the agent as the one of an automation deployed from the file of that name (null clears it); 409 automation_name_exists when another agent holds the name. Example: vibase agents update <id> --disabled true
          */
         patch: operations["agents.update"];
         trace?: never;
@@ -11943,6 +11944,8 @@ export interface operations {
                 auth_client_id?: string | string[];
                 /** @description Filter by delegated_by (uuid, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in, is. Example: delegated_by=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send delegated_by=eq.<value> for a literal. */
                 delegated_by?: string | string[];
+                /** @description Filter by automation_name (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: automation_name=ilike.*acme*. A range is two conditions: automation_name=gte.a&automation_name=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send automation_name=eq.<value> for a literal. */
+                automation_name?: string | string[];
                 /** @description Sort by id or created_at or updated_at or name. Stored columns need only this list's read scope; derived fields need the scopes that show them. null sorts as the lowest value: first in asc, last in desc. Ties break on id in the same direction. Newest first: sort=created_at&order=desc; for mail use sort=occurred_at&order=desc. Without sort the list is in ascending id order with UUID cursors. Paging is by keyset, not a snapshot: values can rise between pages (or fall), so a record may repeat in asc or be missed in desc. In descending mail date order, newly arrived mail ahead of the cursor is not seen; backfilled older mail behind it is. A complete walk uses the default order. An incremental walk also uses the default ascending id order. Mail created_at uses a temporary sort over the workspace's rows; id is indexed and follows capture order. */
                 sort?: "id" | "created_at" | "updated_at" | "name";
                 /** @description Sort direction: asc (default) or desc. Needs sort. */
@@ -11976,6 +11979,7 @@ export interface operations {
                             auth_client_id: string | null;
                             /** Format: uuid */
                             delegated_by: string | null;
+                            automation_name: string | null;
                         }[];
                         /** @description Opaque cursor for the next page, or null at the end. Pass it back as after, with the same sort and order. */
                         next_cursor: string | null;
@@ -11997,6 +12001,7 @@ export interface operations {
                     name: string;
                     /** @default [] */
                     scopes?: string[];
+                    automation_name?: string;
                 };
             };
         };
@@ -12022,6 +12027,7 @@ export interface operations {
                         auth_client_id: string | null;
                         /** Format: uuid */
                         delegated_by: string | null;
+                        automation_name: string | null;
                     };
                 };
             };
@@ -12059,6 +12065,7 @@ export interface operations {
                         auth_client_id: string | null;
                         /** Format: uuid */
                         delegated_by: string | null;
+                        automation_name: string | null;
                     };
                 };
             };
@@ -12081,6 +12088,7 @@ export interface operations {
                     add_scopes?: string[];
                     remove_scopes?: string[];
                     disabled?: boolean;
+                    automation_name?: string | null;
                 };
             };
         };
@@ -12106,6 +12114,7 @@ export interface operations {
                         auth_client_id: string | null;
                         /** Format: uuid */
                         delegated_by: string | null;
+                        automation_name: string | null;
                         sign_in_notice: string | null;
                     };
                 };
@@ -13497,7 +13506,7 @@ export type WorkspaceOperations = {
   'agents.list': {
     namespace: 'agents'
     method: 'list'
-    args: WithFilters<ArgsOf<MetaDocument.operations['agents.list']>, { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'disabled_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'auth_provider': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'auth_subject': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'auth_client_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'delegated_by': ['uuid', 'eq' | 'neq' | 'in' | 'is'] }>
+    args: WithFilters<ArgsOf<MetaDocument.operations['agents.list']>, { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'disabled_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'auth_provider': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'auth_subject': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'auth_client_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'delegated_by': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'automation_name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike'] }>
     result: ResultOf<MetaDocument.operations['agents.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['agents.list'], 200>>
     proposable: false
