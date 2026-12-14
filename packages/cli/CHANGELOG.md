@@ -1,5 +1,11 @@
 # @vibase/cli
 
+## 0.7.1
+
+### Patch Changes
+
+- 500e63b: Internal: the release version test no longer depends on pending changesets or a local `main` ref, so the tag build passes on a version commit.
+
 ## 0.7.0
 
 ### Minor Changes
