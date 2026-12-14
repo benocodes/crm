@@ -83,12 +83,11 @@ An agent starts with the permissions the owner gave it at creation (none if no s
 
 ## Status
 
-Vibase is still in alpha. We will make every effort to avoid breaking changes. It runs on Cloudflare D1, with one CRM database and one control database per organisation. The CLI, the REST and MCP interfaces, permissions and approvals, custom objects and fields, aggregation, owner-managed OAuth clients for browser apps, the TypeScript SDK, and the Gmail connection are available today. What is coming is under Roadmap below.
+Vibase is still in alpha. We will make every effort to avoid breaking changes. It runs on Cloudflare D1, with one CRM database and one control database per organisation. The CLI, the REST and MCP interfaces, permissions and approvals, custom objects and fields, aggregation, owner-managed OAuth clients for browser apps, the TypeScript SDK, the Gmail connection, and Google Calendar sync (the meetings on a connected account's primary calendar, read-only, with their attendees) are available today. What is coming is under Roadmap below.
 
 ## Roadmap
 
 - More channels: WhatsApp, iMessage and others.
-- Calendar sync. This is not available yet.
 
 ## Contributing
 
