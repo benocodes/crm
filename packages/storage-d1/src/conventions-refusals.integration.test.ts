@@ -129,16 +129,10 @@ const keyed: KeyedCase[] = [
     row: (v) => ({ connection_id: v, ...base, address: 'a@b.test', expires_at: AT }),
   },
   {
-    table: 'connection_sync_state',
+    table: 'connection_sync_streams',
     column: 'connection_id',
     valid: CONNECTION,
-    row: (v) => ({ connection_id: v, ...base }),
-  },
-  {
-    table: 'connection_sync_cursors',
-    column: 'connection_id',
-    valid: CONNECTION,
-    row: (v) => ({ connection_id: v, ...base, cursor: '1' }),
+    row: (v) => ({ connection_id: v, stream: 'mail', ...base, cursor: '1' }),
   },
   {
     table: 'messages',

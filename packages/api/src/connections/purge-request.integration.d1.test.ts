@@ -81,8 +81,7 @@ async function mailbox(rows: ('live' | 'disconnected')[], address = MAILBOX) {
       address,
       expires_at: '2027-01-01T00:00:00.000Z',
     })
-    await e.insert('connection_sync_state', { connection_id: row.id })
-    await e.insert('connection_sync_cursors', { connection_id: row.id, cursor: '1' })
+    await e.insert('connection_sync_streams', { connection_id: row.id, stream: 'mail', cursor: '1' })
     await e.credentials!.insert({
       id: uuidv7(),
       connectionId: row.id,
@@ -95,13 +94,7 @@ async function mailbox(rows: ('live' | 'disconnected')[], address = MAILBOX) {
   return { ids, account, address }
 }
 
-const TABLES = [
-  'connections',
-  'connection_watches',
-  'connection_sync_state',
-  'connection_sync_cursors',
-  'connection_purges',
-]
+const TABLES = ['connections', 'connection_watches', 'connection_sync_streams', 'connection_purges']
 const state = async () => ({
   tables: await Promise.all(TABLES.map(async (t) => [t, await e.rows(t)] as const)),
   events: await e.events(),
@@ -150,7 +143,7 @@ describe('the request unit (D20, D18)', () => {
     expect((await get(`/connection-purges/${res.body.id}`)).body).toEqual({ ...res.body, failure: null }) // [[CORE932]]: a read carries `failure`, the 202 answer does not
     const row = (await e.rows('connections'))[0]!
     expect([row.deleted_at, row.updated_at]).toEqual([AT, AT])
-    for (const table of ['connection_watches', 'connection_sync_state', 'connection_sync_cursors'])
+    for (const table of ['connection_watches', 'connection_sync_streams'])
       expect(await e.rows(table), table).toEqual([])
     const events = await e.events()
     expect(events.map((v) => [v.type, v.resource_id, v.actor_id])).toEqual([
@@ -181,7 +174,7 @@ describe('the request unit (D20, D18)', () => {
     expect(res.body).toEqual({ id: res.body.id, ...record(m.ids[0]!, m.account) })
     expect(await types()).toEqual(['connection_purge.created'])
     const after = await state()
-    expect(after.tables.slice(0, 4)).toEqual(before.tables.slice(0, 4))
+    expect(after.tables.slice(0, 3)).toEqual(before.tables.slice(0, 3))
     expect(after.credentials).toEqual(before.credentials)
   })
 

@@ -112,7 +112,13 @@ const worker = (over: Partial<D1WorkerEnv> & { CRON_TICK_BUDGET?: string } = {})
 const tick = (over: Parameters<typeof worker>[0] = {}) => worker(over).scheduled({ cron: RAIL_CRON })
 const calendarLines = () => lines.filter((l) => /calendar/i.test(l))
 const states = async () =>
-  (await w.d1.prepare('select connection_id, last_started_at, created_by from calendar_sync_state').all()).results
+  (
+    await w.d1
+      .prepare(
+        "select connection_id, last_started_at, created_by from connection_sync_streams where stream = 'calendar'",
+      )
+      .all()
+  ).results
 const count = async (sql: string) => ((await w.d1.prepare(sql).first()) as { n: number }).n
 const dispatched = () => created.map((c) => c.params.connection_id).sort()
 
@@ -286,6 +292,6 @@ describe('what stops being dispatched keeps its meetings (D19)', () => {
     expect(await count('select count(*) as n from calendar_events')).toBe(1)
     expect(await count('select count(*) as n from calendar_event_sources')).toBe(1)
     // Only a purge deletes the machinery row (986.5).
-    expect(await count('select count(*) as n from calendar_sync_state')).toBe(1)
+    expect(await count("select count(*) as n from connection_sync_streams where stream = 'calendar'")).toBe(1)
   })
 })

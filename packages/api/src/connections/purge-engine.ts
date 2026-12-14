@@ -70,7 +70,7 @@ export const PURGE_CALENDAR_CHUNK_SIZE = 10
 export const PURGE_OBJECT_KEYS = 25
 
 /** Where the engine stopped: the phase the next chunk would work in, or `rows_done` when no row is left to remove or detach. */
-export type PurgePhase = 'messages' | 'threads' | 'calendar_events' | 'calendar_sync_state' | 'rows_done'
+export type PurgePhase = 'messages' | 'threads' | 'calendar_events' | 'sync_streams' | 'rows_done'
 
 /** The engine will not run; nothing was written. */
 export class PurgeRefused extends Error {
@@ -882,11 +882,12 @@ function calendarChunk(env: InternalEnv, purgeId: string, candidates: readonly s
 }
 
 /**
- * [[CHN983]] D19: the calendar run's machinery rows of the mailbox's connections, once nothing captured is left. Machinery: no event, no tally.
+ * [[CHN983]] D19, [[CHN1013]] D10: the sync-stream rows still held for the mailbox's connections (every stream's), once nothing captured is left: a run that read the
+ * connection as live before the disconnect committed can recreate its row through the lease claim. Machinery: no event, no tally.
  */
-function calendarStateChunk(_env: InternalEnv, _purgeId: string, connectionIds: readonly string[]) {
+function syncStreamsChunk(_env: InternalEnv, _purgeId: string, connectionIds: readonly string[]) {
   return defineOperation<void>({
-    name: 'purge.calendar_sync_state',
+    name: 'purge.sync_streams',
     mutates: true,
     reads: () => ({}),
     build: (_found, qc) =>
@@ -894,8 +895,8 @@ function calendarStateChunk(_env: InternalEnv, _purgeId: string, connectionIds: 
         steps: [
           step(
             qc.db
-              .deleteFrom('calendar_sync_state')
-              .where(memberOf(qc, 'calendar_sync_state', 'connection_id', connectionIds)),
+              .deleteFrom('connection_sync_streams')
+              .where(memberOf(qc, 'connection_sync_streams', 'connection_id', connectionIds)),
           ),
         ],
         events: [],
@@ -941,11 +942,12 @@ function next(purgeId: string, size: number): PreparedOperation<{ phase: PurgePh
           .where('calendar_event_sources.connection_id', 'in', mailbox(qc, purgeId))
           .limit(size),
       ),
-      calendar_sync_state: readAll(
+      sync_streams: readAll(
         qc.db
-          .selectFrom('calendar_sync_state')
-          .select('calendar_sync_state.connection_id as id')
-          .where('calendar_sync_state.connection_id', 'in', mailbox(qc, purgeId))
+          .selectFrom('connection_sync_streams')
+          .select('connection_sync_streams.connection_id as id')
+          .distinct()
+          .where('connection_sync_streams.connection_id', 'in', mailbox(qc, purgeId))
           .limit(size),
       ),
     }),
@@ -963,8 +965,8 @@ function next(purgeId: string, size: number): PreparedOperation<{ phase: PurgePh
       if (threads.length > 0) return answer('threads', threads)
       const meetings = unique(idsOf(rowsOf(found, 'calendar_events'))).slice(0, PURGE_CALENDAR_CHUNK_SIZE)
       if (meetings.length > 0) return answer('calendar_events', meetings)
-      const polled = idsOf(rowsOf(found, 'calendar_sync_state'))
-      return polled.length > 0 ? answer('calendar_sync_state', polled) : answer('rows_done')
+      const held = idsOf(rowsOf(found, 'sync_streams'))
+      return held.length > 0 ? answer('sync_streams', held) : answer('rows_done')
     },
   })
 }
@@ -987,7 +989,7 @@ export async function runPurge(
       messages: messageChunk,
       threads: threadChunk,
       calendar_events: calendarChunk,
-      calendar_sync_state: calendarStateChunk,
+      sync_streams: syncStreamsChunk,
     }[phase]
     await execute(binding, identity, chunk(internalEnv(options), purgeId, ids))
   }

@@ -291,7 +291,7 @@ try {
   await poll('repeat sync settles', async () => {
     const s = (
       await rows(
-        'select lease_until,last_success_at,sync_requested_at from connection_sync_state where connection_id=?',
+        "select lease_until,last_success_at,sync_requested_at from connection_sync_streams where connection_id=? and stream='mail'",
         connection,
       )
     )[0]

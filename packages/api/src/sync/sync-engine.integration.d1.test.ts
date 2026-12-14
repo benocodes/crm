@@ -138,8 +138,9 @@ const run = (s: Setup, shim = makeWorkerdStepShim()) =>
   runGmailSyncWorkflow({ payload: { connection_id: s.id } }, shim.step, () => s.rt)
 const addHistory = (g: FakeGmail, id: string, added: string[]) =>
   g.history.push({ id, added: added.map((a) => ({ id: a, labels: ['INBOX'] })) })
-const stateRow = async () => (await e.rows('connection_sync_state'))[0]!
-const cursor = async () => (await e.rows('connection_sync_cursors'))[0]!
+const mailRows = async () => (await e.rows('connection_sync_streams')).filter((r) => r.stream === 'mail')
+const stateRow = async () => (await mailRows())[0]!
+const cursor = async () => (await mailRows())[0]!
 const eventsOf = async (type: string) => (await e.rows('events')).filter((r) => r.type === type)
 const connection = async () => (await e.rows('connections'))[0]!
 const raw = (sqlText: string, ...binds: unknown[]) =>
@@ -149,8 +150,7 @@ const raw = (sqlText: string, ...binds: unknown[]) =>
     .run()
 const calls = (g: FakeGmail, op: string) => g.calls.filter((c) => c.op === op)
 const snapshot = async () => ({
-  state: await e.rows('connection_sync_state'),
-  cursor: await e.rows('connection_sync_cursors'),
+  streams: await e.rows('connection_sync_streams'),
   events: (await e.rows('events')).length,
   messages: (await e.rows('messages')).length,
   conn: await e.rows('connections'),
@@ -206,51 +206,74 @@ describe('lease (D11)', () => {
   const lease = () => ({ binding: e.binding, organizationId: e.organizationId, clock: () => now })
   it('claims a free lease, refuses a held one with nothing written, takes an expired one over, and takes back its own', async () => {
     const s = await setup()
-    expect(await claimLease(lease(), s.id, 'run-a')).toBe(true)
+    expect(await claimLease(lease(), s.id, 'mail', e.userId, 'run-a')).toBe(true)
     expect(await stateRow()).toMatchObject({
       run_id: 'run-a',
       lease_until: new Date(now.getTime() + LEASE_MS).toISOString(),
     })
     const held = await stateRow()
     now = new Date(now.getTime() + 60_000)
-    expect(await claimLease(lease(), s.id, 'run-b')).toBe(false)
+    expect(await claimLease(lease(), s.id, 'mail', e.userId, 'run-b')).toBe(false)
     expect(await stateRow()).toEqual(held)
-    expect(await claimLease(lease(), s.id, 'run-a')).toBe(true) // its own, retried after its unit committed
+    expect(await claimLease(lease(), s.id, 'mail', e.userId, 'run-a')).toBe(true) // its own, retried after its unit committed
     expect(await stateRow()).toMatchObject({
       run_id: 'run-a',
       lease_until: new Date(now.getTime() + LEASE_MS).toISOString(),
     }) // and pushed it out again
     now = new Date(now.getTime() + LEASE_MS + 1)
-    expect(await claimLease(lease(), s.id, 'run-b')).toBe(true) // expired
+    expect(await claimLease(lease(), s.id, 'mail', e.userId, 'run-b')).toBe(true) // expired
     expect((await stateRow()).run_id).toBe('run-b')
   })
   it('a page extension by a run that lost its lease writes nothing; the holder extends', async () => {
     const s = await setup()
-    await claimLease(lease(), s.id, 'run-a')
+    await claimLease(lease(), s.id, 'mail', e.userId, 'run-a')
     now = new Date(now.getTime() + LEASE_MS + 1)
-    await claimLease(lease(), s.id, 'run-b')
+    await claimLease(lease(), s.id, 'mail', e.userId, 'run-b')
     const before = await stateRow()
     now = new Date(now.getTime() + 1000)
-    expect(await extendLease(lease(), s.id, 'run-a')).toBe(false)
+    expect(await extendLease(lease(), s.id, 'mail', 'run-a')).toBe(false)
     expect(await stateRow()).toEqual(before)
-    expect(await extendLease(lease(), s.id, 'run-b')).toBe(true)
+    expect(await extendLease(lease(), s.id, 'mail', 'run-b')).toBe(true)
     expect((await stateRow()).lease_until).toBe(new Date(now.getTime() + LEASE_MS).toISOString())
   })
   it('finish releases only the holder, and keeps the lease only when a later request wants another pass', async () => {
     const s = await setup()
-    await claimLease(lease(), s.id, 'run-a')
+    await claimLease(lease(), s.id, 'mail', e.userId, 'run-a')
     const start = now.toISOString()
-    expect(await finishPass(lease(), s.id, 'run-b', start, true)).toMatchObject({ again: false })
+    expect(await finishPass(lease(), s.id, 'mail', 'run-b', start, true)).toMatchObject({ again: false })
     expect((await stateRow()).run_id).toBe('run-a') // not b's to release
     expect((await stateRow()).last_success_at).toBeNull()
-    expect(await finishPass(lease(), s.id, 'run-a', start, true)).toMatchObject({ again: false, requested: false })
+    expect(await finishPass(lease(), s.id, 'mail', 'run-a', start, true)).toMatchObject({
+      again: false,
+      requested: false,
+    })
     expect(await stateRow()).toMatchObject({ run_id: null, lease_until: null })
     expect((await stateRow()).last_success_at).not.toBeNull()
+  })
+  it('a run claims and releases its own stream whatever the connection’s calendar row holds, and leaves that row byte for byte (CHN1013 D12c)', async () => {
+    const s = await setup({ messages: [mk('m1')] })
+    addHistory(s.gmail, '1001', ['m1'])
+    const T = new Date(now.getTime() + 60_000).toISOString()
+    await e.insert('connection_sync_streams', {
+      connection_id: s.id,
+      stream: 'calendar',
+      cursor: 's.1',
+      lease_until: T,
+      run_id: 'cal-run',
+      last_error_code: 'calendar_api_disabled',
+      last_error_at: now.toISOString(),
+      sync_requested_at: T,
+    })
+    const calendar = (await e.rows('connection_sync_streams')).find((r) => r.stream === 'calendar')
+    expect((await run(s)).end).toBe('complete')
+    expect(await stateRow()).toMatchObject({ run_id: null, lease_until: null })
+    expect((await e.rows('messages')).length).toBe(1)
+    expect((await e.rows('connection_sync_streams')).find((r) => r.stream === 'calendar')).toEqual(calendar)
   })
   it('a second run while the lease is held ends at claim with nothing written', async () => {
     const s = await setup({ messages: [mk('m1')] })
     addHistory(s.gmail, '1001', ['m1'])
-    await claimLease(lease(), s.id, 'someone-else')
+    await claimLease(lease(), s.id, 'mail', e.userId, 'someone-else')
     const before = await snapshot()
     const shim = makeWorkerdStepShim()
     expect(await run(s, shim)).toEqual({ end: 'held', passes: 0 })
@@ -261,7 +284,7 @@ describe('lease (D11)', () => {
   it('an expired lease is taken over by a run, which completes and releases it', async () => {
     const s = await setup({ messages: [mk('m1')] })
     addHistory(s.gmail, '1001', ['m1'])
-    await claimLease(lease(), s.id, 'dead-run')
+    await claimLease(lease(), s.id, 'mail', e.userId, 'dead-run')
     now = new Date(now.getTime() + LEASE_MS + 1)
     expect((await run(s)).end).toBe('complete')
     expect(await stateRow()).toMatchObject({ run_id: null, lease_until: null })
@@ -287,7 +310,7 @@ describe('lease (D11)', () => {
       beforeStep: async (name) => {
         if (name === 'p1-history-1')
           await raw(
-            "update connection_sync_state set run_id = 'thief', lease_until = ?",
+            "update connection_sync_streams set run_id = 'thief', lease_until = ?",
             new Date(now.getTime() + LEASE_MS).toISOString(),
           )
       },
@@ -349,7 +372,7 @@ describe('again (D11)', () => {
     makeWorkerdStepShim({
       beforeStep: async (name) => {
         for (const pass of [1, 2, 3])
-          if (name === stepName(pass)) await raw('update connection_sync_state set sync_requested_at = ?', at(pass))
+          if (name === stepName(pass)) await raw('update connection_sync_streams set sync_requested_at = ?', at(pass))
       },
     })
   it('a request later than the pass start gives one more pass; at most 3, then a new instance is created for what is still requested', async () => {
@@ -371,7 +394,7 @@ describe('again (D11)', () => {
       beforeStep: async (name) => {
         if (name === 'p1-finish') {
           await raw(
-            'update connection_sync_state set sync_requested_at = ?',
+            'update connection_sync_streams set sync_requested_at = ?',
             new Date(now.getTime() + 1000).toISOString(),
           )
           now = new Date(now.getTime() + 2000) // the pass ends after the request, so the next pass starts later than it
@@ -384,7 +407,10 @@ describe('again (D11)', () => {
   })
   it('a request earlier than the run start, or none at all, ends after one pass', async () => {
     const s = await setup()
-    await raw('update connection_sync_state set sync_requested_at = ?', new Date(now.getTime() - 60_000).toISOString())
+    await raw(
+      'update connection_sync_streams set sync_requested_at = ?',
+      new Date(now.getTime() - 60_000).toISOString(),
+    )
     expect(await run(s)).toEqual({ end: 'complete', passes: 1 })
   })
   it('empty state: no sync_requested_at ends after one pass', async () => {
@@ -686,8 +712,7 @@ describe('secrecy', () => {
       JSON.stringify(shim.returns),
       lines.join('\n'),
       String(failed),
-      JSON.stringify(await e.rows('connection_sync_state')),
-      JSON.stringify(await e.rows('connection_sync_cursors')),
+      JSON.stringify(await e.rows('connection_sync_streams')),
       JSON.stringify(await e.rows('events')),
       JSON.stringify(await controlCredentials(e)),
     ].join('\n')

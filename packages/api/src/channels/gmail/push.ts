@@ -11,6 +11,7 @@ import { defineOperation, execute, readSet, unit, uuidv7, type D1Binding, type S
 import type { GmailUse } from '../../connections/gmail-loader.js'
 import type { GoogleKeyCache } from '../../connections/google-keys.js'
 import { instanceId, markRequested, type GmailSyncInstances } from '../../sync/request.js'
+import { MAIL_STREAM } from '../../sync/streams.js'
 
 export const PUSH_PATH = '/inbound/gmail'
 /** Google's signing keys. A constant: tests inject it only through the composition's `fetch`, never a variable ([[CHN5]] D87). */
@@ -93,7 +94,7 @@ async function watched(binding: D1Binding, mailbox: string): Promise<Watched[]> 
         sql`select c.id as id, s.lease_until as lease_until, s.last_success_at as last_success_at, s.sync_requested_at as sync_requested_at
           from connection_watches w
           join connections c on c.id = w.connection_id
-          join connection_sync_state s on s.connection_id = c.id
+          join connection_sync_streams s on s.connection_id = c.id and s.stream = ${MAIL_STREAM}
           where w.address = ${mailbox} and c.deleted_at is null and c.status = 'active'
           order by c.id`.compile(qc.db),
       ),

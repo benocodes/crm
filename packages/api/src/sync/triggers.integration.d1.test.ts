@@ -68,7 +68,7 @@ const seed = (over: { lastSyncedAt?: string | null } = {}) => {
     lastSyncedAt: over.lastSyncedAt ?? null,
   })
 }
-const stateOf = async (id: string) => (await e.rows('connection_sync_state')).find((r) => r.connection_id === id)!
+const stateOf = async (id: string) => (await e.rows('connection_sync_streams')).find((r) => r.connection_id === id)!
 
 describe('requestSync (D11)', () => {
   it('writes sync_requested_at in its own unit, then creates one instance named for the connection', async () => {
@@ -152,6 +152,15 @@ describe('connections.sync (D43, D75)', () => {
     expect(created).toHaveLength(1)
     expect(created[0]!.params).toEqual({ connection_id: id })
     expect(created[0]!.id).toMatch(new RegExp(`^gmail-sync-${id}-[0-9a-f-]{36}$`))
+  })
+  it('requests the mail stream only: a calendar row of the connection is not touched (CHN1013 D12c)', async () => {
+    const id = await seed()
+    await e.insert('connection_sync_streams', { connection_id: id, stream: 'calendar', cursor: 's.1' })
+    const calendar = (await e.rows('connection_sync_streams')).find((r) => r.stream === 'calendar')
+    expect((await post(app(), id)).status).toBe(202)
+    const streams = await e.rows('connection_sync_streams')
+    expect(streams.find((r) => r.stream === 'mail')!.sync_requested_at).toBe(now.toISOString())
+    expect(streams.find((r) => r.stream === 'calendar')).toEqual(calendar)
   })
   it('an agent is refused: without the scope 403 insufficient_scope; holding it, 403 user_required; nothing is requested', async () => {
     const id = await seed()
@@ -269,7 +278,7 @@ describe('the connect flow requests a sync after its unit commits (D9, D55)', ()
   })
   it('a failed unit requests none and writes no request', async () => {
     await raw(
-      "create trigger boom_sync_state before insert on connection_sync_state begin select raise(abort, 'boom'); end",
+      "create trigger boom_sync_state before insert on connection_sync_streams begin select raise(abort, 'boom'); end",
     )
     try {
       const res = await connect(build(instances))
@@ -279,7 +288,7 @@ describe('the connect flow requests a sync after its unit commits (D9, D55)', ()
     }
     expect(created).toEqual([])
     expect(await e.rows('connections')).toEqual([])
-    expect(await e.rows('connection_sync_state')).toEqual([])
+    expect(await e.rows('connection_sync_streams')).toEqual([])
   })
   it('without a GMAIL_SYNC binding the connection is still committed, and a line says no sync was requested', async () => {
     const lines: string[] = []
@@ -304,7 +313,7 @@ describe('the cron: which connections get a request (D14, D75)', () => {
   const iso = (offsetMin: number) => new Date(now.getTime() + offsetMin * MIN).toISOString()
   const setState = (id: string, p: { success?: number | null; lease?: number | null; requested?: number | null }) =>
     raw(
-      'update connection_sync_state set last_success_at = ?, lease_until = ?, run_id = ?, sync_requested_at = ? where connection_id = ?',
+      'update connection_sync_streams set last_success_at = ?, lease_until = ?, run_id = ?, sync_requested_at = ? where connection_id = ?',
       p.success == null ? null : iso(p.success),
       p.lease == null ? null : iso(p.lease),
       p.lease == null ? null : 'some-run',

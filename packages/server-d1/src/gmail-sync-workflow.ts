@@ -2,6 +2,7 @@
 // stream is a mail run). It imports `cloudflare:workers`, so only the Worker bundle loads it; the orchestrators are `runGmailSyncWorkflow` and
 // `runCalendarSyncWorkflow` in `@vibase/api` (Node-safe, tested with the workerd step shim), reached through the composition.
 import { WorkflowEntrypoint } from 'cloudflare:workers'
+import { CALENDAR_STREAM } from '@vibase/api'
 import type {
   CalendarSyncSummary,
   GmailSyncParams,
@@ -18,7 +19,7 @@ export class GmailSyncWorkflow extends WorkflowEntrypoint<D1WorkerEnv, GmailSync
   ): Promise<GmailSyncSummary | CalendarSyncSummary> {
     const { workerFor } = await import('./instance.js')
     const worker = workerFor(this.env)
-    return event.payload.stream === 'calendar'
+    return event.payload.stream === CALENDAR_STREAM
       ? worker.runCalendarSyncWorkflow(event, step)
       : worker.runGmailSyncWorkflow(event, step)
   }

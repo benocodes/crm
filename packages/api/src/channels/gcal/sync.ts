@@ -1,10 +1,10 @@
 // [[CHN983]] D6, D12, D14, D15: what one Workflow step of the calendar run does: fetch a page of what changed, capture as much of it as the step's call
 // budget allows, and move the cursor when the page is done. A plain async function returning plain data; `workflow-run.ts` strings the steps together.
 //
-// The cursor (`calendar_sync_state`):
-//  - `sync_token`: Google's, from the last page of the last sync that finished.
+// The cursor (the calendar row of `connection_sync_streams`):
+//  - `cursor`: Google's, from the last page of the last sync that finished.
 //  - `page_token`: a sync stopped between pages, as JSON `{ page, time_min?, digest? }`. With `time_min` it is a full sync, which resumes with the same
-//    `time_min` and finishes under the settings `digest` it began with; without, an incremental one from `sync_token`.
+//    `time_min` and finishes under the settings `digest` it began with; without, an incremental one from the `cursor`.
 //  - `full_sync_at` and `settings_digest`: written when a full sync finishes.
 import type { GmailConfig } from '../../connections/config.js'
 import { GoogleRefreshError } from '../../connections/google.js'
@@ -175,7 +175,7 @@ export async function calendarSyncStep(
     }
     if (!(err instanceof CalendarApiError)) throw err
     if (err.failure === 'sync_expired' && !run.expiredBefore)
-      return (await storeCalendarCursor(deps, connectionId, runId, { sync_token: null, page_token: null }))
+      return (await storeCalendarCursor(deps, connectionId, runId, { cursor: null, page_token: null }))
         ? { outcome: 'expired' }
         : { outcome: 'lease_lost' }
     // [[CHN983]] D15: a throttle or Google's own failure is waited out as the mail run does; a refusal is not.
@@ -211,7 +211,7 @@ export async function calendarSyncStep(
           }),
         }
       : {
-          sync_token: page.nextSyncToken,
+          cursor: page.nextSyncToken,
           page_token: null,
           ...(request.kind === 'full'
             ? { full_sync_at: deps.clock().toISOString(), settings_digest: request.digest }

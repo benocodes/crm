@@ -180,8 +180,9 @@ const specs: ListSpec[] = [
         await e.update('connections', id(100 + i), { created_at: CT[i], updated_at: UT[i] })
         // `last_synced_at` is derived: the mailbox's cursor row, absent until a sync has run (null).
         if (D[i] !== null)
-          await e.insert('connection_sync_cursors', {
+          await e.insert('connection_sync_streams', {
             connection_id: id(100 + i),
+            stream: 'mail',
             cursor: String(i + 1),
             last_synced_at: D[i],
           })

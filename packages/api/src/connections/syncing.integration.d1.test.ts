@@ -94,8 +94,9 @@ async function withState(state: State, status = 'active'): Promise<string> {
   const id = await seedConnection(status)
   // One `now` for the row, so equal offsets give equal stamps.
   const now = Date.now()
-  await e.insert('connection_sync_state', {
+  await e.insert('connection_sync_streams', {
     connection_id: id,
+    stream: 'mail',
     ...Object.fromEntries(
       Object.entries(state).map(([k, offset]) => [k, new Date(now + (offset as number)).toISOString()]),
     ),
@@ -154,9 +155,9 @@ describe('the real writers drive it', () => {
     const base = Date.now() - 3000
     await markRequested(deps(base), id, at(-3000))
     expect(await syncingOf(id)).toBe(true)
-    expect(await claimLease(deps(base + 1000), id, 'run-1')).toBe(true)
+    expect(await claimLease(deps(base + 1000), id, 'mail', e.userId, 'run-1')).toBe(true)
     expect(await syncingOf(id)).toBe(true)
-    await finishPass(deps(base + 2000), id, 'run-1', new Date(base + 1000).toISOString(), true)
+    await finishPass(deps(base + 2000), id, 'mail', 'run-1', new Date(base + 1000).toISOString(), true)
     expect(await syncingOf(id)).toBe(false)
   })
 
@@ -173,17 +174,17 @@ describe('the real writers drive it', () => {
 
   it('claimLease alone turns it on; releaseLease with no pending request turns it off', async () => {
     const id = await connect()
-    expect(await claimLease(deps(Date.now()), id, 'run-1')).toBe(true)
+    expect(await claimLease(deps(Date.now()), id, 'mail', e.userId, 'run-1')).toBe(true)
     expect(await syncingOf(id)).toBe(true)
-    await releaseLease(deps(Date.now()), id, 'run-1')
+    await releaseLease(deps(Date.now()), id, 'mail', 'run-1')
     expect(await syncingOf(id)).toBe(false)
   })
 
   it('releaseLease leaves a pending request waiting', async () => {
     const id = await connect()
     await markRequested(deps(Date.now()), id, at(0))
-    await claimLease(deps(Date.now()), id, 'run-1')
-    await releaseLease(deps(Date.now()), id, 'run-1')
+    await claimLease(deps(Date.now()), id, 'mail', e.userId, 'run-1')
+    await releaseLease(deps(Date.now()), id, 'mail', 'run-1')
     expect(await syncingOf(id)).toBe(true)
   })
 })

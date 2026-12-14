@@ -20,6 +20,7 @@ import {
 } from '../channels/gmail/sync.js'
 import { userSubjectOperation } from '../connections/callback.js'
 import { claimLease, extendLease, finishPass, releaseLease, type LeaseDeps } from './lease.js'
+import { MAIL_STREAM } from './streams.js'
 import { instanceId, type GmailSyncInstances, type GmailSyncParams } from './request.js'
 
 export interface StepConfig {
@@ -115,7 +116,8 @@ async function claim(rt: GmailSyncRuntime, connectionId: string, runId: string):
     await markConnectionStatus(deps, connectionId, state.owner_id, 'suspended', 'owner_not_admitted')
     return { claimed: false, reason: 'suspended' }
   }
-  if (!(await claimLease(leaseOf(rt), connectionId, runId))) return { claimed: false, reason: 'held' }
+  if (!(await claimLease(leaseOf(rt), connectionId, MAIL_STREAM, state.owner_id, runId)))
+    return { claimed: false, reason: 'held' }
   return { claimed: true, owner_id: state.owner_id, needs_backfill: state.last_synced_at === null }
 }
 
@@ -153,7 +155,7 @@ export async function runGmailSyncWorkflow(
         async (): Promise<T | { outcome: 'lease_lost' }> => {
           const rt = await resolve()
           await rt.gate()
-          if (!(await extendLease(leaseOf(rt), connectionId, runId))) return { outcome: 'lease_lost' }
+          if (!(await extendLease(leaseOf(rt), connectionId, MAIL_STREAM, runId))) return { outcome: 'lease_lost' }
           return body(rt.pages)
         },
       )
@@ -214,7 +216,7 @@ export async function runGmailSyncWorkflow(
         await step.do('record-failure', SHORT_STEP, async () => {
           const rt = await resolve()
           await rt.gate()
-          await releaseLease(leaseOf(rt), connectionId, runId)
+          await releaseLease(leaseOf(rt), connectionId, MAIL_STREAM, runId)
           return { released: true }
         })
       }
@@ -224,7 +226,7 @@ export async function runGmailSyncWorkflow(
     const fin = await step.do(`p${pass}-finish`, SHORT_STEP, async () => {
       const rt = await resolve()
       await rt.gate()
-      return finishPass(leaseOf(rt), connectionId, runId, passStart, pass < MAX_PASSES)
+      return finishPass(leaseOf(rt), connectionId, MAIL_STREAM, runId, passStart, pass < MAX_PASSES)
     })
     if (fin.again) {
       passStart = fin.at

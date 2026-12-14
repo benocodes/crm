@@ -93,11 +93,11 @@ const post = async (a: ReturnType<typeof app>, o: { token?: string | null; heade
   const text = await res.text()
   return { status: res.status, body: text ? (JSON.parse(text) as any) : null }
 }
-const state = async () => (await e.rows('connection_sync_state')).find((r) => r.connection_id === connId)!
+const state = async () => (await e.rows('connection_sync_streams')).find((r) => r.connection_id === connId)!
 const snapshot = async () =>
   JSON.stringify({
-    state: await e.rows('connection_sync_state'),
-    cursors: await e.rows('connection_sync_cursors'),
+    state: await e.rows('connection_sync_streams'),
+    cursors: await e.rows('connection_sync_streams'),
     watches: await e.rows('connection_watches'),
     events: (await e.rows('events')).length,
   })
@@ -370,15 +370,19 @@ describe('push to sync (D88)', () => {
     expect(await snapshot()).toBe(before)
     expect(created).toEqual([])
   })
-  it('historyId is never used: a push below or above the cursor leaves connection_sync_cursors unchanged and still requests', async () => {
-    const cursorBefore = JSON.stringify(await e.rows('connection_sync_cursors'))
+  it('historyId is never used: a push below or above the cursor leaves the cursor unchanged and still requests', async () => {
+    const cursorOf = async () => {
+      const { cursor, page_token, last_synced_at } = await state()
+      return JSON.stringify({ cursor, page_token, last_synced_at })
+    }
+    const cursorBefore = await cursorOf()
     for (const historyId of ['1', '99999999']) {
       now = new Date(now.getTime() + 120 * SEC)
       const res = await post(app(), { body: pushBody({ historyId }) })
       expect(res.status).toBe(204)
       expect((await state()).sync_requested_at).toBe(now.toISOString())
     }
-    expect(JSON.stringify(await e.rows('connection_sync_cursors'))).toBe(cursorBefore)
+    expect(await cursorOf()).toBe(cursorBefore)
     expect(created).toHaveLength(2)
   })
 })
@@ -404,7 +408,11 @@ describe('no amplification (D88)', () => {
     const a = app()
     await post(a)
     now = new Date(now.getTime() + 5 * SEC)
-    await raw('update connection_sync_state set last_success_at = ? where connection_id = ?', now.toISOString(), connId)
+    await raw(
+      'update connection_sync_streams set last_success_at = ? where connection_id = ?',
+      now.toISOString(),
+      connId,
+    )
     now = new Date(now.getTime() + 5 * SEC)
     await post(a)
     expect(created).toHaveLength(2)
@@ -412,7 +420,7 @@ describe('no amplification (D88)', () => {
   it('with a lease held no instance is created, but sync_requested_at is advanced past the run start so its finish re-passes', async () => {
     const passStart = new Date(now.getTime() - 5 * SEC).toISOString()
     await raw(
-      'update connection_sync_state set lease_until = ?, run_id = ? where connection_id = ?',
+      'update connection_sync_streams set lease_until = ?, run_id = ? where connection_id = ?',
       new Date(now.getTime() + 60 * SEC).toISOString(),
       'run-1',
       connId,
@@ -424,29 +432,61 @@ describe('no amplification (D88)', () => {
     const done = await finishPass(
       { binding: e.binding, organizationId: e.organizationId, clock: () => new Date(now.getTime() + 10 * SEC) },
       connId,
+      'mail',
       'run-1',
       passStart,
       true,
     )
     expect(done.again).toBe(true)
   })
+  it('reads the mail stream’s row only: a calendar row that is leased, requested and just synced does not suppress, and one with the mail row held does not release (CHN1013 D12c)', async () => {
+    const calendar = {
+      connection_id: connId,
+      stream: 'calendar',
+      lease_until: new Date(now.getTime() + 60 * SEC).toISOString(),
+      run_id: 'cal-run',
+      last_success_at: now.toISOString(),
+      sync_requested_at: now.toISOString(),
+    }
+    await e.insert('connection_sync_streams', calendar)
+    const before = (await e.rows('connection_sync_streams')).find((r) => r.stream === 'calendar')
+    expect((await post(app())).status).toBe(204)
+    expect(created).toHaveLength(1) // mail's own row is free, so the push creates its instance
+    // The mail row is held now: no more instances, whatever the calendar row says.
+    await raw(
+      "update connection_sync_streams set lease_until = ?, run_id = 'mail-run' where stream = 'mail'",
+      new Date(now.getTime() + 60 * SEC).toISOString(),
+    )
+    await raw("update connection_sync_streams set lease_until = null, run_id = null where stream = 'calendar'")
+    now = new Date(now.getTime() + 5 * SEC)
+    expect((await post(app())).status).toBe(204)
+    expect(created).toHaveLength(1)
+    // The push wrote the request on mail's row only.
+    const streams = await e.rows('connection_sync_streams')
+    expect(streams.find((r) => r.stream === 'mail')!.sync_requested_at).toBe(now.toISOString())
+    expect(streams.find((r) => r.stream === 'calendar')).toEqual({
+      ...before,
+      lease_until: null,
+      run_id: null,
+    })
+  })
   it('a suppressed request whose instance never came is selected by the cron (dueConnections) once the lease is gone, from this exact row', async () => {
     // Synced a minute ago and not stale: only the recorded request can make it due.
     await raw(
-      'update connection_sync_state set last_success_at = ?, sync_requested_at = null where connection_id = ?',
+      'update connection_sync_streams set last_success_at = ?, sync_requested_at = null where connection_id = ?',
       new Date(now.getTime() - 60 * SEC).toISOString(),
       connId,
     )
     expect(await dueConnections({ binding: e.binding, organizationId: e.organizationId }, now)).toEqual([])
     await raw(
-      'update connection_sync_state set lease_until = ?, run_id = ? where connection_id = ?',
+      'update connection_sync_streams set lease_until = ?, run_id = ? where connection_id = ?',
       new Date(now.getTime() + 30 * SEC).toISOString(),
       'run-1',
       connId,
     )
     await post(app())
     expect(created).toEqual([])
-    await raw('update connection_sync_state set lease_until = null, run_id = null where connection_id = ?', connId)
+    await raw('update connection_sync_streams set lease_until = null, run_id = null where connection_id = ?', connId)
     expect(await dueConnections({ binding: e.binding, organizationId: e.organizationId }, now)).toEqual([connId])
   })
 })
@@ -454,7 +494,7 @@ describe('no amplification (D88)', () => {
 describe('failures after the mark (D88)', () => {
   it('an instance that cannot be created is 204 with the request kept, and the cron selects it', async () => {
     await raw(
-      'update connection_sync_state set last_success_at = ? where connection_id = ?',
+      'update connection_sync_streams set last_success_at = ? where connection_id = ?',
       new Date(now.getTime() - 60 * SEC).toISOString(),
       connId,
     )

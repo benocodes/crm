@@ -1,9 +1,10 @@
 // [[CHN986]] ([[CHN983]] D11, D15; 986.2, 986.3): the calendar stage of the one-minute tick. It only dispatches (invariant 11): for each due
-// connection it stamps `calendar_sync_state.last_started_at` in its own unit, so an instance that is still queued is not dispatched again, then
+// connection it stamps the calendar row's `last_started_at` (`connection_sync_streams`) in its own unit, so an instance that is still queued is not dispatched again, then
 // creates one instance of the sync Workflow. The run itself is `workflow-run.ts`'s. Machinery: no event (invariant 5).
 import { defineOperation, execute, readAll, step, unit, type StorageBinding } from '@vibase/storage'
 import { CALENDAR_EVENTS_READONLY } from '../../connections/google.js'
 import type { GmailSyncInstances } from '../../sync/request.js'
+import { CALENDAR_STREAM } from '../../sync/streams.js'
 import type { BudgetView } from '../../webhooks/budget.js'
 
 /** The least time between two starts of one connection's run ([[CHN983]] D11). */
@@ -56,16 +57,20 @@ export async function dueCalendarConnections(
       connections: readAll(
         qc.db
           .selectFrom('connections')
-          .leftJoin('calendar_sync_state', 'calendar_sync_state.connection_id', 'connections.id')
+          .leftJoin('connection_sync_streams', (join) =>
+            join
+              .onRef('connection_sync_streams.connection_id', '=', 'connections.id')
+              .on('connection_sync_streams.stream', '=', CALENDAR_STREAM),
+          )
           .select([
             'connections.id',
             'connections.owner_id',
             'connections.granted_scopes',
             'connections.connected_at',
-            'calendar_sync_state.lease_until',
-            'calendar_sync_state.last_started_at',
-            'calendar_sync_state.last_error_code',
-            'calendar_sync_state.last_error_at',
+            'connection_sync_streams.lease_until',
+            'connection_sync_streams.last_started_at',
+            'connection_sync_streams.last_error_code',
+            'connection_sync_streams.last_error_at',
           ])
           .where('connections.provider', '=', 'google')
           .where('connections.status', '=', 'active')
@@ -113,14 +118,15 @@ async function markStarted(d: CalendarDispatchDeps, connection: DueCalendarConne
         steps: [
           step(
             qc.db
-              .insertInto('calendar_sync_state')
+              .insertInto('connection_sync_streams')
               .values({
                 connection_id: connection.id,
+                stream: CALENDAR_STREAM,
                 created_by: connection.ownerId,
                 created_at: at,
                 last_started_at: at,
               })
-              .onConflict((oc) => oc.column('connection_id').doUpdateSet({ last_started_at: at })),
+              .onConflict((oc) => oc.columns(['connection_id', 'stream']).doUpdateSet({ last_started_at: at })),
           ),
         ],
         events: [],
@@ -143,7 +149,7 @@ export async function dispatchCalendarSyncs(d: CalendarDispatchDeps): Promise<{ 
       await markStarted(d, connection)
       await d.instances.create({
         id: calendarInstanceId(connection.id, d.newId()),
-        params: { connection_id: connection.id, stream: 'calendar' },
+        params: { connection_id: connection.id, stream: CALENDAR_STREAM },
       })
       out.started.push(connection.id)
     } catch (err) {

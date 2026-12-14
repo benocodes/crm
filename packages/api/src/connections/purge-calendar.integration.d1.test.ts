@@ -321,20 +321,34 @@ describe('the commit guards of the calendar chunk', () => {
 })
 
 // [[CHN986]] ([[CHN983]] D19): the calendar run's machinery row goes with the mailbox; it is not a resource, so no event names it.
-describe('a purge removes the calendar sync state of its connections (CHN983 D19)', () => {
-  const state = (connection_id: string) =>
-    e.insert('calendar_sync_state', {
+describe('a purge removes the sync streams of its connections (CHN983 D19, CHN1013 D10)', () => {
+  const state = (connection_id: string, stream = 'calendar') =>
+    e.insert('connection_sync_streams', {
       connection_id,
-      sync_token: `token-${connection_id}`,
+      stream,
+      cursor: `token-${connection_id}`,
       created_by: e.userId,
       created_at: SEEDED_AT,
     })
   const states = async () =>
-    (await all(e, 'select connection_id from calendar_sync_state order by connection_id')).map((r) => r.connection_id)
+    (await all(e, 'select connection_id from connection_sync_streams order by connection_id')).map(
+      (r) => r.connection_id,
+    )
 
   it('deletes the rows of both rows of the mailbox and leaves another account’s', async () => {
     await world()
     for (const c of [CONN1, CONN2, OTHER]) await state(c)
+    const purgeId = await queued()
+
+    expect(await kit.run(purgeId)).toEqual({ phase: 'rows_done' })
+
+    expect(await states()).toEqual([OTHER])
+  })
+
+  it('deletes the row of every stream, a row a racing run recreated after the disconnect included, and leaves another account’s', async () => {
+    await world()
+    for (const stream of ['mail', 'calendar', 'contacts']) await state(CONN1, stream)
+    await state(OTHER, 'mail')
     const purgeId = await queued()
 
     expect(await kit.run(purgeId)).toEqual({ phase: 'rows_done' })

@@ -678,9 +678,11 @@ describe('the client change (D10, P6)', () => {
   async function expectReauth(id: string) {
     expect(await statusOf(id)).toBe('reauth_required')
     expect(await updatedEvents(id)).toHaveLength(1)
-    expect(await k.sql(`select last_error_code from connection_sync_state where connection_id = '${id}'`)).toEqual([
-      { last_error_code: 'invalid_grant' },
-    ])
+    expect(
+      await k.sql(
+        `select last_error_code from connection_sync_streams where stream = 'mail' and connection_id = '${id}'`,
+      ),
+    ).toEqual([{ last_error_code: 'invalid_grant' }])
   }
 
   it('on a send', async () => {

@@ -99,7 +99,11 @@ const start = (o: RunOptions = {}) => {
 }
 const run = (o: RunOptions = {}) => start(o).done
 
-const state = async () => (await e.rows('calendar_sync_state'))[0]
+const streamRows = async (stream: string) =>
+  (await e.rows('connection_sync_streams')).filter((r) => r.stream === stream)
+const calendarRows = () => streamRows('calendar')
+const mailRows = () => streamRows('mail')
+const state = async () => (await calendarRows())[0]
 const captured = async () => (await e.rows('calendar_event_sources')).map((s) => s.external_id as string).sort()
 const eventOf = async (externalId: string) => {
   const source = (await e.rows('calendar_event_sources')).find((s) => s.external_id === externalId)
@@ -109,7 +113,9 @@ const created = async () => (await e.rows('events')).filter((x) => x.type === 'c
 const set = async (patch: Record<string, unknown>) => {
   const names = Object.keys(patch)
   await e
-    .d1!.prepare(`update calendar_sync_state set ${names.map((n) => `${n} = ?`).join(', ')} where connection_id = ?`)
+    .d1!.prepare(
+      `update connection_sync_streams set ${names.map((n) => `${n} = ?`).join(', ')} where connection_id = ? and stream = 'calendar'`,
+    )
     .bind(...Object.values(patch), id)
     .run()
 }
@@ -135,9 +141,25 @@ const isIncremental = (q: Record<string, string>) =>
   q.syncToken !== undefined && q.timeMin === undefined && q.timeMax === undefined
 
 describe('the lease and the cursor (D14)', () => {
+  it('claims, runs and releases its own stream whatever the connection’s mail row holds: leased, failed and requested leaves it byte for byte (CHN1013 D12c)', async () => {
+    calendar.put(timed)
+    const T = new Date(NOW.getTime() + 60_000).toISOString()
+    await e
+      .d1!.prepare(
+        "update connection_sync_streams set lease_until = ?, run_id = 'mail-run', last_error_code = 'invalid_grant', last_error_at = ?, sync_requested_at = ? where stream = 'mail'",
+      )
+      .bind(T, NOW.toISOString(), T)
+      .run()
+    const mail = await mailRows()
+    expect(await run()).toMatchObject({ end: 'complete', taken: 1 })
+    expect(await captured()).toEqual(ids([timed]))
+    expect(await state()).toMatchObject({ run_id: null, lease_until: null, last_success_at: NOW.toISOString() })
+    expect(await mailRows()).toEqual(mail)
+  })
+
   it('a first run creates the state row, does a full sync and releases the lease', async () => {
     calendar.put(timed, occurrence1)
-    expect(await e.rows('calendar_sync_state')).toEqual([])
+    expect(await calendarRows()).toEqual([])
 
     expect(await run()).toEqual({ end: 'complete', pages: 1, taken: 2, updated: 0, unchanged: 0, failed: 0 })
 
@@ -145,7 +167,7 @@ describe('the lease and the cursor (D14)', () => {
     expect(await captured()).toEqual(ids([timed, occurrence1]))
     expect(await state()).toMatchObject({
       connection_id: id,
-      sync_token: 's.1.2',
+      cursor: 's.1.2',
       page_token: null,
       full_sync_at: NOW.toISOString(),
       settings_digest: expect.any(String),
@@ -175,7 +197,7 @@ describe('the lease and the cursor (D14)', () => {
       maxResults: '250',
     })
     expect(await state()).toMatchObject({
-      sync_token: 's.1.2',
+      cursor: 's.1.2',
       full_sync_at: NOW.toISOString(),
       last_started_at: now.toISOString(),
       last_success_at: now.toISOString(),
@@ -221,7 +243,7 @@ describe('the lease and the cursor (D14)', () => {
     expect(shim.names.filter((n) => n === name)).toHaveLength(2)
     expect(await captured()).toEqual(ids([timed, occurrence1]))
     expect(await created()).toHaveLength(2)
-    expect(await state()).toMatchObject({ run_id: null, sync_token: 's.1.2' })
+    expect(await state()).toMatchObject({ run_id: null, cursor: 's.1.2' })
   })
 
   it('a step whose lease was taken writes nothing and asks Google nothing', async () => {
@@ -240,7 +262,7 @@ describe('the lease and the cursor (D14)', () => {
     expect(await state()).toMatchObject({
       run_id: 'other',
       lease_until: taken,
-      sync_token: null,
+      cursor: null,
       last_success_at: null,
     })
   })
@@ -254,7 +276,7 @@ describe('the lease and the cursor (D14)', () => {
       return res
     }
     expect(await run({ fetch: taken })).toMatchObject({ end: 'lease_lost' })
-    expect(await state()).toMatchObject({ run_id: 'other', sync_token: null, page_token: null })
+    expect(await state()).toMatchObject({ run_id: 'other', cursor: null, page_token: null })
   })
 
   it('stops after 10 pages at a page boundary, and the next run resumes there and ends with the sync token', async () => {
@@ -265,7 +287,7 @@ describe('the lease and the cursor (D14)', () => {
 
     expect(await captured()).toEqual(ids(meetings(10)))
     expect(await state()).toMatchObject({
-      sync_token: null,
+      cursor: null,
       page_token: expect.any(String),
       full_sync_at: null,
       settings_digest: null,
@@ -282,7 +304,7 @@ describe('the lease and the cursor (D14)', () => {
       { ...FULL, pageToken: 'p.11.12' },
     ])
     expect(await captured()).toEqual(ids(meetings(12)))
-    expect(await state()).toMatchObject({ sync_token: 's.1.12', page_token: null, full_sync_at: now.toISOString() })
+    expect(await state()).toMatchObject({ cursor: 's.1.12', page_token: null, full_sync_at: now.toISOString() })
   })
 
   it('resumes a capped incremental sync with its sync token and page token', async () => {
@@ -291,12 +313,12 @@ describe('the lease and the cursor (D14)', () => {
     calendar.put(...meetings(11))
     later(MINUTE)
     expect(await run()).toMatchObject({ end: 'capped', pages: 10 })
-    expect(await state()).toMatchObject({ sync_token: 's.1.0', page_token: expect.any(String) })
+    expect(await state()).toMatchObject({ cursor: 's.1.0', page_token: expect.any(String) })
     later(MINUTE)
     expect(await run()).toMatchObject({ end: 'complete', pages: 1, taken: 1 })
     expect(calendar.requests.at(-1)).toMatchObject({ syncToken: 's.1.0', pageToken: 'p.10.11' })
     expect(calendar.requests.at(-1)).not.toHaveProperty('timeMin')
-    expect(await state()).toMatchObject({ sync_token: 's.1.11', page_token: null })
+    expect(await state()).toMatchObject({ cursor: 's.1.11', page_token: null })
   })
 
   it('ends at a page boundary once it has taken its share of steps, whatever pages are left', async () => {
@@ -345,7 +367,7 @@ describe('the lease and the cursor (D14)', () => {
     })
     await expect(done).rejects.toThrow('killed')
     expect(await captured()).toEqual(ids(meetings(2)))
-    expect(await state()).toMatchObject({ sync_token: null, page_token: null, full_sync_at: null })
+    expect(await state()).toMatchObject({ cursor: null, page_token: null, full_sync_at: null })
 
     later(6 * MINUTE)
     expect(await run()).toMatchObject({ end: 'complete', taken: 3, unchanged: 2 })
@@ -369,7 +391,7 @@ describe('the lease and the cursor (D14)', () => {
     }
     expect(await run({ perStep: 1 })).toMatchObject({ end: 'failed', code: 'calendar_page_changed' })
     expect(await state()).toMatchObject({
-      sync_token: null,
+      cursor: null,
       page_token: null,
       run_id: null,
       last_error_code: 'calendar_page_changed',
@@ -392,7 +414,7 @@ describe('the lease and the cursor (D14)', () => {
   it('writes nothing at all while the database is behind', async () => {
     behind = true
     await expect(run()).rejects.toThrow('migrations_pending')
-    expect(await e.rows('calendar_sync_state')).toEqual([])
+    expect(await calendarRows()).toEqual([])
   })
 
   it.each([
@@ -402,16 +424,16 @@ describe('the lease and the cursor (D14)', () => {
   ])('does not run for a connection that is %s: no row, no request', async (_name, patch) => {
     await e.update('connections', id, patch)
     expect(await run()).toMatchObject({ end: 'inactive', pages: 0 })
-    expect(await e.rows('calendar_sync_state')).toEqual([])
+    expect(await calendarRows()).toEqual([])
     expect(calendar.requests).toEqual([])
   })
 
   it('suspends the connection of an owner who is no longer admitted, and leaves mail’s sync state alone', async () => {
     roles.set('user_engine_1', null)
-    const mail = await e.rows('connection_sync_state')
+    const mail = await mailRows()
     expect(await run()).toMatchObject({ end: 'suspended' })
     expect((await e.rows('connections'))[0]).toMatchObject({ status: 'suspended' })
-    expect(await e.rows('connection_sync_state')).toEqual(mail)
+    expect(await mailRows()).toEqual(mail)
     expect(calendar.requests).toEqual([])
   })
 
@@ -427,7 +449,7 @@ describe('the lease and the cursor (D14)', () => {
 
 describe('when a full sync runs (D6, D12)', () => {
   const triggers: Array<[string, () => Promise<void> | void]> = [
-    ['no sync token', async () => set({ sync_token: null })],
+    ['no sync token', async () => set({ cursor: null })],
     ['24 hours since the last full sync', () => later(DAY)],
     ['capture_private_events changed', () => e.update('connections', id, { capture_private_events: true })],
     ['capture_internal_events changed', () => e.update('connections', id, { capture_internal_events: true })],
@@ -447,7 +469,7 @@ describe('when a full sync runs (D6, D12)', () => {
     expect(calendar.requests).toHaveLength(2)
     expect(isFull(calendar.requests[1]!)).toBe(true)
     expect(Date.parse(calendar.requests[1]!.timeMin!)).toBe(now.getTime() - 30 * DAY)
-    expect(await state()).toMatchObject({ full_sync_at: now.toISOString(), sync_token: 's.1.1' })
+    expect(await state()).toMatchObject({ full_sync_at: now.toISOString(), cursor: 's.1.1' })
     // The new full sync is the settled state: the next run is incremental again.
     later(MINUTE)
     await run()
@@ -483,7 +505,7 @@ describe('when a full sync runs (D6, D12)', () => {
     expect(isIncremental(calendar.requests[1]!)).toBe(true)
     expect(isFull(calendar.requests[2]!)).toBe(true)
     expect(await captured()).toEqual(ids([timed, occurrence1]))
-    expect(await state()).toMatchObject({ sync_token: 's.2.2', full_sync_at: now.toISOString(), last_error_code: null })
+    expect(await state()).toMatchObject({ cursor: 's.2.2', full_sync_at: now.toISOString(), last_error_code: null })
   })
 
   it('410 again right after: records a code and ends, with no third request', async () => {
@@ -492,7 +514,7 @@ describe('when a full sync runs (D6, D12)', () => {
     calendar.fail('sync_expired', 2)
     expect(await run()).toMatchObject({ end: 'failed', code: 'calendar_sync_expired' })
     expect(calendar.requests).toHaveLength(3)
-    expect(await state()).toMatchObject({ sync_token: null, last_error_code: 'calendar_sync_expired', run_id: null })
+    expect(await state()).toMatchObject({ cursor: null, last_error_code: 'calendar_sync_expired', run_id: null })
   })
 
   it('a setting turned on captures what it refused; turned off it removes nothing', async () => {
@@ -575,7 +597,7 @@ describe('what a page admits in the run (D6, D10, D12)', () => {
     }
     expect(await run({ binding: flaky })).toMatchObject({ end: 'complete', taken: 1, failed: 1 })
     expect(await captured()).toEqual([occurrence1.id])
-    expect(await state()).toMatchObject({ sync_token: 's.1.2', page_token: null })
+    expect(await state()).toMatchObject({ cursor: 's.1.2', page_token: null })
 
     later(DAY)
     expect(await run()).toMatchObject({ taken: 1, unchanged: 1 })
@@ -659,7 +681,7 @@ describe('failures (D15)', () => {
     await run()
     later(MINUTE)
     const synced = await state()
-    const mail = { state: await e.rows('connection_sync_state'), cursors: await e.rows('connection_sync_cursors') }
+    const mail = await mailRows()
     const updates = async () => (await e.rows('events')).filter((x) => x.type === 'connection.updated').length
     const updatedBefore = await updates()
     arrange()
@@ -673,14 +695,12 @@ describe('failures (D15)', () => {
       last_error_at: now.toISOString(),
       lease_until: null,
       run_id: null,
-      sync_token: synced!.sync_token,
+      cursor: synced!.cursor,
       last_success_at: synced!.last_success_at,
     })
     expect((await e.rows('connections'))[0]).toMatchObject({ status: end === 'reauth' ? 'reauth_required' : 'active' })
     expect(await updates()).toBe(updatedBefore + (end === 'reauth' ? 1 : 0))
-    expect({ state: await e.rows('connection_sync_state'), cursors: await e.rows('connection_sync_cursors') }).toEqual(
-      mail,
-    )
+    expect(await mailRows()).toEqual(mail)
     expect(shim.sleeps.map((s) => s.duration)).toEqual(sleeps)
     const said = JSON.stringify([await state(), summary, shim.returns, lines])
     for (const text of [...Object.values(GOOGLE_TEXT), 'Token has been expired or revoked'])

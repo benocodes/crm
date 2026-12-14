@@ -236,7 +236,7 @@ it('a failed capture start retains its mark and never downgrades confirmed deliv
     },
   }
   expect((await gmailTransport(d).dispatch(await call())).kind).toBe('sent')
-  expect((await k.rows('connection_sync_state'))[0]!.sync_requested_at).toBe(k.now().toISOString())
+  expect((await k.rows('connection_sync_streams'))[0]!.sync_requested_at).toBe(k.now().toISOString())
   expect(posts).toBe(1)
 })
 it('missing body and revoked connection fail before any POST, missing credential is reauth_required', async () => {

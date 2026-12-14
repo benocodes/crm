@@ -53,6 +53,7 @@ describe('migrations manifest (D5)', () => {
       '0006_job_back_off.sql',
       '0007_calendar_events.sql',
       '0008_calendar_capture.sql',
+      '0009_connection_sync_streams.sql',
     ])
   })
   it('catches one edited byte', () => {
