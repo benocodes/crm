@@ -8,7 +8,7 @@
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/benocodes/deploy-vibase-to-cloudflare)
 
-Deploy an instance into your own Cloudflare account. Creates two D1 databases and an R2 bucket and deploys the Worker. When it finishes, open `https://<your-worker>.<your-subdomain>.workers.dev/app/setup` to claim your instance. To install from the command line, see [Quickstart](#quickstart).
+Deploy an instance into your own Cloudflare account. Creates two D1 databases and an R2 bucket and deploys the Worker. When it finishes, open `https://<your-worker>.<your-subdomain>.workers.dev/app/setup` to claim your instance. To install from the command line, see [Quickstart](https://github.com/benocodes/crm#quickstart).
 
 ## What's a headless CRM?
 
