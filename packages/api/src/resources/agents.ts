@@ -1,11 +1,20 @@
 import { sql } from 'kysely'
 import { z } from 'zod'
-import { UnitDriftError, codecs, defineOperation, readMaybe, step, unit, type PreparedOperation } from '@vibase/storage'
+import {
+  UnitDriftError,
+  codecs,
+  defineOperation,
+  readMaybe,
+  step,
+  unit,
+  type PreparedOperation,
+  type QueryContext,
+} from '@vibase/storage'
 import { SCOPE_POLICY, isAgentGrantable, isCustomScope, type ScopePolicy } from '../auth/roles.js'
 import { ApiError } from '../errors.js'
 import { eventStatement } from '../outbox.js'
 import { columnsOf, receipt, resultStep, toRecord, updateOperation } from '../storage/crud.js'
-import { definePreparedResource, type PreparedEnv } from '../storage/definition.js'
+import { definePreparedResource, type Conflict, type PreparedEnv } from '../storage/definition.js'
 import { withColumnSorts } from '../storage/sorts.js'
 import { withColumnFilters } from '../storage/column-filters.js'
 import { prepareCreate, prepareUpdate } from '../storage/prepare.js'
@@ -26,6 +35,8 @@ export const agentRecord = z.object({
   auth_client_id: z.string().nullable(),
   /** A delegated agent: the human who consented. */
   delegated_by: z.uuid().nullable(),
+  /** [[DX1015]] D3: the automation this agent belongs to (its file's base name); null for every other agent. At most one agent holds a name. */
+  automation_name: z.string().nullable(),
 })
 export type AgentRecord = z.infer<typeof agentRecord>
 
@@ -73,6 +84,35 @@ export function normalizeAgentScopes(
   return [...new Set(scopes)].sort()
 }
 
+/** [[DX1015]] D3 ([[DX992]] D4): the automation-name rule, written once; the D1 CHECK of migration 0010 says the same in GLOB, and the deploy engine imports this. */
+export const AUTOMATION_NAME_PATTERN = /^[a-z][a-z0-9-]{0,39}$/
+const automationName = z
+  .string()
+  .regex(
+    AUTOMATION_NAME_PATTERN,
+    'a lower-case name: letters, digits and dashes, starting with a letter, at most 40 characters',
+  )
+
+/** The conflict read of a name another agent holds (`409 automation_name_exists`, naming the holder), made in the plan before any write; the unique index is the backstop. */
+function automationNameConflict(qc: QueryContext, name: unknown, selfId: string | null): readonly Conflict[] {
+  if (typeof name !== 'string') return []
+  let q = qc.db.selectFrom('agents').select('agents.id').where('agents.automation_name', '=', name)
+  if (selfId) q = q.where('agents.id', '!=', selfId)
+  return [
+    {
+      read: readMaybe(q.limit(1)),
+      refuse: (row) => {
+        if (row)
+          throw new ApiError(
+            409,
+            'automation_name_exists',
+            `the automation name "${name}" is already held by agent ${String(row.id)}`,
+          )
+      },
+    },
+  ]
+}
+
 const name = z.string().trim().min(1).max(200)
 const scopesField = z.array(z.string()).max(100)
 
@@ -93,11 +133,11 @@ export const agents = withColumnFilters(
       operations: ['list', 'get', 'create', 'update'],
       descriptions: {
         update:
-          'Change an agent: its name, scopes (the whole list, or add_scopes and remove_scopes) or disabled flag. 409 form_principal for the agent of a form (live or deleted): that agent is managed by its form, so rename, disable or delete the form instead. A connector (an agent a person signed in through an OAuth client) can be narrowed only within what the person approved at sign-in: 409 scope_not_consented for a scope outside it, and a later sign-in with a different list replaces the change; for a limit no sign-in can change, use an agent account. When the call adds a scope to an agent account, sign_in_notice says it reaches the agent when it signs in again with vibase login; for a connector it says so for any change of its list; it is null for an API-key agent, which applies at once, and when nothing changed. Example: vibase agents update <id> --disabled true',
+          'Change an agent: its name, scopes (the whole list, or add_scopes and remove_scopes) or disabled flag. 409 form_principal for the agent of a form (live or deleted): that agent is managed by its form, so rename, disable or delete the form instead. A connector (an agent a person signed in through an OAuth client) can be narrowed only within what the person approved at sign-in: 409 scope_not_consented for a scope outside it, and a later sign-in with a different list replaces the change; for a limit no sign-in can change, use an agent account. When the call adds a scope to an agent account, sign_in_notice says it reaches the agent when it signs in again with vibase login; for a connector it says so for any change of its list; it is null for an API-key agent, which applies at once, and when nothing changed. automation_name marks the agent as the one of an automation deployed from the file of that name (null clears it); 409 automation_name_exists when another agent holds the name. Example: vibase agents update <id> --disabled true',
       },
       record: agentRecord,
       updateRecord: agentUpdateRecord,
-      create: z.strictObject({ name, scopes: scopesField.default([]) }),
+      create: z.strictObject({ name, scopes: scopesField.default([]), automation_name: automationName.optional() }),
       update: z
         .strictObject({
           name,
@@ -105,8 +145,10 @@ export const agents = withColumnFilters(
           add_scopes: scopesField,
           remove_scopes: scopesField,
           disabled: z.boolean(),
+          automation_name: automationName.nullable(),
         })
         .partial(),
+      conflicts: ({ qc, id, values }) => automationNameConflict(qc, values.automation_name, id),
       // The hook has no environment: it sorts and de-duplicates, and takes a custom object's scope on its grammar. `agents.create` and `agents.update` (the overrides) have already checked every scope against the registry's declared ones.
       prepare: ({ values }) =>
         Array.isArray(values.scopes)
@@ -241,9 +283,13 @@ export function createAgentOperation(env: PreparedEnv, input: unknown): Prepared
   return defineOperation<AgentRecord>({
     name: 'agents.create',
     mutates: true,
-    reads: () => ({}),
-    build: (_found, qc) =>
-      unit({
+    reads: (qc) => {
+      const [conflict] = automationNameConflict(qc, values.automation_name, null)
+      return conflict ? { conflict: conflict.read } : ({} as Record<string, never>)
+    },
+    build: (found, qc) => {
+      automationNameConflict(qc, values.automation_name, null)[0]?.refuse(found.maybe('conflict'))
+      return unit({
         steps: [
           step(qc.db.insertInto('principals').values({ id, kind: 'agent', created_at: at }), 'first-mutation'),
           step(
@@ -255,6 +301,7 @@ export function createAgentOperation(env: PreparedEnv, input: unknown): Prepared
               scopes,
               disabled_at: null,
               created_by: env.actor.id,
+              automation_name: (values.automation_name as string | undefined) ?? null,
             }),
           ),
           step(
@@ -277,6 +324,7 @@ export function createAgentOperation(env: PreparedEnv, input: unknown): Prepared
           if (rows.length === 0) throw new UnitDriftError('agents.create')
           return toRecord(agents, rows[0]!)
         },
-      }),
+      })
+    },
   })
 }

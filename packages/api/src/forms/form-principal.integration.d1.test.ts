@@ -129,6 +129,7 @@ describe('1. agents.update refuses a form principal (matrix: body shape x form s
         'created_at',
         'created_by',
         'delegated_by',
+        'automation_name',
         'disabled_at',
         'id',
         'name',

@@ -90,3 +90,8 @@ export function describeEvents(
   }
   return out
 }
+
+/** [[DX1016]]: the `<resource_type>.<action>` names of the catalog, the keys of the `api` document's `webhooks` map: one source for both. */
+export function eventTypeNames(registry: Registry): string[] {
+  return [...describeEvents(registry).keys()]
+}

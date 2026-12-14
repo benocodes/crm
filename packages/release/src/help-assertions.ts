@@ -11,12 +11,12 @@ export const SERVER_HELP_NEEDLES: ReadonlyArray<{ name: string; pattern: RegExp 
     pattern: /vibase-server init --worker <name> \[--env <name>\] \[--schema <path>\][^\n]*\[--dry-run\] \[--yes\]/,
   },
   {
-    name: 'upgrade [--dry-run] [--yes] (no --rollback)',
-    pattern: /vibase-server upgrade \[--dry-run\] \[--yes\](?! \[--rollback\])/,
+    name: 'upgrade [--dry-run] [--yes] [--prune] (no --rollback)',
+    pattern: /vibase-server upgrade \[--dry-run\] \[--yes\] \[--prune\](?! \[--rollback\])/,
   },
   {
-    name: 'redeploy [--dry-run] [--yes] [--schema <path>]',
-    pattern: /vibase-server redeploy \[--dry-run\] \[--yes\] \[--schema <path>\]/,
+    name: 'redeploy [--dry-run] [--yes] [--schema <path>] [--prune]',
+    pattern: /vibase-server redeploy \[--dry-run\] \[--yes\] \[--schema <path>\] \[--prune\]/,
   },
   {
     name: 'setup [--api-host <host> | --workers-dev] ... [--dry-run] [--yes]',
@@ -39,8 +39,8 @@ export const SERVER_HELP_NEEDLES: ReadonlyArray<{ name: string; pattern: RegExp 
     pattern: /vibase-server button-install \[--config <path>\] \[--dry-run\]/,
   },
   {
-    name: 'automations deploy [<name>...] [--adopt <agent-id>] [--dry-run] [--yes]',
-    pattern: /vibase-server automations deploy \[<name>\.\.\.\] \[--adopt <agent-id>\] \[--dry-run\] \[--yes\]/,
+    name: 'automations deploy [<name>...] [--prune] [--dry-run] [--yes]',
+    pattern: /vibase-server automations deploy \[<name>\.\.\.\] \[--prune\] \[--dry-run\] \[--yes\]/,
   },
   {
     name: 'automations remove <name> [--dry-run] [--yes]',

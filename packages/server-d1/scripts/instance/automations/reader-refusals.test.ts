@@ -60,7 +60,7 @@ describe.each(['--yes', '--dry-run'])('an unreadable automation file, with %s', 
     expect(w.err()).toContain('automations/bad.ts')
     for (const re of says) expect(w.err()).toMatch(re)
     expect(w.calls.filter(isWrite)).toEqual([])
-    expect(w.stateText()).toBeNull()
+    expect(w.automationFiles()).toEqual([])
   })
 })
 

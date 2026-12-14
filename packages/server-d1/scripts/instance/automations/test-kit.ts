@@ -1,10 +1,11 @@
 // Test support for the automation commands ([[DX992]]): an instance folder (the instance commands' own world), a fake `vibase` that holds agents, keys and
 // subscriptions and refuses as the real operations do, a fake Cloudflare account (Workers, their secrets, Workflows) behind the fake wrangler and the
 // fake API, and one ordered log of every call to either. Nothing here reaches a network, a Cloudflare account or a real `vibase`.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative } from 'node:path'
 import { ACCOUNT, makeWorld, mkTmp, validSettings, type World, type WorldOptions } from '../test-kit.js'
-import type { RunResult } from '../types.js'
+import type { InstanceDeps, RunResult } from '../types.js'
+import { automationDeps } from './wire.js'
 import type { AutomationDeclaration, AutomationDeps, BuildRequest, VibaseResult } from './ports.js'
 
 export const SUBDOMAIN = 'acme'
@@ -28,12 +29,15 @@ export interface FakeAgent {
   name: string
   scopes: string[]
   disabled_at: string | null
+  /** [[DX1015]] D3: the automation the agent belongs to. */
+  automation_name: string | null
 }
 export interface FakeKey {
   id: string
   agent_id: string
   value: string
   revoked_at: string | null
+  expires_at?: string | null
 }
 export interface FakeWebhook {
   id: string
@@ -47,6 +51,15 @@ export interface FakeWebhook {
 export interface FakeWorker {
   secrets: Map<string, string>
   vars: Record<string, string>
+}
+
+/** What a `wrangler deploy` received: the config it was given, the bytes of the module that config's `main` names (when the file exists), and every `--var`. */
+export interface Upload {
+  worker: string
+  args: string[]
+  vars: Record<string, string>
+  config: Record<string, unknown> | null
+  bundle: string | null
 }
 
 export interface Call {
@@ -84,6 +97,14 @@ export interface Fake {
   foreign: { server: string; args: string[] }[]
   /** The Cloudflare account holds the instance's own Worker. */
   instanceInAccount: boolean
+  /** [[DX1015]] D11: the live server is from before migration 0010: its `agents` operations know no `automation_name`. */
+  noAutomationColumn: boolean
+  /** The event types this package's server publishes; the live server's are `catalog`. */
+  packageCatalog: string[]
+  /** [[DX1016]] 1016.17: the package's catalog is the real port's, built from the run's schema, not `packageCatalog`. */
+  realPackageEvents?: boolean
+  /** Every `wrangler deploy` of an automation Worker, in order. */
+  uploads: Upload[]
 }
 
 export interface Injected {
@@ -100,10 +121,12 @@ export interface AutomationWorld {
   declarations: AutomationDeclaration[]
   builds: BuildRequest[]
   inject: Injected
-  statePath: string
-  state(): Record<string, any>
-  stateText(): string | null
-  writeState(value: unknown): void
+  /** [[DX1015]] D1: every file under the folder's `automations/` that is not an automation source (`*.ts`, which a test with the real reader writes itself), relative to the folder: a deploy writes none. */
+  automationFiles(): string[]
+  /** The ids of what an automation's deploy made, found as the deploy finds them: by the name its agent carries. */
+  ids(name: string): { agent_id: string; api_key_id: string; webhook_id: string }
+  /** The digest the fake build answers for an automation (default `digest-of-<name>`). */
+  digests: Record<string, string>
   /** The calls that change something, as one line each. */
   writes(): string[]
   /** Forgets the calls and the output so far: the next run is read on its own. */
@@ -117,6 +140,7 @@ const ok = (stdout: unknown): VibaseResult => ({
   stdout: stdout === undefined ? '' : `${JSON.stringify(stdout)}\n`,
   stderr: '',
 })
+const NAME_RULE = /^[a-z][a-z0-9-]{0,39}$/
 const apiFail = (code: string, message: string, status = 1): VibaseResult => ({
   status,
   stdout: '',
@@ -144,7 +168,7 @@ const keyRecordOf = (k: FakeKey) => ({
   prefix: k.value.slice(0, 8),
   last_used_at: null,
   revoked_at: k.revoked_at,
-  expires_at: null,
+  expires_at: k.expires_at ?? null,
   created_by: OWNER,
   created_at: AT,
   updated_at: AT,
@@ -184,7 +208,13 @@ export function describeCall(c: Call): string {
 
 export function makeAutomations(
   declarations: AutomationDeclaration[],
-  o: WorldOptions & { fake?: Partial<Fake> } = {},
+  o: WorldOptions & {
+    fake?: Partial<Fake>
+    /** [[DX1016]]: answers the instance's own wrangler calls (the migrations, the server deploy, the instance keys); an automation's calls carry `--name` and are the fake's. */
+    serverRunner?: (args: string[], env: Record<string, string>, input?: string) => RunResult
+    /** [[DX1016]]: answers a fetch the automations' fake does not (the instance's `/health` and the key-less smoke). */
+    fallbackFetch?: (url: string, init?: RequestInit) => Response | Promise<Response>
+  } = {},
 ): AutomationWorld {
   const fake: Fake = {
     agents: new Map(),
@@ -203,6 +233,9 @@ export function makeAutomations(
     defaultProfile: null,
     foreign: [],
     instanceInAccount: true,
+    noAutomationColumn: false,
+    packageCatalog: [...CATALOG],
+    uploads: [],
     ...o.fake,
   }
   const calls: Call[] = []
@@ -259,10 +292,41 @@ export function makeAutomations(
       }
       case 'agents list': {
         const name = flag(args, '--name')
-        return lines([...fake.agents.values()].filter((a) => a.name === name).map(agentRecordOf))
+        const automation = flag(args, '--automation-name')
+        if (automation !== undefined && fake.noAutomationColumn)
+          return apiFail('usage', "Unknown option '--automation-name'", 2)
+        return lines(
+          [...fake.agents.values()]
+            .filter((a) => name === undefined || a.name === name)
+            .filter((a) =>
+              automation === undefined
+                ? true
+                : automation === 'not.is.null'
+                  ? a.automation_name !== null
+                  : a.automation_name === automation,
+            )
+            .map(agentRecordOf),
+        )
       }
       case 'agents create': {
-        const a = { id: newId(), name: body.name, scopes: [...new Set<string>(body.scopes)].sort(), disabled_at: null }
+        if (body.automation_name !== undefined && fake.noAutomationColumn)
+          return apiFail('validation_error', 'automation_name is not a field of an agent')
+        const marked = body.automation_name ?? null
+        if (marked !== null && !NAME_RULE.test(marked))
+          return apiFail('validation_error', 'automation_name is not a valid name')
+        const holder = marked === null ? undefined : [...fake.agents.values()].find((a) => a.automation_name === marked)
+        if (holder)
+          return apiFail(
+            'automation_name_exists',
+            `the automation name "${marked}" is already held by agent ${holder.id}`,
+          )
+        const a = {
+          id: newId(),
+          name: body.name,
+          scopes: [...new Set<string>(body.scopes)].sort(),
+          disabled_at: null,
+          automation_name: marked,
+        }
         fake.agents.set(a.id, a)
         const r = ok(agentRecordOf(a))
         // The real CLI prints its next step on stderr after the record.
@@ -275,14 +339,33 @@ export function makeAutomations(
         if (body.name !== undefined) a.name = body.name
         if (body.scopes !== undefined) a.scopes = [...new Set<string>(body.scopes)].sort()
         if (body.disabled !== undefined) a.disabled_at = body.disabled ? AT : null
+        if (body.automation_name !== undefined) {
+          if (body.automation_name !== null && !NAME_RULE.test(body.automation_name))
+            return apiFail('validation_error', 'automation_name is not a valid name')
+          const holder = [...fake.agents.values()].find(
+            (x) => x.id !== a.id && body.automation_name !== null && x.automation_name === body.automation_name,
+          )
+          if (holder)
+            return apiFail(
+              'automation_name_exists',
+              `the automation name "${body.automation_name}" is already held by agent ${holder.id}`,
+            )
+          a.automation_name = body.automation_name
+        }
         return ok({ ...agentRecordOf(a), sign_in_notice: null })
       }
       case 'api-keys get': {
         const k = fake.keys.get(id!)
         return k ? ok(keyRecordOf(k)) : missing('api_key')
       }
-      case 'api-keys list':
-        return lines([...fake.keys.values()].filter((k) => k.agent_id === flag(args, '--agent-id')).map(keyRecordOf))
+      case 'api-keys list': {
+        const live = flag(args, '--revoked-at') === 'is.null'
+        return lines(
+          [...fake.keys.values()]
+            .filter((k) => k.agent_id === flag(args, '--agent-id') && (!live || k.revoked_at === null))
+            .map(keyRecordOf),
+        )
+      }
       case 'api-keys create': {
         if (!fake.agents.has(body.agent_id)) return apiFail('invalid_reference', 'a referenced record does not exist')
         const k = { id: newId(), agent_id: body.agent_id, value: secret('vbk'), revoked_at: null }
@@ -368,8 +451,22 @@ export function makeAutomations(
     const name = flag(args, '--name')!
     if (args[0] === 'deploy') {
       const w: FakeWorker = fake.workers.get(name) ?? { secrets: new Map(), vars: {} }
-      const v = flag(args, '--var')
-      if (v) w.vars[v.slice(0, v.indexOf(':'))] = v.slice(v.indexOf(':') + 1)
+      // A deploy replaces the plain vars with the ones it carries (as wrangler does); the secrets stay.
+      w.vars = {}
+      args.forEach((a, i) => {
+        if (a !== '--var') return
+        const v = args[i + 1]!
+        w.vars[v.slice(0, v.indexOf(':'))] = v.slice(v.indexOf(':') + 1)
+      })
+      const configPath = flag(args, '-c')
+      let config: Record<string, unknown> | null = null
+      let bundle: string | null = null
+      if (configPath !== undefined && existsSync(configPath)) {
+        config = JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown>
+        const main = typeof config.main === 'string' ? join(dirname(configPath), config.main) : null
+        if (main !== null && existsSync(main)) bundle = readFileSync(main, 'utf8')
+      }
+      fake.uploads.push({ worker: name, args, vars: { ...w.vars }, config, bundle })
       fake.workers.set(name, w)
       fake.workflows.add(name)
       return done
@@ -392,8 +489,9 @@ export function makeAutomations(
   const world = makeWorld({
     settings: validSettings({ env: 'demo' }),
     ...o,
+    ...(o.serverRunner ? { runner: o.serverRunner } : {}),
     ownSettings: true,
-    fetch: (url) => {
+    fetch: (url, init) => {
       const u = new URL(url)
       if (u.href === `${API_ORIGIN}/api/v1/openapi.json`)
         return json(200, { openapi: '3.1.0', webhooks: Object.fromEntries(fake.catalog.map((t) => [t, {}])) })
@@ -412,7 +510,12 @@ export function makeAutomations(
           if (!w) return json(404, { success: false, errors: [{ code: 10007 }] })
           return json(200, {
             success: true,
-            result: { bindings: [...w.secrets.keys()].map((name) => ({ type: 'secret_text', name })) },
+            result: {
+              bindings: [
+                ...[...w.secrets.keys()].map((name) => ({ type: 'secret_text', name })),
+                ...Object.entries(w.vars).map(([name, text]) => ({ type: 'plain_text', name, text })),
+              ],
+            },
           })
         }
         const workflow = /^workflows\/([^/]+)$/.exec(path)?.[1]
@@ -421,6 +524,7 @@ export function makeAutomations(
             ? json(200, { success: true, result: { name: workflow } })
             : json(404, { success: false, result: null, errors: [{ code: 10200, message: 'not found' }] })
       }
+      if (o.fallbackFetch) return o.fallbackFetch(url, init)
       throw new Error(`unexpected fetch ${url}`)
     },
   })
@@ -433,7 +537,7 @@ export function makeAutomations(
     declarations,
     builds,
     inject,
-    statePath: join(world.folder, 'automations', 'deployed.json'),
+    digests: {},
     deps: {
       ...world.deps,
       runVibase: (args, opts) => {
@@ -443,10 +547,17 @@ export function makeAutomations(
         return inject.fail?.(call) ?? vibase(args)
       },
       runWrangler: (args, opts) => {
+        if (o.serverRunner && !args.includes('--name') && ['d1', 'deploy', 'secret'].includes(args[0]!)) {
+          // The instance's own call: recorded by the world, answered by the server simulation.
+          return world.deps.runWrangler(args, opts)
+        }
         const call: Call = { tool: 'wrangler', args, input: opts.input, env: opts.env, cwd: opts.cwd }
         calls.push(call)
         return inject.fail?.(call) ?? wrangler(args, opts.input)
       },
+      fileNames: () => w.declarations.map((d) => d.name),
+      packageEventTypes: (schema) =>
+        fake.realPackageEvents ? automationDeps({} as InstanceDeps).packageEventTypes(schema) : fake.packageCatalog,
       declarations: async (_dir, names) => ({
         declarations: names.length === 0 ? w.declarations : w.declarations.filter((d) => names.includes(d.name)),
         files: w.declarations.map((d) => d.name),
@@ -454,19 +565,29 @@ export function makeAutomations(
       buildWorker: async (request) => {
         builds.push(request)
         const dir = mkdtempSync(join(configDir, `${request.name}-`))
-        const configPath = join(dir, 'wrangler.jsonc')
+        const configPath = join(dir, 'upload.jsonc')
         writeFileSync(configPath, JSON.stringify({ name: request.worker }))
-        return { configPath }
+        return { configPath, digest: w.digests[request.name] ?? `digest-of-${request.name}` }
       },
     },
-    stateText: () => {
-      const p = join(world.folder, 'automations', 'deployed.json')
-      return existsSync(p) ? readFileSync(p, 'utf8') : null
+    automationFiles: () => {
+      const root = join(world.folder, 'automations')
+      const walk = (dir: string): string[] =>
+        !existsSync(dir)
+          ? []
+          : readdirSync(dir).flatMap((f) =>
+              statSync(join(dir, f)).isDirectory() ? walk(join(dir, f)) : [relative(world.folder, join(dir, f))],
+            )
+      return walk(root)
+        .filter((f) => !f.endsWith('.ts'))
+        .sort()
     },
-    state: () => JSON.parse(w.stateText() ?? '{}'),
-    writeState: (value) => {
-      mkdirSync(join(world.folder, 'automations'), { recursive: true })
-      writeFileSync(w.statePath, typeof value === 'string' ? value : `${JSON.stringify(value, null, 2)}\n`)
+    ids: (name) => {
+      const agent = [...fake.agents.values()].find((a) => a.automation_name === name)
+      if (!agent) throw new Error(`no agent carries the automation name ${name}`)
+      const key = [...fake.keys.values()].find((k) => k.agent_id === agent.id && k.revoked_at === null)
+      const hook = [...fake.webhooks.values()].find((h) => h.agent_id === agent.id && !h.deleted)
+      return { agent_id: agent.id, api_key_id: key?.id ?? '', webhook_id: hook?.id ?? '' }
     },
     writes: () => calls.filter(isWrite).map(describeCall),
     reset: () => {

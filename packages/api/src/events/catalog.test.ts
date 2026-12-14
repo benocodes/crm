@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createVibaseRegistry } from '../operations.js'
+import { eventTypeNames } from './catalog.js'
 import { createApp } from '../rest/app.js'
 import { EXPECTED_CATALOG, EXPECTED_TYPES, workspaceRegistry } from '../test/event-catalog-kit.js'
 import { coldStorage } from '../test/storage.js'
@@ -23,6 +24,11 @@ const image = (resource: string) => api.components.schemas[`event_image.${resour
 const members = (schema: any): any[] => schema.anyOf ?? schema.oneOf ?? [schema]
 
 describe('the catalog on the registry (D2)', () => {
+  it("eventTypeNames is exactly the keys of the document's webhooks map ([[DX1016]])", () => {
+    expect(eventTypeNames(registry).sort()).toEqual(Object.keys(api.webhooks).sort())
+    expect(eventTypeNames(registry)).toContain('contact.created')
+  })
+
   it('lists, for each visible resource type, the actions its writers emit', () => {
     expect(Object.fromEntries([...registry.eventCatalog()].map(([k, v]) => [k, [...v]]))).toEqual(EXPECTED_CATALOG)
   })

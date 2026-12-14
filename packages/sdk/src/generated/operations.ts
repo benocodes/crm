@@ -554,7 +554,8 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
     "path": "/meta/v1/agents",
     "fields": {
       "name": "body",
-      "scopes": "body"
+      "scopes": "body",
+      "automation_name": "body"
     },
     "body": true,
     "output": "json",
@@ -594,6 +595,7 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "auth_subject": "query",
       "auth_client_id": "query",
       "delegated_by": "query",
+      "automation_name": "query",
       "sort": "query",
       "order": "query"
     },
@@ -732,6 +734,22 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
           "is"
         ],
         "max": 4
+      },
+      "automation_name": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "is",
+          "like",
+          "ilike"
+        ],
+        "max": 4
       }
     }
   },
@@ -746,7 +764,8 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "scopes": "body",
       "add_scopes": "body",
       "remove_scopes": "body",
-      "disabled": "body"
+      "disabled": "body",
+      "automation_name": "body"
     },
     "body": true,
     "output": "json",

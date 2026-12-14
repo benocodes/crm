@@ -30,7 +30,7 @@ The CLI's first-party device login lets a person perform administration as thems
 
 A **principal** is an actor Vibase can attribute work to: a user, an agent, or the system. CRM operations record the caller's identity, so an agent's work remains distinguishable from a person's work.
 
-Use a separate identity for each automation you want to grant, audit, or disable independently.
+Use a separate identity for each automation you want to grant, audit, or disable independently. An agent that is an [automation](/guides/write-an-automation/) carries its name in its `automation_name` field (null for any other agent); the deploy finds the automation's agent by it.
 
 ## Grant and revoke authority
 

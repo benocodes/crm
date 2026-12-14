@@ -30,7 +30,7 @@ npx vibase-server upgrade --dry-run
 npx vibase-server upgrade
 ```
 
-Upgrade migrates the database, deploys the package's own Worker, verifies `/health` (version and commit) and runs a read-only smoke. An instance behind the migrations required by its code refuses API work with `503 migrations_pending`. If an upgrade fails after it began, run `status`, then upgrade again.
+Upgrade migrates the database, deploys the package's own Worker, verifies `/health` (version and commit), runs a read-only smoke and then deploys the folder's [automations](#automations). An instance behind the migrations required by its code refuses API work with `503 migrations_pending`. If an upgrade fails after it began, run `status`, then upgrade again.
 
 Upgrade moves an instance forward by version. When the instance already runs this version but from a different build (a different commit), it does not say "nothing to do": it prints `same version, different build: live <sha>, package <sha>`, changes nothing and exits 2, and `status` reports the same line and exits 1. To put this build on the instance, use redeploy.
 
@@ -50,6 +50,28 @@ npx vibase-server redeploy
 ```
 
 It runs the same steps as upgrade (the migrations the instance lacks, control database first, then deploy, verify the version and commit on `/health`, smoke) and skips only the version and schema refusals. A database with nothing pending gets no migration command. If a failure happens after it began, run `status`, then redeploy again.
+
+## Automations
+
+An [automation](/guides/write-an-automation/) is a file in the folder's `automations/` folder; its name is the file's base name. `upgrade` and `redeploy` deploy them, so a change to an automation ships like any other change to the instance, and `npx vibase-server automations deploy` is only for deploying one by itself.
+
+```bash
+npx vibase-server redeploy --dry-run
+npx vibase-server upgrade --prune
+```
+
+- **Where it sits.** The automations come last: after the migrations, the schema file, the server deploy, the instance keys, verify and the smoke. The plan prints their section after the server's, under `--dry-run` too, and the run asks one question for all of it.
+- **What an unchanged automation costs.** Each automation prints its block of lines, or just `<name>: no change` when nothing about it differs: its Worker already runs this build, its agent holds the declared scopes, and its key, subscription and secrets are in place. A Worker is uploaded only when it is missing or its build changed; the Worker carries the digest of the build it was uploaded from (the plain var `VIBASE_AUTOMATION_DIGEST`). A run in which every automation is `no change` and nothing is pruned asks no question and writes nothing.
+- **`upgrade` on an instance that is already current** says `plan: nothing to do, the instance is at <version>` only when no instance key is due and every automation is `no change`. When an automation changes it prints `plan: the instance is at <version>; only automations change` and runs just that part: no migration, no server deploy, no verify, no smoke.
+- **The `vibase` login.** Once the folder has an automation file (or you pass `--prune`) the command needs a `vibase login` in the folder, held by someone who may manage agents and webhook subscriptions (an owner's login does). With no automation file and no `--prune` the command never looks for `vibase`, and an upgrade needs no login at all. A missing login, a login for another instance, a file that cannot be read or declares nothing it can run, and an event type the instance does not publish are all refused before anything changes (exit 2), and the message names the file or the login.
+- **Remove one.** The agent of an automation carries its name in the `automation_name` field. An agent that carries a name for which there is no file is an *orphan*: every plan lists orphans, and only `--prune` (not `--yes`) removes them. Removing an automation deletes its subscription, revokes its keys, deletes its Workflow and Worker and disables its agent, which is kept with its history and loses the name. So to turn an automation off, delete its file and run `upgrade --prune` (or `redeploy --prune`); the prune happens after every create and update of the run. `--prune` cannot be combined with an automation name on `automations deploy`.
+- **Rename is remove plus add.** Rename the file and the run creates a new agent for the new name, and lists the old one as an orphan until you prune it.
+- **Adopt an agent by hand.** An agent whose `automation_name` is null is not an automation, even if its name matches a file. To make an existing agent the automation `lead-followup`, set the field: `vibase agents update <id> --data '{"automation_name":"lead-followup"}'`. Setting it to `null` releases the agent. A name is held by one agent at a time (`409 automation_name_exists` otherwise).
+- **One at a time.** `npx vibase-server automations deploy [<name>...]` and `automations remove <name>` work on a single automation without touching the server.
+- **If it fails.** A failure of an automation step is exit 3 and names it: `automations: <name>: <step> failed`. The server is already deployed, so run `upgrade` again (add `--prune` if you used it): it finds the server current and picks the automations up where they stopped, because everything is found by the automation's name.
+- **The first run after the column exists.** The `automation_name` field arrives with the same release. A run that deploys it onto an instance from before treats every file as a first deploy, with nothing to prune, and checks the event types against the package's own catalog rather than the old server's.
+
+A Worker's name is `vb-auto-<automation name>-<env>`, and a Cloudflare account holds one Worker per name. On one account, the automation `a-b` in the instance with env `c` and the automation `a` in the instance with env `b-c` would both be `vb-auto-a-b-c`: they collide. Keep environment names free of dashes, or keep automation names distinct across the instances that share one Cloudflare account.
 
 ## Custom objects and fields
 

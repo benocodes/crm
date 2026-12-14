@@ -49,20 +49,21 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
       the machine secrets file when it is missing, then installs. Changes nothing on Cloudflare. Needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN; --schema <path> if the instance has a custom schema; --env for a Clerk instance.
       Exit 0: written, dry run or declined; 2: refused; 3: a write or the install failed.
 
-  vibase-server upgrade [--dry-run] [--yes] [--adopt-drift | --discard-drift] [--secrets-file <path>]
+  vibase-server upgrade [--dry-run] [--yes] [--prune] [--adopt-drift | --discard-drift] [--secrets-file <path>]
       Moves the instance forward to this release: migrates its databases, deploys this package's own Worker and assets, verifies /health
       (version and commit) and runs a read-only smoke. Adds CREDENTIALS_KEY and OAUTH_STATE_SECRET if the Worker lacks them (a generated one
-      goes into the secrets file: back it up); redeploy does too. Applies the folder's vibase.schema.json.
+      goes into the secrets file: back it up); redeploy does too. Applies the folder's vibase.schema.json. Then deploys the folder's automations/ (needs a \`vibase\` login; an unchanged one is not uploaded;
+      --prune removes the automations that have no file, which are only listed otherwise); a current instance with nothing changed in them is "nothing to do".
       A Worker setting you changed outside the folder (the dashboard) is refused, listed with its live and next values: --adopt-drift keeps the live value in wrangler.overrides.jsonc, --discard-drift deploys over it.
       Exit 0: done, or nothing to do; 2: refused before any change (an older or unknown schema, a newer live version, or the same version
       with a different build: use redeploy); 3: failed after a change began (the instance may be partly upgraded: run status, then upgrade again).
 
-  vibase-server redeploy [--dry-run] [--yes] [--schema <path>] [--adopt-drift | --discard-drift] [--secrets-file <path>]
+  vibase-server redeploy [--dry-run] [--yes] [--schema <path>] [--prune] [--adopt-drift | --discard-drift] [--secrets-file <path>]
       Advanced: puts this package's build on the instance, whatever is live (same version, a new build, or an older package: the rollback).
       No version or schema refusal. Applies missing migrations, never reverses one (an older build runs on the newer schema);
       \`upgrade\` is the normal, guarded path. Applies the folder's vibase.schema.json; --schema <path> applies another file for this run only and records nothing
       (update the folder's file to match). A run with no file is refused while the live Worker carries one.
-      Exit codes as upgrade; a Worker setting changed outside the folder is refused as there (--adopt-drift, --discard-drift).
+      Exit codes as upgrade; a Worker setting changed outside the folder is refused as there (--adopt-drift, --discard-drift). Deploys the folder's automations after the server, and --prune, as upgrade.
 
   vibase-server setup [--api-host <host> | --workers-dev] [--auth better-auth|clerk|none] [--owner-email <email>] [--operator-agent <name> --key-env <NAME>]
                         [--dry-run] [--yes] [--adopt-drift | --discard-drift] [--only <steps>] [--secrets-file <path>] [more flags: --web-origin, --extra-origin, --org,
@@ -91,17 +92,16 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
       when there are several. With no owner at all it issues an owner invitation for --email instead. Needs only this instance's Cloudflare credentials.
       Better Auth instances only. --dry-run reads only and prints no link. Exit 0: done; 2: refused before any write; 3: failed after a write began (nothing was printed; run it again).
 
-  vibase-server automations deploy [<name>...] [--adopt <agent-id>] [--dry-run] [--yes] [--secrets-file <path>]
-      Deploys the automations of the folder's automations/ (every *.ts file directly in it; no name: all of them; with names, only those files are read): for each, an agent named after the file with exactly the
-      scopes its declaration lists, one key, a Worker and Workflow named vb-auto-<name>-<env> on workers.dev, and a subscription to its event types. Reads the declarations first (it loads each file in Node:
-      no I/O at module load), prints the plan, asks \`proceed? [Y/n]\` once, and records the ids in automations/deployed.json (commit it). Run again: it changes only what differs, and repairs a missing Worker,
-      secret, revoked key or deleted subscription; a disabled agent and a paused or Vibase-disabled subscription are left off (it says how to turn them on). --adopt <agent-id> takes over the existing agent of one named
-      automation whose state file entry is lost. Needs @vibase/automation installed in the folder, \`vibase login\` in the folder (agents:read, agents:write, webhooks:read and webhooks:write) and the Cloudflare credentials.
-      Exit 0: done, dry run or declined; 2: refused before any change; 3: failed after a change began (run it again, it resumes).
+  vibase-server automations deploy [<name>...] [--prune] [--dry-run] [--yes] [--secrets-file <path>]
+      Deploys the automations of the folder's automations/ (every *.ts file directly in it; no name: all of them; with names, only those files are read): for each, an agent that carries the file's name
+      (agents.automation_name) with exactly the scopes its declaration lists, one key, a Worker and Workflow named vb-auto-<name>-<env> on workers.dev, and a subscription to its event types. It finds all of it by that name
+      and records nothing in the folder: it prints the plan, asks \`proceed? [Y/n]\` once, and run again it changes only what differs, repairs a missing Worker, secret or key and keeps one key and one subscription. A disabled agent
+      and a paused subscription are left off (it says how to turn them on). An agent that carries a name no file has is an orphan: every plan lists it, and only --prune (the whole folder, never with names) removes it, last, as remove does.
+      Needs @vibase/automation in the folder, \`vibase login\` in it (agents:read, agents:write, webhooks:read and webhooks:write) and the Cloudflare credentials. Exit 0: done, dry run or declined; 2: refused before any change; 3: failed after a change began (run it again).
 
   vibase-server automations remove <name> [--dry-run] [--yes] [--secrets-file <path>]
-      Takes one automation down: deletes its subscription, revokes its key, disables its agent (never deletes it), deletes its Workflow and Worker, then its entry of automations/deployed.json. Each step treats what is already gone as done.
-      The file in automations/ stays: delete it, or the next plain deploy refuses until you do or deploy it with --adopt. Exit codes as deploy.
+      Takes one automation down, found by its name: deletes its subscriptions, revokes its keys, deletes its Workflow and Worker, then disables its agent and clears its name (never deletes it). Each step treats what is already gone as done.
+      The file in automations/ stays: delete it, or the next deploy creates it again with a new agent. Exit codes as deploy.
 
   init --worker, upgrade, redeploy, setup, change-host, owner-reset and automations print their plan, then ask \`proceed? [Y/n]\` once before the first change; --yes (-y), or no terminal on stdin, skips it. --dry-run never asks.
 

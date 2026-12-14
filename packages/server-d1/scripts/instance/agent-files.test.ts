@@ -153,6 +153,7 @@ describe('3. AGENTS.md is static and has one writer', () => {
       'only when the person asks',
       'automations deploy',
       'automations remove <name>',
+      "deploy the folder's automations too",
       '.env',
       'wrangler.jsonc',
       'skills-lock.json',

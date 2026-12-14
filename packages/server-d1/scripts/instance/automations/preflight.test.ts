@@ -6,13 +6,12 @@ import { ACCOUNT, cleanup, TOKEN, validSettings } from '../test-kit.js'
 import { InstanceRefusal } from '../types.js'
 import { runAutomations } from './command.js'
 import { DELIVERY_SCOPE } from './deploy.js'
-import { type AutomationWorld, isWrite, lead, makeAutomations, urlOf, workerOf } from './test-kit.js'
+import { type AutomationWorld, isWrite, lead, makeAutomations, workerOf } from './test-kit.js'
 
 afterEach(cleanup)
 
 /** A fine automation first, so a refusal about the second one shows that nothing was written for the first. */
 const folder = (second = lead({ name: 'nurture' })) => [lead(), second]
-const GONE = '01900000-0000-7000-8000-00000000dead'
 
 interface Case {
   name: string
@@ -94,25 +93,6 @@ const CASES: Case[] = [
     says: [/workers\.dev subdomain/],
   },
   {
-    name: 'a recorded agent that no longer exists',
-    make: () => {
-      const w = makeAutomations(folder())
-      w.writeState({ nurture: { agent_id: GONE, worker: workerOf('nurture'), url: urlOf('nurture') } })
-      return w
-    },
-    says: [/nurture/, new RegExp(GONE), /no longer exists/],
-  },
-  {
-    name: 'no state entry while agents of that name exist',
-    make: () => {
-      const w = makeAutomations(folder())
-      for (const id of ['01900000-0000-7000-8000-0000000000a1', '01900000-0000-7000-8000-0000000000a2'])
-        w.fake.agents.set(id, { id, name: 'nurture', scopes: [], disabled_at: null })
-      return w
-    },
-    says: [/0000000000a1/, /0000000000a2/, /--adopt/],
-  },
-  {
     name: 'VIBASE_PROFILE signs in to another instance',
     make: () =>
       makeAutomations(folder(), {
@@ -126,11 +106,11 @@ const CASES: Case[] = [
 describe.each(CASES)('preflight refuses: $name', ({ make, says }) => {
   it.each([['--yes'], ['--dry-run']])('%s: exit 2, names what is missing, writes nothing', async (mode) => {
     const w = make()
-    const before = w.stateText()
+    const before = w.automationFiles()
     expect(await runAutomations(['deploy', mode], w.deps)).toBe(2)
     for (const s of says) expect(w.err()).toMatch(s)
     expect(w.calls.filter(isWrite)).toEqual([])
-    expect(w.stateText()).toBe(before)
+    expect(w.automationFiles()).toEqual(before)
   })
 })
 
@@ -176,7 +156,7 @@ describe('arguments', () => {
   it('deploy <name> touches that automation alone', async () => {
     const w = makeAutomations(folder())
     expect(await runAutomations(['deploy', 'nurture', '--yes'], w.deps)).toBe(0)
-    expect(Object.keys(w.state())).toEqual(['nurture'])
+    expect([...w.fake.agents.values()].map((a) => a.automation_name)).toEqual(['nurture'])
     expect([...w.fake.workers.keys()]).toEqual([workerOf('nurture')])
   })
 })
@@ -193,7 +173,7 @@ describe('preflight refuses: an automation that lacks events:read', () => {
       expect(w.err()).toMatch(/lead-followup: its scopes lack events:read/)
       expect(w.err()).toContain('automations/lead-followup.ts')
       expect(w.calls.filter(isWrite)).toEqual([])
-      expect(w.stateText()).toBeNull()
+      expect(w.automationFiles()).toEqual([])
     },
   )
 
@@ -202,12 +182,12 @@ describe('preflight refuses: an automation that lacks events:read', () => {
     async (flag) => {
       const w = makeAutomations([lead()])
       expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
-      const recorded = w.stateText()
+      const agents = JSON.stringify([...w.fake.agents.values()])
       w.declarations = [without()]
       w.reset()
       expect(await runAutomations(['deploy', flag], w.deps)).toBe(2)
       expect(w.calls.filter(isWrite)).toEqual([])
-      expect(w.stateText()).toBe(recorded)
+      expect(JSON.stringify([...w.fake.agents.values()])).toBe(agents)
     },
   )
 

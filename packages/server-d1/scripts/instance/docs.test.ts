@@ -245,7 +245,7 @@ export async function pageProblems(md: string, name: string): Promise<string[]> 
 }
 
 const FENCE = '```'
-const PAGES = ['getting-started/quickstart', ...DEPLOYMENT, 'guides/deploy-an-automation']
+const PAGES = ['getting-started/quickstart', ...DEPLOYMENT]
 
 describe('the docs name only what the programs have (D20, P4)', () => {
   it.each(PAGES)('%s: every command line is a real command with real flags', async (p) => {
@@ -456,14 +456,20 @@ describe('the docs and help agree with the program on workers.dev (OPS308 D13)',
   it('OPS487 D8: release:check needs both `upgrade [--dry-run]` and `redeploy [--dry-run]`, and rejects an `upgrade ... [--rollback]` line', () => {
     expect(serverHelpProblems(INSTANCE_HELP)).toEqual([])
     expect(serverHelpProblems(INSTANCE_HELP.replace('vibase-server redeploy [--dry-run]', 'x'))).toEqual([
-      'redeploy [--dry-run] [--yes] [--schema <path>]',
+      'redeploy [--dry-run] [--yes] [--schema <path>] [--prune]',
     ])
     expect(serverHelpProblems(INSTANCE_HELP.replace('vibase-server upgrade [--dry-run]', 'x'))).toEqual([
-      'upgrade [--dry-run] [--yes] (no --rollback)',
+      'upgrade [--dry-run] [--yes] [--prune] (no --rollback)',
     ])
     expect(
       serverHelpProblems(INSTANCE_HELP.replace('upgrade [--dry-run]', 'upgrade [--dry-run] [--rollback]')),
-    ).toEqual(['upgrade [--dry-run] [--yes] (no --rollback)'])
+    ).toEqual(['upgrade [--dry-run] [--yes] [--prune] (no --rollback)'])
+    // [[DX1016]] D13: a line from before `--prune` no longer passes.
+    const old = INSTANCE_HELP.replace('upgrade [--dry-run] [--yes] [--prune]', 'upgrade [--dry-run] [--yes]').replace(
+      'redeploy [--dry-run] [--yes] [--schema <path>] [--prune]',
+      'redeploy [--dry-run] [--yes] [--schema <path>]',
+    )
+    expect(serverHelpProblems(old)).toHaveLength(2)
   })
   it('the setup usage line of the program (printed on a refusal) names the pair', async () => {
     const { runSetup } = await import('./setup.js')
@@ -665,34 +671,12 @@ describe('OPS757: setup installs only, in the docs', () => {
   })
 })
 
-// [[DX995]] group 7 ([[DX992]] D13): the Deploy an automation page tells what the command does.
-describe('DX995: the Deploy an automation page', () => {
-  const md = () => page('guides/deploy-an-automation')
-  it('its commands are real (the PAGES check above covers it) and it has them', async () => {
-    expect(await pageProblems(md(), 'guides/deploy-an-automation')).toEqual([])
-    expect(md()).toContain('npx vibase-server automations deploy')
-    expect(md()).toContain('npx vibase-server automations remove')
-  })
-  it('a bad flag on an automations line is an offender (the scan sees it)', async () => {
+// [[DX995]] group 7: the scan reads `automations` lines against the real verbs and flags ([[DX1015]], [[DX1016]]: the upgrade page).
+describe('the docs scan and the automations command', () => {
+  it('a bad flag or verb on an automations line is an offender (the scan sees it)', async () => {
     expect(await pageProblems('```bash\nnpx vibase-server automations deploy --nope\n```\n', 'x')).not.toEqual([])
     expect(await pageProblems('```bash\nnpx vibase-server automations bogus\n```\n', 'x')).not.toEqual([])
-  })
-  it('states the leftover-file refusal, that remove disables and never deletes the agent, and the authority it needs', () => {
-    expect(md()).toMatch(/A plain `deploy` then refuses[^.]*delete the file, or deploy it again with `--adopt/)
-    expect(md()).toMatch(/disables the agent \(it never deletes it/)
-    expect(md()).toContain('agents:write')
-    expect(md()).toContain('webhooks:write')
-    expect(md()).toContain('deployed.json')
-  })
-  it('states that the file must declare events:read and that deploy refuses without it (DX992 D15)', () => {
-    expect(md()).toMatch(/The scopes the file must declare/)
-    expect(md()).toMatch(/Vibase delivers an event to an agent only when the agent holds `events:read`/)
-    expect(md()).toMatch(/refuses a file whose `scopes` lack it \(exit 2, before any change\)/)
-    expect(md()).toMatch(/read scope of each event type in `on`/)
-  })
-  it('the guides link each other and the webhooks guide points to the page', () => {
-    expect(page('guides/webhooks')).toContain('/guides/deploy-an-automation/')
-    expect(page('guides/write-an-automation')).toContain('/guides/deploy-an-automation/')
-    expect(md()).toContain('/guides/write-an-automation/')
+    expect(await pageProblems('```bash\nnpx vibase-server automations deploy --adopt abc\n```\n', 'x')).not.toEqual([])
+    expect(await pageProblems('```bash\nnpx vibase-server automations deploy --prune\n```\n', 'x')).toEqual([])
   })
 })

@@ -222,6 +222,8 @@ export const CATALOG: Catalog = {
         auth_subject: "An agent account: the provider's id of the user whose role is agent; null otherwise.",
         auth_client_id: 'A delegated agent: the OAuth client the person consented to; null otherwise.',
         delegated_by: 'A delegated agent: the user who consented and whose role bounds its scopes; null otherwise.',
+        automation_name:
+          'The automation the agent belongs to: the base name of the automation file whose deploy made it; null for every other agent. Unique among the agents that have one.',
       },
     },
     threads: {

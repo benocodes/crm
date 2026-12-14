@@ -27,6 +27,9 @@
       },
       {
         "name": "0009_connection_sync_streams.sql"
+      },
+      {
+        "name": "0010_agent_automation_name.sql"
       }
     ],
     "success": true,

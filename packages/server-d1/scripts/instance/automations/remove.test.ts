@@ -1,4 +1,4 @@
-// [[DX992]] D10: `remove` stops the events first and kills the credential before the code that holds it; each step treats "already gone" as done.
+// [[DX992]] D10, [[DX1015]] D9: `remove` finds the parts by the automation's name, stops the events first, kills the credential before the code that holds it, and disables and unmarks the agent last; each step treats "already gone" as done.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -13,7 +13,7 @@ const W = workerOf('lead-followup')
 async function deployed(o: Parameters<typeof makeAutomations>[1] = {}) {
   const w = makeAutomations([lead(), lead({ name: 'nurture' })], o)
   expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
-  const ids = w.state()['lead-followup'] as { agent_id: string; api_key_id: string; webhook_id: string }
+  const ids = w.ids('lead-followup')
   w.reset()
   return { w, ids }
 }
@@ -22,25 +22,49 @@ const remove = (w: AutomationWorld, ...more: string[]) =>
 const expectGone = (w: AutomationWorld, ids: { agent_id: string; api_key_id: string; webhook_id: string }) => {
   expect(w.fake.webhooks.get(ids.webhook_id)!.deleted).toBe(true)
   expect(w.fake.keys.get(ids.api_key_id)!.revoked_at).not.toBeNull()
-  expect(w.fake.agents.get(ids.agent_id)!.disabled_at).not.toBeNull()
+  const agent = w.fake.agents.get(ids.agent_id)!
+  expect(agent.disabled_at).not.toBeNull()
+  expect(agent.automation_name).toBeNull()
   expect(w.fake.workflows.has(W)).toBe(false)
   expect(w.fake.workers.has(W)).toBe(false)
-  expect(Object.keys(w.state())).toEqual(['nurture'])
+  expect([...w.fake.agents.values()].filter((a) => a.automation_name !== null).map((a) => a.automation_name)).toEqual([
+    'nurture',
+  ])
+  expect(w.automationFiles()).toEqual([])
 }
 
 describe('remove', () => {
-  it('deletes the subscription, revokes the key, disables the agent, deletes the Workflow and the Worker, then the entry', async () => {
+  it.each(['Bad_Name', '../x', 'lead followup', '1abc', 'a'.repeat(41)])(
+    'a name outside the automation name rule (%s) is refused with exit 2 before any call',
+    async (bad) => {
+      const w = makeAutomations([lead()])
+      w.reset()
+      const never = () => {
+        throw new Error('a call was made for a bad name')
+      }
+      w.deps.fetch = never as never
+      w.deps.runVibase = never as never
+      expect(await runAutomations(['remove', bad, '--yes'], w.deps)).toBe(2)
+      expect(w.calls).toEqual([])
+      expect(w.err()).toContain('is not an automation name')
+    },
+  )
+
+  it('deletes the subscription, revokes the key, deletes the Workflow and the Worker, then disables the agent and clears its name', async () => {
     const { w, ids } = await deployed()
     expect(await remove(w)).toBe(0)
     expect(w.writes()).toEqual([
       `webhooks delete ${ids.webhook_id}`,
       `api-keys revoke ${ids.api_key_id}`,
-      `agents update ${ids.agent_id}`,
       `workflows delete ${W}`,
       `delete ${W}`,
+      `agents update ${ids.agent_id}`,
     ])
     const update = w.calls.find((c) => c.args[1] === 'update')!
-    expect(JSON.parse(update.args[update.args.indexOf('--data') + 1]!)).toEqual({ disabled: true })
+    expect(JSON.parse(update.args[update.args.indexOf('--data') + 1]!)).toEqual({
+      disabled: true,
+      automation_name: null,
+    })
     expect(w.calls.some((c) => c.args[0] === 'agents' && c.args[1] === 'delete')).toBe(false)
     expectGone(w, ids)
     expect(w.fake.workers.has(workerOf('nurture'))).toBe(true)
@@ -53,10 +77,36 @@ describe('remove', () => {
     expect(await remove(w)).toBe(3)
     expect(w.err()).toContain('lead-followup: disable the agent failed')
     expect(w.err()).toContain('run vibase-server automations remove lead-followup again')
-    expect(w.state()['lead-followup']).toMatchObject(ids)
+    expect(w.fake.agents.get(ids.agent_id)!.automation_name).toBe('lead-followup')
     w.inject.fail = undefined
     expect(await remove(w)).toBe(0)
     expectGone(w, ids)
+  })
+
+  it.each([
+    ['delete the subscription', (c: Call) => c.args[0] === 'webhooks' && c.args[1] === 'delete'],
+    ['revoke the key', (c: Call) => c.args[0] === 'api-keys' && c.args[1] === 'revoke'],
+    ['delete the Workflow', (c: Call) => c.args[0] === 'workflows'],
+    ['delete the Worker', (c: Call) => c.tool === 'wrangler' && c.args[0] === 'delete'],
+    ['disable the agent', (c: Call) => c.args[0] === 'agents' && c.args[1] === 'update'],
+  ])('a failure at "%s": the agent still carries its name, and running again finishes', async (step, match) => {
+    const { w, ids } = await deployed()
+    w.inject.fail = (c: Call) => (match(c) ? { status: 1, stdout: '', stderr: 'no' } : undefined)
+    expect(await remove(w)).toBe(3)
+    expect(w.err()).toContain(`lead-followup: ${step} failed`)
+    expect(w.fake.agents.get(ids.agent_id)!.automation_name).toBe('lead-followup')
+    w.inject.fail = undefined
+    expect(await remove(w)).toBe(0)
+    expectGone(w, ids)
+  })
+
+  it('a removed name is free: the next deploy of the file creates a new agent and leaves the old one disabled', async () => {
+    const { w, ids } = await deployed()
+    expect(await remove(w)).toBe(0)
+    expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
+    expect(w.ids('lead-followup').agent_id).not.toBe(ids.agent_id)
+    expect(w.fake.agents.get(ids.agent_id)).toMatchObject({ automation_name: null })
+    expect(w.fake.agents.get(ids.agent_id)!.disabled_at).not.toBeNull()
   })
 
   it.each([
@@ -103,29 +153,36 @@ describe('remove', () => {
     w.inject.fail = (c: Call) => (match(c) ? { status: 1, stdout: '', stderr: 'still there' } : undefined)
     expect(await remove(w)).toBe(3)
     expect(w.err()).toContain(step)
-    expect(w.state()['lead-followup']).toMatchObject(ids)
+    expect(w.fake.agents.get(ids.agent_id)!.automation_name).toBe('lead-followup')
   })
 
-  it('finishes when every record is already gone', async () => {
+  it('finishes when every part but the agent is already gone', async () => {
     const { w, ids } = await deployed()
     w.fake.webhooks.get(ids.webhook_id)!.deleted = true
-    w.fake.keys.delete(ids.api_key_id)
-    w.fake.agents.delete(ids.agent_id)
+    w.fake.keys.get(ids.api_key_id)!.revoked_at = '2026-12-11T10:00:00.000Z'
     w.fake.workflows.delete(W)
     w.fake.workers.delete(W)
     expect(await remove(w)).toBe(0)
-    expect(w.calls.filter((c) => c.tool === 'wrangler' && isWrite(c))).toEqual([])
-    expect(Object.keys(w.state())).toEqual(['nurture'])
+    expect(w.writes()).toEqual([`agents update ${ids.agent_id}`])
+    expectGone(w, ids)
   })
 
-  it('removes an entry that never got a key or a subscription', async () => {
+  it('removes an automation that never got a key or a subscription', async () => {
     const { w, ids } = await deployed()
-    w.writeState({ ...w.state(), 'lead-followup': { agent_id: ids.agent_id, worker: W, url: 'u' } })
+    w.fake.webhooks.get(ids.webhook_id)!.deleted = true
+    w.fake.keys.get(ids.api_key_id)!.revoked_at = '2026-12-11T10:00:00.000Z'
     expect(await remove(w)).toBe(0)
-    expect(w.writes()).toEqual([`agents update ${ids.agent_id}`, `workflows delete ${W}`, `delete ${W}`])
+    expect(w.writes()).toEqual([`workflows delete ${W}`, `delete ${W}`, `agents update ${ids.agent_id}`])
   })
 
-  it('refuses a name with no entry (exit 2, nothing written)', async () => {
+  it('works on the Worker alone when no agent carries the name (a run that stopped before its agent update was lost)', async () => {
+    const { w, ids } = await deployed()
+    w.fake.agents.get(ids.agent_id)!.automation_name = null
+    expect(await remove(w)).toBe(0)
+    expect(w.writes()).toEqual([`workflows delete ${W}`, `delete ${W}`])
+  })
+
+  it('none of the parts exists: exit 2, "not deployed", nothing written', async () => {
     const { w } = await deployed()
     expect(await runAutomations(['remove', 'digest', '--yes'], w.deps)).toBe(2)
     expect(w.err()).toContain('digest is not deployed')
@@ -145,7 +202,6 @@ describe('remove', () => {
 
   it('prints its plan; --dry-run and an answer of n change nothing', async () => {
     const { w, ids } = await deployed({ terminal: true, answers: ['n'] })
-    const before = w.stateText()
     expect(await remove(w, '--dry-run')).toBe(0)
     for (const s of [ids.webhook_id, ids.api_key_id, ids.agent_id, W]) expect(w.out()).toContain(s)
     expect(w.world.asked).toEqual([])
@@ -154,7 +210,6 @@ describe('remove', () => {
     expect(w.world.asked.map((a) => a.prompt)).toEqual([PROCEED_PROMPT])
     expect(w.out()).toContain(ABORT_LINE)
     expect(w.calls.filter(isWrite)).toEqual([])
-    expect(w.stateText()).toBe(before)
   })
 
   it('says so when the automation file is still there', async () => {
@@ -163,5 +218,6 @@ describe('remove', () => {
     writeFileSync(join(w.world.folder, 'automations', 'lead-followup.ts'), '')
     expect(await remove(w)).toBe(0)
     expect(w.out()).toContain('automations/lead-followup.ts is still there')
+    expect(w.out()).toMatch(/next vibase-server automations deploy \(or redeploy, or upgrade\) deploys it again/)
   })
 })

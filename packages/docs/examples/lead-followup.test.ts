@@ -1,6 +1,5 @@
-// [[DX995]] group 8 ([[DX992]] D12): the worked example on the "Deploy an automation" page. Its scopes are read from the operation registry, its wait and its
-// decisions are proven with a fake step and a fake Vibase, and the page shows this file byte for byte.
-import { readFileSync } from 'node:fs'
+// [[DX995]] group 8 ([[DX992]] D12): the worked example automation. Its scopes are read from the operation registry, and its wait and its decisions are proven
+// with a fake step and a fake Vibase.
 import { createVibaseRegistry, WEBHOOK_DELIVERY_SCOPE_STRING } from '@vibase/api'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { builtInOperations } from '../../sdk/src/generated/operations.js'
@@ -187,13 +186,5 @@ describe('the worked example: the wait and the decision (D12)', () => {
     const when = automation.when!
     expect(when(submission() as never)).toBe(true)
     expect(when(submission({ channel: 'email' }) as never)).toBe(false)
-  })
-})
-
-describe('the page shows this file', () => {
-  it('its code block equals lead-followup.ts byte for byte', () => {
-    const page = readFileSync(new URL('../src/content/docs/guides/deploy-an-automation.md', import.meta.url), 'utf8')
-    const source = readFileSync(new URL('./lead-followup.ts', import.meta.url), 'utf8')
-    expect(page).toContain(`\`\`\`ts title="automations/lead-followup.ts"\n${source}\`\`\``)
   })
 })

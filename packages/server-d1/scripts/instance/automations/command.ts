@@ -9,10 +9,9 @@ import { deploy } from './deploy.js'
 import type { AutomationDeps } from './ports.js'
 import { Progress } from './progress.js'
 import { remove } from './remove.js'
-import { STATE_FILE } from './state.js'
 import { VibaseFailure } from './vibase-cli.js'
 
-const USAGE = `usage: vibase-server automations deploy [<name>...] [--adopt <agent-id>] [--dry-run] [--yes] [--secrets-file <path>]
+const USAGE = `usage: vibase-server automations deploy [<name>...] [--prune] [--dry-run] [--yes] [--secrets-file <path>]
        vibase-server automations remove <name> [--dry-run] [--yes] [--secrets-file <path>]`
 
 function parse(argv: string[]) {
@@ -28,13 +27,13 @@ function parse(argv: string[]) {
         'dry-run': { type: 'boolean' },
         yes: { type: 'boolean', short: 'y' },
         'secrets-file': { type: 'string' },
-        ...(verb === 'deploy' ? { adopt: { type: 'string' as const } } : {}),
+        ...(verb === 'deploy' ? { prune: { type: 'boolean' as const } } : {}),
       },
     })
   } catch (e) {
     throw new InstanceRefusal(`${e instanceof Error ? e.message : 'bad arguments'}\n${USAGE}`)
   }
-  const values = parsed.values as { 'dry-run'?: boolean; yes?: boolean; 'secrets-file'?: string; adopt?: string }
+  const values = parsed.values as { 'dry-run'?: boolean; yes?: boolean; 'secrets-file'?: string; prune?: boolean }
   if (verb === 'remove' && parsed.positionals.length !== 1) throw new InstanceRefusal(USAGE)
   return {
     verb,
@@ -42,7 +41,7 @@ function parse(argv: string[]) {
     dryRun: values['dry-run'] === true,
     yes: values.yes === true,
     secretsFile: values['secrets-file'],
-    adopt: values.adopt,
+    prune: values.prune === true,
   }
 }
 
@@ -50,9 +49,11 @@ function parse(argv: string[]) {
 export async function runAutomations(argv: string[], deps: AutomationDeps): Promise<number> {
   const progress = new Progress()
   let command = 'automations'
+  let again0 = ''
   try {
     const o = parse(argv)
     command = `automations ${o.verb}`
+    if (o.prune) again0 = ' --prune'
     if (o.verb === 'deploy') await deploy(o, deps, progress)
     else await remove({ ...o, name: o.names[0]! }, deps, progress)
     return EXIT_DONE
@@ -64,9 +65,9 @@ export async function runAutomations(argv: string[], deps: AutomationDeps): Prom
       return EXIT_REFUSED
     }
     const { name, step } = progress.at
-    const again = command === 'automations remove' ? `${command} ${name}` : command
+    const again = command === 'automations remove' ? `${command} ${name}` : `${command}${again0}`
     deps.err(
-      `vibase-server ${command}: ${name}: ${step} failed: ${detail} (part of it is done: run vibase-server ${again} again, it resumes from ${STATE_FILE})`,
+      `vibase-server ${command}: ${name}: ${step} failed: ${detail} (part of it is done: run vibase-server ${again} again: it finds what it made by name)`,
     )
     return EXIT_FAILED
   }

@@ -5,13 +5,13 @@ description: Have your instance call your workflow engine when something happens
 
 A webhook is how your instance tells your own workflow engine that something happened. Vibase does not run automations: it delivers a signed event to a URL you choose, and your engine (a Cloudflare Workflow, n8n, Windmill, or any HTTP endpoint) does the work with its own agent credentials.
 
-To receive events in a Cloudflare Worker, write the receiver and the Workflow as one file on `@vibase/automation`: it verifies the request, starts a Workflow run per event, answers at once, and the Workflow reads the new email and proposes a reply for approval. [Write an automation](/guides/write-an-automation/) shows the file and [Deploy an automation](/guides/deploy-an-automation/) deploys it with one command.
+To receive events in a Cloudflare Worker, write the receiver and the Workflow as one file on `@vibase/automation`: it verifies the request, starts a Workflow run per event, answers at once, and the Workflow reads the new email and proposes a reply for approval. [Write an automation](/guides/write-an-automation/) shows the file and how to deploy it.
 
 ## Subscribe
 
 An agent subscribes with `POST /meta/v1/webhooks`. It needs `webhooks:write` to manage subscriptions and `webhooks:read` to list them and see their deliveries. It also needs `events:read` and the read scope of every event type it subscribes to, because a subscription delivers exactly what that agent could read from the event feed.
 
-`events:read` is checked when events are dispatched, not when the subscription is created. A subscription whose agent lacks it is created without error and never receives an event, so if deliveries do not arrive, check the agent's scopes first (`events:read` and the read scope of each subscribed type). [Deploy an automation](/guides/deploy-an-automation/) refuses a file that does not list `events:read`.
+`events:read` is checked when events are dispatched, not when the subscription is created. A subscription whose agent lacks it is created without error and never receives an event, so if deliveries do not arrive, check the agent's scopes first (`events:read` and the read scope of each subscribed type). `vibase-server automations deploy` refuses a file that does not list `events:read`.
 
 Changes to subscriptions themselves (created, updated, deleted, secret rotated) are recorded in the audit log, read with `audit.list` (`audit:read`), not in the event feed: there is no event type for them to subscribe to.
 
