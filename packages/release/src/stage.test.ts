@@ -232,7 +232,11 @@ describe('D3/D6 published package.json', () => {
     expect(root).toMatch(/@vibase\/cli/)
     expect(root).toContain('https://docs.vibase.ai')
     expect(root).toContain('[MIT](LICENSE)')
-    expect(root).not.toMatch(/\]\((?!https?:\/\/|LICENSE\))/)
+    // npm renders in-page anchors (#quickstart); every other relative link would break there.
+    const refused = /\]\((?!https?:\/\/|LICENSE\)|#)/
+    expect(root).not.toMatch(refused)
+    expect('[x](docs/x.md)').toMatch(refused)
+    expect('[x](#quickstart)').not.toMatch(refused)
     expect(server).toMatch(/vibase-server (setup|status)/)
     expect(server).toMatch(/vibase-server/)
     expect(server).toContain('https://docs.vibase.ai')
