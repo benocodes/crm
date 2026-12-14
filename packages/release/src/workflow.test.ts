@@ -9,7 +9,7 @@ const VERSION_FILE = fileURLToPath(new URL('../../../.github/workflows/version.y
 const text = () => readFileSync(FILE, 'utf8')
 const versionText = () => readFileSync(VERSION_FILE, 'utf8')
 
-type Step = { uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, string>; if?: string }
+type Step = { id?: string; uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, string>; if?: string }
 type Job = { permissions?: Record<string, string>; steps?: Step[]; needs?: string | string[]; if?: string }
 
 /** Every way the workflow departs from D19, D24 and P3; empty means it is the release workflow. */
