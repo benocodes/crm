@@ -89,6 +89,11 @@ const isApp = (at: string) =>
   (!isAuthPage(at) && /^(GET|HEAD|POST) \/app(?=[/?\s])/.test(at)) || /^(GET|HEAD) \/ \(302\)/.test(at)
 // D5: every app answer (page, asset, 404, 405, 302) carries the policy, nosniff and the referrer policy; HTML is no-store.
 afterEach(() => {
+  for (const { at, res } of seen) {
+    // #1010: every static answer (app, auth page, asset, 404, 405, 302) tells crawlers to stay out.
+    if (isApp(at) || isAuthPage(at) || /^\w+ \/assets\//.test(at))
+      expect(res.headers.get('x-robots-tag'), at).toBe('noindex, nofollow')
+  }
   for (const { at, res, issuer } of seen) {
     if (!isApp(at)) continue
     expect(res.headers.get('content-security-policy'), at).toBe(appCsp(issuer))
@@ -349,6 +354,12 @@ describe('appCsp and the headers (D5, group 2)', () => {
     expect(Object.keys(clerk).sort()).toEqual([...Object.keys(base), 'worker-src', 'frame-src'].sort())
     expect(clerk['style-src']).toBe("style-src 'self' 'unsafe-inline'")
     expect(clerk['script-src']).not.toMatch(/unsafe-/)
+  })
+
+  it('app pages, auth pages and both bundles carry X-Robots-Tag: noindex, nofollow (#1010)', async () => {
+    const wk = betterAuthWorker()
+    for (const path of ['/app/home', '/app/sign-in', '/assets/app/app.js', '/assets/ui/ui.js', '/app/nope', '/'])
+      expect((await send(wk, path)).headers.get('x-robots-tag'), path).toBe('noindex, nofollow')
   })
 
   it('every app answer through the composed Worker carries the policy: page, HEAD, asset, 404, 405, 302 (checked after each test)', async () => {
