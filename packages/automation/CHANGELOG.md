@@ -1,5 +1,11 @@
 # @vibase/automation
 
+## 0.7.1
+
+### Patch Changes
+
+- @vibase/sdk@0.7.1
+
 ## 0.7.0
 
 ### Minor Changes
