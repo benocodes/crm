@@ -8,7 +8,7 @@
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/benocodes/deploy-vibase-to-cloudflare)
 
-Deploy an instance into your own Cloudflare account from the browser, with no terminal. The button copies the [template repository](https://github.com/benocodes/deploy-vibase-to-cloudflare) into your GitHub account, creates two D1 databases and an R2 bucket, and deploys the Worker. You need a Cloudflare account with a workers.dev subdomain; the Workers Paid plan is recommended (see [Sign-in](#sign-in)). When the build finishes, open `https://<your-worker>.<your-subdomain>.workers.dev/app/setup` and claim the instance as its owner. Claim it right away: until it has an owner, anyone who reaches that address can claim it. To install from the command line instead, see [Quickstart](#quickstart).
+Deploy an instance into your own Cloudflare account. Creates two D1 databases and an R2 bucket and deploys the Worker. When it finishes, open `https://<your-worker>.<your-subdomain>.workers.dev/app/setup` to claim your instance. To install from the command line, see [Quickstart](#quickstart).
 
 ## What's a headless CRM?
 
