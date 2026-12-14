@@ -75,6 +75,8 @@ Two instance variables control which browser origins may call the instance. Both
 
 An entry can be a wildcard, `https://*.example.com` (or `http://*.localhost:5173`). It matches subdomains at any depth, never the bare host and never another scheme or port. List `https://example.com` separately if you need it.
 
+`*` also works as the whole port of an entry: `http://localhost:*`, `http://127.0.0.1:*` (`CORS_ALLOWED_ORIGINS` only), `https://app.example.com:*` and `https://*.example.com:*`. It matches any port from 1 to 65535 on exactly that scheme and host, and needs the request to carry an explicit port (a page on a default port needs its own exact entry). A partial port such as `80*` is refused.
+
 A wildcard trusts everything that can serve from that zone. Do not use one that other people can publish under, such as `https://*.workers.dev` or `https://*.pages.dev`: it would allow every Cloudflare customer's apps. A wildcard in `AUTH_TRUSTED_ORIGINS` also gives every matched subdomain credentialed access to sign-in routes.
 
 A malformed entry makes the instance refuse requests until fixed.
