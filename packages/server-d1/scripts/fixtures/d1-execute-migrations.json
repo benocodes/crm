@@ -24,6 +24,9 @@
       },
       {
         "name": "0008_calendar_capture.sql"
+      },
+      {
+        "name": "0009_connection_sync_streams.sql"
       }
     ],
     "success": true,
