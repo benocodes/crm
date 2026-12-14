@@ -22,7 +22,7 @@ In [Google Cloud](https://console.cloud.google.com/), create a project or pick o
    gcloud services enable gmail.googleapis.com calendar-json.googleapis.com pubsub.googleapis.com
    ```
 
-2. **Configure the OAuth consent screen.** Choose *Internal* if every mailbox is in your Google Workspace: only your organisation's accounts can connect, and Google needs no verification. Choose *External* for any Google account. An *External* app in *Testing* works only for its listed test users, and their access expires after 7 days. To publish it, Google requires app verification, because the Gmail scopes are restricted.
+2. **Configure the OAuth consent screen.** *Internal* lets only your Google Workspace's accounts connect; *External* allows any Google account.
 3. **Add the scopes**: `openid`, `email`, `https://www.googleapis.com/auth/gmail.readonly`, `https://www.googleapis.com/auth/gmail.send` and, for meetings, `https://www.googleapis.com/auth/calendar.events.readonly`. Vibase needs `gmail.readonly`. `gmail.send` lets people and agents send from the mailbox.
 4. **Create the OAuth client**: a *Web application* with one authorised redirect URI, exactly `https://<your host>/oauth/callback/google`. Keep its client ID and client secret.
 
@@ -100,7 +100,7 @@ An agent with `messages:write` can send from a connected mailbox directly, or pr
 
 The mailbox's row on **Connected accounts** shows when it last synced and any problem. **Sync now** reads it straight away.
 
-- **Needs reconnect**: Google no longer accepts the connection, for example because access was removed at Google or a *Testing* app's 7 days ran out. Choose **Reconnect** on the row.
+- **Needs reconnect**: Google no longer accepts the connection, for example because access was removed at Google. Choose **Reconnect** on the row.
 - **Nothing new and no error**: check the captured labels and the filters above.
 
 The connection record carries the same as `status`, `last_synced_at` and `last_error_code` (`vibase connections get <connection_id>`).
