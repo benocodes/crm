@@ -182,9 +182,22 @@ export function versionWorkflowProblems(src: string): string[] {
   if (checkAt < 0) out.push('version.yml does not start release.yml on changeset-release/main')
   else {
     if (checkAt < csAt) out.push('release.yml is started before the Version Packages pull request is updated')
-    if (!/hasChangesets\s*==\s*'true'/.test(steps[checkAt]!.if ?? ''))
-      out.push("the release check must run only when hasChangesets == 'true'")
+    if (!/outputs\.has-changesets\s*==\s*'true'/.test(steps[checkAt]!.if ?? ''))
+      out.push("the release check must run only when has-changesets == 'true'")
   }
+  // An undeclared output is always empty: the check once never ran because of `hasChangesets` (the output is `has-changesets`).
+  const declared: Record<string, string[]> = {
+    'changesets/action': ['published', 'published-packages', 'has-changesets', 'pr-number'],
+  }
+  const idUses = new Map(steps.filter((s) => s.id && s.uses).map((s) => [s.id!, s.uses!.split('@')[0]!]))
+  for (const s of steps)
+    for (const m of (s.if ?? '').matchAll(/steps\.([\w-]+)\.outputs(?:\.([\w-]+)|\['([^']+)'\])/g)) {
+      const action = idUses.get(m[1]!)
+      const name = m[2] ?? m[3]!
+      if (!action) out.push(`if: reads steps.${m[1]}.outputs.${name} but no step with that id uses an action`)
+      else if (!declared[action]?.includes(name))
+        out.push(`if: reads output ${name} of ${action}, which does not declare it`)
+    }
   for (const line of src.split('\n'))
     if (/^\s*-?\s*uses:/.test(line) && !/#\s*v\d/.test(line)) out.push(`uses line has no tag comment: ${line.trim()}`)
   if (!steps.some((s) => /pnpm install --frozen-lockfile/.test(s.run ?? ''))) out.push('no frozen install step')
@@ -241,9 +254,14 @@ describe('version.yml (D19, D25, D24)', () => {
     /does not start release\.yml on changeset-release/,
   )
   mutateV(
-    'the release check without its hasChangesets guard',
-    (t) => t.replace(/^ +if: steps\.changesets\.outputs\.hasChangesets == 'true'\n/m, ''),
-    /only when hasChangesets/,
+    'the release check without its has-changesets guard',
+    (t) => t.replace(/^ +if: steps\.changesets\.outputs\.has-changesets == 'true'\n/m, ''),
+    /only when has-changesets/,
+  )
+  mutateV(
+    'the guard reading the camelCase output the action does not declare',
+    (t) => t.replace('outputs.has-changesets', 'outputs.hasChangesets'),
+    /does not declare it/,
   )
   mutateV(
     'an extra permission',
