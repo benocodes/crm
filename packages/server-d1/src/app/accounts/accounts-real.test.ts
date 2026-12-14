@@ -83,7 +83,9 @@ beforeEach(async () => {
   memberConn = await connect(memberId, 'a-member-mailbox@vibase.test')
   await w.d1.prepare("update connections set status = 'reauth_required' where id = ?").bind(memberConn).run()
   await w.d1
-    .prepare("update connection_sync_state set last_error_code = 'invalid_grant' where connection_id = ?")
+    .prepare(
+      "update connection_sync_streams set last_error_code = 'invalid_grant' where connection_id = ? and stream = 'mail'",
+    )
     .bind(memberConn)
     .run()
 })
@@ -115,7 +117,9 @@ describe('syncing over real responses', () => {
   it("connections.list shows a held lease as syncing and the owner's other mailbox as not", async () => {
     const idle = await connect(ownerId, 'idle-mailbox@vibase.test')
     const binding = d1Binding(w.d1, { organizationId: org, authProvider: 'clerk', authOrgId: ck.issuer.issuer })
-    expect(await claimLease({ binding, organizationId: org, clock: () => new Date() }, ownerConn, 'run-1')).toBe(true)
+    expect(
+      await claimLease({ binding, organizationId: org, clock: () => new Date() }, ownerConn, 'mail', ownerId, 'run-1'),
+    ).toBe(true)
     const list = await callerApi('owner').connections()
     expect(list.status).toBe(200)
     const syncing = Object.fromEntries(
@@ -129,7 +133,9 @@ describe('syncing over real responses', () => {
   it('the view shows Syncing… on the mailbox whose lease is held and Not synced yet on the idle one', async () => {
     const idle = await connect(ownerId, 'idle-mailbox@vibase.test')
     const binding = d1Binding(w.d1, { organizationId: org, authProvider: 'clerk', authOrgId: ck.issuer.issuer })
-    expect(await claimLease({ binding, organizationId: org, clock: () => new Date() }, ownerConn, 'run-1')).toBe(true)
+    expect(
+      await claimLease({ binding, organizationId: org, clock: () => new Date() }, ownerConn, 'mail', ownerId, 'run-1'),
+    ).toBe(true)
     const { view } = await viewAs('owner')
     const meta = Object.fromEntries(view.yours.map((r) => [r.id, r.meta]))
     expect(meta).toEqual({ [ownerConn]: ['Syncing…'], [idle]: ['Not synced yet'] })
@@ -448,7 +454,7 @@ describe('the calendar settings over the real Worker', () => {
   it('carries the calendar error code the run recorded', async () => {
     await w.d1
       .prepare(
-        'insert into calendar_sync_state (connection_id, last_error_code, created_by, created_at) values (?, ?, ?, ?)',
+        "insert into connection_sync_streams (connection_id, stream, last_error_code, created_by, created_at) values (?, 'calendar', ?, ?, ?)",
       )
       .bind(ownerConn, 'calendar_api_disabled', ownerId, NOW.toISOString())
       .run()

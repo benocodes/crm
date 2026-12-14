@@ -29,6 +29,7 @@ import type { GmailUse } from './gmail-loader.js'
 import { GOOGLE_ENDPOINTS, buildAuthorizeUrl, type GoogleEndpoints } from './google.js'
 import { pkceChallenge, pkceVerifier, signState } from './state.js'
 import { instanceId, type GmailSyncInstances } from '../sync/request.js'
+import { MAIL_STREAM } from '../sync/streams.js'
 
 /** What the registry needs of the Gmail surface: the configuration of each use (a null `config`: unconfigured, D58) and Google's endpoints. */
 export interface ConnectionsRuntime {
@@ -361,9 +362,10 @@ export function connectionOperations(runtime: ConnectionsRuntime | null): Tenant
               steps: [
                 step(
                   qc.db
-                    .updateTable('connection_sync_state')
+                    .updateTable('connection_sync_streams')
                     .set({ sync_requested_at: at })
-                    .where('connection_id', '=', id),
+                    .where('connection_id', '=', id)
+                    .where('stream', '=', MAIL_STREAM),
                 ),
               ],
               events: [],

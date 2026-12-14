@@ -379,42 +379,27 @@ export interface ConnectionWatchesTable {
   address: string
   expires_at: Timestamp
 }
-/** [[CHN5]] D11: the lease and health of a connection's sync. Machinery. D1 only. */
-export interface ConnectionSyncStateTable {
+/**
+ * [[CHN1013]] D1-D3: one row per sync stream of a connection (mail, calendar, any later feed): its lease, request flag, cursor, page token and last error.
+ * Keyed by `(connection_id, stream)`; `stream` is free text owned by code. Machinery. D1 only.
+ */
+export interface ConnectionSyncStreamsTable {
   connection_id: string
-  created_by: string
-  created_at: Timestamp
-  sync_requested_at: NullableTimestamp
-  lease_until: NullableTimestamp
-  run_id: string | null
-  last_success_at: NullableTimestamp
-  last_error_code: string | null
-  last_error_at: NullableTimestamp
-}
-/** [[CHN983]] D13: where a connection's calendar sync stands, with its lease and health. Machinery, written by the calendar run ([[CHN985]]). D1 only. */
-export interface CalendarSyncStateTable {
-  connection_id: string
-  created_by: string
-  created_at: Timestamp
-  sync_token: string | null
+  stream: string
+  cursor: string | null
   page_token: string | null
+  last_synced_at: NullableTimestamp
   full_sync_at: NullableTimestamp
   settings_digest: string | null
+  sync_requested_at: NullableTimestamp
   lease_until: NullableTimestamp
   run_id: string | null
   last_started_at: NullableTimestamp
   last_success_at: NullableTimestamp
   last_error_code: string | null
   last_error_at: NullableTimestamp
-}
-/** [[CHN5]] D9, D12: where a connection's history walk stands. Machinery. D1 only. */
-export interface ConnectionSyncCursorsTable {
-  connection_id: string
   created_by: string
   created_at: Timestamp
-  cursor: string
-  page_token: string | null
-  last_synced_at: NullableTimestamp
 }
 /** [[CORE62]] D1-D2: an undirected edge between two records, stored once in canonical order; D1 only (no Postgres table). */
 export interface AssociationsTable {
@@ -670,9 +655,7 @@ export interface StorageDatabase {
   forms: FormsTable
   form_allowed_origins: FormAllowedOriginsTable
   connection_watches: ConnectionWatchesTable
-  connection_sync_state: ConnectionSyncStateTable
-  connection_sync_cursors: ConnectionSyncCursorsTable
-  calendar_sync_state: CalendarSyncStateTable
+  connection_sync_streams: ConnectionSyncStreamsTable
   interaction_participants: InteractionParticipantsTable
   message_attachments: MessageAttachmentsTable
   message_sources: MessageSourcesTable
@@ -1036,39 +1019,23 @@ export const COLUMN_KINDS = {
     address: 'text',
     expires_at: 'timestamp',
   },
-  connection_sync_state: {
+  connection_sync_streams: {
     connection_id: 'uuid',
-    created_by: 'uuid',
-    created_at: 'timestamp',
-    sync_requested_at: 'timestamp',
-    lease_until: 'timestamp',
-    run_id: 'text',
-    last_success_at: 'timestamp',
-    last_error_code: 'text',
-    last_error_at: 'timestamp',
-  },
-  calendar_sync_state: {
-    connection_id: 'uuid',
-    created_by: 'uuid',
-    created_at: 'timestamp',
-    sync_token: 'text',
+    stream: 'text',
+    cursor: 'text',
     page_token: 'text',
+    last_synced_at: 'timestamp',
     full_sync_at: 'timestamp',
     settings_digest: 'text',
+    sync_requested_at: 'timestamp',
     lease_until: 'timestamp',
     run_id: 'text',
     last_started_at: 'timestamp',
     last_success_at: 'timestamp',
     last_error_code: 'text',
     last_error_at: 'timestamp',
-  },
-  connection_sync_cursors: {
-    connection_id: 'uuid',
     created_by: 'uuid',
     created_at: 'timestamp',
-    cursor: 'text',
-    page_token: 'text',
-    last_synced_at: 'timestamp',
   },
   associations: {
     id: 'uuid',

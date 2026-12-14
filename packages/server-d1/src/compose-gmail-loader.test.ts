@@ -285,7 +285,7 @@ describe.each(ORDERS)('%s: every path follows the answer of this use', (_label, 
     await twice(order, false, async (on) => {
       const before = created.length
       lines.length = 0
-      await w.d1.prepare('update connection_sync_state set sync_requested_at = null, last_success_at = null').run()
+      await w.d1.prepare('update connection_sync_streams set sync_requested_at = null, last_success_at = null').run()
       await worker.scheduled({ cron: SYNC_CRON, scheduledTime: Date.now() })
       expect(lines.some((l) => l.includes(SYNC_CRON) && l.includes('Gmail work skipped'))).toBe(!on)
       expect(created.length - before).toBe(on ? 1 : 0)

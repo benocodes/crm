@@ -2,11 +2,12 @@
 // exists, so a run that finishes sees a request that arrived while it ran; an instance that cannot be created leaves the request for the cron.
 import { sql } from 'kysely'
 import { defineOperation, execute, readSet, step, unit, type StorageBinding } from '@vibase/storage'
+import { CALENDAR_STREAM, MAIL_STREAM } from './streams.js'
 
 export interface GmailSyncParams {
   connection_id: string
-  /** `calendar` runs the connection's calendar run instead of the mail run ([[CHN986]] 986.4). Mail requests carry none. */
-  stream?: 'calendar'
+  /** `'calendar'` runs the connection's calendar run instead of the mail run ([[CHN986]] 986.4). Mail requests carry none. */
+  stream?: typeof CALENDAR_STREAM
 }
 /** The Workflow binding's surface the vault uses: `GMAIL_SYNC.create`. */
 export interface GmailSyncInstances {
@@ -23,7 +24,7 @@ export const instanceId = (connectionId: string, uuid: string): string => `gmail
 /** The cron's staleness bound ([[CHN5]] D14). */
 export const STALE_MS = 15 * 60_000
 
-/** `sync_requested_at = at` for the connection, in its own unit. Machinery, no event ([[CHN5]] D22). */
+/** `sync_requested_at = at` for the connection's mail stream, in its own unit. Machinery, no event ([[CHN5]] D22). */
 export async function markRequested(
   d: Pick<RequestDeps, 'binding' | 'organizationId'>,
   connectionId: string,
@@ -38,9 +39,10 @@ export async function markRequested(
         steps: [
           step(
             qc.db
-              .updateTable('connection_sync_state')
+              .updateTable('connection_sync_streams')
               .set({ sync_requested_at: at })
-              .where('connection_id', '=', connectionId),
+              .where('connection_id', '=', connectionId)
+              .where('stream', '=', MAIL_STREAM),
           ),
         ],
         events: [],
@@ -72,7 +74,7 @@ export async function dueConnections(d: Pick<RequestDeps, 'binding' | 'organizat
     reads: (qc) => ({
       due: readSet(
         sql`select c.id as id from connections c
-          join connection_sync_state s on s.connection_id = c.id
+          join connection_sync_streams s on s.connection_id = c.id and s.stream = ${MAIL_STREAM}
           where c.deleted_at is null and c.status = 'active'
             and not (s.lease_until is not null and s.lease_until >= ${at})
             and (s.last_success_at is null or s.last_success_at <= ${stale} or (s.lease_until is not null and s.lease_until < ${at})

@@ -48,10 +48,8 @@ export const HIDDEN_TABLES: readonly string[] = [
   'message_sources',
   'thread_sources',
   'connection_watches',
-  'connection_sync_state',
-  'connection_sync_cursors',
-  // [[CHN983]] D13: the calendar sync's machinery.
-  'calendar_sync_state',
+  // [[CHN1013]] D11: the lease, cursor and last error of every sync stream of a connection (mail, calendar, ...).
+  'connection_sync_streams',
   'search_keys',
   // [[CHN858]]: the purge's staging and its pending R2 keys are machinery; the purge record itself is a resource ([[CHN860]]).
   'purge_staged',

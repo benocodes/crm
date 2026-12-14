@@ -190,8 +190,14 @@ describe('connections.list state (matrix)', () => {
 describe('disconnected_at and the reads by id (D4)', () => {
   it('is null on a live row and the instant of the disconnect on a disconnected one, with the derived sync fields empty', async () => {
     const id = await seed()
-    await e.insert('connection_sync_state', { connection_id: id, last_error_code: 'x', last_error_at: SEED_AT })
-    await e.insert('connection_sync_cursors', { connection_id: id, cursor: '1', last_synced_at: SEED_AT })
+    await e.insert('connection_sync_streams', {
+      connection_id: id,
+      stream: 'mail',
+      cursor: '1',
+      last_error_code: 'x',
+      last_error_at: SEED_AT,
+      last_synced_at: SEED_AT,
+    })
     await e.insert('connection_capture_labels', { connection_id: id, label_id: 'INBOX' })
     expect((await list()).data[0].disconnected_at).toBeNull()
     expect((await call('GET', `/meta/v1/connections/${id}`)).body.disconnected_at).toBeNull()

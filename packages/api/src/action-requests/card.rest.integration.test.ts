@@ -399,8 +399,7 @@ describe('the sending mailbox (D10) and the refusals that stay (D11)', () => {
     expect((await k.call(owner, 'GET', `${AR}/${send.id}`)).body.sending_mailbox).toBe(MAILBOX)
     for (const child of [
       'connection_watches',
-      'connection_sync_state',
-      'connection_sync_cursors',
+      'connection_sync_streams',
       'connection_capture_labels',
       'message_sources',
       'thread_sources',

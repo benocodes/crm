@@ -111,7 +111,7 @@ describe('the watch at connect (D89)', () => {
     ])
     expect(await eventTypes()).toEqual(['connection.created', 'identity.created'])
     // The cursor still comes from the profile's history id, not the watch's.
-    expect((await e.rows('connection_sync_cursors'))[0]).toMatchObject({ cursor: '555' })
+    expect((await e.rows('connection_sync_streams'))[0]).toMatchObject({ cursor: '555' })
   })
   it('a watch failure never refuses the connect: the connection commits with no row, and says so in the log by class, not by value', async () => {
     const warn: string[] = []
@@ -331,10 +331,10 @@ describe('renewal (D89, D90)', () => {
   it('emits no event when it renews, and writes only connection_watches', async () => {
     await seed({ expiresIn: null })
     const eventsBefore = (await e.rows('events')).length
-    const stateBefore = JSON.stringify(await e.rows('connection_sync_state'))
+    const stateBefore = JSON.stringify(await e.rows('connection_sync_streams'))
     await renewWatches(deps())
     expect((await e.rows('events')).length).toBe(eventsBefore)
-    expect(JSON.stringify(await e.rows('connection_sync_state'))).toBe(stateBefore)
+    expect(JSON.stringify(await e.rows('connection_sync_streams'))).toBe(stateBefore)
   })
 })
 

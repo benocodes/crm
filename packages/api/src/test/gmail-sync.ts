@@ -44,7 +44,7 @@ export async function seedGmailConnection(e: SeedTarget, p: SeedGmailConnection)
   const id = connected.connection_id
   if (p.lastSyncedAt)
     await e
-      .d1!.prepare('update connection_sync_cursors set last_synced_at = ? where connection_id = ?')
+      .d1!.prepare("update connection_sync_streams set last_synced_at = ? where connection_id = ? and stream = 'mail'")
       .bind(p.lastSyncedAt, id)
       .run()
   return id

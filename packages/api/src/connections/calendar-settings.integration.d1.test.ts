@@ -121,17 +121,18 @@ describe('the connection record (D4, D16)', () => {
     return Object.fromEntries(FIELDS.map((f) => [f, r[f]]))
   }
 
-  it('get and list carry the settings off and the derived fields null with no calendar_sync_state row', async () => {
+  it('get and list carry the settings off and the derived fields null with no calendar stream row', async () => {
     const id = await seedConnection()
     expect(pick(await get(id))).toEqual(DEFAULTS)
     expect((await list()).map(pick)).toEqual([DEFAULTS])
   })
 
-  it('the derived fields are the values of the connection’s own calendar_sync_state row', async () => {
+  it('the derived fields are the values of the connection’s own calendar stream row', async () => {
     const a = await seedConnection()
     const b = await seedConnection()
-    await e.insert('calendar_sync_state', {
+    await e.insert('connection_sync_streams', {
       connection_id: a,
+      stream: 'calendar',
       last_started_at: '2026-12-11T10:05:00.000Z',
       last_success_at: '2026-12-11T10:00:00.000Z',
       last_error_code: 'calendar_api_disabled',
@@ -150,7 +151,56 @@ describe('the connection record (D4, D16)', () => {
     expect(await get(a)).toMatchObject({ last_synced_at: null, last_error_code: null })
   })
 
-  it('schema discovery describes the settings and the derived fields, and does not list calendar_sync_state', async () => {
+  it('each of the five derived fields reads its own stream: a value planted on the other stream’s row does not show (CHN1013 D9)', async () => {
+    const id = await seedConnection()
+    const future = new Date(Date.now() + 60_000).toISOString()
+    const stamp = (n: number) => `2026-12-11T10:0${n}:00.000Z`
+    // Mail's row: its own synced-at, error code and nothing leased; calendar-only columns planted with other values.
+    await e.insert('connection_sync_streams', {
+      connection_id: id,
+      stream: 'mail',
+      cursor: '1',
+      last_synced_at: stamp(1),
+      last_success_at: stamp(2),
+      last_error_code: 'invalid_grant',
+      last_error_at: stamp(3),
+    })
+    // Calendar's row: other values in every column the mail fields read, and a lease that must not make the connection `syncing`.
+    await e.insert('connection_sync_streams', {
+      connection_id: id,
+      stream: 'calendar',
+      last_synced_at: stamp(4),
+      last_success_at: stamp(5),
+      last_error_code: 'calendar_api_disabled',
+      last_error_at: stamp(6),
+      lease_until: future,
+      run_id: 'cal-run',
+    })
+    const fields = (r: Record<string, unknown>) => ({
+      last_synced_at: r.last_synced_at,
+      last_error_code: r.last_error_code,
+      syncing: r.syncing,
+      calendar_last_synced_at: r.calendar_last_synced_at,
+      calendar_last_error_code: r.calendar_last_error_code,
+    })
+    const expected = {
+      last_synced_at: stamp(1),
+      last_error_code: 'invalid_grant',
+      syncing: false,
+      calendar_last_synced_at: stamp(5),
+      calendar_last_error_code: 'calendar_api_disabled',
+    }
+    expect(fields(await get(id))).toEqual(expected)
+    expect((await list()).map(fields)).toEqual([expected])
+    // `syncing` is mail's lease: holding it turns the field on.
+    await e
+      .d1!.prepare("update connection_sync_streams set lease_until = ?, run_id = 'mail-run' where stream = 'mail'")
+      .bind(future)
+      .run()
+    expect((await get(id)).syncing).toBe(true)
+  })
+
+  it('schema discovery describes the settings and the derived fields, and does not list connection_sync_streams', async () => {
     const token = mintTestUserToken({
       userId: e.userId,
       organizationId: e.organizationId,
@@ -162,7 +212,17 @@ describe('the connection record (D4, D16)', () => {
     })
     expect(res.status).toBe(200)
     const schema = (await res.json()) as { tables: Array<{ name: string; columns: any[]; derived: any[] }> }
-    expect(schema.tables.map((t) => t.name)).not.toContain('calendar_sync_state')
+    // The machinery stays hidden, the three old names and the new one alike ([[CHN1013]] D11).
+    for (const hidden of [
+      'connection_sync_streams',
+      'connection_sync_state',
+      'connection_sync_cursors',
+      'calendar_sync_state',
+    ])
+      expect(
+        schema.tables.map((t) => t.name),
+        hidden,
+      ).not.toContain(hidden)
     const connections = schema.tables.find((t) => t.name === 'connections')!
     const stated = [...connections.columns, ...connections.derived]
     for (const field of FIELDS) {

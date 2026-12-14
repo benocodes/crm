@@ -81,22 +81,22 @@ async function seedMachinery(connectionId: string, opts: { synced?: string; erro
     address: `m-${connectionId.slice(-6)}@vibase.test`,
     expires_at: '2026-11-12T00:00:00.000Z',
   })
-  await e.insert('connection_sync_state', {
+  await e.insert('connection_sync_streams', {
     connection_id: connectionId,
-    ...(opts.errorCode ? { last_error_code: opts.errorCode, last_error_at: SEED_AT } : {}),
-  })
-  await e.insert('connection_sync_cursors', {
-    connection_id: connectionId,
+    stream: 'mail',
     cursor: '123',
+    ...(opts.errorCode ? { last_error_code: opts.errorCode, last_error_at: SEED_AT } : {}),
     ...(opts.synced ? { last_synced_at: opts.synced } : {}),
   })
+  // Every other stream of the connection too: disconnect removes them all ([[CHN1013]] D10), including one the code has not named yet.
+  for (const stream of ['calendar', 'contacts'])
+    await e.insert('connection_sync_streams', { connection_id: connectionId, stream, cursor: `${stream}-1` })
 }
 
 describe('connections.list and connections.get (D42)', () => {
   it('a connection that has never synced has last_synced_at and last_error_code null (empty state), and no credential field', async () => {
     const c = await seedConnection()
-    await e.insert('connection_sync_state', { connection_id: c.id })
-    await e.insert('connection_sync_cursors', { connection_id: c.id, cursor: '1' })
+    await e.insert('connection_sync_streams', { connection_id: c.id, stream: 'mail', cursor: '1' })
     const got = await call('GET', `/meta/v1/connections/${c.id}`, ['connections:read'])
     expect(got.status).toBe(200)
     expect(got.body).toMatchObject({
@@ -189,8 +189,7 @@ describe('connections.delete (D26, D56)', () => {
     expect(await e.rows('message_sources')).toHaveLength(1)
     const res = await call('DELETE', `/meta/v1/connections/${c.id}`, ['connections:write'])
     expect(res.status).toBe(204)
-    for (const t of ['connection_watches', 'connection_sync_state', 'connection_sync_cursors'])
-      expect(await e.rows(t), t).toEqual([])
+    for (const t of ['connection_watches', 'connection_sync_streams']) expect(await e.rows(t), t).toEqual([])
     expect(await controlCredentials(e)).toEqual([])
     expect((await e.rows('connections'))[0]).toMatchObject({ id: c.id, deleted_at: expect.any(String) })
     expect(await e.rows('message_sources')).toHaveLength(1)
@@ -207,11 +206,10 @@ describe('connections.delete (D26, D56)', () => {
     await seedMachinery(a.id as string)
     await seedMachinery(b.id as string)
     expect((await call('DELETE', `/meta/v1/connections/${a.id}`, ['connections:write'])).status).toBe(204)
-    for (const t of ['connection_watches', 'connection_sync_state', 'connection_sync_cursors'])
-      expect(
-        (await e.rows(t)).map((r) => r.connection_id),
-        t,
-      ).toEqual([b.id])
+    expect((await e.rows('connection_watches')).map((r) => r.connection_id)).toEqual([b.id])
+    expect((await e.rows('connection_sync_streams')).map((r) => [r.connection_id, r.stream]).sort()).toEqual(
+      ['calendar', 'contacts', 'mail'].map((stream) => [b.id, stream]),
+    )
     expect((await controlCredentials(e)).map((r) => r.connection_id)).toEqual([b.id])
   })
 
@@ -320,8 +318,7 @@ describe('secrecy (D41)', () => {
   it('the three machinery tables are hidden from schema discovery; connections is listed with described columns', async () => {
     const schema = (await call('GET', '/meta/v1/schema', ['schema:read'])).body
     const names = (schema.tables as Array<{ name: string }>).map((t) => t.name)
-    for (const hidden of ['connection_watches', 'connection_sync_state', 'connection_sync_cursors'])
-      expect(names, hidden).not.toContain(hidden)
+    for (const hidden of ['connection_watches', 'connection_sync_streams']) expect(names, hidden).not.toContain(hidden)
     expect(names).toContain('connections')
     const table = (
       schema.tables as Array<{ name: string; columns: Array<{ name: string; description?: string }> }>

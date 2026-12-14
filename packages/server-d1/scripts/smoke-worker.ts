@@ -577,7 +577,7 @@ try {
     String(r.value),
   )
   const newEvents = (await rows('select type, actor_id from events order by seq')).slice(eventsBeforeConnect)
-  const cursor = (await rows('select * from connection_sync_cursors'))[0]
+  const cursor = (await rows("select * from connection_sync_streams where stream = 'mail'"))[0]
   check(
     '44 the callback in workerd -> 302 to the Accounts page with the connection id; one connection owned by the user, an encrypted credential that opens to the refresh token, the cursor, own identities and the events; and the watch row (push is on), registered for INBOX and SENT',
     res.status === 302 &&
@@ -594,7 +594,7 @@ try {
       crmCredentialTable.length === 0 &&
       opened === refresh &&
       cursor?.cursor === '777' &&
-      (await count('connection_sync_state')) === 1 &&
+      (await count('connection_sync_streams')) === 1 &&
       (await count('connection_watches')) === 1 &&
       google.watchRequests.length === 1 &&
       JSON.stringify(google.watchRequests[0]?.body) ===
@@ -629,7 +629,7 @@ try {
   const stateOf = async () =>
     (
       await rows(
-        'select last_success_at, lease_until, run_id, sync_requested_at from connection_sync_state where connection_id = ?',
+        "select last_success_at, lease_until, run_id, sync_requested_at from connection_sync_streams where connection_id = ? and stream = 'mail'",
         connId,
       )
     )[0]
@@ -643,7 +643,10 @@ try {
     connId,
   )
   const syncCursor = (
-    await rows('select cursor, page_token, last_synced_at from connection_sync_cursors where connection_id = ?', connId)
+    await rows(
+      "select cursor, page_token, last_synced_at from connection_sync_streams where connection_id = ? and stream = 'mail'",
+      connId,
+    )
   )[0]
   const msgEvents = await rows("select actor_id from events where type = 'message.created'")
   check(
@@ -729,7 +732,8 @@ try {
     ).scheduled({ cron: '* * * * *' })
     await new Promise((r) => setTimeout(r, 200))
   }
-  const calendarState = async () => (await rows('select * from calendar_sync_state where connection_id = ?', connId))[0]
+  const calendarState = async () =>
+    (await rows("select * from connection_sync_streams where connection_id = ? and stream = 'calendar'", connId))[0]
   const dispatchLines = () => logLines.filter((l) => l.includes('[cron] * * * * *: calendar dispatched'))
   await railTickNow()
   const calendarDone = await waitFor(
@@ -750,7 +754,7 @@ try {
       meetingSources.map((r) => r.external_id).join() === 'calwithlead' &&
       meetingSources[0]?.created_by === conn?.owner_id &&
       calAfter?.run_id == null &&
-      typeof calAfter?.sync_token === 'string' &&
+      typeof calAfter?.cursor === 'string' &&
       calAfter?.last_error_code == null &&
       dispatchLines().length === 1,
     { calendarDone, requests: syncCalendar.requests, violations: syncCalendar.violations, meetingSources, calAfter },
@@ -937,8 +941,7 @@ try {
   const requestedAt = async () => String((await stateOf())?.sync_requested_at ?? '')
   const flat = async () =>
     JSON.stringify([
-      await rows('select * from connection_sync_state'),
-      await rows('select * from connection_sync_cursors'),
+      await rows('select * from connection_sync_streams'),
       await rows('select * from connection_watches'),
       await count('events'),
     ])
@@ -1683,7 +1686,9 @@ try {
     "select provider_message_id as p, created_by as c from message_sources where provider_message_id like 'p-%'",
   )
   const pageCursor = (await pd1
-    .prepare('select cursor, page_token, last_synced_at from connection_sync_cursors where connection_id = ?')
+    .prepare(
+      "select cursor, page_token, last_synced_at from connection_sync_streams where connection_id = ? and stream = 'mail'",
+    )
     .bind(pages.connectionId ?? '')
     .first()) as Record<string, unknown> | null
   check(
@@ -1729,7 +1734,7 @@ try {
     error?: string
   }
   const poisonCursor = (await pd1
-    .prepare('select cursor, page_token from connection_sync_cursors where connection_id = ?')
+    .prepare("select cursor, page_token from connection_sync_streams where connection_id = ? and stream = 'mail'")
     .bind(poison.connectionId ?? '')
     .first()) as Record<string, unknown> | null
   check(

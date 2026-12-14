@@ -38,8 +38,9 @@ async function connection(mailbox: string): Promise<string> {
 }
 const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString()
 const stateRow = (patch: Record<string, unknown>, connectionId = id) =>
-  e.insert('calendar_sync_state', {
+  e.insert('connection_sync_streams', {
     connection_id: connectionId,
+    stream: 'calendar',
     created_by: e.userId,
     created_at: ago(120 * MINUTE),
     ...patch,
@@ -59,10 +60,10 @@ const deps = (over: Partial<CalendarDispatchDeps> = {}): CalendarDispatchDeps =>
   ...over,
 })
 const due = async () => (await dueCalendarConnections(deps())).map((c) => c.id)
-const states = async () => e.rows('calendar_sync_state')
+const states = async () => (await e.rows('connection_sync_streams')).filter((r) => r.stream === 'calendar')
 
 describe('which connections are due (D11, D15)', () => {
-  it('a connection with no calendar_sync_state row is due', async () => {
+  it('a connection with no calendar stream row is due', async () => {
     expect(await states()).toEqual([])
     expect(await due()).toEqual([id])
   })
@@ -173,7 +174,7 @@ describe('dispatch (D11, 986.3)', () => {
 
   it('moves only last_started_at on a row that exists', async () => {
     await stateRow({
-      sync_token: 's.1.1',
+      cursor: 's.1.1',
       last_started_at: ago(5 * MINUTE),
       last_success_at: ago(5 * MINUTE),
       last_error_code: 'calendar_rate_limited',

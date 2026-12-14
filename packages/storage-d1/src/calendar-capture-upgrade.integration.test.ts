@@ -15,7 +15,7 @@ import {
 } from './test/index.js'
 
 // [[CHN983]] D4, D13, D18 ([[CORE135]] D22): `0008` over a populated database: a live and a disconnected connection at `0007`. It adds the three calendar
-// capture settings to `connections`, off on every earlier row, and creates the empty `calendar_sync_state`.
+// capture settings to `connections`, off on every earlier row, and nothing else: the calendar sync's own table never shipped ([[CHN1013]] D4).
 const THROUGH = '0007_calendar_events.sql'
 const STEP_NAME = '0008_calendar_capture.sql'
 // Empty while the file does not exist, so each case fails on what it asserts.
@@ -66,20 +66,6 @@ const refused = (d1: D1Like, sql: string) =>
       (err: Error) => err.message,
     )
 
-const STATE_TIMESTAMPS = [
-  'full_sync_at',
-  'lease_until',
-  'last_started_at',
-  'last_success_at',
-  'last_error_at',
-  'created_at',
-] as const
-const stateRow = (connectionId: string, over: Record<string, string> = {}) => {
-  const row: Record<string, string> = { connection_id: connectionId, created_by: USER, created_at: AT, ...over }
-  const columns = Object.keys(row)
-  return `INSERT INTO calendar_sync_state (${columns.join(', ')}) VALUES (${columns.map((c) => `'${row[c]}'`).join(', ')})`
-}
-
 describe('0008 over a populated database (D18)', () => {
   it('keeps every earlier row, adds the three settings off, and leaves no catalogue problem', async () => {
     const report = await proveUpgrade({
@@ -123,54 +109,6 @@ describe('0008 over a populated database (D18)', () => {
       expect(await set('0')).toBeNull()
       expect(await set('2')).toMatch(new RegExp(`connections_${column}`))
       expect(await set('NULL')).toMatch(/NOT NULL/)
-    })
-  })
-
-  it('creates calendar_sync_state with exactly D13’s columns, STRICT and empty', async () => {
-    await upgraded(async (d1) => {
-      expect(
-        (await rows<{ name: string }>(d1, 'PRAGMA table_info(calendar_sync_state)')).map((c) => c.name).sort(),
-      ).toEqual(
-        [
-          'connection_id',
-          'sync_token',
-          'page_token',
-          'full_sync_at',
-          'settings_digest',
-          'lease_until',
-          'run_id',
-          'last_started_at',
-          'last_success_at',
-          'last_error_code',
-          'last_error_at',
-          'created_by',
-          'created_at',
-        ].sort(),
-      )
-      const [table] = await rows<{ sql: string }>(
-        d1,
-        "SELECT sql FROM sqlite_master WHERE name = 'calendar_sync_state'",
-      )
-      expect(table!.sql).toMatch(/\) STRICT$/)
-      expect(await rows(d1, 'SELECT * FROM calendar_sync_state')).toEqual([])
-    })
-  })
-
-  it('holds one row per connection, and refuses an unknown connection_id', async () => {
-    await upgraded(async (d1) => {
-      expect(await refused(d1, stateRow(LIVE))).toBeNull()
-      expect(await refused(d1, stateRow(LIVE))).toMatch(/UNIQUE|PRIMARY KEY/)
-      expect(await refused(d1, stateRow(id(0x999)))).toMatch(/FOREIGN KEY/)
-    })
-  })
-
-  it.each(STATE_TIMESTAMPS)('calendar_sync_state.%s refuses a timestamp that is not canonical UTC', async (column) => {
-    await upgraded(async (d1) => {
-      for (const bad of ['2026-12-11', '2026-12-11T10:00:00Z', '2026-12-11T10:00:00.000+02:00'])
-        expect(await refused(d1, stateRow(GONE, { [column]: bad })), bad).toMatch(
-          new RegExp(`calendar_sync_state_${column}_timestamp`),
-        )
-      expect(await refused(d1, stateRow(LIVE, { [column]: '2026-12-11T10:00:00.000Z' }))).toBeNull()
     })
   })
 })

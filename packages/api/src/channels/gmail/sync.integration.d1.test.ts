@@ -123,7 +123,7 @@ async function setup(
 }
 const addHistory = (g: FakeGmail, id: string, added: Array<string | { id: string; labels?: string[] | null }>) =>
   g.history.push({ id, added: added.map((a) => (typeof a === 'string' ? { id: a, labels: ['INBOX'] } : a)) })
-const cursor = async () => (await e.rows('connection_sync_cursors'))[0]!
+const cursor = async () => (await e.rows('connection_sync_streams')).find((r) => r.stream === 'mail')!
 const count = async (t: string) => (await e.rows(t)).length
 const eventsOf = async (type: string) => (await e.rows('events')).filter((r) => r.type === type)
 const calls = (g: FakeGmail, op: string) => g.calls.filter((c) => c.op === op)
@@ -236,6 +236,52 @@ describe('history page', () => {
   })
 })
 
+describe('the mail stream’s row among the connection’s other streams (CHN1013 D12c)', () => {
+  const calendarRow = async () => (await e.rows('connection_sync_streams')).find((r) => r.stream === 'calendar')
+  const plantCalendar = (s: { id: string }) =>
+    e.insert('connection_sync_streams', {
+      connection_id: s.id,
+      stream: 'calendar',
+      cursor: 's.9.9',
+      page_token: 'cal-page',
+      last_synced_at: SYNCED,
+    })
+
+  it('pages from mail’s cursor and page token, writes only mail’s row, and leaves a calendar row with a cursor of its own as it was', async () => {
+    const msgs = Array.from({ length: 30 }, (_, i) => mk(`c${i}`))
+    const s = await setup({ messages: msgs })
+    msgs.forEach((m, i) => addHistory(s.gmail, String(1001 + i), [m.resource.id]))
+    s.gmail.profile.historyId = '1031'
+    await plantCalendar(s)
+    const calendar = await calendarRow()
+    await captureHistoryPage(s.deps, s.id)
+    expect(await cursor()).toMatchObject({ cursor: '1000', page_token: 'h25' })
+    now = new Date(NOW.getTime() + 1000)
+    await captureHistoryPage(s.deps, s.id)
+    expect(calls(s.gmail, 'history').map((c) => c.pageToken)).toEqual([null, 'h25'])
+    expect(await cursor()).toMatchObject({ cursor: '1031', page_token: null })
+    expect(await calendarRow()).toEqual(calendar)
+  })
+
+  it('a mail row with no cursor (the column is nullable now) still reaches the "connection has no cursor" refusal, with no Gmail call', async () => {
+    const s = await setup({ messages: [mk('n1')] })
+    await e.d1!.prepare("update connection_sync_streams set cursor = null where stream = 'mail'").run()
+    await expect(captureHistoryPage(s.deps, s.id)).rejects.toThrow('connection has no cursor')
+    expect(s.gmail.calls).toEqual([])
+  })
+
+  it('a refresh failure stamps mail’s row, not the calendar row', async () => {
+    const s = await setup({ messages: [mk('x1')] })
+    addHistory(s.gmail, '1001', ['x1'])
+    await plantCalendar(s)
+    const calendar = await calendarRow()
+    google.revoke(s.refreshToken)
+    expect(await captureHistoryPage(s.deps, s.id)).toEqual({ outcome: 'reauth' })
+    expect(await cursor()).toMatchObject({ last_error_code: 'invalid_grant' })
+    expect(await calendarRow()).toEqual(calendar)
+  })
+})
+
 describe('cursor atomicity', () => {
   it('a last chunk whose unit fails leaves the cursor where it was, and records nothing', async () => {
     const s = await setup({ messages: [mk('c1'), mk('c2')] })
@@ -243,7 +289,7 @@ describe('cursor atomicity', () => {
     s.gmail.profile.historyId = '1005'
     await e
       .d1!.prepare(
-        "create trigger fail_cursor before update on connection_sync_cursors begin select raise(abort, 'cursor refused'); end",
+        "create trigger fail_cursor before update on connection_sync_streams begin select raise(abort, 'cursor refused'); end",
       )
       .run()
     try {
@@ -279,7 +325,7 @@ describe('cursor atomicity', () => {
     addHistory(s.gmail, '1001', ['k1'])
     s.gmail.profile.historyId = '1002'
     await captureHistoryPage(s.deps, s.id)
-    await e.d1!.prepare("update connection_sync_cursors set cursor = '1000'").run()
+    await e.d1!.prepare("update connection_sync_streams set cursor = '1000'").run()
     expect(page(await captureHistoryPage(s.deps, s.id))).toMatchObject({ captured: 0, existing: 1, history_id: '1002' })
     expect(await cursor()).toMatchObject({ cursor: '1002' })
   })
@@ -293,7 +339,7 @@ describe('source check', () => {
     await captureHistoryPage(s.deps, s.id)
     const events = await count('events')
     const fetched = s.gmail.calls.length
-    await e.d1!.prepare("update connection_sync_cursors set cursor = '1000'").run()
+    await e.d1!.prepare("update connection_sync_streams set cursor = '1000'").run()
     const again = page(await captureHistoryPage(s.deps, s.id))
     expect(again).toMatchObject({ captured: 0, existing: 2 })
     expect(s.gmail.calls.slice(fetched).filter((c) => c.op !== 'history')).toEqual([])
@@ -468,7 +514,7 @@ describe('token resolver and refresh', () => {
     ])
     expect(calls(s.gmail, 'full')).toHaveLength(3)
     // A second page refreshes again: the access token lives for one page only.
-    await e.d1!.prepare("update connection_sync_cursors set cursor = '1000'").run()
+    await e.d1!.prepare("update connection_sync_streams set cursor = '1000'").run()
     await captureHistoryPage(s.deps, s.id)
     expect(google.refreshRequests.filter((r) => r.refresh_token === s.refreshToken)).toHaveLength(2)
   })
@@ -569,7 +615,7 @@ describe('invalid_grant and other refresh failures', () => {
     expect(await captureHistoryPage(s.deps, s.id)).toEqual({ outcome: 'reauth' })
     const conn = (await e.rows('connections'))[0]!
     expect(conn.status).toBe('reauth_required')
-    expect(await e.rows('connection_sync_state')).toEqual([
+    expect(await e.rows('connection_sync_streams')).toEqual([
       expect.objectContaining({
         connection_id: s.id,
         last_error_code: 'invalid_grant',
@@ -616,13 +662,13 @@ describe('invalid_grant and other refresh failures', () => {
     const before = {
       conn: await e.rows('connections'),
       events: await count('events'),
-      state: await e.rows('connection_sync_state'),
+      state: await e.rows('connection_sync_streams'),
     }
     const requests = google.refreshRequests.length
     await expect(captureHistoryPage(s.deps, s.id)).rejects.toMatchObject({ name: 'GoogleRefreshError', code })
     expect(google.refreshRequests.length).toBe(requests + 1)
     expect(await e.rows('connections')).toEqual(before.conn)
-    expect(await e.rows('connection_sync_state')).toEqual(before.state)
+    expect(await e.rows('connection_sync_streams')).toEqual(before.state)
     expect(await count('events')).toBe(before.events)
     expect(s.gmail.calls).toEqual([])
   })
@@ -641,7 +687,7 @@ describe('inactive connections', () => {
       events: await count('events'),
       cursor: await cursor(),
       conn: await e.rows('connections'),
-      state: await e.rows('connection_sync_state'),
+      state: await e.rows('connection_sync_streams'),
       creds: await controlCredentials(e),
       messages: await count('messages'),
     })
@@ -720,7 +766,7 @@ describe('throttle', () => {
       const held = (await small.rows('messages')).length
       expect(held).toBeGreaterThan(0)
       expect(held).toBeLessThan(6)
-      expect((await small.rows('connection_sync_cursors'))[0]).toMatchObject({ cursor: '1000' })
+      expect((await small.rows('connection_sync_streams'))[0]).toMatchObject({ cursor: '1000' })
       s.gmail.clearFailures()
       const again = page(await captureHistoryPage(s.deps, s.id))
       expect(again).toMatchObject({ captured: 6 - held, existing: held, history_id: '1010' })
@@ -799,8 +845,7 @@ describe('secrecy and step returns', () => {
       'message_sources',
       'events',
       'connections',
-      'connection_sync_state',
-      'connection_sync_cursors',
+      'connection_sync_streams',
       'identities',
       'files',
       'attachments',

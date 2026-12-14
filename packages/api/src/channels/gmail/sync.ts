@@ -38,6 +38,7 @@ import { capturesLabels, scanLabelClause } from './labels.js'
 import { captureFilter } from '../../connections/capture-filter.js'
 import { captureSettingsRead, type CaptureSettings } from '../../connections/capture-settings.js'
 import { gmailAccessToken } from './token.js'
+import { MAIL_STREAM } from '../../sync/streams.js'
 import type { CredentialStore } from '../../connections/credential-store.js'
 
 export interface GmailSyncDeps {
@@ -144,7 +145,7 @@ async function loadPageState(
         sql`select c.status as status, c.deleted_at as deleted_at, c.owner_id as owner_id, i.value as mailbox, k.cursor as cursor, k.page_token as page_token, k.last_synced_at as last_synced_at
           from connections c
           join identities i on i.id = c.identity_id
-          left join connection_sync_cursors k on k.connection_id = c.id
+          left join connection_sync_streams k on k.connection_id = c.id and k.stream = ${MAIL_STREAM}
           where c.id = ${connectionId}`.compile(qc.db),
       ),
       settings: captureSettingsRead(qc, connectionId).read,
@@ -187,7 +188,11 @@ function cursorProgram(
       unit({
         steps: [
           step(
-            qc.db.updateTable('connection_sync_cursors').set(set).where('connection_id', '=', connectionId),
+            qc.db
+              .updateTable('connection_sync_streams')
+              .set(set)
+              .where('connection_id', '=', connectionId)
+              .where('stream', '=', MAIL_STREAM),
             undefined,
             { expect: 'affected' },
           ),
@@ -271,9 +276,10 @@ export async function markConnectionStatus(
             ? [
                 step(
                   qc.db
-                    .updateTable('connection_sync_state')
+                    .updateTable('connection_sync_streams')
                     .set({ last_error_code: errorCode, last_error_at: at })
-                    .where('connection_id', '=', before.id),
+                    .where('connection_id', '=', before.id)
+                    .where('stream', '=', MAIL_STREAM),
                 ),
               ]
             : []),

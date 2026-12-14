@@ -212,7 +212,9 @@ describe('the composed run (runGmailSyncWorkflow)', () => {
     await expect(
       worker.runGmailSyncWorkflow({ payload: { connection_id: id } }, makeWorkerdStepShim().step),
     ).rejects.toThrow(/behind/)
-    expect((await w.d1.prepare('select run_id from connection_sync_state').first())!.run_id).toBeNull()
+    expect(
+      (await w.d1.prepare("select run_id from connection_sync_streams where stream = 'mail'").first())!.run_id,
+    ).toBeNull()
   })
   it('a step that finds Gmail unconfigured throws to the retry policy', async () => {
     const t = await boot()

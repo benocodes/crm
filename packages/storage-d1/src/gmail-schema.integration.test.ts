@@ -216,7 +216,7 @@ describe('gmail capture tables', () => {
         .filter((f) => f.table === 'connections')
         .map((f) => f.from)
         .sort()
-    for (const t of ['connection_watches', 'connection_sync_state', 'connection_sync_cursors'])
+    for (const t of ['connection_watches', 'connection_sync_streams'])
       expect(await fks(t), t).toEqual(['connection_id'])
     expect(
       await insert('connection_watches', {
@@ -234,12 +234,16 @@ describe('gmail capture tables', () => {
         expires_at: AT,
       }),
     ).toBeNull()
-    expect(await insert('connection_sync_state', { connection_id: id(12), ...base })).toBeNull()
-    expect(await insert('connection_sync_cursors', { connection_id: id(12), ...base, cursor: '' })).toMatch(/CHECK/)
-    expect(await insert('connection_sync_cursors', { connection_id: id(12), ...base, cursor: '555' })).toBeNull()
-    expect(await insert('connection_sync_cursors', { connection_id: id(12), ...base, cursor: '556' })).toMatch(
-      /UNIQUE|PRIMARY/,
-    )
+    const stream = { connection_id: id(12), stream: 'mail', ...base }
+    expect(await insert('connection_sync_streams', { ...stream, cursor: '' })).toMatch(/CHECK/)
+    expect(await insert('connection_sync_streams', stream)).toBeNull() // a null cursor is allowed: a calendar row exists before its first token
+    expect(await insert('connection_sync_streams', { ...stream, stream: 'calendar', cursor: '555' })).toBeNull()
+    expect(await insert('connection_sync_streams', { ...stream, cursor: '556' })).toMatch(/UNIQUE|PRIMARY/)
+    for (const bad of ['', ' mail', 'mail ', 'x'.repeat(201)])
+      expect(await insert('connection_sync_streams', { ...stream, stream: bad }), JSON.stringify(bad)).toMatch(
+        /connection_sync_streams_stream/,
+      )
+    expect(await insert('connection_sync_streams', { ...stream, stream: 'calendar:primary' })).toBeNull()
     const idx = async (t: string) =>
       (await all<{ name: string }>(`select name from pragma_index_list('${t}') where name like 'idx_%'`))
         .map((r) => r.name)

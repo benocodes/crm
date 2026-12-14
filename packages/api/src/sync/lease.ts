@@ -1,4 +1,5 @@
-// The sync lease on `connection_sync_state` ([[CHN5]] D11). Every function is one internal unit of one conditional write plus a `result` select of the row
+// The sync lease on `connection_sync_streams`, keyed by `(connection_id, stream)` ([[CHN5]] D11, [[CHN1013]] D7): one set of primitives for every stream, so a new stream gets
+// its lease without new SQL. Every function is one internal unit of one conditional write plus a `result` select of the row
 // as the same batch left it, so "did I get it" is a database fact (D1 runs the batch atomically) and no drift handling is needed. The lease is
 // machinery, not a resource: no event (invariant 5, [[CHN5]] D22).
 import { sql, type SqlBool } from 'kysely'
@@ -12,15 +13,18 @@ export interface LeaseDeps {
 /** A lease outlives a page by a wide margin; each page step extends it. */
 export const LEASE_MS = 5 * 60_000
 
-type LeaseRow = { run_id: string | null; lease_until: string | null; sync_requested_at: string | null }
+export type LeaseRow = { run_id: string | null; lease_until: string | null; sync_requested_at: string | null }
 const text = (v: unknown): string | null => (v === null || v === undefined ? null : String(v))
 
-/** Runs `write` (one statement on `connection_sync_state` for the connection) and reads the row back in the same unit. */
-async function leaseUnit(
+type Qc = Parameters<NonNullable<Parameters<typeof defineOperation>[0]['build']>>[1]
+
+/** Runs `writes` (statements on the stream's row) and reads the row back in the same unit. `stream` is a free-text value ([[CHN1013]] D2). */
+export async function leaseUnit(
   d: LeaseDeps,
   name: string,
   connectionId: string,
-  write: (qc: Parameters<NonNullable<Parameters<typeof defineOperation>[0]['build']>>[1]) => ReturnType<typeof step>,
+  stream: string,
+  writes: (qc: Qc) => ReturnType<typeof step> | ReturnType<typeof step>[],
 ): Promise<LeaseRow | null> {
   const op = defineOperation<LeaseRow | null>({
     name,
@@ -29,16 +33,17 @@ async function leaseUnit(
     build: (_found, qc) =>
       unit({
         steps: [
-          write(qc),
+          ...[writes(qc)].flat(),
           step(
             qc.db
-              .selectFrom('connection_sync_state')
+              .selectFrom('connection_sync_streams')
               .select([
-                'connection_sync_state.run_id',
-                'connection_sync_state.lease_until',
-                'connection_sync_state.sync_requested_at',
+                'connection_sync_streams.run_id',
+                'connection_sync_streams.lease_until',
+                'connection_sync_streams.sync_requested_at',
               ])
-              .where('connection_sync_state.connection_id', '=', connectionId),
+              .where('connection_sync_streams.connection_id', '=', connectionId)
+              .where('connection_sync_streams.stream', '=', stream),
             'result',
           ),
         ],
@@ -59,49 +64,94 @@ async function leaseUnit(
 const iso = (ms: number): string => new Date(ms).toISOString()
 
 /**
- * Takes the lease when it is free, expired, or already this run's (a claim step retried after its unit committed takes its own lease back).
- * False when another run holds an unexpired lease; nothing is written then.
+ * Takes the stream's lease when it is free, expired, or already this run's (a claim step retried after its unit committed takes its own lease back),
+ * creating the row (`createdBy`: the connection's owner) when the stream has none yet. False when another run holds an unexpired lease; nothing is
+ * written then. Stamps `last_started_at`.
  */
-export async function claimLease(d: LeaseDeps, connectionId: string, runId: string): Promise<boolean> {
+export async function claimLease(
+  d: LeaseDeps,
+  connectionId: string,
+  stream: string,
+  createdBy: string,
+  runId: string,
+): Promise<boolean> {
   const now = d.clock().getTime()
-  const row = await leaseUnit(d, 'sync.claim_lease', connectionId, (qc) =>
+  const row = await leaseUnit(d, 'sync.claim_lease', connectionId, stream, (qc) => [
     step(
       qc.db
-        .updateTable('connection_sync_state')
-        .set({ lease_until: iso(now + LEASE_MS), run_id: runId })
+        .insertInto('connection_sync_streams')
+        .values({ connection_id: connectionId, stream, created_by: createdBy, created_at: iso(now) })
+        .onConflict((oc) => oc.columns(['connection_id', 'stream']).doNothing()),
+    ),
+    step(
+      qc.db
+        .updateTable('connection_sync_streams')
+        .set({ lease_until: iso(now + LEASE_MS), run_id: runId, last_started_at: iso(now) })
         .where('connection_id', '=', connectionId)
+        .where('stream', '=', stream)
         .where(sql<SqlBool>`("lease_until" is null or "lease_until" < ${iso(now)} or "run_id" = ${runId})`),
+    ),
+  ])
+  return row?.run_id === runId
+}
+
+/** Writes `patch` on the stream's row for the run that holds its lease; false (and nothing written) when the lease is no longer this run's. */
+export async function writeUnderLease(
+  d: LeaseDeps,
+  name: string,
+  connectionId: string,
+  stream: string,
+  runId: string,
+  patch: LeasePatch,
+): Promise<boolean> {
+  const row = await leaseUnit(d, name, connectionId, stream, (qc) =>
+    step(
+      qc.db
+        .updateTable('connection_sync_streams')
+        .set(patch)
+        .where('connection_id', '=', connectionId)
+        .where('stream', '=', stream)
+        .where('run_id', '=', runId),
     ),
   )
   return row?.run_id === runId
+}
+
+/** What a run writes under its lease: a cursor move, an error stamp, a lease end. Every column is one a stream's run already used. */
+export interface LeasePatch {
+  cursor?: string | null
+  page_token?: string | null
+  full_sync_at?: string
+  settings_digest?: string
+  lease_until?: string | null
+  run_id?: null
+  last_success_at?: string
+  last_error_code?: string | null
+  last_error_at?: string | null
 }
 
 /** Pushes the lease out for the run that holds it; false (and nothing written) when the lease is no longer this run's. */
-export async function extendLease(d: LeaseDeps, connectionId: string, runId: string): Promise<boolean> {
-  const now = d.clock().getTime()
-  const row = await leaseUnit(d, 'sync.extend_lease', connectionId, (qc) =>
-    step(
-      qc.db
-        .updateTable('connection_sync_state')
-        .set({ lease_until: iso(now + LEASE_MS) })
-        .where('connection_id', '=', connectionId)
-        .where('run_id', '=', runId),
-    ),
-  )
-  return row?.run_id === runId
-}
+export const extendLease = (d: LeaseDeps, connectionId: string, stream: string, runId: string): Promise<boolean> =>
+  writeUnderLease(d, 'sync.extend_lease', connectionId, stream, runId, {
+    lease_until: iso(d.clock().getTime() + LEASE_MS),
+  })
 
-/** Releases the lease when it is this run's (a failure path); anything else is left alone. */
-export async function releaseLease(d: LeaseDeps, connectionId: string, runId: string): Promise<void> {
-  await leaseUnit(d, 'sync.release_lease', connectionId, (qc) =>
-    step(
-      qc.db
-        .updateTable('connection_sync_state')
-        .set({ lease_until: null, run_id: null })
-        .where('connection_id', '=', connectionId)
-        .where('run_id', '=', runId),
-    ),
-  )
+/**
+ * Releases the lease when it is this run's; anything else is left alone. A run that `succeeded` also stamps `last_success_at` and clears the last
+ * error; a failure path leaves both.
+ */
+export async function releaseLease(
+  d: LeaseDeps,
+  connectionId: string,
+  stream: string,
+  runId: string,
+  succeeded = false,
+): Promise<void> {
+  await writeUnderLease(d, 'sync.release_lease', connectionId, stream, runId, {
+    lease_until: null,
+    run_id: null,
+    ...(succeeded ? { last_success_at: d.clock().toISOString(), last_error_code: null, last_error_at: null } : {}),
+  })
 }
 
 /**
@@ -112,16 +162,17 @@ export async function releaseLease(d: LeaseDeps, connectionId: string, runId: st
 export async function finishPass(
   d: LeaseDeps,
   connectionId: string,
+  stream: string,
   runId: string,
   passStart: string,
   keep: boolean,
 ): Promise<{ again: boolean; requested: boolean; at: string }> {
   const at = d.clock().toISOString()
   const wants = sql<SqlBool>`("sync_requested_at" is not null and "sync_requested_at" > ${passStart})`
-  const row = await leaseUnit(d, 'sync.finish_pass', connectionId, (qc) =>
+  const row = await leaseUnit(d, 'sync.finish_pass', connectionId, stream, (qc) =>
     step(
       qc.db
-        .updateTable('connection_sync_state')
+        .updateTable('connection_sync_streams')
         .set({
           last_success_at: at,
           lease_until: sql<
@@ -130,6 +181,7 @@ export async function finishPass(
           run_id: sql<string | null>`case when ${keep ? 1 : 0} = 1 and ${wants} then "run_id" else null end` as never,
         })
         .where('connection_id', '=', connectionId)
+        .where('stream', '=', stream)
         .where('run_id', '=', runId),
     ),
   )

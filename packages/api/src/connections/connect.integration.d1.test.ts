@@ -45,8 +45,7 @@ const ANN: FakeAccount = {
 const CONNECTION_TABLES = [
   'connections',
   'connection_watches',
-  'connection_sync_state',
-  'connection_sync_cursors',
+  'connection_sync_streams',
   'identities',
   'contacts',
   'events',
@@ -247,19 +246,15 @@ describe('connect, happy path (one unit, acting as the user)', () => {
     expect(stored[0]!.sealed).not.toContain(google.refreshTokens.at(-1))
     expect(await openToken(KEY_BYTES, stored[0]!.sealed as string)).toBe(google.refreshTokens.at(-1))
     expect(await namedInSchema(e.d1!, 'connection_credentials')).toEqual([])
-    // The cursor holds the profile's history id; the state row exists and is blank; nothing watches (D55).
-    expect(await rows('connection_sync_cursors')).toEqual([
+    // The mail stream's row holds the profile's history id and is otherwise blank; nothing watches (D55); no other stream has a row ([[CHN1013]] D6).
+    expect(await rows('connection_sync_streams')).toEqual([
       expect.objectContaining({
         connection_id: c.id,
+        stream: 'mail',
         cursor: '555',
         page_token: null,
         last_synced_at: null,
         created_by: e.userId,
-      }),
-    ])
-    expect(await rows('connection_sync_state')).toEqual([
-      expect.objectContaining({
-        connection_id: c.id,
         sync_requested_at: null,
         lease_until: null,
         run_id: null,
@@ -315,7 +310,7 @@ describe('connect, happy path (one unit, acting as the user)', () => {
 
   it('a late statement that fails leaves nothing: no connection, credential, cursor, state row or identity (absence mutation target)', async () => {
     const before = await snapshot()
-    await abortOn('crm', 'insert on connection_sync_state')
+    await abortOn('crm', 'insert on connection_sync_streams')
     expect(await (await connect()).text()).toContain('<code>temporarily_unavailable</code>')
     expect(await snapshot()).toEqual(before)
   })
@@ -415,10 +410,40 @@ describe('reconnect (D31, D56)', () => {
     ])
     expect((await events()).filter((x) => x.type === 'connection.created')).toHaveLength(1)
     // The cursor is kept (a new history id would open a gap), the old error is cleared, one row each.
-    expect(await rows('connection_sync_cursors')).toEqual([
-      expect.objectContaining({ connection_id: first.id, cursor: '555' }),
+    expect(await rows('connection_sync_streams')).toEqual([
+      expect.objectContaining({ connection_id: first.id, stream: 'mail', cursor: '555' }),
     ])
-    expect(await rows('connection_sync_state')).toHaveLength(1)
+  })
+
+  it('a reconnect clears the last error on every stream row of the connection, mail’s and the others’, and keeps their cursors (CHN1013 D6)', async () => {
+    await connect()
+    const first = (await rows('connections'))[0]!
+    const ERR = '2026-11-05T09:00:00.000Z'
+    for (const stream of ['calendar', 'contacts'])
+      await e.insert('connection_sync_streams', {
+        connection_id: first.id,
+        stream,
+        cursor: `${stream}-cursor`,
+        last_error_code: 'calendar_scope_missing',
+        last_error_at: ERR,
+      })
+    await e
+      .d1!.prepare(
+        "update connection_sync_streams set last_error_code = 'invalid_grant', last_error_at = ? where stream = 'mail'",
+      )
+      .bind(ERR)
+      .run()
+    await e.update('connections', first.id as string, { status: 'reauth_required' })
+    now = new Date('2026-11-06T10:00:00.000Z')
+    expect((await connect({ ...ANN, historyId: '900' })).status).toBe(200)
+    const streams = await rows('connection_sync_streams')
+    expect(streams.map((r) => r.stream).sort()).toEqual(['calendar', 'contacts', 'mail'])
+    for (const r of streams) expect(r, String(r.stream)).toMatchObject({ last_error_code: null, last_error_at: null })
+    expect(Object.fromEntries(streams.map((r) => [r.stream, r.cursor]))).toEqual({
+      mail: '555',
+      calendar: 'calendar-cursor',
+      contacts: 'contacts-cursor',
+    })
   })
 
   it('a reconnect after a disconnect creates a new connection; the deleted row stays', async () => {
@@ -472,8 +497,7 @@ describe('connect writes the credential first, in the control database (CORE758 
       'identity.created',
       'identity.created',
     ])
-    expect(await rows('connection_sync_cursors')).toHaveLength(1)
-    expect(await rows('connection_sync_state')).toHaveLength(1)
+    expect(await rows('connection_sync_streams')).toHaveLength(1)
     expect(await namedInSchema(e.d1!, 'connection_credentials')).toEqual([])
   })
 
@@ -507,7 +531,7 @@ describe('connect writes the credential first, in the control database (CORE758 
 
   it('the unit fails on a new connect: the step-1 row is deleted again; both databases are as before', async () => {
     const before = await state()
-    await abortOn('crm', 'insert on connection_sync_state')
+    await abortOn('crm', 'insert on connection_sync_streams')
     await refused(await connect())
     expect(await state()).toEqual(before)
     expect(await creds()).toEqual([])
@@ -581,7 +605,7 @@ describe('connect writes the credential first, in the control database (CORE758 
 
   it('the compensating delete fails on a new connect: the one leftover is a sealed row naming no connection; the CRM is untouched', async () => {
     const before = await state()
-    await abortOn('crm', 'insert on connection_sync_state')
+    await abortOn('crm', 'insert on connection_sync_streams')
     await abortOn('control', 'delete on connection_credentials')
     const lines = logged()
     await refused(await connect())
@@ -660,7 +684,7 @@ describe('default capture settings (CHN406 D4, D12)', () => {
 
   it('a late statement that fails leaves no label rows (the inserts are in the unit)', async () => {
     const before = (await rows('connection_capture_labels')).length
-    await abortOn('crm', 'insert on connection_sync_state')
+    await abortOn('crm', 'insert on connection_sync_streams')
     expect((await connect()).status).toBe(503)
     expect((await rows('connection_capture_labels')).length).toBe(before)
     expect(await rows('connections')).toEqual([])
@@ -1229,7 +1253,7 @@ describe('no reconnect while a purge of the account is unfinished (CHN868 D21)',
     expect(conns).toHaveLength(2)
     const second = conns.find((c) => c.id !== first.id)!
     expect(second).toMatchObject({ deleted_at: null, status: 'active' })
-    expect((await rows('connection_sync_cursors')).find((c) => c.connection_id === second.id)).toMatchObject({
+    expect((await rows('connection_sync_streams')).find((c) => c.connection_id === second.id)).toMatchObject({
       cursor: '900',
       page_token: null,
       last_synced_at: null,

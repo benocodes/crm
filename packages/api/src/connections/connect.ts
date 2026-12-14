@@ -26,6 +26,7 @@ import { ensureOwnProgram } from '../identity/resolve.js'
 import { normalizeIdentityValue } from '../identity/normalize.js'
 import { connections } from '../resources/connections.js'
 import { DEFAULT_CAPTURE_LABELS } from './capture-settings.js'
+import { MAIL_STREAM } from '../sync/streams.js'
 import { afterOf, selectRecord, toRecord } from '../storage/crud.js'
 import type { PreparedEnv } from '../storage/definition.js'
 
@@ -222,29 +223,21 @@ export function connectOperation(env: PreparedEnv, input: ConnectInput): Prepare
         resourceId: id,
       })
       steps.push(assertStep(qc, eventExists(eventId)))
-      // 3. The machinery (D26): the cursor (kept on a reconnect: a new history id would open a gap) and the sync state (an old error is cleared on a reconnect).
+      // 3. The machinery (D26, [[CHN1013]] D6): mail's stream row, with the history id as its cursor (kept on a reconnect: a new history id would open a gap); an
+      // old error is cleared on every stream row of the connection, mail's and any other's.
       steps.push(
         bare(
           step(
             qc.db
-              .insertInto('connection_sync_cursors')
+              .insertInto('connection_sync_streams')
               .values({
                 connection_id: id,
+                stream: MAIL_STREAM,
                 created_by: actor,
                 created_at: at,
                 cursor: input.cursor,
-                page_token: null,
-                last_synced_at: null,
               })
-              .onConflict((oc) => oc.column('connection_id').doNothing()),
-          ),
-        ),
-        bare(
-          step(
-            qc.db
-              .insertInto('connection_sync_state')
-              .values({ connection_id: id, created_by: actor, created_at: at })
-              .onConflict((oc) => oc.column('connection_id').doNothing()),
+              .onConflict((oc) => oc.columns(['connection_id', 'stream']).doNothing()),
           ),
         ),
       )
@@ -253,7 +246,7 @@ export function connectOperation(env: PreparedEnv, input: ConnectInput): Prepare
           bare(
             step(
               qc.db
-                .updateTable('connection_sync_state')
+                .updateTable('connection_sync_streams')
                 .set({ last_error_code: null, last_error_at: null })
                 .where('connection_id', '=', id),
             ),

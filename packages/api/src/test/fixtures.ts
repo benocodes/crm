@@ -32,8 +32,7 @@ export const fixtures: Record<string, ContractFixture> = {
         granted_scopes: ['openid', 'email'],
         connected_at: '2026-11-05T09:00:00.000Z',
       })
-      await kit.insert('connection_sync_state', { connection_id: c.id })
-      await kit.insert('connection_sync_cursors', { connection_id: c.id, cursor: '1' })
+      await kit.insert('connection_sync_streams', { connection_id: c.id, stream: 'mail', cursor: '1' })
       return { id: c.id as string }
     },
     actors: ['user'],

@@ -143,7 +143,9 @@ describe('the composed calendar run', () => {
     expect(summary).toMatchObject({ end: 'complete', pages: 1, taken: 1 })
     expect(await count('select count(*) as n from calendar_events')).toBe(1)
     expect(
-      await count("select count(*) as n from calendar_sync_state where sync_token = 's.1.1' and run_id is null"),
+      await count(
+        "select count(*) as n from connection_sync_streams where stream = 'calendar' and cursor = 's.1.1' and run_id is null",
+      ),
     ).toBe(1)
     expect(calendar.violations).toEqual([])
   })
@@ -178,7 +180,9 @@ describe('the composed calendar run', () => {
     expect(await count("select count(*) as n from events where type = 'calendar_event.created'")).toBe(250)
     expect(await count("select count(*) as n from events where type = 'calendar_event.updated'")).toBe(0)
     expect(
-      await count('select count(*) as n from calendar_sync_state where sync_token is not null and page_token is null'),
+      await count(
+        "select count(*) as n from connection_sync_streams where stream = 'calendar' and cursor is not null and page_token is null",
+      ),
     ).toBe(1)
 
     // Steps per instance at the 10-page cap: a run starts no page once it has `CALENDAR_RUN_STEPS` page steps, so its most is one page like this on top,

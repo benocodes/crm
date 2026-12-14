@@ -25,6 +25,11 @@ export interface UpgradeOptions {
   readonly touches: readonly string[]
   /** table -> new column -> the value it must hold on an earlier row, from that row as it was. */
   readonly backfill?: Record<string, Record<string, (row: Row) => unknown>>
+  /**
+   * Tables of the prefix the step removes (a fold into a new table, [[CHN1013]]): each must be gone after the step, and the seed must fill it. Their rows
+   * are not compared; the caller proves where they went. Not named in `touches`.
+   */
+  readonly drops?: readonly string[]
   /** Tables the seed may leave empty although they are touched or reference a touched one. */
   readonly allowEmpty?: readonly string[]
 }
@@ -150,7 +155,7 @@ function compareTable(
  * step when the seed does not cover it.
  */
 export async function proveUpgrade(options: UpgradeOptions): Promise<UpgradeReport> {
-  const { database = 'crm', through, seed, step, touches, backfill = {}, allowEmpty = [] } = options
+  const { database = 'crm', through, seed, step, touches, backfill = {}, allowEmpty = [], drops = [] } = options
   const fail = (problems: readonly string[]) => new UpgradeProofError(step.name, problems)
   const local = await openLocalD1(['DB'], { migrate: false })
   try {
@@ -161,21 +166,21 @@ export async function proveUpgrade(options: UpgradeOptions): Promise<UpgradeRepo
 
     const catalogue = await readCatalogue(d1)
     const before = await snapshot(d1, catalogue)
-    const unknown = touches.filter((t) => !before.has(t))
+    const unknown = [...touches, ...drops].filter((t) => !before.has(t))
     if (unknown.length > 0)
       throw fail(unknown.map((t) => `${t}: touches names a table the database does not have before the step`))
     const referencing = catalogue.tables
       .filter((t) => t.foreignKeys.some((f) => touches.includes(f.table)))
       .map((t) => t.name)
       .sort()
-    const empty = [...new Set([...touches, ...referencing])].filter(
+    const empty = [...new Set([...touches, ...drops, ...referencing])].filter(
       (t) => before.get(t)!.rows.length === 0 && !allowEmpty.includes(t),
     )
     if (empty.length > 0)
       throw fail(
         empty.map(
           (t) =>
-            `${t}: the seed leaves it empty, and ${touches.includes(t) ? 'the step touches it' : 'it references a touched table'} (name it in allowEmpty to accept that)`,
+            `${t}: the seed leaves it empty, and ${touches.includes(t) || drops.includes(t) ? 'the step touches it' : 'it references a touched table'} (name it in allowEmpty to accept that)`,
         ),
       )
     const foreignKeys = Number((await rowsOf(d1, 'PRAGMA foreign_keys'))[0]!.foreign_keys)
@@ -191,6 +196,10 @@ export async function proveUpgrade(options: UpgradeOptions): Promise<UpgradeRepo
     const problems: string[] = []
     for (const [table, was] of before) {
       const is = after.get(table)
+      if (drops.includes(table)) {
+        if (is) problems.push(`${table}: the step should drop it, and it is still there`)
+        continue
+      }
       if (!is) {
         problems.push(`${table}: the table is gone, with ${was.rows.length} earlier rows`)
         continue

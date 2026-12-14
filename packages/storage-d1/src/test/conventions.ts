@@ -293,7 +293,23 @@ export const ADDED_COLUMN_CHECKS: readonly string[] = [
  * about an earlier prefix. The fully migrated databases are checked against the whole list, where a missing table is `exemption_stale`.
  */
 export const exemptionsAt = (catalogue: Catalogue): readonly ConventionExemption[] =>
-  CONVENTION_EXEMPTIONS.filter((e) => catalogue.tables.some((t) => t.name === e.table))
+  [...CONVENTION_EXEMPTIONS, ...DROPPED_TABLE_EXEMPTIONS].filter((e) =>
+    catalogue.tables.some((t) => t.name === e.table),
+  )
+
+/**
+ * Exemptions of tables a later migration drops: a prefix of the chain still holds them (genesis is frozen), the fully migrated databases do not, so
+ * `exemption_stale` never sees these. Add one when a migration drops a table that has an exemption above.
+ */
+export const DROPPED_TABLE_EXEMPTIONS: readonly ConventionExemption[] = [
+  {
+    database: 'crm',
+    table: 'connection_sync_state',
+    column: 'run_id',
+    reason:
+      'a Workflow run id supplied by the sync trigger; dropped by 0009 ([[CHN1013]]), which folds it into connection_sync_streams',
+  },
+]
 
 export function checkConventions(
   catalogue: Catalogue,
@@ -739,15 +755,9 @@ export const CONVENTION_EXEMPTIONS: readonly ConventionExemption[] = [
   },
   {
     database: 'crm',
-    table: 'connection_sync_state',
+    table: 'connection_sync_streams',
     column: 'run_id',
     reason: 'a Workflow run id supplied by the sync trigger, not a UUID Vibase mints',
-  },
-  {
-    database: 'crm',
-    table: 'calendar_sync_state',
-    column: 'run_id',
-    reason: 'a Workflow run id supplied by the sync trigger, as on connection_sync_state ([[CHN983]])',
   },
   {
     database: 'crm',

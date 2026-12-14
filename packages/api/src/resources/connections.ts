@@ -6,6 +6,7 @@ import { definePreparedResource, type DerivedDecl } from '../storage/definition.
 import { withColumnSorts } from '../storage/sorts.js'
 import { withColumnFilters } from '../storage/column-filters.js'
 import { LEASE_MS } from '../sync/lease.js'
+import { CALENDAR_STREAM, MAIL_STREAM } from '../sync/streams.js'
 
 export type ConnectionRecord = {
   id: string
@@ -123,11 +124,11 @@ const record = z.object({
   calendar_last_error_code: z.string().nullable().optional().describe(CALENDAR_LAST_ERROR_DESCRIPTION),
 })
 
-/** The correlated scalar of a derived field: one indexed lookup by the connection id (the machinery tables key on it). */
+/** The correlated scalar of a derived field: one indexed lookup of the connection's row for one stream ([[CHN1013]] D9). */
 const fromMachinery =
-  (table: 'connection_sync_cursors' | 'connection_sync_state' | 'calendar_sync_state', column: string) =>
+  (stream: string, column: string) =>
   (_qc: QueryContext, parent: (column: string) => Expression<unknown>): Expression<unknown> =>
-    sql`(select ${sql.ref(`${table}.${column}`)} from ${sql.table(table)} where ${sql.ref(`${table}.connection_id`)} = ${parent('id')})`
+    sql`(select ${sql.ref(`connection_sync_streams.${column}`)} from connection_sync_streams where connection_sync_streams.connection_id = ${parent('id')} and connection_sync_streams.stream = ${stream})`
 
 /**
  * [[UI827]] D2-D5: true for an active connection whose sync lease is ahead of now, or whose recorded request is waiting to be served: made within
@@ -137,8 +138,8 @@ const fromMachinery =
 const syncing = (_qc: QueryContext, parent: (column: string) => Expression<unknown>): Expression<unknown> => {
   const now = sql`strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
   const windowStart = sql`strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ${`-${LEASE_MS / 1000} seconds`})`
-  return sql`exists (select 1 from connection_sync_state s
-    where s.connection_id = ${parent('id')} and ${parent('status')} = 'active'
+  return sql`exists (select 1 from connection_sync_streams s
+    where s.connection_id = ${parent('id')} and s.stream = ${MAIL_STREAM} and ${parent('status')} = 'active'
       and (s.lease_until > ${now}
         or (s.sync_requested_at > ${windowStart}
           and (s.last_success_at is null or s.sync_requested_at > s.last_success_at)
@@ -146,13 +147,13 @@ const syncing = (_qc: QueryContext, parent: (column: string) => Expression<unkno
 }
 
 const derived = {
-  last_synced_at: { kind: 'timestamp', expression: fromMachinery('connection_sync_cursors', 'last_synced_at') },
-  last_error_code: { kind: 'text', expression: fromMachinery('connection_sync_state', 'last_error_code') },
+  last_synced_at: { kind: 'timestamp', expression: fromMachinery(MAIL_STREAM, 'last_synced_at') },
+  last_error_code: { kind: 'text', expression: fromMachinery(MAIL_STREAM, 'last_error_code') },
   syncing: { kind: 'boolean', expression: syncing },
   // The row's `deleted_at` ([[CHN857]] D4): derived, so no event carries it.
   disconnected_at: { kind: 'timestamp', expression: (_qc, parent) => parent('deleted_at') },
-  calendar_last_synced_at: { kind: 'timestamp', expression: fromMachinery('calendar_sync_state', 'last_success_at') },
-  calendar_last_error_code: { kind: 'text', expression: fromMachinery('calendar_sync_state', 'last_error_code') },
+  calendar_last_synced_at: { kind: 'timestamp', expression: fromMachinery(CALENDAR_STREAM, 'last_success_at') },
+  calendar_last_error_code: { kind: 'text', expression: fromMachinery(CALENDAR_STREAM, 'last_error_code') },
 } as const satisfies Record<string, DerivedDecl>
 
 /**
@@ -206,11 +207,9 @@ export const connections = withColumnFilters(
           {
             query: qc.db.deleteFrom('connection_watches').where('connection_id', '=', id),
           },
+          // Every stream's row, mail's, calendar's and any later one ([[CHN1013]] D10).
           {
-            query: qc.db.deleteFrom('connection_sync_state').where('connection_id', '=', id),
-          },
-          {
-            query: qc.db.deleteFrom('connection_sync_cursors').where('connection_id', '=', id),
+            query: qc.db.deleteFrom('connection_sync_streams').where('connection_id', '=', id),
           },
         ]
       },

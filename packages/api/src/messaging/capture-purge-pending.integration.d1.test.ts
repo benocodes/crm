@@ -401,7 +401,7 @@ describe('P4: a recordMessages unit refuses, at commit, to reference a pending k
     const externalId = message.resource.payload!.headers!.find((h) => h.name === 'Message-ID')!.value
     const key = await messageContentPrefix(e.organizationId, 'email', externalId.replace(/^<|>$/g, ''))
     await seedPending(key, 'message_prefix')
-    const cursor = async () => (await e.rows('connection_sync_cursors')).find((r) => r.connection_id === id)!
+    const cursor = async () => (await e.rows('connection_sync_streams')).find((r) => r.connection_id === id)!
     const before = await cursor()
     await expect(captureHistoryPage(deps, id)).rejects.toBeInstanceOf(UnitDriftError)
     expect(await cursor()).toEqual(before)
