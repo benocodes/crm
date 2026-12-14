@@ -30,6 +30,13 @@ export const sections = [
     ],
   },
   {
+    label: 'Connect your channels',
+    items: [
+      { label: 'Google Calendar meetings', slug: 'guides/calendar' },
+      { label: 'Website forms', slug: 'guides/forms' },
+    ],
+  },
+  {
     label: 'Build apps and workflows',
     items: [
       { label: 'Build apps on your instance', slug: 'guides/build-apps' },
@@ -38,8 +45,6 @@ export const sections = [
       { label: 'Sign in from a browser app', slug: 'guides/browser-apps' },
       { label: 'Webhooks', slug: 'guides/webhooks' },
       { label: 'Write an automation', slug: 'guides/write-an-automation' },
-      { label: 'Website forms', slug: 'guides/forms' },
-      { label: 'Google Calendar meetings', slug: 'guides/calendar' },
     ],
   },
   {
