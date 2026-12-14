@@ -2,30 +2,30 @@
 
 **Vibase is an open-source, self-managed, headless CRM backend with native interfaces for AI agents.**
 
-Every interaction (email today, more channels over time) lands in one database alongside your contacts, companies, notes, tasks and deals. The agents you bring read it and act on it through a command line, a remote MCP server or a REST API, and you decide what each agent may do. Vibase has no app of its own: it is the durable system of record that your agents, scripts and custom front ends share.
+[![npm](https://img.shields.io/npm/v/@vibase/cli?label=%40vibase%2Fcli)](https://www.npmjs.com/package/@vibase/cli)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Docs](https://img.shields.io/badge/docs-docs.vibase.ai-blue)](https://docs.vibase.ai)
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/benocodes/deploy-vibase-to-cloudflare)
+
+Deploy an instance into your own Cloudflare account from the browser, with no terminal. The button copies the [template repository](https://github.com/benocodes/deploy-vibase-to-cloudflare) into your GitHub account, creates two D1 databases and an R2 bucket, and deploys the Worker. You need a Cloudflare account with a workers.dev subdomain; the Workers Paid plan is recommended (see [Sign-in](#sign-in)). When the build finishes, open `https://<your-worker>.<your-subdomain>.workers.dev/app/setup` and claim the instance as its owner. Claim it right away: until it has an owner, anyone who reaches that address can claim it. To install from the command line instead, see [Quickstart](#quickstart).
+
+## What's a headless CRM?
+
+A headless CRM is a CRM without an app of its own. It keeps the data and the rules (records, history, permissions, audit), and everything that uses it, whether an AI agent, a script or a front end you build, talks to it through an API. You don't adapt to its screens: you, or your agents, build the interface each task needs, and throw it away when the task is done.
+
+Vibase is that backend for teams working with AI agents. Every interaction (email today, more channels over time) lands in one database alongside your contacts, companies, notes, tasks and deals. The agents you bring read it and act on it through a command line, a remote MCP server or a REST API, and you decide what each agent may do.
 
 It is for GTM engineers and builders (solo founders running their own go-to-market, and the consultants and IT services firms who build for others) who want one shared record of every customer interaction that their own agents can work from, safely.
 
 - **One place for every interaction.** Email and your CRM records sit together, so every agent and person works from the same history. Email is supported today; more channels are on the roadmap below.
 - **Agents act within the authority you grant.** For each resource an owner grants an agent `read`, `request_approval` or `write`. An agent can act directly or propose for approval, and every write is attributed to the agent or person who made it.
 - **Discoverable.** The schema is made of typed tables with real names and declared foreign keys, so agents and people can query and understand it. The instance publishes a discovery document and OpenAPI descriptions that list its operations.
-- **Customizable.** It is headless (REST, MCP and the CLI), so you build the interface you want on top of it, agentically: dashboards, reports or whole apps, a generative UI. A typed TypeScript SDK (`@vibase/sdk`) helps you build them. You can also shape the data model to your business: custom objects and custom fields on contacts, companies, deals and tasks, declared in one schema file, plus a free-form property bag on every record.
+- **Customizable.** Build the interface you want on top of it, agentically: dashboards, reports or whole apps, a generative UI. A typed TypeScript SDK (`@vibase/sdk`) helps you build them. You can also shape the data model to your business: custom objects and custom fields on contacts, companies, deals and tasks, declared in one schema file, plus a free-form property bag on every record.
 
 ## Documentation
 
 **Full documentation: https://docs.vibase.ai** (concepts, quickstart, guides, API reference).
-
-## Deploy to Cloudflare
-
-Install an instance into your own Cloudflare account from the browser, with no terminal:
-
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/benocodes/deploy-vibase-to-cloudflare)
-
-The button copies the [template repository](https://github.com/benocodes/deploy-vibase-to-cloudflare) into your GitHub account, creates two D1 databases and an R2 bucket, and deploys the Worker. You need a Cloudflare account with a workers.dev subdomain; the Workers Paid plan is recommended (see [Sign-in](https://github.com/benocodes/crm#sign-in)).
-
-When the build finishes, open `https://<your-worker>.<your-subdomain>.workers.dev/app/setup` and claim the instance as its owner. Claim it right away: until it has an owner, anyone who reaches that address can claim it.
-
-To install from the command line instead, see below.
 
 ## Install
 
