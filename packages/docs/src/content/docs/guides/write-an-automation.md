@@ -12,23 +12,43 @@ npm install -D @cloudflare/workers-types
 
 ## The shape of a file
 
-An automation file has a default export and one named class.
+```ts
+import { Automation, defineAutomation } from '@vibase/automation'
 
-- **The default export** is `defineAutomation({ on, scopes, when? })`. `on` lists the event types that start a run (`<resource>.<action>`, such as `interaction.created`; at least one, none repeated). `scopes` lists the scopes of the automation's agent, written as the owner will read them. `when` is an optional synchronous function of the event that says whether this event is about the automation. The declaration is also the Worker's request handler: it accepts only a signed `POST`, answers `200` and starts nothing for an event type outside `on` or one `when` rejects, and otherwise starts one Workflow run with the event's `webhook-id` as the instance id. A re-delivery of the same event finds the run already started and counts as success.
-- **The class** extends `Automation<typeof automation>` and has one method, `run(event, step)`. `event.payload` is the Vibase event, typed by the types in `on`, so `event.payload.type` narrows `before` and `after`. `step` is Cloudflare's `WorkflowStep`.
-- `automation.client(this.env)` is the typed client from `@vibase/sdk`, signed with the automation's agent key. A refusal that a retry cannot change (a `4xx` other than `408`, `409`, `425` and `429`) ends the step at once; a `5xx` or a network error retries.
+// What starts a run, and what the automation's agent may do.
+const automation = defineAutomation({
+  on: ['interaction.created'],                              // the event types that start a run
+  scopes: ['events:read', 'interactions:read', 'tasks:request_approval'],
+  when: (event) => event.after.direction === 'inbound',     // optional: ignore events that aren't about it
+})
+export default automation
 
-The Worker's environment holds three values the deploy sets, `VIBASE_URL`, `VIBASE_API_KEY` and `WEBHOOK_SECRET`, and the Workflow binding `AUTOMATION`. Secrets never go in the file.
+// The steps: one run per event.
+export class FollowUpInbound extends Automation<typeof automation> {
+  async run(event, step) {
+    const vibase = automation.client(this.env)              // signed with the agent's key
+    const found = await step.do('read', async () => /* read from Vibase, return plain data */)
+    if (/* nothing to do */) return
+    await step.do('act', async () => /* propose or write */)
+  }
+}
+```
 
-## Rules for the steps
+The default export is also the Worker's request handler. It accepts only a signed `POST`, answers `200` without starting a run for an event outside `on` or one `when` rejects, and otherwise starts one Workflow run with the event's `webhook-id` as the instance id, so a re-delivery finds the run already started. `event.payload` is the Vibase event, typed by the types in `on`; `step` is Cloudflare's `WorkflowStep`.
+
+The deploy sets three values in the Worker's environment, `VIBASE_URL`, `VIBASE_API_KEY` and `WEBHOOK_SECRET`, and the Workflow binding `AUTOMATION`. Secrets never go in the file.
+
+## How to write an automation
 
 Cloudflare draws a flow diagram of a Workflow from its `run` method, and a retried Workflow replays from the last finished step. These rules keep both working.
 
+- **List at least one event type in `on`, none twice** (`<resource>.<action>`, such as `interaction.created`). Write `scopes` as the owner will read them: [Declare the right scopes](#declare-the-right-scopes) says which.
+- **Use `when` for which events matter and `if` for what to do.** `when` is synchronous and runs in the receiver, so an event it rejects costs no Workflow run; it can only look at the event. A condition that needs a read is an `if` in `run`.
 - **Write `step` calls directly in `run`.** The diagram is clearest that way. A step may also sit in a module-level function that `run` calls (it is drawn as a called function). A callback or a method of another class is untested: do not use them.
 - **Give each side of a branch its own named step.** `if (...) await step.do('a', ...) else await step.do('b', ...)`, never one step name used on both sides.
 - **Branch only on `event.payload` or on what a step returned.** State computed outside a step is not kept across retries.
 - **A step returns plain data under 1 MiB.** Write anything larger to R2 and return a reference. A class instance or a function is not allowed, and neither is a client result with an `unknown` field: return the fields you need (`{ request_id: request.id }`), not the whole answer.
-- **Use `when` for which events matter and `if` for what to do.** `when` runs in the receiver, so an event it rejects costs no Workflow run; it can only look at the event. A condition that needs a read is an `if` in `run`.
+- **Let the client decide what retries.** A refusal that a retry cannot change (a `4xx` other than `408`, `409`, `425` and `429`) ends the step at once; a `5xx` or a network error retries.
 - **A model call is an ordinary step.** Use any library; later steps use its stored result, so a retry does not call the model again.
 - **No input or output at module load.** The deploy command reads the file in Node to learn its `on` and `scopes`, so the top level of the file only declares.
 - **Try it with `request_approval` first.** Declare `request_approval` scopes, read the proposals the automation makes in your instance, and change a scope to `write` only when you trust what it does. `write` includes proposing, so a send or an update can still go for approval.
