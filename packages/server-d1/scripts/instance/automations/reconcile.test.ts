@@ -1,5 +1,5 @@
 // [[DX992]] D7: the automation file is the truth for the agent's name, its whole scope list and the subscription's types and URL: each difference
-// is one update and nothing else (the Worker is uploaded on every deploy).
+// is one update and nothing else (the Worker is uploaded only when its build changed, [[DX1016]] D7).
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup } from '../test-kit.js'
 import { runAutomations } from './command.js'
@@ -76,11 +76,11 @@ describe('reconcile', () => {
     const id = resource === 'agents' ? ids(w).agent_id : ids(w).webhook_id
     expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
     expect(w.writes().filter((l) => !l.startsWith('deploy '))).toEqual([`${resource} update ${id}`])
-    expect(w.writes().filter((l) => l.startsWith('deploy '))).toEqual([`deploy ${W}`])
+    expect(w.writes().filter((l) => l.startsWith('deploy '))).toEqual([])
     expect(bodyOf(w, resource)).toEqual(body)
     w.reset()
     expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
-    expect(w.writes()).toEqual([`deploy ${W}`])
+    expect(w.writes()).toEqual([])
   })
 
   it('moves the subscription to the new URL', async () => {
@@ -98,7 +98,7 @@ describe('reconcile', () => {
       lead({ scopes: ['messages:write', 'contacts:read', 'events:read', 'interactions:read', 'contacts:read'] }),
     ]
     expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
-    expect(w.writes()).toEqual([`deploy ${W}`])
+    expect(w.writes()).toEqual([])
   })
 
   it('widens the agent before the subscription asks for the new type', async () => {
@@ -106,6 +106,6 @@ describe('reconcile', () => {
     w.declarations = [lead({ scopes: [...lead().scopes, 'tasks:read'], on: ['task.created'] })]
     const { agent_id, webhook_id } = ids(w)
     expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
-    expect(w.writes()).toEqual([`agents update ${agent_id}`, `deploy ${W}`, `webhooks update ${webhook_id}`])
+    expect(w.writes()).toEqual([`agents update ${agent_id}`, `webhooks update ${webhook_id}`])
   })
 })

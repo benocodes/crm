@@ -39,7 +39,7 @@ describe('the command surface', () => {
     )
     expect(deployed?.args).toContain('-c')
     expect(deployed?.args[deployed.args.indexOf('-c') + 1]).toMatch(
-      /node_modules\/\.cache\/vibase\/automations\/lead-followup\/wrangler\.jsonc$/,
+      /node_modules\/\.cache\/vibase\/automations\/lead-followup\/upload\.jsonc$/,
     )
   })
 
@@ -91,7 +91,10 @@ describe('the help', () => {
   })
 
   it('the old --adopt usage line no longer satisfies the release needle', () => {
-    const old = INSTANCE_HELP.replace('[--prune]', '[--adopt <agent-id>]')
+    const old = INSTANCE_HELP.replace(
+      'automations deploy [<name>...] [--prune]',
+      'automations deploy [<name>...] [--adopt <agent-id>]',
+    )
     expect(serverHelpProblems(old)).toContain('automations deploy [<name>...] [--prune] [--dry-run] [--yes]')
   })
 

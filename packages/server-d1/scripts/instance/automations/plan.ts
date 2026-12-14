@@ -7,6 +7,8 @@ import type { Agent, Webhook } from './vibase-cli.js'
 
 export const KEY_SECRET = 'VIBASE_API_KEY'
 export const HOOK_SECRET = 'WEBHOOK_SECRET'
+/** [[DX1015]] D7: the plain var that holds the digest of the build a Worker was uploaded from. */
+export const DIGEST_VAR = 'VIBASE_AUTOMATION_DIGEST'
 
 /** D4 of [[DX992]]: the name of an automation's Worker and Workflow. */
 export const workerName = (automation: string, env: string): string => `vb-auto-${automation}-${env}`
@@ -30,6 +32,9 @@ export interface Plan {
     revoke: string[]
   }
   workerExists: boolean
+  /** [[DX1015]] D7: the build's digest, and whether the Worker is uploaded: it is missing, carries no digest, or carries another. */
+  digest: string
+  upload: boolean
   /** Which of the two secrets the Worker holds now. */
   holds: { key: boolean; hook: boolean }
   subscription: {
@@ -54,12 +59,19 @@ const difference = (from: readonly string[], to: readonly string[]) => [
 
 export async function planAutomation(
   s: Session,
-  o: { declared: AutomationDeclaration; worker: string; url: string },
+  o: {
+    declared: AutomationDeclaration
+    worker: string
+    url: string
+    digest: string
+    /** [[DX1015]] D11: the live server has no `automation_name`: no agent is looked up, every automation is a first deploy. */
+    columnAbsent?: boolean
+  },
 ): Promise<Plan> {
   const { worker, url } = o
   const declared = { name: o.declared.name, on: unique(o.declared.on), scopes: unique(o.declared.scopes).sort() }
   // D4: by the name the agent carries; an agent of the same display name with no marker is not looked at.
-  const agent = s.vibase.agentOf(declared.name)
+  const agent = o.columnAbsent === true ? null : s.vibase.agentOf(declared.name)
   const live = await readWorkerSettings(s.creds, worker, s.deps.fetch)
   const holds = {
     key: live?.secrets.includes(KEY_SECRET) ?? false,
@@ -126,6 +138,8 @@ export async function planAutomation(
     agent: { id: agent?.id ?? null, patch, changes, disabled },
     key,
     workerExists: live !== null,
+    digest: o.digest,
+    upload: live === null || live.plain[DIGEST_VAR] !== o.digest,
     holds,
     subscription,
   }
@@ -155,7 +169,21 @@ function leftOff(p: Plan): string[] {
   return lines
 }
 
+/** Nothing of the plan changes anything: the Worker runs this build, the agent, the key and the subscription are as declared, and both secrets are on the Worker. */
+export const isIdle = (p: Plan): boolean =>
+  !p.upload &&
+  p.agent.id !== null &&
+  p.agent.changes.length === 0 &&
+  p.key.action === 'keep' &&
+  (p.subscription.action === 'keep' || p.subscription.action === 'none') &&
+  p.subscription.delete.length === 0 &&
+  !p.subscription.rotate
+
+/** D6: an automation with nothing to do and nothing a person turned off is one line, `<name>: no change`; anything else is its whole block. */
+export const isNoChange = (p: Plan): boolean => isIdle(p) && leftOff(p).length === 0
+
 export function planLines(p: Plan): string[] {
+  if (isNoChange(p)) return [`${p.declared.name}: no change`]
   const { agent, key, subscription: sub } = p
   const diff = agent.changes.length > 0 ? `: ${agent.changes.join(', ')}` : ''
   const agentLine = agent.id === null ? `create ${p.declared.name}` : `${diff ? 'update' : 'keep'} ${agent.id}${diff}`
@@ -176,7 +204,7 @@ export function planLines(p: Plan): string[] {
     `  agent: ${agentLine}`,
     `  scopes: ${p.declared.scopes.join(', ') || 'none'} (write includes request_approval)`,
     `  key: ${keyLine}`,
-    `  worker: deploy ${p.worker} at ${p.url}`,
+    p.upload ? `  worker: deploy ${p.worker} at ${p.url}` : `  worker: keep ${p.worker} (it runs this build)`,
     `  secrets: ${KEY_SECRET} ${key.action === 'keep' ? 'keep' : 'put'}, ${HOOK_SECRET} ${hookPut ? 'put' : 'keep'}`,
     `  subscription: ${subLine}`,
     ...leftOff(p).map((l) => `  left off: ${l}`),

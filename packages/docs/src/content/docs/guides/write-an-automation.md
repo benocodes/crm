@@ -215,4 +215,11 @@ Rerun `vibase gen types --out <dir>` after you update `@vibase/sdk` or change yo
 
 ## Deploy it
 
-Deploying an automation (the Worker, the Workflow, the agent with those scopes and the webhook subscription) is one command of `vibase-server`, run from your instance folder: `npx vibase-server automations deploy`. Run `npx vibase-server --help` for what it creates and how to take one down.
+Save the file as `automations/<name>.ts` in your instance folder (the file name is the automation's name: lower-case letters, digits and dashes, starting with a letter) and deploy it like any other change to the instance:
+
+```bash
+npx vibase-server redeploy --dry-run
+npx vibase-server redeploy
+```
+
+`redeploy` and `upgrade` deploy every file in `automations/` after the server: the agent with those scopes, its key, the Worker, the Workflow and the webhook subscription. An automation whose file did not change is not uploaded again and prints `<name>: no change`. To turn one off, delete its file and run with `--prune`. You need a `vibase login` in the folder once there is an automation file. How the step works, what `--prune` removes and how to adopt an agent by hand are in [upgrade, redeploy and roll back](/deployment/upgrade/#automations).

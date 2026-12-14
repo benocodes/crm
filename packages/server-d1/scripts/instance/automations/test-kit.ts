@@ -1,10 +1,11 @@
 // Test support for the automation commands ([[DX992]]): an instance folder (the instance commands' own world), a fake `vibase` that holds agents, keys and
 // subscriptions and refuses as the real operations do, a fake Cloudflare account (Workers, their secrets, Workflows) behind the fake wrangler and the
 // fake API, and one ordered log of every call to either. Nothing here reaches a network, a Cloudflare account or a real `vibase`.
-import { existsSync, mkdtempSync, readdirSync, statSync, writeFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative } from 'node:path'
 import { ACCOUNT, makeWorld, mkTmp, validSettings, type World, type WorldOptions } from '../test-kit.js'
-import type { RunResult } from '../types.js'
+import type { InstanceDeps, RunResult } from '../types.js'
+import { automationDeps } from './wire.js'
 import type { AutomationDeclaration, AutomationDeps, BuildRequest, VibaseResult } from './ports.js'
 
 export const SUBDOMAIN = 'acme'
@@ -52,6 +53,15 @@ export interface FakeWorker {
   vars: Record<string, string>
 }
 
+/** What a `wrangler deploy` received: the config it was given, the bytes of the module that config's `main` names (when the file exists), and every `--var`. */
+export interface Upload {
+  worker: string
+  args: string[]
+  vars: Record<string, string>
+  config: Record<string, unknown> | null
+  bundle: string | null
+}
+
 export interface Call {
   tool: 'vibase' | 'wrangler'
   args: string[]
@@ -87,6 +97,14 @@ export interface Fake {
   foreign: { server: string; args: string[] }[]
   /** The Cloudflare account holds the instance's own Worker. */
   instanceInAccount: boolean
+  /** [[DX1015]] D11: the live server is from before migration 0010: its `agents` operations know no `automation_name`. */
+  noAutomationColumn: boolean
+  /** The event types this package's server publishes; the live server's are `catalog`. */
+  packageCatalog: string[]
+  /** [[DX1016]] 1016.17: the package's catalog is the real port's, built from the run's schema, not `packageCatalog`. */
+  realPackageEvents?: boolean
+  /** Every `wrangler deploy` of an automation Worker, in order. */
+  uploads: Upload[]
 }
 
 export interface Injected {
@@ -107,6 +125,8 @@ export interface AutomationWorld {
   automationFiles(): string[]
   /** The ids of what an automation's deploy made, found as the deploy finds them: by the name its agent carries. */
   ids(name: string): { agent_id: string; api_key_id: string; webhook_id: string }
+  /** The digest the fake build answers for an automation (default `digest-of-<name>`). */
+  digests: Record<string, string>
   /** The calls that change something, as one line each. */
   writes(): string[]
   /** Forgets the calls and the output so far: the next run is read on its own. */
@@ -188,7 +208,13 @@ export function describeCall(c: Call): string {
 
 export function makeAutomations(
   declarations: AutomationDeclaration[],
-  o: WorldOptions & { fake?: Partial<Fake> } = {},
+  o: WorldOptions & {
+    fake?: Partial<Fake>
+    /** [[DX1016]]: answers the instance's own wrangler calls (the migrations, the server deploy, the instance keys); an automation's calls carry `--name` and are the fake's. */
+    serverRunner?: (args: string[], env: Record<string, string>, input?: string) => RunResult
+    /** [[DX1016]]: answers a fetch the automations' fake does not (the instance's `/health` and the key-less smoke). */
+    fallbackFetch?: (url: string, init?: RequestInit) => Response | Promise<Response>
+  } = {},
 ): AutomationWorld {
   const fake: Fake = {
     agents: new Map(),
@@ -207,6 +233,9 @@ export function makeAutomations(
     defaultProfile: null,
     foreign: [],
     instanceInAccount: true,
+    noAutomationColumn: false,
+    packageCatalog: [...CATALOG],
+    uploads: [],
     ...o.fake,
   }
   const calls: Call[] = []
@@ -264,6 +293,8 @@ export function makeAutomations(
       case 'agents list': {
         const name = flag(args, '--name')
         const automation = flag(args, '--automation-name')
+        if (automation !== undefined && fake.noAutomationColumn)
+          return apiFail('usage', "Unknown option '--automation-name'", 2)
         return lines(
           [...fake.agents.values()]
             .filter((a) => name === undefined || a.name === name)
@@ -278,6 +309,8 @@ export function makeAutomations(
         )
       }
       case 'agents create': {
+        if (body.automation_name !== undefined && fake.noAutomationColumn)
+          return apiFail('validation_error', 'automation_name is not a field of an agent')
         const marked = body.automation_name ?? null
         if (marked !== null && !NAME_RULE.test(marked))
           return apiFail('validation_error', 'automation_name is not a valid name')
@@ -418,8 +451,22 @@ export function makeAutomations(
     const name = flag(args, '--name')!
     if (args[0] === 'deploy') {
       const w: FakeWorker = fake.workers.get(name) ?? { secrets: new Map(), vars: {} }
-      const v = flag(args, '--var')
-      if (v) w.vars[v.slice(0, v.indexOf(':'))] = v.slice(v.indexOf(':') + 1)
+      // A deploy replaces the plain vars with the ones it carries (as wrangler does); the secrets stay.
+      w.vars = {}
+      args.forEach((a, i) => {
+        if (a !== '--var') return
+        const v = args[i + 1]!
+        w.vars[v.slice(0, v.indexOf(':'))] = v.slice(v.indexOf(':') + 1)
+      })
+      const configPath = flag(args, '-c')
+      let config: Record<string, unknown> | null = null
+      let bundle: string | null = null
+      if (configPath !== undefined && existsSync(configPath)) {
+        config = JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown>
+        const main = typeof config.main === 'string' ? join(dirname(configPath), config.main) : null
+        if (main !== null && existsSync(main)) bundle = readFileSync(main, 'utf8')
+      }
+      fake.uploads.push({ worker: name, args, vars: { ...w.vars }, config, bundle })
       fake.workers.set(name, w)
       fake.workflows.add(name)
       return done
@@ -442,8 +489,9 @@ export function makeAutomations(
   const world = makeWorld({
     settings: validSettings({ env: 'demo' }),
     ...o,
+    ...(o.serverRunner ? { runner: o.serverRunner } : {}),
     ownSettings: true,
-    fetch: (url) => {
+    fetch: (url, init) => {
       const u = new URL(url)
       if (u.href === `${API_ORIGIN}/api/v1/openapi.json`)
         return json(200, { openapi: '3.1.0', webhooks: Object.fromEntries(fake.catalog.map((t) => [t, {}])) })
@@ -462,7 +510,12 @@ export function makeAutomations(
           if (!w) return json(404, { success: false, errors: [{ code: 10007 }] })
           return json(200, {
             success: true,
-            result: { bindings: [...w.secrets.keys()].map((name) => ({ type: 'secret_text', name })) },
+            result: {
+              bindings: [
+                ...[...w.secrets.keys()].map((name) => ({ type: 'secret_text', name })),
+                ...Object.entries(w.vars).map(([name, text]) => ({ type: 'plain_text', name, text })),
+              ],
+            },
           })
         }
         const workflow = /^workflows\/([^/]+)$/.exec(path)?.[1]
@@ -471,6 +524,7 @@ export function makeAutomations(
             ? json(200, { success: true, result: { name: workflow } })
             : json(404, { success: false, result: null, errors: [{ code: 10200, message: 'not found' }] })
       }
+      if (o.fallbackFetch) return o.fallbackFetch(url, init)
       throw new Error(`unexpected fetch ${url}`)
     },
   })
@@ -483,6 +537,7 @@ export function makeAutomations(
     declarations,
     builds,
     inject,
+    digests: {},
     deps: {
       ...world.deps,
       runVibase: (args, opts) => {
@@ -492,10 +547,17 @@ export function makeAutomations(
         return inject.fail?.(call) ?? vibase(args)
       },
       runWrangler: (args, opts) => {
+        if (o.serverRunner && !args.includes('--name') && ['d1', 'deploy', 'secret'].includes(args[0]!)) {
+          // The instance's own call: recorded by the world, answered by the server simulation.
+          return world.deps.runWrangler(args, opts)
+        }
         const call: Call = { tool: 'wrangler', args, input: opts.input, env: opts.env, cwd: opts.cwd }
         calls.push(call)
         return inject.fail?.(call) ?? wrangler(args, opts.input)
       },
+      fileNames: () => w.declarations.map((d) => d.name),
+      packageEventTypes: (schema) =>
+        fake.realPackageEvents ? automationDeps({} as InstanceDeps).packageEventTypes(schema) : fake.packageCatalog,
       declarations: async (_dir, names) => ({
         declarations: names.length === 0 ? w.declarations : w.declarations.filter((d) => names.includes(d.name)),
         files: w.declarations.map((d) => d.name),
@@ -503,9 +565,9 @@ export function makeAutomations(
       buildWorker: async (request) => {
         builds.push(request)
         const dir = mkdtempSync(join(configDir, `${request.name}-`))
-        const configPath = join(dir, 'wrangler.jsonc')
+        const configPath = join(dir, 'upload.jsonc')
         writeFileSync(configPath, JSON.stringify({ name: request.worker }))
-        return { configPath }
+        return { configPath, digest: w.digests[request.name] ?? `digest-of-${request.name}` }
       },
     },
     automationFiles: () => {

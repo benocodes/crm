@@ -54,17 +54,12 @@ const REPAIRS: Repair[] = [
   {
     name: 'VIBASE_API_KEY is missing',
     breakIt: (w) => void w.fake.workers.get(W)!.secrets.delete('VIBASE_API_KEY'),
-    writes: (i) => [
-      `api-keys revoke ${i.api_key_id}`,
-      'api-keys create',
-      `deploy ${W}`,
-      `secret put VIBASE_API_KEY ${W}`,
-    ],
+    writes: (i) => [`api-keys revoke ${i.api_key_id}`, 'api-keys create', `secret put VIBASE_API_KEY ${W}`],
   },
   {
     name: 'WEBHOOK_SECRET is missing',
     breakIt: (w) => void w.fake.workers.get(W)!.secrets.delete('WEBHOOK_SECRET'),
-    writes: (i) => [`deploy ${W}`, `webhooks rotate-secret ${i.webhook_id}`, `secret put WEBHOOK_SECRET ${W}`],
+    writes: (i) => [`webhooks rotate-secret ${i.webhook_id}`, `secret put WEBHOOK_SECRET ${W}`],
   },
   {
     name: 'the recorded key was revoked',
@@ -72,24 +67,14 @@ const REPAIRS: Repair[] = [
       w.fake.keys.get(i.api_key_id)!.revoked_at = AT
     },
     // The dead secret goes first, so a run that stops before the new one is put is seen as missing by the next.
-    writes: () => [
-      `secret delete VIBASE_API_KEY ${W}`,
-      'api-keys create',
-      `deploy ${W}`,
-      `secret put VIBASE_API_KEY ${W}`,
-    ],
+    writes: () => [`secret delete VIBASE_API_KEY ${W}`, 'api-keys create', `secret put VIBASE_API_KEY ${W}`],
   },
   {
     name: 'the recorded subscription was deleted',
     breakIt: (w, i) => {
       w.fake.webhooks.get(i.webhook_id)!.deleted = true
     },
-    writes: () => [
-      `deploy ${W}`,
-      `secret delete WEBHOOK_SECRET ${W}`,
-      'webhooks create',
-      `secret put WEBHOOK_SECRET ${W}`,
-    ],
+    writes: () => [`secret delete WEBHOOK_SECRET ${W}`, 'webhooks create', `secret put WEBHOOK_SECRET ${W}`],
   },
 ]
 
@@ -102,7 +87,7 @@ describe.each(REPAIRS)('repair: $name', ({ breakIt, writes }) => {
     expectWorking(w)
     w.reset()
     expect(await deploy(w)).toBe(0)
-    expect(w.writes()).toEqual([`deploy ${W}`])
+    expect(w.writes()).toEqual([])
   })
 
   it.each(['VIBASE_API_KEY', 'WEBHOOK_SECRET'])(
@@ -164,7 +149,7 @@ describe.each(LEAVES)('leave: $name', ({ turnOff, says, stillOff }) => {
     expect(w.out()).toContain(says(ids))
     w.reset()
     expect(await deploy(w)).toBe(0)
-    expect(w.writes()).toEqual([`deploy ${W}`])
+    expect(w.writes()).toEqual([])
     stillOff(w, ids)
   })
 
@@ -185,7 +170,7 @@ describe('a disabled agent without a subscription', () => {
     w.fake.agents.get(ids.agent_id)!.disabled_at = AT
     w.fake.webhooks.get(ids.webhook_id)!.deleted = true
     expect(await deploy(w)).toBe(0)
-    expect(w.writes()).toEqual([`deploy ${W}`])
+    expect(w.writes()).toEqual([])
     expect(w.out()).toContain('subscription: none while the agent is disabled')
   })
 })

@@ -456,14 +456,20 @@ describe('the docs and help agree with the program on workers.dev (OPS308 D13)',
   it('OPS487 D8: release:check needs both `upgrade [--dry-run]` and `redeploy [--dry-run]`, and rejects an `upgrade ... [--rollback]` line', () => {
     expect(serverHelpProblems(INSTANCE_HELP)).toEqual([])
     expect(serverHelpProblems(INSTANCE_HELP.replace('vibase-server redeploy [--dry-run]', 'x'))).toEqual([
-      'redeploy [--dry-run] [--yes] [--schema <path>]',
+      'redeploy [--dry-run] [--yes] [--schema <path>] [--prune]',
     ])
     expect(serverHelpProblems(INSTANCE_HELP.replace('vibase-server upgrade [--dry-run]', 'x'))).toEqual([
-      'upgrade [--dry-run] [--yes] (no --rollback)',
+      'upgrade [--dry-run] [--yes] [--prune] (no --rollback)',
     ])
     expect(
       serverHelpProblems(INSTANCE_HELP.replace('upgrade [--dry-run]', 'upgrade [--dry-run] [--rollback]')),
-    ).toEqual(['upgrade [--dry-run] [--yes] (no --rollback)'])
+    ).toEqual(['upgrade [--dry-run] [--yes] [--prune] (no --rollback)'])
+    // [[DX1016]] D13: a line from before `--prune` no longer passes.
+    const old = INSTANCE_HELP.replace('upgrade [--dry-run] [--yes] [--prune]', 'upgrade [--dry-run] [--yes]').replace(
+      'redeploy [--dry-run] [--yes] [--schema <path>] [--prune]',
+      'redeploy [--dry-run] [--yes] [--schema <path>]',
+    )
+    expect(serverHelpProblems(old)).toHaveLength(2)
   })
   it('the setup usage line of the program (printed on a refusal) names the pair', async () => {
     const { runSetup } = await import('./setup.js')
@@ -665,7 +671,7 @@ describe('OPS757: setup installs only, in the docs', () => {
   })
 })
 
-// [[DX995]] group 7: the scan reads `automations` lines against the real verbs and flags ([[DX1015]]: no page is about them for now).
+// [[DX995]] group 7: the scan reads `automations` lines against the real verbs and flags ([[DX1015]], [[DX1016]]: the upgrade page).
 describe('the docs scan and the automations command', () => {
   it('a bad flag or verb on an automations line is an offender (the scan sees it)', async () => {
     expect(await pageProblems('```bash\nnpx vibase-server automations deploy --nope\n```\n', 'x')).not.toEqual([])

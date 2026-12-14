@@ -50,6 +50,12 @@ import { jobsWorkflowName } from '../setup/names.js'
 import { isDnsFailure } from './reach.js'
 import { dnsHint, waitLine } from '../setup/verify-better-auth.js'
 import { isRefusal, InstanceRefusal, type InstanceDeps } from './types.js'
+import { CfApiError } from './cf-api.js'
+import { execute, prepare, sectionLines, type Prepared } from './automations/deploy.js'
+import type { AutomationDeps } from './automations/ports.js'
+import { Progress } from './automations/progress.js'
+import { VibaseFailure } from './automations/vibase-cli.js'
+import { automationDeps } from './automations/wire.js'
 
 /** Exit codes ([[OPS234]] P2): 0 done or nothing to do; 2 refused before any remote write; 3 failed after a remote write began. */
 export const EXIT_DONE = 0
@@ -62,7 +68,7 @@ export const VERIFY_INTERVAL_MS = 10_000
 
 export type DeployMode = 'upgrade' | 'redeploy'
 const usageOf = (mode: DeployMode): string =>
-  `usage: vibase-server ${mode} [--dry-run] [--yes]${mode === 'redeploy' ? ' [--schema <path>]' : ''} [--adopt-drift | --discard-drift] [--secrets-file <path>]`
+  `usage: vibase-server ${mode} [--dry-run] [--yes]${mode === 'redeploy' ? ' [--schema <path>]' : ''} [--prune] [--adopt-drift | --discard-drift] [--secrets-file <path>]`
 
 /** The exact argument list of the deploy: the release's own version and commit stamped as vars, no bundling. `check.ts` hands the same list to the installed wrangler. */
 export const deployArgs = (version: string, commit: string, configPath: string): string[] => [
@@ -94,6 +100,8 @@ class StepFailure extends Error {
   constructor(
     readonly step: string,
     detail: string,
+    /** What to do next, when it is not "look at `status` and run the command again". */
+    readonly hint?: string,
   ) {
     super(detail)
   }
@@ -107,29 +115,44 @@ const repoNotice = (worker: string): string =>
 function showRepoNotice(
   worker: string,
   settingsPath: string,
-  deps: InstanceDeps,
+  out: (line: string) => void,
   redact: (t: string) => string,
 ): boolean {
-  deps.out(repoNotice(worker))
+  out(repoNotice(worker))
   try {
     clearRepoNotice(settingsPath)
     return true
   } catch (e) {
-    deps.out(
+    out(
       `note: could not remove repo_notice from ${settingsPath} (${redact(e instanceof Error ? e.message : 'failed')}): the notice will show again`,
     )
     return false
   }
 }
 
-export const runUpgrade = (argv: string[], deps: InstanceDeps): Promise<number> => runDeploy('upgrade', argv, deps)
-export const runRedeploy = (argv: string[], deps: InstanceDeps): Promise<number> => runDeploy('redeploy', argv, deps)
+export const runUpgrade = (argv: string[], deps: InstanceDeps | AutomationDeps): Promise<number> =>
+  runDeploy('upgrade', argv, deps)
+export const runRedeploy = (argv: string[], deps: InstanceDeps | AutomationDeps): Promise<number> =>
+  runDeploy('redeploy', argv, deps)
 
-async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): Promise<number> {
+/** [[DX1015]] D10: handed only the instance's deps, the real automation ports are built here (the reader, the build, the `vibase` child). */
+const automationsOf = (deps: InstanceDeps | AutomationDeps): AutomationDeps =>
+  'declarations' in deps ? deps : automationDeps(deps)
+
+async function runDeploy(
+  mode: DeployMode,
+  argv: string[],
+  instanceDeps: InstanceDeps | AutomationDeps,
+): Promise<number> {
+  const deps: InstanceDeps = instanceDeps
   const USAGE = usageOf(mode)
   const redeploy = mode === 'redeploy'
   let began = false
   let committedLines: string[] = []
+  /** `vibase.json` was rewritten by this run: the owner commits it ([[DX956]] D2). */
+  let rewritten = false
+  /** The repository notice, taken before the automations and said where the run's closing lines are (OPS736: right after the success line; 1016.18). */
+  const heldNotice: string[] = []
   let step: string = mode
   let redact = (t: string): string => t
   try {
@@ -140,6 +163,7 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
       schema?: string
       'adopt-drift'?: boolean
       'discard-drift'?: boolean
+      prune?: boolean
     }
     // [[OPS487]] D6: `upgrade --rollback` was replaced by `redeploy`; the flag is named, not left to parseArgs' generic message.
     if (!redeploy && argv.includes('--rollback'))
@@ -156,6 +180,8 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
           // [[OPS960]] D9: what to do with a Worker setting changed outside the folder.
           'adopt-drift': { type: 'boolean' },
           'discard-drift': { type: 'boolean' },
+          // [[DX1015]] D8, D10: remove the automations that have no file.
+          prune: { type: 'boolean' },
           // [[CORE543]] D26, [[DX956]] D4: only `redeploy` takes a file for one run; `upgrade` uses the folder's.
           ...(redeploy ? { schema: { type: 'string' as const } } : {}),
         },
@@ -210,12 +236,55 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
       masks.push(...due.flatMap((k) => (k.held === undefined ? [] : [k.held])))
       return due
     }
+    /**
+     * [[DX1015]] D10: the folder's automations, read before anything is written (every refusal of theirs refuses the whole command) and planned after the server's sections.
+     * No automation file and no `--prune`: nothing is read and no `vibase` is needed. `deploysServer`: this run replaces the server, so [[DX1015]] D11 applies.
+     */
+    const progress = new Progress()
+    let automations: Prepared | null = null
+    const automationPorts = automationsOf(instanceDeps)
+    const reconcileAutomations = async (deploysServer: boolean): Promise<void> => {
+      if (automationPorts.fileNames(g.folder.dir).length === 0 && values.prune !== true) return
+      try {
+        automations = await prepare(
+          {
+            names: [],
+            prune: values.prune === true,
+            secretsFile: values['secrets-file'],
+            deploysServer,
+            schema: schemaFileRun,
+          },
+          automationPorts,
+          progress,
+        )
+      } catch (e) {
+        if (e instanceof VibaseFailure || e instanceof CfApiError) throw new InstanceRefusal(progress.redact(e.message))
+        throw e
+      }
+    }
+    const automationLines = (): string[] => (automations === null ? [] : sectionLines(automations))
+    /** After the server: every automation step, and a failure names the automation and the step. */
+    const runAutomations = async (): Promise<void> => {
+      if (automations === null || automations.idle) return
+      step = 'automations'
+      try {
+        await execute(automations, automationPorts, progress)
+      } catch (e) {
+        const at = progress.at
+        throw new StepFailure(
+          `automations: ${at?.name ?? '?'}: ${at?.step ?? 'start'}`,
+          progress.redact(e instanceof Error ? e.message : 'failed'),
+          `the server is deployed; part of the automations is done: run vibase-server upgrade${values.prune === true ? ' --prune' : ''} again: it finds the server current and resumes the automations by name`,
+        )
+      }
+    }
     let dueKeys: DueKey[]
-    /** The build is current and only keys are due: no migration, schema apply or deploy. */
-    let keysOnly = false
+    /** The build is current: no migration, schema apply or deploy; only the instance keys and the automations, when they are due. */
+    let serverStays = false
     if (redeploy) {
       if (guarded !== null) throw new InstanceRefusal(guarded)
       dueKeys = readDueKeys()
+      await reconcileAutomations(true)
       deps.out(
         `plan: redeploy, live ${g.live.version} (${g.live.commit ?? 'unknown'}) -> package ${manifest.version} (${manifest.commit})`,
       )
@@ -227,12 +296,25 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
       if (sameVersionDifferentBuild(g)) throw new InstanceRefusal(differentBuildLines(g).join('\n'))
       const current = g.live.version === manifest.version && databasesCurrent(g, statusOf(g.applied, expected))
       dueKeys = readDueKeys()
-      keysOnly = current && dueKeys.length > 0
-      if (current && !keysOnly) {
+      await reconcileAutomations(!current)
+      serverStays = current
+      const automationsChange = automations !== null && !(automations as Prepared).idle
+      // D10: nothing to do only when no key is due and every automation is `no change` (an orphan with no --prune does not count).
+      if (current && dueKeys.length === 0 && !automationsChange) {
         deps.out(`plan: nothing to do, the instance is at ${manifest.version}`)
+        for (const l of automationLines()) deps.out(l)
         return EXIT_DONE
       }
-      if (keysOnly) deps.out(`plan: the instance is at ${manifest.version}; only the instance keys are missing`)
+      if (serverStays)
+        deps.out(
+          `plan: the instance is at ${manifest.version}; only ${
+            dueKeys.length > 0
+              ? automationsChange
+                ? 'the instance keys and the automations change'
+                : 'the instance keys are missing'
+              : 'automations change'
+          }`,
+        )
       else {
         if (guarded !== null) throw new InstanceRefusal(guarded)
         deps.out(`plan: live ${g.live.version} -> package ${manifest.version}`)
@@ -243,7 +325,7 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
     for (const l of keyPlanLines(dueKeys, g.secretsPath)) deps.out(l)
     // [[OPS960]] D8, D9, D10: a run that will deploy reads the live Worker's settings before `--dry-run` returns and before the question; drift in an overridable key is a refusal (exit 2) with nothing written.
     let drift: DriftPlan = { overrides: g.folderConfig.overrides, write: {}, lines: [], noWorker: true }
-    if (!keysOnly) {
+    if (!serverStays) {
       drift = await planDrift({
         folderDir: g.folder.dir,
         packageDir: deps.packageDir,
@@ -258,7 +340,7 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
     }
     // [[CORE543]] D30, P2: the live `__c` schema is read and the apply planned before `--dry-run` returns and before the question, so a refused or violating plan is exit 2 with no remote write.
     let remote: RemotePlan | null = null
-    if (schemaFileRun !== null && !keysOnly) {
+    if (schemaFileRun !== null && !serverStays) {
       remote = await withGeneratedConfigAsync(
         { packageDir: deps.packageDir, settings, tmpRoot: deps.tmpRoot, overrides: g.folderConfig.overrides },
         (configPath) =>
@@ -280,6 +362,8 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
       for (const l of planLines(remote)) deps.out(l)
       if (remote.refused.length > 0) throw new InstanceRefusal(refusalText(remote.refused))
     }
+    // [[DX1015]] D10: the automations' section follows every section of the server's plan, under `--dry-run` too.
+    for (const l of automationLines()) deps.out(l)
     if (values['dry-run']) {
       deps.out('dry run: nothing was changed')
       return EXIT_DONE
@@ -332,13 +416,15 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
       }
       deps.out(`instance keys: put ${put.join(', ')}`)
     }
-    if (keysOnly) {
-      withGeneratedConfig(
-        { packageDir: deps.packageDir, settings, tmpRoot: deps.tmpRoot, overrides: g.folderConfig.overrides },
-        putInstanceKeys,
-      )
+    if (serverStays) {
+      if (dueKeys.length > 0)
+        withGeneratedConfig(
+          { packageDir: deps.packageDir, settings, tmpRoot: deps.tmpRoot, overrides: g.folderConfig.overrides },
+          putInstanceKeys,
+        )
+      await runAutomations()
       deps.out(
-        `upgraded ${settings.env}: the instance keys are on the Worker, ${manifest.version} was already deployed`,
+        `upgraded ${settings.env}: ${dueKeys.length > 0 ? 'the instance keys are on the Worker, ' : ''}${manifest.version} was already deployed`,
       )
       return EXIT_DONE
     }
@@ -426,13 +512,6 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
     const bad = results.filter((r) => !r.ok)
     if (bad.length > 0)
       throw new StepFailure('smoke', `${bad.length} check(s) failed: ${bad.map((b) => b.name).join('; ')}`)
-    deps.out(`${redeploy ? 'redeployed' : 'upgraded'} ${settings.env} to ${manifest.version}`)
-    // [[DX956]] D4: `--schema` deployed for this run only and recorded nothing, so the folder's file is what the next plain run would apply.
-    if (override !== null && (folderRun === null || folderRun.digest !== override.digest))
-      deps.out(
-        `note: ${override.path} was deployed for this run only; vibase.schema.json in the instance folder differs${folderRun === null ? ' (it is missing)' : ''} and was not changed: update it, or the next ${redeploy ? 'run' : 'upgrade'} applies the folder's file`,
-      )
-    let rewritten = false
     // [[CORE931]] P2: the deploy created the `JOBS` Workflow under the name its config carried (the recorded one, or the derived one for a record from before the field); the record keeps it from now on.
     if (settings.jobs_workflow === undefined) {
       try {
@@ -445,7 +524,21 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
       }
     }
     // [[OPS732]] D10: only here, after deploy, verify and smoke: until then a connected repository may be the only working way to deploy.
-    if (settings.repo_notice === true && showRepoNotice(settings.worker, g.settingsPath, deps, redact)) rewritten = true
+    if (
+      settings.repo_notice === true &&
+      showRepoNotice(settings.worker, g.settingsPath, (l) => heldNotice.push(l), redact)
+    )
+      rewritten = true
+    // 1016.18: the bookkeeping of the deploy is done before the automations, so a failure of one cannot leave it undone (the rerun finds the server current and never records it).
+    // [[DX1015]] D10: after verify and smoke, so no automation is sent to a server that did not come up.
+    await runAutomations()
+    deps.out(`${redeploy ? 'redeployed' : 'upgraded'} ${settings.env} to ${manifest.version}`)
+    // [[DX956]] D4: `--schema` deployed for this run only and recorded nothing, so the folder's file is what the next plain run would apply.
+    if (override !== null && (folderRun === null || folderRun.digest !== override.digest))
+      deps.out(
+        `note: ${override.path} was deployed for this run only; vibase.schema.json in the instance folder differs${folderRun === null ? ' (it is missing)' : ''} and was not changed: update it, or the next ${redeploy ? 'run' : 'upgrade'} applies the folder's file`,
+      )
+    for (const l of heldNotice) deps.out(l)
     // [[DX956]] D2: the folder's `vibase.json` was rewritten; the owner commits it.
     // [[OPS927]] D6: the committed file's lines sit beside `vibase.json`'s, before it.
     for (const l of committedLines) deps.out(l)
@@ -459,10 +552,12 @@ async function runDeploy(mode: DeployMode, argv: string[], deps: InstanceDeps): 
     }
     const detail = e instanceof StepFailure ? e.message : e instanceof Error ? redact(e.message) : 'failed'
     deps.err(
-      `vibase-server ${mode}: ${e instanceof StepFailure ? e.step : step} failed: ${detail} (the instance may be partly ${redeploy ? 'deployed' : 'upgraded'}: run \`vibase-server status\` to see where it is, then run ${mode} again)`,
+      `vibase-server ${mode}: ${e instanceof StepFailure ? e.step : step} failed: ${detail} (${e instanceof StepFailure && e.hint !== undefined ? e.hint : `the instance may be partly ${redeploy ? 'deployed' : 'upgraded'}: run \`vibase-server status\` to see where it is, then run ${mode} again`})`,
     )
     // [[OPS927]] D6: a file the deploy wrote is announced even when a later step failed.
+    for (const l of heldNotice) deps.out(l)
     for (const l of committedLines) deps.out(l)
+    if (rewritten) deps.out(COMMIT_LINE)
     return EXIT_FAILED
   }
 }

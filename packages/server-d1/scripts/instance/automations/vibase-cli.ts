@@ -34,6 +34,13 @@ export class VibaseFailure extends Error {
   }
 }
 
+/**
+ * [[DX1015]] D11: the answer of a server whose OpenAPI document has no `automation_name` filter. The `vibase` CLI parses flags against that document (after one refresh of its
+ * cache), so the flag is refused as usage, exit 2, with this text ([[DX1016]]'s premise test in the CLI's own suite). A missing login, a 401 and a network failure have other codes.
+ */
+export const lacksAutomationFilter = (e: unknown): boolean =>
+  e instanceof VibaseFailure && e.code === 'usage' && e.message.includes("Unknown option '--automation-name'")
+
 export interface Agent {
   id: string
   name: string

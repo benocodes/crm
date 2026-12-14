@@ -46,29 +46,19 @@ describe('keys: 0, 1 with the secret, 1 without it, 2, and an expired one', () =
     {
       name: 'no live key (the Worker still holds a secret)',
       arrange: (w, i) => void (w.fake.keys.get(i.api_key_id)!.revoked_at = '2026-12-11T10:00:00.000Z'),
-      writes: () => [
-        `secret delete VIBASE_API_KEY ${W}`,
-        'api-keys create',
-        `deploy ${W}`,
-        `secret put VIBASE_API_KEY ${W}`,
-      ],
+      writes: () => [`secret delete VIBASE_API_KEY ${W}`, 'api-keys create', `secret put VIBASE_API_KEY ${W}`],
       plan: 'key: issue',
     },
     {
       name: 'one live key and the Worker holds the secret',
       arrange: () => {},
-      writes: () => [`deploy ${W}`],
-      plan: 'key: keep',
+      writes: () => [],
+      plan: 'lead-followup: no change',
     },
     {
       name: 'one live key and the Worker lacks the secret',
       arrange: (w) => void w.fake.workers.get(W)!.secrets.delete('VIBASE_API_KEY'),
-      writes: (i) => [
-        `api-keys revoke ${i.api_key_id}`,
-        'api-keys create',
-        `deploy ${W}`,
-        `secret put VIBASE_API_KEY ${W}`,
-      ],
+      writes: (i) => [`api-keys revoke ${i.api_key_id}`, 'api-keys create', `secret put VIBASE_API_KEY ${W}`],
       plan: 'key: replace (revoke',
     },
     {
@@ -79,7 +69,6 @@ describe('keys: 0, 1 with the secret, 1 without it, 2, and an expired one', () =
         `api-keys revoke ${HIGHER}`,
         `secret delete VIBASE_API_KEY ${W}`,
         'api-keys create',
-        `deploy ${W}`,
         `secret put VIBASE_API_KEY ${W}`,
       ],
       plan: `key: replace (revoke`,
@@ -90,12 +79,7 @@ describe('keys: 0, 1 with the secret, 1 without it, 2, and an expired one', () =
         w.fake.keys.get(i.api_key_id)!.expires_at = '2026-12-11T00:00:00.000Z'
         w.world.clock.t = Date.parse('2026-12-12T00:00:00.000Z')
       },
-      writes: () => [
-        `secret delete VIBASE_API_KEY ${W}`,
-        'api-keys create',
-        `deploy ${W}`,
-        `secret put VIBASE_API_KEY ${W}`,
-      ],
+      writes: () => [`secret delete VIBASE_API_KEY ${W}`, 'api-keys create', `secret put VIBASE_API_KEY ${W}`],
       plan: 'key: issue',
     },
   ]
@@ -127,7 +111,6 @@ describe('subscriptions: 0, 1 at the URL, 2 with one at the URL, 2 with none at 
     w.fake.webhooks.get(ids.webhook_id)!.deleted = true
     expect(await deploy(w)).toBe(0)
     expect(w.writes()).toEqual([
-      `deploy ${W}`,
       `secret delete WEBHOOK_SECRET ${W}`,
       'webhooks create',
       `secret put WEBHOOK_SECRET ${W}`,
@@ -135,10 +118,10 @@ describe('subscriptions: 0, 1 at the URL, 2 with one at the URL, 2 with none at 
     expect(hooks(w)).toHaveLength(1)
   })
 
-  it('one at the URL: kept, nothing written but the upload', async () => {
+  it('one at the URL: kept, nothing written', async () => {
     const { w } = await deployed()
     expect(await deploy(w)).toBe(0)
-    expect(w.writes()).toEqual([`deploy ${W}`])
+    expect(w.writes()).toEqual([])
   })
 
   it('two, one at the URL: that one is kept, the other deleted, and the secret rotated', async () => {
@@ -149,7 +132,6 @@ describe('subscriptions: 0, 1 at the URL, 2 with one at the URL, 2 with none at 
     w.reset()
     expect(await deploy(w)).toBe(0)
     expect(w.writes()).toEqual([
-      `deploy ${W}`,
       `webhooks delete ${LOWEST}`,
       `secret delete WEBHOOK_SECRET ${W}`,
       `webhooks rotate-secret ${ids.webhook_id}`,
@@ -165,7 +147,6 @@ describe('subscriptions: 0, 1 at the URL, 2 with one at the URL, 2 with none at 
     addHook(w, ids.agent_id, LOWEST, OTHER_URL)
     expect(await deploy(w)).toBe(0)
     expect(w.writes()).toEqual([
-      `deploy ${W}`,
       `webhooks delete ${ids.webhook_id}`,
       `webhooks update ${LOWEST}`,
       `secret delete WEBHOOK_SECRET ${W}`,

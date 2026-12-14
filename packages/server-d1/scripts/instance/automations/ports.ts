@@ -1,5 +1,6 @@
 // What the automation commands are given ([[DX992]]): the folder's own dependencies, the `vibase` child process (D2), and the two ports whose
 // contract is another spec's: each automation file's declaration ([[DX991]]) and the build of its Worker (D11). `wire.ts` builds the real ones.
+import type { SchemaFileRun } from '../schema-file.js'
 import type { InstanceDeps, RunResult } from '../types.js'
 
 /** One automation file as it declares itself: `name` is the file's base name (D4), `on` its event types, `scopes` what its agent holds. */
@@ -37,6 +38,13 @@ export interface AutomationDeps extends InstanceDeps {
   runVibase: VibaseRunner
   /** The declarations of the named automations (all of them, with no name) and every automation file's name; a named file that cannot be read is an `InstanceRefusal`, an unnamed one is never read. */
   declarations(folderDir: string, names: string[]): Promise<AutomationFiles>
-  /** Writes the Worker's build and answers the config to hand to `wrangler deploy`. Writes nothing outside the folder's cache. */
-  buildWorker(request: BuildRequest): Promise<{ configPath: string }>
+  /**
+   * Builds the Worker's bundle and answers the config to hand to `wrangler deploy --no-bundle` and the build's digest ([[DX1015]] D7): the upload carries exactly the
+   * bytes the digest covers. Writes nothing outside the folder's cache.
+   */
+  buildWorker(request: BuildRequest): Promise<{ configPath: string; digest: string }>
+  /** The names of the folder's automation files (a listing, no file is read): whether there is anything to reconcile at all ([[DX1015]] D10). */
+  fileNames(folderDir: string): string[]
+  /** The event types this package's server publishes ([[DX1015]] D11): what a run that deploys the server checks the `on` lists against. */
+  packageEventTypes(schema: SchemaFileRun | null): string[]
 }

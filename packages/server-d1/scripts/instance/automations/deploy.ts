@@ -4,12 +4,24 @@ import { dirname } from 'node:path'
 import { AUTOMATION_NAME_PATTERN, openApiPath } from '@vibase/api'
 import { readSubdomain, WORKERS_DEV_SUFFIX } from '../../setup/host.js'
 import { ABORT_LINE, confirmProceed } from '../prompt.js'
+import type { SchemaFileRun } from '../schema-file.js'
 import { InstanceRefusal } from '../types.js'
 import { findParts, removeLines, removeParts } from './remove.js'
-import { HOOK_SECRET, KEY_SECRET, orphanLines, planAutomation, planLines, workerName, type Plan } from './plan.js'
+import {
+  DIGEST_VAR,
+  HOOK_SECRET,
+  KEY_SECRET,
+  isIdle,
+  orphanLines,
+  planAutomation,
+  planLines,
+  workerName,
+  type Plan,
+} from './plan.js'
 import type { AutomationDeclaration, AutomationDeps } from './ports.js'
 import { checkAccount, checkLogin, openSession, type Session } from './session.js'
 import type { Progress } from './progress.js'
+import { lacksAutomationFilter, type Agent } from './vibase-cli.js'
 
 /**
  * [[DX992]] D15: the scope an agent needs for its subscription to be delivered to. Held here as a string, and a test holds it equal to `@vibase/api`'s own
@@ -53,29 +65,40 @@ function select(read: AutomationDeclaration[], files: string[], names: string[],
   return chosen
 }
 
-/** D8: every `on` type is in the catalog the instance publishes. Whether the agent can read it is the server's to say, when the subscription is made. */
-async function checkCatalog(s: Session, chosen: AutomationDeclaration[]): Promise<void> {
+/**
+ * D8: every `on` type is in a catalog. A run that deploys the server checks the package's own ([[DX1015]] D11): the live server's is about to be replaced and may lack
+ * the type; any other run asks the live server, which is the one that will be asked to make the subscription. Whether the agent can read the type is the server's to say.
+ */
+async function checkCatalog(
+  s: Session,
+  chosen: AutomationDeclaration[],
+  fromPackage: boolean,
+  schema: SchemaFileRun | null,
+): Promise<void> {
   const url = `${s.origin}${openApiPath('api')}`
-  let catalog: unknown
-  try {
-    const res = await s.deps.fetch(url, {
-      headers: { accept: 'application/json' },
-      signal: AbortSignal.timeout(15_000),
-    })
-    if (res.status !== 200) throw new Error(`HTTP ${res.status}`)
-    catalog = ((await res.json()) as { webhooks?: unknown }).webhooks
-  } catch (e) {
-    throw new InstanceRefusal(`cannot read the event catalog at ${url}: ${e instanceof Error ? e.message : 'failed'}`)
+  let types: string[]
+  if (fromPackage) types = s.deps.packageEventTypes(schema)
+  else {
+    let catalog: unknown
+    try {
+      const res = await s.deps.fetch(url, {
+        headers: { accept: 'application/json' },
+        signal: AbortSignal.timeout(15_000),
+      })
+      if (res.status !== 200) throw new Error(`HTTP ${res.status}`)
+      catalog = ((await res.json()) as { webhooks?: unknown }).webhooks
+    } catch (e) {
+      throw new InstanceRefusal(`cannot read the event catalog at ${url}: ${e instanceof Error ? e.message : 'failed'}`)
+    }
+    types = Object.keys((catalog ?? {}) as object)
+    if (types.length === 0)
+      throw new InstanceRefusal(`${url} lists no events: upgrade the instance (vibase-server upgrade)`)
   }
-  const types = Object.keys((catalog ?? {}) as object)
-  if (types.length === 0)
-    throw new InstanceRefusal(`${url} lists no events: upgrade the instance (vibase-server upgrade)`)
+  const where = fromPackage ? "this package's catalog" : `${url}, "webhooks"`
   for (const a of chosen) {
     const unknown = a.on.filter((t) => !types.includes(t))
     if (unknown.length > 0)
-      throw new InstanceRefusal(
-        `${a.name}: the instance has no event type ${unknown.join(', ')} (see ${url}, "webhooks")`,
-      )
+      throw new InstanceRefusal(`${a.name}: the instance has no event type ${unknown.join(', ')} (see ${where})`)
   }
 }
 
@@ -88,7 +111,36 @@ async function accountSubdomain(s: Session): Promise<string> {
   return read.subdomain
 }
 
-export async function deploy(o: DeployOptions, deps: AutomationDeps, progress: Progress): Promise<void> {
+export interface PrepareOptions {
+  names: string[]
+  prune: boolean
+  secretsFile?: string
+  /** The run deploys the server too ([[DX1015]] D10, D11): the event types are checked against the package's catalog, and a server that lacks `automation_name` is planned for. */
+  deploysServer: boolean
+  /** The schema file the run attaches (the `--schema` override, else the folder's): its objects' events are in the package's catalog (1016.17). */
+  schema?: SchemaFileRun | null
+}
+
+/** What the read-only half of a deploy found: everything the plan prints and the run needs. Making it changes nothing. */
+export interface Prepared {
+  s: Session
+  plans: Plan[]
+  /** The agents that carry an automation name no file has. */
+  orphans: Agent[]
+  prune: boolean
+  /** The config each plan's upload is made from. */
+  builds: Map<Plan, string>
+  /** [[DX1015]] D11: the live server does not know `automation_name`, so every file is a first deploy and there is nothing to prune. */
+  columnAbsent: boolean
+  /** Nothing to write: every automation is idle and nothing is pruned (1016.2). */
+  idle: boolean
+}
+
+/**
+ * The preflight over every automation ([[DX992]] D8, [[DX1015]] D10): the folder's declarations, the login, the account, the catalog, the builds and the plans. Every
+ * refusal is here, before any change, and a failure of a read is made a refusal by the caller.
+ */
+export async function prepare(o: PrepareOptions, deps: AutomationDeps, progress: Progress): Promise<Prepared> {
   // D8: pruning is about the whole folder, so it is refused beside names, before anything is read or called.
   if (o.prune && o.names.length > 0)
     throw new InstanceRefusal(
@@ -100,52 +152,80 @@ export async function deploy(o: DeployOptions, deps: AutomationDeps, progress: P
   const chosen = select(read, files, o.names, s.settings.env)
   checkLogin(s)
   await checkAccount(s)
-  if (chosen.length > 0) await checkCatalog(s, chosen)
+  if (chosen.length > 0) await checkCatalog(s, chosen, o.deploysServer, o.schema ?? null)
   const subdomain = chosen.length > 0 ? await accountSubdomain(s) : ''
+  // The builds are made before the first write, so a folder that cannot be built changes nothing; each plan needs its build's digest.
+  const built = new Map<string, { configPath: string; digest: string }>()
+  for (const declared of chosen)
+    built.set(
+      declared.name,
+      await deps.buildWorker({
+        folderDir: s.folder.dir,
+        name: declared.name,
+        worker: workerName(declared.name, s.settings.env),
+        vibaseUrl: s.origin,
+      }),
+    )
+  // D8: every agent that carries an automation name. D11: a run that deploys the server may be reading one that does not know the filter; only its answer says so (the login is proven above by `me get`).
+  let marked: Agent[] = []
+  let columnAbsent = false
+  try {
+    marked = s.vibase.automationAgents()
+  } catch (e) {
+    if (!(o.deploysServer && lacksAutomationFilter(e))) throw e
+    columnAbsent = true
+  }
   const plans: Plan[] = []
+  const builds = new Map<Plan, string>()
   for (const declared of chosen) {
     const worker = workerName(declared.name, s.settings.env)
-    plans.push(
-      await planAutomation(s, { declared, worker, url: `https://${worker}.${subdomain}${WORKERS_DEV_SUFFIX}/` }),
-    )
-  }
-  // D8: an agent that carries an automation name no file has. The plan always says so; only --prune acts on it.
-  const orphans = s.vibase.automationAgents().filter((a) => !files.includes(a.automation_name!))
-  // The builds are made before the first write, so a folder that cannot be built changes nothing.
-  const builds = new Map<Plan, string>()
-  for (const p of plans) {
-    const built = await deps.buildWorker({
-      folderDir: s.folder.dir,
-      name: p.declared.name,
-      worker: p.worker,
-      vibaseUrl: s.origin,
+    const b = built.get(declared.name)!
+    const plan = await planAutomation(s, {
+      declared,
+      worker,
+      url: `https://${worker}.${subdomain}${WORKERS_DEV_SUFFIX}/`,
+      digest: b.digest,
+      columnAbsent,
     })
-    builds.set(p, built.configPath)
+    plans.push(plan)
+    builds.set(plan, b.configPath)
   }
-
-  for (const p of plans) for (const line of planLines(p)) deps.out(line)
-  for (const line of orphanLines(orphans, o.prune)) deps.out(line)
+  const orphans = marked.filter((a) => !files.includes(a.automation_name!))
   const pruning = o.prune && orphans.length > 0
-  if (plans.length === 0 && !pruning) {
-    deps.out('no automations to deploy')
-    return
+  return {
+    s,
+    plans,
+    orphans,
+    prune: o.prune,
+    builds,
+    columnAbsent,
+    idle: !pruning && plans.every(isIdle),
   }
-  if (o.dryRun) {
-    deps.out('dry run: nothing was changed')
-    return
-  }
-  if (!(await confirmProceed(deps, o.yes))) {
-    deps.out(ABORT_LINE)
-    return
-  }
+}
 
+/** The plan's lines: each automation, then the orphans. */
+export function sectionLines(p: Prepared): string[] {
+  return [
+    ...(p.columnAbsent
+      ? [
+          `the instance's server does not know automation names yet (this run deploys it): every automation is a first deploy, and nothing is pruned`,
+        ]
+      : []),
+    ...p.plans.flatMap(planLines),
+    ...orphanLines(p.orphans, p.prune),
+  ]
+}
+
+/** D8's order for the whole folder: each automation's steps, then the pruning after every create and update. Prints what changed. */
+export async function execute(p: Prepared, deps: AutomationDeps, progress: Progress): Promise<void> {
+  const { s, plans, orphans } = p
   const changed: string[] = []
-  for (const p of plans) {
-    const done = apply(s, p, builds.get(p)!, progress)
-    if (done.length > 0) changed.push(`  ${p.declared.name}: ${done.join(', ')}`)
+  for (const plan of plans) {
+    const done = apply(s, plan, p.builds.get(plan)!, progress)
+    if (done.length > 0) changed.push(`  ${plan.declared.name}: ${done.join(', ')}`)
   }
   // D8: after every create and update, so a run that stopped earlier has removed nothing.
-  if (pruning)
+  if (p.prune)
     for (const orphan of orphans) {
       const parts = await findParts(s, orphan.automation_name!)
       deps.out(`remove ${orphan.automation_name}`)
@@ -153,13 +233,35 @@ export async function deploy(o: DeployOptions, deps: AutomationDeps, progress: P
       await removeParts(s, deps, progress, parts)
       changed.push(`  ${orphan.automation_name}: removed`)
     }
-  if (changed.length === 0)
-    deps.out(`changed: nothing (${plans.length === 1 ? 'the Worker was' : 'the Workers were'} uploaded again)`)
-  else {
+  if (changed.length > 0) {
     deps.out('changed:')
     for (const line of changed) deps.out(line)
   }
-  if (plans.length > 0) deps.out(`deployed ${plans.map((p) => p.declared.name).join(', ')}`)
+  const touched = plans.filter((plan) => !isIdle(plan))
+  if (touched.length > 0) deps.out(`deployed ${touched.map((plan) => plan.declared.name).join(', ')}`)
+}
+
+export async function deploy(o: DeployOptions, deps: AutomationDeps, progress: Progress): Promise<void> {
+  const p = await prepare({ ...o, deploysServer: false }, deps, progress)
+  for (const line of sectionLines(p)) deps.out(line)
+  const pruning = o.prune && p.orphans.length > 0
+  if (p.plans.length === 0 && !pruning) {
+    deps.out('no automations to deploy')
+    return
+  }
+  if (o.dryRun) {
+    deps.out('dry run: nothing was changed')
+    return
+  }
+  if (p.idle) {
+    deps.out('nothing to do: every automation is as its file declares it')
+    return
+  }
+  if (!(await confirmProceed(deps, o.yes))) {
+    deps.out(ABORT_LINE)
+    return
+  }
+  await execute(p, deps, progress)
 }
 
 /** D8's order: the agent, its key, the Worker, the key secret, the subscription last, then its secret. Returns what changed. */
@@ -213,9 +315,12 @@ function apply(s: Session, p: Plan, configPath: string, progress: Progress): str
     changed.push(p.key.action === 'issue' ? 'key issued' : 'key replaced')
   }
 
-  step('deploy the Worker')
-  wrangler(['deploy', '--var', `VIBASE_URL:${s.origin}`])
-  if (!p.workerExists) changed.push('Worker created')
+  // [[DX1015]] D7: only a changed build is uploaded, and what is uploaded is the built bundle (`--no-bundle`) with the digest of exactly those bytes.
+  if (p.upload) {
+    step('deploy the Worker')
+    wrangler(['deploy', '--no-bundle', '--var', `VIBASE_URL:${s.origin}`, '--var', `${DIGEST_VAR}:${p.digest}`])
+    changed.push(p.workerExists ? 'Worker uploaded' : 'Worker created')
+  }
   if (key !== null) put(KEY_SECRET, key)
 
   const sub = p.subscription

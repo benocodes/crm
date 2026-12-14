@@ -58,10 +58,14 @@ describe('first deploy', () => {
       url: urlOf('lead-followup'),
       event_types: ['interaction.created'],
     })
-    expect(w.fake.workers.get(W)!.vars).toEqual({ VIBASE_URL: API_ORIGIN })
+    expect(w.fake.workers.get(W)!.vars).toEqual({
+      VIBASE_URL: API_ORIGIN,
+      VIBASE_AUTOMATION_DIGEST: 'digest-of-lead-followup',
+    })
     const upload = w.calls.find((c) => c.args[0] === 'deploy')!
     expect(w.builds).toEqual([{ folderDir: w.world.folder, name: 'lead-followup', worker: W, vibaseUrl: API_ORIGIN }])
-    expect(upload.args[upload.args.indexOf('-c') + 1]).toMatch(/lead-followup.*wrangler\.jsonc$/)
+    expect(upload.args[upload.args.indexOf('-c') + 1]).toMatch(/lead-followup.*upload\.jsonc$/)
+    expect(upload.args).toContain('--no-bundle')
     expect(upload.env.CLOUDFLARE_API_TOKEN).toBeDefined()
     expectComplete(w)
   })
@@ -96,7 +100,6 @@ describe('first deploy', () => {
     expect(w.writes()).toEqual([
       `api-keys revoke ${lost}`,
       'api-keys create',
-      `deploy ${W}`,
       `secret put VIBASE_API_KEY ${W}`,
       'webhooks create',
       `secret put WEBHOOK_SECRET ${W}`,
@@ -113,7 +116,7 @@ describe('first deploy', () => {
     w.inject.fail = undefined
     w.reset()
     expect(await deploy(w)).toBe(0)
-    expect(w.writes()).toEqual([`deploy ${W}`, `webhooks rotate-secret ${hook}`, `secret put WEBHOOK_SECRET ${W}`])
+    expect(w.writes()).toEqual([`webhooks rotate-secret ${hook}`, `secret put WEBHOOK_SECRET ${W}`])
     expectComplete(w)
   })
 
@@ -128,12 +131,7 @@ describe('first deploy', () => {
     w.declarations = [lead({ scopes: ['contacts:read', 'events:read', 'interactions:read'] })]
     w.reset()
     expect(await deploy(w)).toBe(0)
-    expect(w.writes()).toEqual([
-      `agents update ${agent.id}`,
-      `deploy ${W}`,
-      'webhooks create',
-      `secret put WEBHOOK_SECRET ${W}`,
-    ])
+    expect(w.writes()).toEqual([`agents update ${agent.id}`, 'webhooks create', `secret put WEBHOOK_SECRET ${W}`])
     expectComplete(w)
   })
 
