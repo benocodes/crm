@@ -9,7 +9,7 @@ Vibase only reads your **primary** calendar. It never creates, changes or answer
 
 ## Turn it on
 
-1. **Once per instance, in Google Cloud.** In the project that holds your Google OAuth client, enable the **Google Calendar API** and add the scope `https://www.googleapis.com/auth/calendar.events.readonly` to the OAuth consent screen. It is a *sensitive* scope: an app in *Testing* mode works for its listed test users. See [Gmail](/guides/gmail/#1-create-a-google-oauth-client).
+1. **Once per instance, in Google Cloud.** In the project that holds your Google OAuth client, enable the **Google Calendar API** and add the scope `https://www.googleapis.com/auth/calendar.events.readonly` to the OAuth consent screen. See [Gmail](/guides/gmail/#1-create-a-google-oauth-client).
 2. **For each account.** Connecting a Google account asks for calendar access along with mail. Leave it ticked. An account connected before this was added is reconnected once: on **Connected accounts**, open the account's **Settings** and choose **Reconnect** under **Calendar**. Only the person who connected the account is offered it.
 
 Unticking calendar access on Google's consent screen is how you say no: the account stays a mailbox.
