@@ -1,4 +1,4 @@
-// [[DX992]] D8: the first deploy's order, and a run that stopped part way is resumed by running it again.
+// [[DX992]] D8, [[DX1015]] D4: the first deploy's order, and a run that stopped part way is resumed by running it again: everything is found by the automation's name, and no file is written.
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup } from '../test-kit.js'
 import { runAutomations } from './command.js'
@@ -17,23 +17,20 @@ const failWhen = (match: (c: Call) => boolean) => (c: Call) =>
 const isPut = (name: string) => (c: Call) => c.args[0] === 'secret' && c.args[1] === 'put' && c.args[2] === name
 const body = (c: Call) => JSON.parse(c.args[c.args.indexOf('--data') + 1]!)
 
-/** The entry is whole and every id in it is the live record. */
+/** One agent that carries the name, one live key and one subscription, and the Worker holds exactly their secrets. */
 function expectComplete(w: AutomationWorld) {
   const agent = only(w.fake.agents)
+  expect(agent.automation_name).toBe('lead-followup')
   const hook = only(w.fake.webhooks)
-  const entry = w.state()['lead-followup']
-  expect(entry).toEqual({
-    agent_id: agent.id,
-    api_key_id: expect.any(String),
-    webhook_id: hook.id,
-    worker: W,
-    url: urlOf('lead-followup'),
-  })
-  const key = w.fake.keys.get(entry.api_key_id)!
-  expect(key.revoked_at).toBeNull()
+  const live = [...w.fake.keys.values()].filter((k) => k.revoked_at === null)
+  expect(live).toHaveLength(1)
+  expect(hook.agent_id).toBe(agent.id)
+  expect(live[0]!.agent_id).toBe(agent.id)
   const secrets = w.fake.workers.get(W)!.secrets
-  expect(secrets.get('VIBASE_API_KEY')).toBe(key.value)
+  expect(secrets.get('VIBASE_API_KEY')).toBe(live[0]!.value)
   expect(secrets.get('WEBHOOK_SECRET')).toBe(hook.secret)
+  expect(w.automationFiles()).toEqual([])
+  expect(w.fake.foreign).toEqual([])
 }
 
 describe('first deploy', () => {
@@ -50,7 +47,11 @@ describe('first deploy', () => {
     ])
     const agent = only(w.fake.agents)
     const by = (a: string, b: string) => w.calls.find((c) => c.args[0] === a && c.args[1] === b)!
-    expect(body(by('agents', 'create'))).toEqual({ name: 'lead-followup', scopes: lead().scopes })
+    expect(body(by('agents', 'create'))).toEqual({
+      name: 'lead-followup',
+      scopes: lead().scopes,
+      automation_name: 'lead-followup',
+    })
     expect(body(by('api-keys', 'create'))).toEqual({ agent_id: agent.id })
     expect(body(by('webhooks', 'create'))).toEqual({
       agent_id: agent.id,
@@ -78,7 +79,7 @@ describe('first deploy', () => {
     expect(await deploy(w)).toBe(3)
     expect(w.err()).toContain(`lead-followup: ${step} failed`)
     expect(w.err()).toContain('upstream said no')
-    expect(w.err()).toContain('run vibase-server automations deploy again')
+    expect(w.err()).toContain('run vibase-server automations deploy again: it finds what it made by name')
     w.inject.fail = undefined
     expect(await deploy(w)).toBe(0)
     expectComplete(w)
@@ -88,7 +89,7 @@ describe('first deploy', () => {
     const w = makeAutomations([lead()])
     w.inject.fail = failWhen(isPut('VIBASE_API_KEY'))
     expect(await deploy(w)).toBe(3)
-    const lost = w.state()['lead-followup'].api_key_id
+    const lost = w.ids('lead-followup').api_key_id
     w.inject.fail = undefined
     w.reset()
     expect(await deploy(w)).toBe(0)
@@ -108,7 +109,7 @@ describe('first deploy', () => {
     const w = makeAutomations([lead()])
     w.inject.fail = failWhen(isPut('WEBHOOK_SECRET'))
     expect(await deploy(w)).toBe(3)
-    const hook = w.state()['lead-followup'].webhook_id
+    const hook = w.ids('lead-followup').webhook_id
     w.inject.fail = undefined
     w.reset()
     expect(await deploy(w)).toBe(0)
@@ -141,7 +142,31 @@ describe('first deploy', () => {
     w.inject.fail = failWhen((c) => c.args[0] === 'deploy' && c.args.includes(workerOf('nurture')))
     expect(await deploy(w)).toBe(3)
     expect(w.err()).toContain('nurture: deploy the Worker failed')
-    expect(w.state()['lead-followup'].webhook_id).toBeDefined()
-    expect(w.state().nurture.webhook_id).toBeUndefined()
+    expect(w.ids('lead-followup').webhook_id).not.toBe('')
+    expect(w.ids('nurture').webhook_id).toBe('')
+  })
+
+  it('an unmarked agent with the same display name is left alone and a new, marked one is created beside it', async () => {
+    const w = makeAutomations([lead()])
+    w.fake.agents.set('00000000-0000-7000-8000-0000000000aa', {
+      id: '00000000-0000-7000-8000-0000000000aa',
+      name: 'lead-followup',
+      scopes: [],
+      disabled_at: null,
+      automation_name: null,
+    })
+    const before = JSON.stringify(w.fake.agents.get('00000000-0000-7000-8000-0000000000aa'))
+    expect(await deploy(w)).toBe(0)
+    expect(w.fake.agents.size).toBe(2)
+    expect(w.writes().filter((l) => l.startsWith('agents'))).toEqual(['agents create'])
+    expect(JSON.stringify(w.fake.agents.get('00000000-0000-7000-8000-0000000000aa'))).toBe(before)
+    expect(w.ids('lead-followup').agent_id).not.toBe('00000000-0000-7000-8000-0000000000aa')
+  })
+
+  it('writes no file under automations/: the folder listing is the same before and after', async () => {
+    const w = makeAutomations([lead()])
+    const before = w.automationFiles()
+    expect(await deploy(w)).toBe(0)
+    expect(w.automationFiles()).toEqual(before)
   })
 })

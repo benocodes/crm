@@ -22,12 +22,11 @@ afterEach(cleanup)
 const W = workerOf('lead-followup')
 const AT = '2026-12-11T11:00:00.000Z'
 
-/** Every place a secret must not be: what was printed, the state file, and every argument and environment of every child. */
+/** Every place a secret must not be: what was printed and every argument and environment of every child. */
 function expectContained(w: AutomationWorld, printed: string[]) {
   expect(w.fake.issued.length).toBeGreaterThan(0)
   const exposed = [
     ...printed,
-    w.stateText() ?? '',
     ...w.calls.map((c) => c.args.join(' ')),
     ...w.calls.map((c) => JSON.stringify(c.env)),
     ...w.calls.filter((c) => !(c.args[0] === 'secret' && c.args[1] === 'put')).map((c) => c.input ?? ''),
@@ -104,7 +103,7 @@ async function everyCall(): Promise<{ args: string[]; stdout: string }[]> {
   }
   const go = async (...argv: string[]) => expect(await runAutomations([...argv, '--yes'], w.deps)).toBe(0)
   await go('deploy')
-  const ids = w.state()['lead-followup']
+  const ids = w.ids('lead-followup')
   w.declarations = [lead({ on: ['interaction.updated'], scopes: ['events:read', 'interactions:read'] })]
   await go('deploy')
   w.fake.keys.get(ids.api_key_id)!.revoked_at = AT
@@ -112,9 +111,7 @@ async function everyCall(): Promise<{ args: string[]; stdout: string }[]> {
   await go('deploy')
   w.fake.workers.get(W)!.secrets.delete('VIBASE_API_KEY')
   await go('deploy')
-  const agent = w.state()['lead-followup'].agent_id
-  w.writeState({})
-  await go('deploy', 'lead-followup', '--adopt', agent)
+  await go('deploy', 'lead-followup')
   await go('remove', 'lead-followup')
   return seen
 }
@@ -150,17 +147,14 @@ describe('the seam is the real client and the real operations', () => {
     }
     expect([...checked].sort()).toEqual([
       'agents.create',
-      'agents.get',
       'agents.list',
       'agents.update',
       'api-keys.create',
-      'api-keys.get',
       'api-keys.list',
       'api-keys.revoke',
       'me.get',
       'webhooks.create',
       'webhooks.delete',
-      'webhooks.get',
       'webhooks.list',
       'webhooks.rotate-secret',
       'webhooks.update',

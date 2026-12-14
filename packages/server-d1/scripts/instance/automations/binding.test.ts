@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { ACCOUNT, cleanup } from '../test-kit.js'
 import { runAutomations } from './command.js'
-import { API_ORIGIN, isWrite, lead, makeAutomations, workerOf } from './test-kit.js'
+import { API_ORIGIN, isWrite, lead, makeAutomations } from './test-kit.js'
 
 afterEach(cleanup)
 const OTHER = 'https://hq.invalid'
@@ -20,38 +20,30 @@ describe('a default profile that signs in to another server', () => {
       expect(w.err()).toMatch(/no credential for https:\/\/api\.demo\.invalid/)
       expect(w.fake.foreign).toEqual([])
       expect(w.calls.filter(isWrite)).toEqual([])
-      expect(w.stateText()).toBeNull()
+      expect(w.automationFiles()).toEqual([])
     },
   )
 
-  it('deploy --adopt refuses the same way', async () => {
+  it('deploy --prune refuses the same way', async () => {
     const w = other()
-    expect(
-      await runAutomations(
-        ['deploy', 'lead-followup', '--adopt', '01900000-0000-7000-8000-0000000000aa', '--yes'],
-        w.deps,
-      ),
-    ).toBe(2)
+    expect(await runAutomations(['deploy', '--prune', '--yes'], w.deps)).toBe(2)
     expect(w.fake.foreign).toEqual([])
     expect(w.calls.filter(isWrite)).toEqual([])
   })
 
-  it('remove refuses the same way, and the state entry stays', async () => {
+  it('remove refuses the same way, and the agent keeps its name', async () => {
     const w = other()
-    w.writeState({
-      'lead-followup': {
-        agent_id: 'a1',
-        api_key_id: 'k1',
-        webhook_id: 'h1',
-        worker: workerOf('lead-followup'),
-        url: 'https://x.invalid/',
-      },
+    w.fake.agents.set('a1', {
+      id: 'a1',
+      name: 'lead-followup',
+      scopes: [],
+      disabled_at: null,
+      automation_name: 'lead-followup',
     })
-    const before = w.stateText()
     expect(await runAutomations(['remove', 'lead-followup', '--yes'], w.deps)).toBe(2)
     expect(w.fake.foreign).toEqual([])
     expect(w.calls.filter(isWrite)).toEqual([])
-    expect(w.stateText()).toBe(before)
+    expect(w.fake.agents.get('a1')!.automation_name).toBe('lead-followup')
   })
 
   it('a profile of this instance on the machine is found, and the deploy runs on it only', async () => {
@@ -98,16 +90,6 @@ describe("the Cloudflare account is the instance's", () => {
     '%s refuses before any write when the account does not hold the instance Worker',
     async (verb) => {
       const w = makeAutomations([lead()], { fake: { instanceInAccount: false } })
-      if (verb === 'remove')
-        w.writeState({
-          'lead-followup': {
-            agent_id: 'a1',
-            api_key_id: 'k1',
-            webhook_id: 'h1',
-            worker: workerOf('lead-followup'),
-            url: 'https://x.invalid/',
-          },
-        })
       expect(await runAutomations([verb, ...(verb === 'remove' ? ['lead-followup'] : []), '--yes'], w.deps)).toBe(2)
       expect(w.err()).toContain(`does not hold this instance's Worker`)
       expect(w.calls.filter(isWrite)).toEqual([])

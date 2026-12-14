@@ -18,7 +18,7 @@ const bodyOf = (w: AutomationWorld, resource: string) => {
   const c = w.calls.find((x) => x.args[0] === resource && x.args[1] === 'update')!
   return JSON.parse(c.args[c.args.indexOf('--data') + 1]!)
 }
-const ids = (w: AutomationWorld) => w.state()['lead-followup']
+const ids = (w: AutomationWorld) => w.ids('lead-followup')
 
 interface Case {
   name: string
@@ -83,12 +83,13 @@ describe('reconcile', () => {
     expect(w.writes()).toEqual([`deploy ${W}`])
   })
 
-  it('records the new URL', async () => {
+  it('moves the subscription to the new URL', async () => {
     const w = await deployed()
     w.fake.subdomain = 'newco'
     await runAutomations(['deploy', '--yes'], w.deps)
-    expect(ids(w).url).toBe(`https://${W}.newco.workers.dev/`)
-    expect(urlOf('lead-followup')).not.toBe(ids(w).url)
+    const hook = w.fake.webhooks.get(ids(w).webhook_id)!
+    expect(hook.url).toBe(`https://${W}.newco.workers.dev/`)
+    expect(urlOf('lead-followup')).not.toBe(hook.url)
   })
 
   it('the same scopes and types in another order or twice are no change', async () => {

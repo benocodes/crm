@@ -55,9 +55,7 @@ describe('the Worker build (D11)', () => {
       withRealPorts(w, { 'probe.ts': VALID })
       const before = listFolder(w.world.folder)
       await runAutomations(['deploy', flag], w.deps)
-      expect(listFolder(w.world.folder).filter((p) => p !== join('automations', 'deployed.json'))).toEqual(
-        before.filter((p) => p !== join('automations', 'deployed.json')),
-      )
+      expect(listFolder(w.world.folder)).toEqual(before)
       expect(existsSync(join(cacheDir(w.world.folder, 'probe'), 'wrangler.jsonc'))).toBe(true)
     }
   })
@@ -69,7 +67,7 @@ describe('the Worker build (D11)', () => {
       expect(await runAutomations(['deploy', flag], w.deps)).toBe(2)
       expect(w.err()).toContain('npm install @vibase/automation')
       expect(w.calls.filter(isWrite)).toEqual([])
-      expect(w.stateText()).toBeNull()
+      expect(w.automationFiles()).toEqual([])
     }
   })
 })

@@ -190,6 +190,8 @@ export interface AgentsTable {
   delegated_by: string | null
   /** [[CORE666]] D4: a delegated agent's latest sign-in's list (closed, agent-grantable); machinery, never in the record, an answer or an event. D1 only: null for every other agent and before 0031. */
   consented_scopes: NullableStringArrayColumn
+  /** [[DX1015]] D2: the automation (its file's base name) this agent belongs to; null for every other agent, unique among the others. D1 only (migration 0010): the Postgres adapter has no such column. */
+  automation_name: string | null
 }
 
 // ---- the messaging model (CORE25 D44): capture tables are append-only, the two link tables are soft-deleted ----------
@@ -851,6 +853,7 @@ export const COLUMN_KINDS = {
     auth_client_id: 'text',
     delegated_by: 'uuid',
     consented_scopes: 'string_array',
+    automation_name: 'text',
   },
   threads: {
     id: 'uuid',

@@ -29,7 +29,8 @@
             "auth_provider": null,
             "auth_subject": null,
             "auth_client_id": null,
-            "delegated_by": null
+            "delegated_by": null,
+            "automation_name": null
           },
           "events": [
             {
@@ -50,7 +51,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               }
             }
           ]
@@ -73,7 +75,8 @@
             "auth_provider": null,
             "auth_subject": null,
             "auth_client_id": null,
-            "delegated_by": null
+            "delegated_by": null,
+            "automation_name": null
           },
           "events": []
         },
@@ -107,7 +110,8 @@
                 "auth_provider": null,
                 "auth_subject": null,
                 "auth_client_id": null,
-                "delegated_by": null
+                "delegated_by": null,
+                "automation_name": null
               },
               {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
@@ -120,7 +124,8 @@
                 "auth_provider": null,
                 "auth_subject": null,
                 "auth_client_id": null,
-                "delegated_by": null
+                "delegated_by": null,
+                "automation_name": null
               }
             ],
             "next_cursor": null
@@ -148,6 +153,7 @@
             "auth_subject": null,
             "auth_client_id": null,
             "delegated_by": null,
+            "automation_name": null,
             "sign_in_notice": null
           },
           "events": [
@@ -168,7 +174,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
@@ -181,7 +188,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               }
             }
           ]
@@ -207,6 +215,7 @@
             "auth_subject": null,
             "auth_client_id": null,
             "delegated_by": null,
+            "automation_name": null,
             "sign_in_notice": null
           },
           "events": [
@@ -227,7 +236,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
@@ -240,7 +250,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               }
             }
           ]
@@ -266,6 +277,7 @@
             "auth_subject": null,
             "auth_client_id": null,
             "delegated_by": null,
+            "automation_name": null,
             "sign_in_notice": null
           },
           "events": [
@@ -286,7 +298,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
@@ -299,7 +312,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               }
             }
           ]
@@ -325,6 +339,7 @@
             "auth_subject": null,
             "auth_client_id": null,
             "delegated_by": null,
+            "automation_name": null,
             "sign_in_notice": null
           },
           "events": [
@@ -345,7 +360,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
@@ -358,7 +374,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               }
             }
           ]
@@ -384,6 +401,7 @@
             "auth_subject": null,
             "auth_client_id": null,
             "delegated_by": null,
+            "automation_name": null,
             "sign_in_notice": null
           },
           "events": [
@@ -404,7 +422,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
@@ -417,7 +436,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               }
             }
           ]
@@ -441,6 +461,7 @@
             "auth_subject": null,
             "auth_client_id": null,
             "delegated_by": null,
+            "automation_name": null,
             "sign_in_notice": null
           },
           "events": []
@@ -465,7 +486,8 @@
             "auth_provider": null,
             "auth_subject": null,
             "auth_client_id": null,
-            "delegated_by": null
+            "delegated_by": null,
+            "automation_name": null
           },
           "events": [
             {
@@ -486,7 +508,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               }
             }
           ]
@@ -517,7 +540,8 @@
             "auth_provider": null,
             "auth_subject": null,
             "auth_client_id": null,
-            "delegated_by": null
+            "delegated_by": null,
+            "automation_name": null
           },
           "events": [
             {
@@ -538,7 +562,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               }
             }
           ]
@@ -707,7 +732,8 @@
             "auth_provider": null,
             "auth_subject": null,
             "auth_client_id": null,
-            "delegated_by": null
+            "delegated_by": null,
+            "automation_name": null
           },
           "events": [
             {
@@ -728,7 +754,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               }
             }
           ]
@@ -754,6 +781,7 @@
             "auth_subject": null,
             "auth_client_id": null,
             "delegated_by": null,
+            "automation_name": null,
             "sign_in_notice": null
           },
           "events": [
@@ -774,7 +802,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
@@ -787,7 +816,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               }
             }
           ]
@@ -813,6 +843,7 @@
             "auth_subject": null,
             "auth_client_id": null,
             "delegated_by": null,
+            "automation_name": null,
             "sign_in_notice": null
           },
           "events": [
@@ -833,7 +864,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
@@ -846,7 +878,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               }
             }
           ]
@@ -873,6 +906,7 @@
             "auth_subject": null,
             "auth_client_id": null,
             "delegated_by": null,
+            "automation_name": null,
             "sign_in_notice": null
           },
           "events": [
@@ -893,7 +927,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
@@ -906,7 +941,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               }
             }
           ]
@@ -932,6 +968,7 @@
             "auth_subject": null,
             "auth_client_id": null,
             "delegated_by": null,
+            "automation_name": null,
             "sign_in_notice": null
           },
           "events": []
@@ -957,6 +994,7 @@
             "auth_subject": null,
             "auth_client_id": null,
             "delegated_by": null,
+            "automation_name": null,
             "sign_in_notice": null
           },
           "events": []
@@ -983,6 +1021,7 @@
             "auth_subject": null,
             "auth_client_id": null,
             "delegated_by": null,
+            "automation_name": null,
             "sign_in_notice": null
           },
           "events": [
@@ -1003,7 +1042,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
@@ -1016,7 +1056,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               }
             }
           ]
@@ -1109,7 +1150,8 @@
             "auth_provider": null,
             "auth_subject": null,
             "auth_client_id": null,
-            "delegated_by": null
+            "delegated_by": null,
+            "automation_name": null
           },
           "events": []
         }
@@ -1140,7 +1182,8 @@
             "auth_provider": null,
             "auth_subject": null,
             "auth_client_id": null,
-            "delegated_by": null
+            "delegated_by": null,
+            "automation_name": null
           },
           "events": [
             {
@@ -1161,7 +1204,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               }
             }
           ]
@@ -1350,6 +1394,7 @@
             "auth_subject": null,
             "auth_client_id": null,
             "delegated_by": null,
+            "automation_name": null,
             "sign_in_notice": null
           },
           "events": [
@@ -1370,7 +1415,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               },
               "after": {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
@@ -1383,7 +1429,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               }
             }
           ]
@@ -1484,7 +1531,8 @@
             "auth_provider": null,
             "auth_subject": null,
             "auth_client_id": null,
-            "delegated_by": null
+            "delegated_by": null,
+            "automation_name": null
           },
           "events": [
             {
@@ -1505,7 +1553,8 @@
                 "auth_subject": null,
                 "delegated_by": null,
                 "auth_provider": null,
-                "auth_client_id": null
+                "auth_client_id": null,
+                "automation_name": null
               }
             }
           ]

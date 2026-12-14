@@ -215,4 +215,4 @@ Rerun `vibase gen types --out <dir>` after you update `@vibase/sdk` or change yo
 
 ## Deploy it
 
-Deploying an automation (the Worker, the Workflow, the agent with those scopes and the webhook subscription) is one command of `vibase-server`, run from your instance folder: `vibase-server automations deploy`. [Deploy an automation](/guides/deploy-an-automation/) says what it creates, how to turn an automation off and how to take it down, with a worked example.
+Deploying an automation (the Worker, the Workflow, the agent with those scopes and the webhook subscription) is one command of `vibase-server`, run from your instance folder: `npx vibase-server automations deploy`. Run `npx vibase-server --help` for what it creates and how to take one down.

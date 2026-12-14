@@ -1,18 +1,16 @@
-// `automations deploy` ([[DX992]] D6 to D9): the preflight over every automation, the plan, one question, then each automation in the order that
-// sends nothing to a Worker that is not there. The state file is written after each record is made, so running it again resumes.
+// `automations deploy` ([[DX992]] D6 to D9, [[DX1015]] D4 to D8): the preflight over every automation, the plan, one question, then each automation in the
+// order that sends nothing to a Worker that is not there. Everything is found by the automation's name, so running it again resumes.
 import { dirname } from 'node:path'
-import { openApiPath } from '@vibase/api'
+import { AUTOMATION_NAME_PATTERN, openApiPath } from '@vibase/api'
 import { readSubdomain, WORKERS_DEV_SUFFIX } from '../../setup/host.js'
 import { ABORT_LINE, confirmProceed } from '../prompt.js'
 import { InstanceRefusal } from '../types.js'
-import { HOOK_SECRET, KEY_SECRET, planAutomation, planLines, type Plan } from './plan.js'
+import { findParts, removeLines, removeParts } from './remove.js'
+import { HOOK_SECRET, KEY_SECRET, orphanLines, planAutomation, planLines, workerName, type Plan } from './plan.js'
 import type { AutomationDeclaration, AutomationDeps } from './ports.js'
 import { checkAccount, checkLogin, openSession, type Session } from './session.js'
-import { readState, STATE_FILE, writeState, type State, type StateEntry } from './state.js'
 import type { Progress } from './progress.js'
 
-/** D4. */
-const NAME = /^[a-z][a-z0-9-]{0,39}$/
 /**
  * [[DX992]] D15: the scope an agent needs for its subscription to be delivered to. Held here as a string, and a test holds it equal to `@vibase/api`'s own
  * `WEBHOOK_DELIVERY_SCOPE_STRING`, which the dispatcher reads.
@@ -23,22 +21,23 @@ const MAX_WORKER_NAME = 63
 
 export interface DeployOptions {
   names: string[]
-  adopt?: string
+  /** [[DX1015]] D8: remove the orphans (agents that carry an automation name no file has) after everything else. */
+  prune: boolean
   dryRun: boolean
   yes: boolean
   secretsFile?: string
 }
 
-export const workerName = (automation: string, env: string): string => `vb-auto-${automation}-${env}`
+export { workerName }
 
 function select(read: AutomationDeclaration[], files: string[], names: string[], env: string): AutomationDeclaration[] {
   const unknown = names.filter((n) => !files.includes(n))
   if (unknown.length > 0) throw new InstanceRefusal(`there is no automation ${unknown.join(', ')} in automations/`)
   const chosen = names.length === 0 ? read : read.filter((a) => names.includes(a.name))
   for (const a of chosen) {
-    if (!NAME.test(a.name))
+    if (!AUTOMATION_NAME_PATTERN.test(a.name))
       throw new InstanceRefusal(
-        `automations/${a.name}.ts: an automation's name must match ${NAME.source} (lower-case letters, digits and dashes, starting with a letter, at most 40)`,
+        `automations/${a.name}.ts: an automation's name must match ${AUTOMATION_NAME_PATTERN.source} (lower-case letters, digits and dashes, starting with a letter, at most 40)`,
       )
     const worker = workerName(a.name, env)
     if (worker.length > MAX_WORKER_NAME)
@@ -90,32 +89,28 @@ async function accountSubdomain(s: Session): Promise<string> {
 }
 
 export async function deploy(o: DeployOptions, deps: AutomationDeps, progress: Progress): Promise<void> {
+  // D8: pruning is about the whole folder, so it is refused beside names, before anything is read or called.
+  if (o.prune && o.names.length > 0)
+    throw new InstanceRefusal(
+      `--prune removes what has no automation file, which only a deploy of the whole folder can tell: run vibase-server automations deploy --prune without a name`,
+    )
   const s = openSession(o.secretsFile, deps)
   progress.redact = s.redact
   const { declarations: read, files } = await deps.declarations(s.folder.dir, o.names)
-  if (o.adopt !== undefined && o.names.length !== 1)
-    throw new InstanceRefusal(
-      '--adopt needs exactly one automation: vibase-server automations deploy <name> --adopt <agent-id>',
-    )
   const chosen = select(read, files, o.names, s.settings.env)
-  const state = readState(s.folder.dir)
   checkLogin(s)
   await checkAccount(s)
-  await checkCatalog(s, chosen)
+  if (chosen.length > 0) await checkCatalog(s, chosen)
   const subdomain = chosen.length > 0 ? await accountSubdomain(s) : ''
   const plans: Plan[] = []
   for (const declared of chosen) {
     const worker = workerName(declared.name, s.settings.env)
     plans.push(
-      await planAutomation(s, {
-        declared,
-        worker,
-        url: `https://${worker}.${subdomain}${WORKERS_DEV_SUFFIX}/`,
-        entry: state[declared.name] ?? null,
-        adopt: o.adopt,
-      }),
+      await planAutomation(s, { declared, worker, url: `https://${worker}.${subdomain}${WORKERS_DEV_SUFFIX}/` }),
     )
   }
+  // D8: an agent that carries an automation name no file has. The plan always says so; only --prune acts on it.
+  const orphans = s.vibase.automationAgents().filter((a) => !files.includes(a.automation_name!))
   // The builds are made before the first write, so a folder that cannot be built changes nothing.
   const builds = new Map<Plan, string>()
   for (const p of plans) {
@@ -129,13 +124,9 @@ export async function deploy(o: DeployOptions, deps: AutomationDeps, progress: P
   }
 
   for (const p of plans) for (const line of planLines(p)) deps.out(line)
-  // D10: deploy never removes anything; it says what has no file.
-  for (const name of Object.keys(state))
-    if (!files.includes(name))
-      deps.out(
-        `${name}: recorded in ${STATE_FILE} but there is no automation file; it is left as it is (remove it with vibase-server automations remove ${name})`,
-      )
-  if (plans.length === 0) {
+  for (const line of orphanLines(orphans, o.prune)) deps.out(line)
+  const pruning = o.prune && orphans.length > 0
+  if (plans.length === 0 && !pruning) {
     deps.out('no automations to deploy')
     return
   }
@@ -150,21 +141,29 @@ export async function deploy(o: DeployOptions, deps: AutomationDeps, progress: P
 
   const changed: string[] = []
   for (const p of plans) {
-    const done = apply(s, p, builds.get(p)!, state, progress)
+    const done = apply(s, p, builds.get(p)!, progress)
     if (done.length > 0) changed.push(`  ${p.declared.name}: ${done.join(', ')}`)
   }
+  // D8: after every create and update, so a run that stopped earlier has removed nothing.
+  if (pruning)
+    for (const orphan of orphans) {
+      const parts = await findParts(s, orphan.automation_name!)
+      deps.out(`remove ${orphan.automation_name}`)
+      for (const line of removeLines(parts)) deps.out(line)
+      await removeParts(s, deps, progress, parts)
+      changed.push(`  ${orphan.automation_name}: removed`)
+    }
   if (changed.length === 0)
     deps.out(`changed: nothing (${plans.length === 1 ? 'the Worker was' : 'the Workers were'} uploaded again)`)
   else {
     deps.out('changed:')
     for (const line of changed) deps.out(line)
   }
-  deps.out(`deployed ${plans.map((p) => p.declared.name).join(', ')}`)
-  if (changed.length > 0) deps.out(`commit ${STATE_FILE} if it changed`)
+  if (plans.length > 0) deps.out(`deployed ${plans.map((p) => p.declared.name).join(', ')}`)
 }
 
 /** D8's order: the agent, its key, the Worker, the key secret, the subscription last, then its secret. Returns what changed. */
-function apply(s: Session, p: Plan, configPath: string, state: State, progress: Progress): string[] {
+function apply(s: Session, p: Plan, configPath: string, progress: Progress): string[] {
   const { name } = p.declared
   const changed: string[] = []
   const step = (what: string) => progress.begin(name, what)
@@ -173,12 +172,6 @@ function apply(s: Session, p: Plan, configPath: string, state: State, progress: 
       cwd: dirname(configPath),
       ...(input === undefined ? {} : { input }),
     })
-  let entry: StateEntry | null = null
-  const record = (next: Partial<StateEntry>) => {
-    entry = { ...(entry as StateEntry), ...next }
-    state[name] = entry
-    writeState(s.folder.dir, state)
-  }
   /** The one way a secret leaves this process: on wrangler's stdin. */
   const put = (secret: string, value: string) => {
     step(`put ${secret}`)
@@ -195,22 +188,10 @@ function apply(s: Session, p: Plan, configPath: string, state: State, progress: 
   }
 
   let agentId = p.agent.id
-  step(`write ${STATE_FILE}`)
-  if (agentId !== null) {
-    entry = {
-      ...(p.entry ?? { agent_id: agentId }),
-      worker: p.worker,
-      url: p.url,
-      ...(p.adopted && p.subscription.id ? { webhook_id: p.subscription.id } : {}),
-    }
-    record({})
-    if (p.adopted) changed.push('agent adopted')
-  }
   if (agentId === null) {
     step('create the agent')
-    agentId = s.vibase.createAgent({ name, scopes: p.declared.scopes }).id
-    entry = { agent_id: agentId, worker: p.worker, url: p.url }
-    record({})
+    // [[DX1015]] D4: made with its marker in the same call, so the next run finds it by name.
+    agentId = s.vibase.createAgent({ name, scopes: p.declared.scopes, automation_name: name }).id
     changed.push('agent created')
   } else if (p.agent.changes.length > 0) {
     step('update the agent')
@@ -220,16 +201,15 @@ function apply(s: Session, p: Plan, configPath: string, state: State, progress: 
 
   let key: string | null = null
   if (p.key.action !== 'keep') {
-    if (p.key.revoke !== null) {
+    for (const id of p.key.revoke) {
       step('revoke the old key')
-      s.vibase.revokeKey(p.key.revoke)
+      s.vibase.revokeKey(id)
     }
     if (p.holds.key) drop(KEY_SECRET)
     step('issue the key')
     const issued = s.vibase.createKey(agentId)
     s.mask(issued.key)
     key = issued.key
-    record({ api_key_id: issued.id })
     changed.push(p.key.action === 'issue' ? 'key issued' : 'key replaced')
   }
 
@@ -239,6 +219,11 @@ function apply(s: Session, p: Plan, configPath: string, state: State, progress: 
   if (key !== null) put(KEY_SECRET, key)
 
   const sub = p.subscription
+  for (const id of sub.delete) {
+    step('delete the extra subscription')
+    s.vibase.deleteWebhook(id)
+    changed.push(`subscription ${id} deleted`)
+  }
   let hookSecret: string | null = null
   if (sub.action === 'create') {
     if (p.holds.hook) drop(HOOK_SECRET)
@@ -246,7 +231,6 @@ function apply(s: Session, p: Plan, configPath: string, state: State, progress: 
     const made = s.vibase.createWebhook({ agent_id: agentId, url: p.url, event_types: p.declared.on })
     s.mask(made.secret)
     hookSecret = made.secret
-    record({ webhook_id: made.id })
     changed.push('subscription created')
   } else if (sub.action === 'update') {
     step('update the subscription')

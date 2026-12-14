@@ -18,11 +18,11 @@ async function deployed(): Promise<{ w: AutomationWorld; ids: Ids }> {
   const w = makeAutomations([lead()])
   expect(await deploy(w)).toBe(0)
   w.reset()
-  return { w, ids: w.state()['lead-followup'] }
+  return { w, ids: w.ids('lead-followup') }
 }
 /** The Worker's two secrets are the live key's and the live subscription's. */
 function expectWorking(w: AutomationWorld) {
-  const e = w.state()['lead-followup']
+  const e = w.ids('lead-followup')
   const key = w.fake.keys.get(e.api_key_id)!
   expect(key.revoked_at).toBeNull()
   const secrets = w.fake.workers.get(W)!.secrets

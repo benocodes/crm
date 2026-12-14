@@ -39,10 +39,13 @@ export interface Agent {
   name: string
   scopes: string[]
   disabled_at: string | null
+  /** [[DX1015]] D3: the automation the agent belongs to; `null` for any other agent. */
+  automation_name: string | null
 }
 export interface ApiKey {
   id: string
   revoked_at: string | null
+  expires_at?: string | null
 }
 export interface Webhook {
   id: string
@@ -140,17 +143,25 @@ export function vibaseClient(run: VibaseRunner, cwd: string, env: Record<string,
       const v = parse(args, call(args))
       return typeof v === 'string' ? v : null
     },
-    agent: (id: string) => orGone(() => one<Agent>(['agents', 'get', id], 'id', 'name')),
-    agentsNamed: (name: string) => all<Agent>(['agents', 'list', '--name', name]),
-    createAgent: (body: { name: string; scopes: string[] }) => one<Agent>(['agents', 'create', ...data(body)], 'id'),
-    updateAgent: (id: string, body: { name?: string; scopes?: string[]; disabled?: boolean }) =>
-      void one<Agent>(['agents', 'update', id, ...data(body)], 'id'),
-    key: (id: string) => orGone(() => one<ApiKey>(['api-keys', 'get', id], 'id')),
-    keysOf: (agentId: string) => all<ApiKey>(['api-keys', 'list', '--agent-id', agentId]),
+    /** [[DX1015]] D4: the agent of an automation, found by the name it carries (0 or 1: the name is unique). */
+    agentOf: (automation: string): Agent | null =>
+      all<Agent>(['agents', 'list', '--automation-name', automation])[0] ?? null,
+    /** [[DX1015]] D8: every agent that carries an automation name, which the deploy compares with the folder's files. */
+    automationAgents: () => all<Agent>(['agents', 'list', '--automation-name', 'not.is.null']),
+    createAgent: (body: { name: string; scopes: string[]; automation_name: string }) =>
+      one<Agent>(['agents', 'create', ...data(body)], 'id'),
+    updateAgent: (
+      id: string,
+      body: { name?: string; scopes?: string[]; disabled?: boolean; automation_name?: string | null },
+    ) => void one<Agent>(['agents', 'update', id, ...data(body)], 'id'),
+    /** [[DX1015]] D4: the agent's live keys: not revoked (the filter) and not expired (read from the record). */
+    liveKeysOf: (agentId: string, now: number): ApiKey[] =>
+      all<ApiKey>(['api-keys', 'list', '--agent-id', agentId, '--revoked-at', 'is.null']).filter(
+        (k) => k.revoked_at === null && !(k.expires_at != null && Date.parse(k.expires_at) <= now),
+      ),
     createKey: (agentId: string) =>
       one<{ id: string; key: string }>(['api-keys', 'create', ...data({ agent_id: agentId })], 'id', 'key'),
     revokeKey: (id: string) => orGone(() => one<ApiKey>(['api-keys', 'revoke', id], 'id')),
-    webhook: (id: string) => orGone(() => one<Webhook>(['webhooks', 'get', id], 'id', 'url', 'status')),
     webhooksOf: (agentId: string) => all<Webhook>(['webhooks', 'list', '--agent-id', agentId]),
     createWebhook: (body: { agent_id: string; url: string; event_types: string[] }) =>
       one<{ id: string; secret: string }>(['webhooks', 'create', ...data(body)], 'id', 'secret'),

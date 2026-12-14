@@ -67,7 +67,14 @@ describe('the agents read record (CORE77 D23)', () => {
       updated_at: 't',
     }
     expect(
-      agentRecord.parse({ ...base, auth_provider: null, auth_subject: null, auth_client_id: null, delegated_by: null }),
+      agentRecord.parse({
+        ...base,
+        auth_provider: null,
+        auth_subject: null,
+        auth_client_id: null,
+        delegated_by: null,
+        automation_name: null,
+      }),
     ).toMatchObject({ auth_provider: null, delegated_by: null })
     expect(() => agentRecord.parse(base)).toThrow()
   })

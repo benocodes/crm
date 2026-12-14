@@ -1,8 +1,8 @@
 // Test support for the automation commands ([[DX992]]): an instance folder (the instance commands' own world), a fake `vibase` that holds agents, keys and
 // subscriptions and refuses as the real operations do, a fake Cloudflare account (Workers, their secrets, Workflows) behind the fake wrangler and the
 // fake API, and one ordered log of every call to either. Nothing here reaches a network, a Cloudflare account or a real `vibase`.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdtempSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
 import { ACCOUNT, makeWorld, mkTmp, validSettings, type World, type WorldOptions } from '../test-kit.js'
 import type { RunResult } from '../types.js'
 import type { AutomationDeclaration, AutomationDeps, BuildRequest, VibaseResult } from './ports.js'
@@ -28,12 +28,15 @@ export interface FakeAgent {
   name: string
   scopes: string[]
   disabled_at: string | null
+  /** [[DX1015]] D3: the automation the agent belongs to. */
+  automation_name: string | null
 }
 export interface FakeKey {
   id: string
   agent_id: string
   value: string
   revoked_at: string | null
+  expires_at?: string | null
 }
 export interface FakeWebhook {
   id: string
@@ -100,10 +103,10 @@ export interface AutomationWorld {
   declarations: AutomationDeclaration[]
   builds: BuildRequest[]
   inject: Injected
-  statePath: string
-  state(): Record<string, any>
-  stateText(): string | null
-  writeState(value: unknown): void
+  /** [[DX1015]] D1: every file under the folder's `automations/` that is not an automation source (`*.ts`, which a test with the real reader writes itself), relative to the folder: a deploy writes none. */
+  automationFiles(): string[]
+  /** The ids of what an automation's deploy made, found as the deploy finds them: by the name its agent carries. */
+  ids(name: string): { agent_id: string; api_key_id: string; webhook_id: string }
   /** The calls that change something, as one line each. */
   writes(): string[]
   /** Forgets the calls and the output so far: the next run is read on its own. */
@@ -117,6 +120,7 @@ const ok = (stdout: unknown): VibaseResult => ({
   stdout: stdout === undefined ? '' : `${JSON.stringify(stdout)}\n`,
   stderr: '',
 })
+const NAME_RULE = /^[a-z][a-z0-9-]{0,39}$/
 const apiFail = (code: string, message: string, status = 1): VibaseResult => ({
   status,
   stdout: '',
@@ -144,7 +148,7 @@ const keyRecordOf = (k: FakeKey) => ({
   prefix: k.value.slice(0, 8),
   last_used_at: null,
   revoked_at: k.revoked_at,
-  expires_at: null,
+  expires_at: k.expires_at ?? null,
   created_by: OWNER,
   created_at: AT,
   updated_at: AT,
@@ -259,10 +263,37 @@ export function makeAutomations(
       }
       case 'agents list': {
         const name = flag(args, '--name')
-        return lines([...fake.agents.values()].filter((a) => a.name === name).map(agentRecordOf))
+        const automation = flag(args, '--automation-name')
+        return lines(
+          [...fake.agents.values()]
+            .filter((a) => name === undefined || a.name === name)
+            .filter((a) =>
+              automation === undefined
+                ? true
+                : automation === 'not.is.null'
+                  ? a.automation_name !== null
+                  : a.automation_name === automation,
+            )
+            .map(agentRecordOf),
+        )
       }
       case 'agents create': {
-        const a = { id: newId(), name: body.name, scopes: [...new Set<string>(body.scopes)].sort(), disabled_at: null }
+        const marked = body.automation_name ?? null
+        if (marked !== null && !NAME_RULE.test(marked))
+          return apiFail('validation_error', 'automation_name is not a valid name')
+        const holder = marked === null ? undefined : [...fake.agents.values()].find((a) => a.automation_name === marked)
+        if (holder)
+          return apiFail(
+            'automation_name_exists',
+            `the automation name "${marked}" is already held by agent ${holder.id}`,
+          )
+        const a = {
+          id: newId(),
+          name: body.name,
+          scopes: [...new Set<string>(body.scopes)].sort(),
+          disabled_at: null,
+          automation_name: marked,
+        }
         fake.agents.set(a.id, a)
         const r = ok(agentRecordOf(a))
         // The real CLI prints its next step on stderr after the record.
@@ -275,14 +306,33 @@ export function makeAutomations(
         if (body.name !== undefined) a.name = body.name
         if (body.scopes !== undefined) a.scopes = [...new Set<string>(body.scopes)].sort()
         if (body.disabled !== undefined) a.disabled_at = body.disabled ? AT : null
+        if (body.automation_name !== undefined) {
+          if (body.automation_name !== null && !NAME_RULE.test(body.automation_name))
+            return apiFail('validation_error', 'automation_name is not a valid name')
+          const holder = [...fake.agents.values()].find(
+            (x) => x.id !== a.id && body.automation_name !== null && x.automation_name === body.automation_name,
+          )
+          if (holder)
+            return apiFail(
+              'automation_name_exists',
+              `the automation name "${body.automation_name}" is already held by agent ${holder.id}`,
+            )
+          a.automation_name = body.automation_name
+        }
         return ok({ ...agentRecordOf(a), sign_in_notice: null })
       }
       case 'api-keys get': {
         const k = fake.keys.get(id!)
         return k ? ok(keyRecordOf(k)) : missing('api_key')
       }
-      case 'api-keys list':
-        return lines([...fake.keys.values()].filter((k) => k.agent_id === flag(args, '--agent-id')).map(keyRecordOf))
+      case 'api-keys list': {
+        const live = flag(args, '--revoked-at') === 'is.null'
+        return lines(
+          [...fake.keys.values()]
+            .filter((k) => k.agent_id === flag(args, '--agent-id') && (!live || k.revoked_at === null))
+            .map(keyRecordOf),
+        )
+      }
       case 'api-keys create': {
         if (!fake.agents.has(body.agent_id)) return apiFail('invalid_reference', 'a referenced record does not exist')
         const k = { id: newId(), agent_id: body.agent_id, value: secret('vbk'), revoked_at: null }
@@ -433,7 +483,6 @@ export function makeAutomations(
     declarations,
     builds,
     inject,
-    statePath: join(world.folder, 'automations', 'deployed.json'),
     deps: {
       ...world.deps,
       runVibase: (args, opts) => {
@@ -459,14 +508,24 @@ export function makeAutomations(
         return { configPath }
       },
     },
-    stateText: () => {
-      const p = join(world.folder, 'automations', 'deployed.json')
-      return existsSync(p) ? readFileSync(p, 'utf8') : null
+    automationFiles: () => {
+      const root = join(world.folder, 'automations')
+      const walk = (dir: string): string[] =>
+        !existsSync(dir)
+          ? []
+          : readdirSync(dir).flatMap((f) =>
+              statSync(join(dir, f)).isDirectory() ? walk(join(dir, f)) : [relative(world.folder, join(dir, f))],
+            )
+      return walk(root)
+        .filter((f) => !f.endsWith('.ts'))
+        .sort()
     },
-    state: () => JSON.parse(w.stateText() ?? '{}'),
-    writeState: (value) => {
-      mkdirSync(join(world.folder, 'automations'), { recursive: true })
-      writeFileSync(w.statePath, typeof value === 'string' ? value : `${JSON.stringify(value, null, 2)}\n`)
+    ids: (name) => {
+      const agent = [...fake.agents.values()].find((a) => a.automation_name === name)
+      if (!agent) throw new Error(`no agent carries the automation name ${name}`)
+      const key = [...fake.keys.values()].find((k) => k.agent_id === agent.id && k.revoked_at === null)
+      const hook = [...fake.webhooks.values()].find((h) => h.agent_id === agent.id && !h.deleted)
+      return { agent_id: agent.id, api_key_id: key?.id ?? '', webhook_id: hook?.id ?? '' }
     },
     writes: () => calls.filter(isWrite).map(describeCall),
     reset: () => {

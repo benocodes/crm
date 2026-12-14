@@ -1,22 +1,21 @@
-// What one automation's deploy will do ([[DX992]] D5, D6, D7, D9): the file's declaration against the state file and the live records, read-only,
-// and the lines that say it.
+// What one automation's deploy will do ([[DX992]] D6, D7, D9, [[DX1015]] D4, D5, D6): the file's declaration against the live records, found by the automation's name,
+// read-only, and the lines that say it.
 import { readWorkerSettings } from '../cf-api.js'
-import { InstanceRefusal } from '../types.js'
 import type { AutomationDeclaration } from './ports.js'
 import type { Session } from './session.js'
-import { STATE_FILE, type StateEntry } from './state.js'
 import type { Agent, Webhook } from './vibase-cli.js'
 
 export const KEY_SECRET = 'VIBASE_API_KEY'
 export const HOOK_SECRET = 'WEBHOOK_SECRET'
+
+/** D4 of [[DX992]]: the name of an automation's Worker and Workflow. */
+export const workerName = (automation: string, env: string): string => `vb-auto-${automation}-${env}`
 
 export interface Plan {
   /** The declaration, its scopes and event types without repeats. */
   declared: AutomationDeclaration
   worker: string
   url: string
-  /** The state entry, `null` before the first deploy. */
-  entry: StateEntry | null
   agent: {
     /** `null`: to be created. */
     id: string | null
@@ -25,12 +24,10 @@ export interface Plan {
     changes: string[]
     disabled: boolean
   }
-  /** Set when `--adopt` takes an agent over: how many live keys it already has. */
-  adopted: { oldKeys: number } | null
   key: {
     action: 'issue' | 'keep' | 'replace'
-    /** A live key to revoke first: the recorded one that never reached the Worker. */
-    revoke: string | null
+    /** [[DX1015]] D5: every live key of the agent that is not kept, revoked first. */
+    revoke: string[]
   }
   workerExists: boolean
   /** Which of the two secrets the Worker holds now. */
@@ -42,7 +39,9 @@ export interface Plan {
     status: Webhook['status'] | null
     patch: { url?: string; event_types?: string[] }
     changes: string[]
-    /** The existing subscription gets a new secret, because the Worker's cannot be trusted to be it. */
+    /** [[DX1015]] D5: the other subscriptions of the agent, deleted. */
+    delete: string[]
+    /** The kept subscription gets a new secret, because the Worker's cannot be trusted to be it. */
     rotate: boolean
   }
 }
@@ -53,47 +52,14 @@ const difference = (from: readonly string[], to: readonly string[]) => [
   ...from.filter((x) => !to.includes(x)).map((x) => `-${x}`),
 ]
 
-/** D5: the agent this automation's deploy works on, `null` when it is to be created. Refuses what cannot be told apart. */
-function findAgent(
-  s: Session,
-  name: string,
-  entry: StateEntry | null,
-  adopt: string | undefined,
-): { agent: Agent | null; adopting: boolean } {
-  if (entry) {
-    if (adopt !== undefined && adopt !== entry.agent_id)
-      throw new InstanceRefusal(
-        `${STATE_FILE} already records agent ${entry.agent_id} for ${name}: --adopt is for an automation with no entry`,
-      )
-    const agent = s.vibase.agent(entry.agent_id)
-    // D9
-    if (!agent)
-      throw new InstanceRefusal(
-        `${name}: the agent ${entry.agent_id} recorded in ${STATE_FILE} no longer exists: run vibase-server automations remove ${name}, then deploy again`,
-      )
-    return { agent, adopting: false }
-  }
-  if (adopt !== undefined) {
-    const agent = s.vibase.agent(adopt)
-    if (!agent) throw new InstanceRefusal(`--adopt: there is no agent ${adopt}`)
-    if (agent.name !== name) throw new InstanceRefusal(`--adopt: agent ${adopt} is named ${agent.name}, not ${name}`)
-    return { agent, adopting: true }
-  }
-  const same = s.vibase.agentsNamed(name)
-  if (same.length > 0)
-    throw new InstanceRefusal(
-      `${name} has no entry in ${STATE_FILE}, but Vibase already has an agent of that name (${same.map((a) => a.id).join(', ')}): if it is this automation's, run vibase-server automations deploy ${name} --adopt <agent-id>; otherwise rename the file or that agent`,
-    )
-  return { agent: null, adopting: false }
-}
-
 export async function planAutomation(
   s: Session,
-  o: { declared: AutomationDeclaration; worker: string; url: string; entry: StateEntry | null; adopt?: string },
+  o: { declared: AutomationDeclaration; worker: string; url: string },
 ): Promise<Plan> {
-  const { worker, url, entry } = o
+  const { worker, url } = o
   const declared = { name: o.declared.name, on: unique(o.declared.on), scopes: unique(o.declared.scopes).sort() }
-  const { agent, adopting } = findAgent(s, declared.name, entry, o.adopt)
+  // D4: by the name the agent carries; an agent of the same display name with no marker is not looked at.
+  const agent = s.vibase.agentOf(declared.name)
   const live = await readWorkerSettings(s.creds, worker, s.deps.fetch)
   const holds = {
     key: live?.secrets.includes(KEY_SECRET) ?? false,
@@ -115,20 +81,17 @@ export async function planAutomation(
   }
   const disabled = agent !== null && agent.disabled_at !== null
 
-  let key: Plan['key'] = { action: 'issue', revoke: null }
-  if (entry?.api_key_id !== undefined) {
-    const recorded = s.vibase.key(entry.api_key_id)
-    if (!recorded || recorded.revoked_at !== null) key = { action: 'replace', revoke: null }
-    else if (!holds.key) key = { action: 'replace', revoke: recorded.id }
-    else key = { action: 'keep', revoke: null }
-  }
-  const adopted = adopting ? { oldKeys: s.vibase.keysOf(agent!.id).filter((k) => k.revoked_at === null).length } : null
+  // D5: exactly one live key, and only when the Worker holds it, is kept.
+  const liveKeys = agent ? s.vibase.liveKeysOf(agent.id, s.deps.now()) : []
+  const key: Plan['key'] =
+    liveKeys.length === 1 && holds.key
+      ? { action: 'keep', revoke: [] }
+      : { action: liveKeys.length === 0 ? 'issue' : 'replace', revoke: liveKeys.map((k) => k.id) }
 
-  let hook: Webhook | null = null
-  if (adopting) {
-    const atUrl = s.vibase.webhooksOf(agent!.id).filter((w) => w.url === url)
-    hook = atUrl.find((w) => w.status === 'active') ?? atUrl[0] ?? null
-  } else if (entry?.webhook_id !== undefined) hook = s.vibase.webhook(entry.webhook_id)
+  // D5: one subscription is kept, the one at the Worker's URL, else the oldest (the lowest UUIDv7 id); the others are deleted.
+  const hooks = agent ? s.vibase.webhooksOf(agent.id).sort((a, b) => (a.id < b.id ? -1 : 1)) : []
+  const hook = hooks.find((w) => w.url === url) ?? hooks[0] ?? null
+  const extra = hooks.filter((w) => w !== hook).map((w) => w.id)
 
   let subscription: Plan['subscription'] = {
     action: disabled ? 'none' : 'create',
@@ -136,6 +99,7 @@ export async function planAutomation(
     status: null,
     patch: {},
     changes: [],
+    delete: extra,
     rotate: false,
   }
   if (hook) {
@@ -150,22 +114,33 @@ export async function planAutomation(
       status: hook.status,
       patch: hookPatch,
       changes: hookChanges,
-      // An adopted subscription's secret was never seen by this folder.
-      rotate: adopting || !holds.hook,
+      delete: extra,
+      // The Worker may hold a deleted subscription's secret, and cannot be asked.
+      rotate: !holds.hook || extra.length > 0,
     }
   }
   return {
     declared,
     worker,
     url,
-    entry,
     agent: { id: agent?.id ?? null, patch, changes, disabled },
-    adopted,
     key,
     workerExists: live !== null,
     holds,
     subscription,
   }
+}
+
+/** D8: the lines of the plan's `orphans:` block, one per agent that carries an automation name no file has. */
+export function orphanLines(orphans: readonly Agent[], prune: boolean): string[] {
+  if (orphans.length === 0) return []
+  return [
+    'orphans:',
+    ...orphans.map(
+      (a) =>
+        `  ${a.automation_name}: agent ${a.id}${a.disabled_at !== null ? ' (disabled)' : ''}, no automation file: ${prune ? 'remove (its subscriptions, keys, Workflow and Worker go; the agent is disabled, and keeps its history)' : 'left as it is (add --prune to remove it)'}`,
+    ),
+  ]
 }
 
 /** D9: what a person or Vibase turned off, which a deploy leaves, with the command that turns it back on. */
@@ -183,21 +158,19 @@ function leftOff(p: Plan): string[] {
 export function planLines(p: Plan): string[] {
   const { agent, key, subscription: sub } = p
   const diff = agent.changes.length > 0 ? `: ${agent.changes.join(', ')}` : ''
-  const agentLine =
-    agent.id === null
-      ? `create ${p.declared.name}`
-      : p.adopted
-        ? `adopt ${agent.id}${diff}`
-        : `${diff ? 'update' : 'keep'} ${agent.id}${diff}`
-  const old = p.adopted?.oldKeys ?? 0
-  const keyLine = `${key.action}${old > 0 ? ` (${old} old key${old === 1 ? '' : 's'} of this agent are left as they are)` : ''}`
+  const agentLine = agent.id === null ? `create ${p.declared.name}` : `${diff ? 'update' : 'keep'} ${agent.id}${diff}`
+  const revoked = key.revoke.length > 0 ? ` (revoke ${key.revoke.join(', ')})` : ''
+  const keyLine = `${key.action}${revoked}`
   const hookPut = sub.action === 'create' || sub.rotate
-  const subLine = {
-    create: `create for ${p.declared.on.join(', ')}`,
-    keep: `keep ${sub.id}`,
-    update: `update ${sub.id}: ${sub.changes.join(', ')}`,
-    none: 'none while the agent is disabled',
-  }[sub.action]
+  const deleted = sub.delete.length > 0 ? ` (delete ${sub.delete.join(', ')})` : ''
+  const subLine = `${
+    {
+      create: `create for ${p.declared.on.join(', ')}`,
+      keep: `keep ${sub.id}`,
+      update: `update ${sub.id}: ${sub.changes.join(', ')}`,
+      none: 'none while the agent is disabled',
+    }[sub.action]
+  }${deleted}`
   return [
     p.declared.name,
     `  agent: ${agentLine}`,

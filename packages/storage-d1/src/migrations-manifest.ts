@@ -15,4 +15,8 @@ export const MIGRATIONS: readonly { readonly name: string; readonly sha256: stri
     name: '0009_connection_sync_streams.sql',
     sha256: 'd35aeb2f7a829f0b98108fe90737a025aaedb43d6ae7b6fedd4a4761b38c8cb5',
   },
+  {
+    name: '0010_agent_automation_name.sql',
+    sha256: 'fe4b21887fb2694f717aaffe5889629f6b54923ac808eb6ff1df961519df0503',
+  },
 ]

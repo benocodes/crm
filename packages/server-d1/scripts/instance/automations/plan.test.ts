@@ -1,4 +1,4 @@
-// [[DX992]] D6: a plan per automation before any change, one question for all, `--dry-run` prints and stops, and afterwards only what changed.
+// [[DX992]] D6, [[DX1015]] D6: a plan per automation before any change, one question for all, `--dry-run` prints and stops, and afterwards only what changed.
 import { afterEach, describe, expect, it } from 'vitest'
 import { ABORT_LINE, PROCEED_PROMPT } from '../prompt.js'
 import { cleanup } from '../test-kit.js'
@@ -40,9 +40,9 @@ function blocks(out: string): Record<string, string> {
 describe('the plan', () => {
   it('--dry-run prints one block per automation with the D6 lines, writes nothing and asks nothing', async () => {
     const w = await threeAutomations({ terminal: true })
-    const before = w.stateText()
-    const nurtureAgent = w.state().nurture.agent_id
-    const nurtureHook = w.state().nurture.webhook_id
+    const before = w.automationFiles()
+    const nurtureAgent = w.ids('nurture').agent_id
+    const nurtureHook = w.ids('nurture').webhook_id
     expect(await runAutomations(['deploy', '--dry-run'], w.deps)).toBe(0)
     const b = blocks(w.out())
     expect(Object.keys(b).sort()).toEqual(['digest', 'nurture', 'welcome'])
@@ -69,18 +69,17 @@ describe('the plan', () => {
 
     expect(w.out()).toContain('dry run: nothing was changed')
     expect(w.calls.filter(isWrite)).toEqual([])
-    expect(w.stateText()).toBe(before)
+    expect(w.automationFiles()).toEqual(before)
     expect(w.world.asked).toEqual([])
+    expect(w.out()).not.toContain('deployed.json')
   })
 
   it('asks once for all of them, and n writes nothing and exits 0', async () => {
     const w = await threeAutomations({ terminal: true, answers: ['n'] })
-    const before = w.stateText()
     expect(await runAutomations(['deploy'], w.deps)).toBe(0)
     expect(w.world.asked.map((a) => a.prompt)).toEqual([PROCEED_PROMPT])
     expect(w.out()).toContain(ABORT_LINE)
     expect(w.calls.filter(isWrite)).toEqual([])
-    expect(w.stateText()).toBe(before)
   })
 
   it('y runs it all after one question, and the summary lists only what changed', async () => {
@@ -103,13 +102,15 @@ describe('the plan', () => {
     expect(w.out()).toContain('changed: nothing (the Worker was uploaded again)')
   })
 
-  it('reports a state entry with no automation file and leaves it', async () => {
+  it('lists an agent that carries a name no file has as an orphan, and leaves it', async () => {
     const w = await threeAutomations()
     w.declarations = [digest]
-    const entry = w.state().nurture
+    const nurtureAgent = w.ids('nurture').agent_id
     expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
-    expect(w.out()).toMatch(/nurture: .*no automation file.*vibase-server automations remove nurture/)
-    expect(w.state().nurture).toEqual(entry)
+    expect(w.out()).toMatch(
+      new RegExp(`orphans:\\n  nurture: agent ${nurtureAgent}, no automation file: left as it is \\(add --prune`),
+    )
+    expect(w.fake.agents.get(nurtureAgent)!.automation_name).toBe('nurture')
     expect(w.writes()).toEqual([`deploy ${workerOf('digest')}`])
   })
 })
