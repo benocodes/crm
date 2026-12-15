@@ -310,6 +310,75 @@ export function compileCondition(
   return c.not ? sql<SqlBool>`not (${e})` : e
 }
 
+/** SQLite's NOCASE and LIKE fold ASCII letters only: `É` and `é` stay different. */
+const asciiLower = (s: string): string => s.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32))
+/** D1 compares text by UTF-8 bytes, which is code point order (a UTF-16 compare puts an astral character before a high BMP one). */
+function compareText(a: string, b: string): number {
+  const x = Array.from(a, (c) => c.codePointAt(0)!)
+  const y = Array.from(b, (c) => c.codePointAt(0)!)
+  for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i]! < y[i]! ? -1 : 1
+  return x.length === y.length ? 0 : x.length < y.length ? -1 : 1
+}
+/** The operand's pieces between its `*` wildcards as a regular expression over the text: `*` is the only wildcard, every other character literal (what `globPattern` and `likePattern` make of it). */
+const patternRegExp = (parts: string[]): RegExp =>
+  new RegExp(`^${parts.map((p) => p.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&')).join('.*')}$`, 's')
+
+/**
+ * [[API1032]] D6: does `value`, as an event image carries it (a JSON string, number or boolean, `null`), satisfy `c`? The in-memory twin of `compileCondition`, with D1 as the oracle
+ * (the contract suite runs both over the same rows): a comparison, `in`, `like`, `ilike` and `not.` never match a null (SQL null is neither true nor false); only `is.null` does and
+ * `not.is.null` is its complement. NOCASE folds ASCII in `eq`/`neq`/comparisons/`in` only; `like` (GLOB) is case-sensitive and `ilike` (LIKE) folds ASCII whatever the column's collation.
+ * An absent value (`undefined`: the field is not in the image the agent may read) matches nothing, under `not.` and `is.null` too: it fails closed.
+ */
+export function matchCondition(spec: ColumnFilterSpec, c: Condition, value: unknown): boolean {
+  if (value === undefined) return false
+  if (c.op === 'is' && c.value === null) return c.not ? value !== null : value === null
+  if (value === null) return false
+  const text = spec.kind === 'text' || spec.kind === 'uuid'
+  const fold = spec.collation === 'nocase' ? asciiLower : (s: string) => s
+  const same = (a: unknown, b: unknown) =>
+    typeof a === 'string' && typeof b === 'string' ? fold(a) === fold(b) : a === b
+  const order = (a: unknown, b: unknown): number =>
+    typeof a === 'string' && typeof b === 'string'
+      ? compareText(fold(a), fold(b))
+      : (a as number) < (b as number)
+        ? -1
+        : (a as number) > (b as number)
+          ? 1
+          : 0
+  let hit: boolean
+  switch (c.op) {
+    case 'eq':
+    case 'is':
+      hit = same(value, c.value)
+      break
+    case 'neq':
+      hit = !same(value, c.value)
+      break
+    case 'gt':
+      hit = order(value, c.value) > 0
+      break
+    case 'gte':
+      hit = order(value, c.value) >= 0
+      break
+    case 'lt':
+      hit = order(value, c.value) < 0
+      break
+    case 'lte':
+      hit = order(value, c.value) <= 0
+      break
+    case 'in':
+      hit = (c.value as readonly Operand[]).some((item) => same(value, item))
+      break
+    case 'like':
+      hit = text && patternRegExp((c.value as string).split('*')).test(String(value))
+      break
+    case 'ilike':
+      hit = text && patternRegExp(asciiLower(c.value as string).split('*')).test(asciiLower(String(value)))
+      break
+  }
+  return c.not ? !hit : hit
+}
+
 const EXAMPLES: Record<FilterKind, (name: string) => string> = {
   uuid: (n) => `${n}=in.(<uuid>,<uuid>)`,
   text: (n) => `${n}=ilike.*acme*`,

@@ -27,6 +27,42 @@ curl -X POST "$VIBASE_URL/meta/v1/webhooks" \
 - The target must be `https://`. A single agent may hold up to 10 subscriptions.
 - `PATCH /meta/v1/webhooks/{id}` pauses (`status: "paused"`), resumes or edits it; `DELETE` removes it.
 
+## Receive only the events you need
+
+A subscription can filter by the record an event is about, so Vibase writes no delivery, sends nothing and invokes nothing for an event you would throw away. There are two optional keys, `where` and `becomes`, on `POST` and `PATCH /meta/v1/webhooks`:
+
+- **`where`**: the event's record must match. The record is the event's `after` image (its `before` image on a deleted event).
+- **`becomes`**: the record must match after the change and must not have matched before it. A create counts as becoming. It starts the rule, once: an edit to a record that already matched does not fire it. It is not available for a type ending in `.deleted`, which has no `after` image.
+
+With both keys, both must hold: `becomes` says which change fires and `where` narrows which records.
+
+Each key is an object from a field name to a condition string, in the same grammar as the list filters (`[not.]<operator>.<value>`, and a bare value means `eq`), or to a list of up to 4 conditions on the field, which are all required. An object holds at most 10 fields.
+
+```bash
+# Only inbound email (an agent subscribing for itself)
+vibase webhooks create --url https://hooks.example.com/vibase \
+  --event-types '["interaction.created"]' \
+  --where '{"direction":"inbound","channel":"email"}'
+
+# A deal worth 100,000 or more is won: it moves into one of the won stages
+vibase webhooks create --url https://hooks.example.com/vibase \
+  --event-types '["deal.stage_changed"]' \
+  --becomes '{"stage_id":"in.(<won stage id>,<other won stage id>)"}' \
+  --where '{"amount_minor":"gte.10000000"}'
+```
+
+A deal that moves between two open stages does not fire the second one, and neither does one that was already won: a later `deal.updated` that raises its amount is a different event type. A deal's won or lost `status` is worked out from its stage and is in no event, so you name the won stages by id (`vibase pipeline-stages list --kind won` lists them).
+
+What you can filter on is checked when you create or update the subscription, and a refusal is `400 validation_error` naming the field and the event type:
+
+- Each field must be a filter of the list of that event's resource (`schema.get` shows them), for **every** type in `event_types`, and a value of its kind (an operator the field lacks, or a bad value, is refused).
+- A content field (a message's `preview`) needs the content scope, which the agent that owns the subscription must hold.
+- Changing `event_types` checks the stored conditions against the new types.
+- `PATCH` replaces a key whole: an object sets it, `null` clears it, and a key you leave out stays as it was.
+- Changing the conditions does not rewind or skip anything: events read after the change are filtered by the new conditions, and deliveries already recorded stay.
+
+Filtering uses the event as the owning agent may read it. If the agent loses a scope after the subscription was made, an event whose filtered field it can no longer read is not delivered. Events that do not match are not recorded anywhere: `webhooks.deliveries` lists only what was delivered.
+
 ## What a delivery looks like
 
 Every delivery is a `POST` with a JSON body and three Standard Webhooks headers:

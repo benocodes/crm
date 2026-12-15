@@ -5779,7 +5779,9 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
     "fields": {
       "url": "body",
       "event_types": "body",
-      "agent_id": "body"
+      "agent_id": "body",
+      "where": "body",
+      "becomes": "body"
     },
     "body": true,
     "output": "json",
@@ -5871,7 +5873,9 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "id": "path",
       "url": "body",
       "event_types": "body",
-      "status": "body"
+      "status": "body",
+      "where": "body",
+      "becomes": "body"
     },
     "body": true,
     "output": "json",

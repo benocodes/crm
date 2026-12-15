@@ -98,4 +98,21 @@ describe('dispatch and the budget (D24)', () => {
     await dispatchWebhooks({ ...metered(new TickBudget(100)), budget: new TickBudget(10) })
     expect(await k.deliveries(sub.id)).toHaveLength(101)
   })
+
+  it('[[API1032]] D5: evaluating conditions adds no query and no call: a subscription whose events all match spends exactly what one without conditions does, and one whose events none match spends the same too', async () => {
+    const spent = async (conditions: Record<string, unknown> | undefined, direction: string) => {
+      await k.reset()
+      const agent = await k.seedAgent(['events:read', 'interactions:read'])
+      await k.create(agent, { event_types: ['interaction.created'], ...(conditions ? { where: conditions } : {}) })
+      for (let i = 0; i < 3; i++)
+        await k.rawEvent('interaction.created', { resourceType: 'interaction', after: { direction } })
+      const total = new TickBudget(100)
+      await dispatchWebhooks({ ...metered(total), budget: total.slice(10) })
+      return total.used
+    }
+    const plain = await spent(undefined, 'inbound')
+    expect(plain).toBeGreaterThan(0)
+    expect(await spent({ direction: 'inbound' }, 'inbound')).toBe(plain)
+    expect(await spent({ direction: 'inbound' }, 'outbound')).toBe(plain)
+  })
 })

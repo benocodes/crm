@@ -228,6 +228,7 @@ export {
   type ApiKeyRecord,
   type ApiKeyState,
   type NewApiKey,
+  type WebhookConditions,
   type WebhookStore,
   type WebhookDeliveryOutcome,
   type WebhookDispatchTarget,

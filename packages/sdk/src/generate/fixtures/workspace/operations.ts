@@ -6444,7 +6444,9 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
     "fields": {
       "url": "body",
       "event_types": "body",
-      "agent_id": "body"
+      "agent_id": "body",
+      "where": "body",
+      "becomes": "body"
     },
     "body": true,
     "output": "json",
@@ -6536,7 +6538,9 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "id": "path",
       "url": "body",
       "event_types": "body",
-      "status": "body"
+      "status": "body",
+      "where": "body",
+      "becomes": "body"
     },
     "body": true,
     "output": "json",

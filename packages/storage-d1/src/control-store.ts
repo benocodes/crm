@@ -651,6 +651,11 @@ export async function runAuthSweep(
 // `control_audit` row (P2); machinery (dispatch, deliveries, leases, attempts) writes no audit row (P3). ----
 export type WebhookStatus = 'active' | 'paused' | 'disabled'
 export type WebhookDeliveryStatus = 'pending' | 'delivered' | 'dead' | 'cancelled'
+/** [[API1032]] D1: the stored `conditions` of a subscription, one JSON column: `where` and `becomes`, each a field name to one condition string or a list of them. The store keeps the strings as given; the caller parsed them. */
+export interface WebhookConditions {
+  where?: Record<string, string | string[]>
+  becomes?: Record<string, string | string[]>
+}
 export interface WebhookSubscriptionRecord {
   id: string
   agentId: string
@@ -660,6 +665,8 @@ export interface WebhookSubscriptionRecord {
   createdBy: string
   createdAt: string
   updatedAt: string
+  /** `null`: none (every subscription made before control migration `0002` reads so). */
+  conditions: WebhookConditions | null
 }
 export interface WebhookDeliveryRecord {
   id: string
@@ -684,6 +691,8 @@ export interface WebhookDispatchTarget {
   agentId: string
   eventTypes: string[]
   cursor: string
+  /** [[API1032]] D5: evaluated by the caller on each event read; `null` delivers every event of the types. */
+  conditions: WebhookConditions | null
 }
 export interface WebhookDueDelivery {
   id: string
@@ -723,6 +732,8 @@ export interface NewWebhookSubscription {
   cursorEventId: string
   /** [[API7]] D16: the caller's limit of live subscriptions per agent. */
   maxLivePerAgent: number
+  /** [[API1032]] D1: `where`/`becomes`; absent or `null` stores none. */
+  conditions?: WebhookConditions | null
   now: string
 }
 export interface WebhookChange {
@@ -736,7 +747,20 @@ export interface WebhookChange {
   ownerAgentId?: string
 }
 
-const WEBHOOK_COLUMNS = 'id, agent_id, url, event_types, status, created_by, created_at, updated_at'
+const WEBHOOK_COLUMNS = 'id, agent_id, url, event_types, status, created_by, created_at, updated_at, conditions'
+/**
+ * [[API1032]] D1: how `conditions` is stored: one JSON object whose keys are `where` then `becomes`, each present only when given (never `null` inside), the whole column NULL when
+ * neither is. A condition value is kept as written: a string stays a string, a list stays a list.
+ */
+const conditionsJson = (c: WebhookConditions | null | undefined): string | null => {
+  if (c === null || c === undefined) return null
+  const out: WebhookConditions = {}
+  if (c.where !== undefined) out.where = c.where
+  if (c.becomes !== undefined) out.becomes = c.becomes
+  return out.where === undefined && out.becomes === undefined ? null : JSON.stringify(out)
+}
+const conditionsOf = (raw: unknown): WebhookConditions | null =>
+  typeof raw === 'string' ? (JSON.parse(raw) as WebhookConditions) : null
 const webhookOf = (r: Record<string, unknown>): WebhookSubscriptionRecord => ({
   id: r.id as string,
   agentId: r.agent_id as string,
@@ -746,6 +770,7 @@ const webhookOf = (r: Record<string, unknown>): WebhookSubscriptionRecord => ({
   createdBy: r.created_by as string,
   createdAt: r.created_at as string,
   updatedAt: r.updated_at as string,
+  conditions: conditionsOf(r.conditions),
 })
 /** The origin of a target URL, the only part of it an audit row may hold: a receiver may put a token in the path or query. */
 const originOf = (url: string): string => {
@@ -776,8 +801,8 @@ export async function createWebhookSubscription(c: ControlDb, a: NewWebhookSubsc
   const results = await d1.batch([
     d1
       .prepare(
-        `insert into webhook_subscriptions (id, created_at, updated_at, created_by, agent_id, url, event_types, status, deleted_at)
-         select ?, ?, ?, ?, ?, ?, ?, 'active', null
+        `insert into webhook_subscriptions (id, created_at, updated_at, created_by, agent_id, url, event_types, status, deleted_at, conditions)
+         select ?, ?, ?, ?, ?, ?, ?, 'active', null, ?
          where (select count(*) from webhook_subscriptions where agent_id = ? and deleted_at is null) < ?`,
       )
       .bind(
@@ -788,6 +813,7 @@ export async function createWebhookSubscription(c: ControlDb, a: NewWebhookSubsc
         a.agentId,
         a.url,
         JSON.stringify(a.eventTypes),
+        conditionsJson(a.conditions),
         a.agentId,
         a.maxLivePerAgent,
       ),
@@ -822,7 +848,13 @@ const refusal = async (c: ControlDb, a: { id: string; ownerAgentId?: string }): 
  */
 export async function updateWebhookSubscription(
   c: ControlDb,
-  a: WebhookChange & { url?: string; eventTypes?: string[]; status?: 'active' | 'paused' },
+  a: WebhookChange & {
+    url?: string
+    eventTypes?: string[]
+    status?: 'active' | 'paused'
+    /** [[API1032]] D1: the whole new value; `null` clears both keys. Absent leaves the column. */
+    conditions?: WebhookConditions | null
+  },
 ): Promise<'updated' | 'not_found' | 'drifted'> {
   const changed: string[] = []
   const detail: Record<string, unknown> = {}
@@ -845,6 +877,12 @@ export async function updateWebhookSubscription(
     detail.status = a.status
     sets.push('status = ?')
     binds.push(a.status)
+  }
+  if (a.conditions !== undefined) {
+    // The audit row names the change, never the conditions: an operand may be an address or a name.
+    changed.push('conditions')
+    sets.push('conditions = ?')
+    binds.push(conditionsJson(a.conditions))
   }
   if (changed.length === 0) throw new Error('webhook update: nothing to change')
   const d1 = raw(c)
@@ -1046,7 +1084,7 @@ export async function listDispatchableWebhooks(
   if (a.eligibleAgentIds.length === 0) return []
   const res = await raw(c)
     .prepare(
-      `select s.id as id, s.created_by as created_by, s.agent_id as agent_id, s.event_types as event_types, st.cursor_event_id as cursor_event_id
+      `select s.id as id, s.created_by as created_by, s.agent_id as agent_id, s.event_types as event_types, st.cursor_event_id as cursor_event_id, s.conditions as conditions
        from webhook_subscriptions s join webhook_dispatch_state st on st.subscription_id = s.id
        where s.status = 'active' and s.deleted_at is null and s.agent_id in (select value from json_each(?))
        order by s.id`,
@@ -1059,12 +1097,15 @@ export async function listDispatchableWebhooks(
     agentId: r.agent_id as string,
     eventTypes: JSON.parse(r.event_types as string) as string[],
     cursor: r.cursor_event_id as string,
+    conditions: conditionsOf(r.conditions),
   }))
 }
 
 /**
- * One page of the dispatcher (invariant 3): inserts the page's `pending` deliveries (`ON CONFLICT (subscription_id, event_id) DO NOTHING`) and moves the cursor to the page's last event, both only while
- * the state still holds `expectedCursor`, in one batch. A stale page (another tick moved the cursor) writes nothing: `moved: false`. An empty page writes nothing. Machinery: no audit row (P3).
+ * One page of the dispatcher (invariant 3): inserts the page's `pending` deliveries (`ON CONFLICT (subscription_id, event_id) DO NOTHING`) and moves the cursor to `cursorEventId`, both only while
+ * the state still holds `expectedCursor`, in one batch. `events` are the deliveries only, the events a subscription's conditions kept ([[API1032]] D5); `cursorEventId` is the last event the page READ,
+ * so a page with no delivery still moves the cursor. A stale page (another tick moved the cursor) writes nothing: `moved: false`. A page that neither delivers nor moves the cursor writes nothing.
+ * Machinery: no audit row (P3).
  */
 export async function applyWebhookDispatchPage(
   c: ControlDb,
@@ -1072,12 +1113,13 @@ export async function applyWebhookDispatchPage(
     subscriptionId: string
     createdBy: string
     expectedCursor: string
+    /** The last event the page read, matched or not: where the cursor goes. */
+    cursorEventId: string
     events: Array<{ id: string; eventId: string; eventType: string }>
     now: string
   },
 ): Promise<{ moved: boolean }> {
-  const last = a.events[a.events.length - 1]
-  if (!last) return { moved: false }
+  if (a.events.length === 0 && a.cursorEventId === a.expectedCursor) return { moved: false }
   const d1 = raw(c)
   const atCursor = 'exists (select 1 from webhook_dispatch_state where subscription_id = ? and cursor_event_id = ?)'
   const results = await d1.batch([
@@ -1101,7 +1143,7 @@ export async function applyWebhookDispatchPage(
       .prepare(
         `update webhook_dispatch_state set cursor_event_id = ?, last_dispatched_at = ? where subscription_id = ? and cursor_event_id = ?`,
       )
-      .bind(last.eventId, a.now, a.subscriptionId, a.expectedCursor),
+      .bind(a.cursorEventId, a.now, a.subscriptionId, a.expectedCursor),
   ])
   return { moved: (results[1]?.meta?.changes ?? 0) === 1 }
 }

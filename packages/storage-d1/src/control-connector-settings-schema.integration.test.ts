@@ -58,10 +58,10 @@ const plain = (over: Record<string, unknown> = {}) => ({
 const sealed = (over: Record<string, unknown> = {}) =>
   plain({ value: 'sealed-text', secret: 1, key_version: 1, ...over })
 
-describe('the control manifest is the genesis alone', () => {
-  it('has exactly one entry, and the database built from it is current and holds connector_settings', async () => {
-    const chain = CONTROL_MIGRATIONS.map((m) => m.name)
-    expect(chain).toEqual([GENESIS])
+describe('the control manifest starts with the genesis', () => {
+  it('names the genesis first, and the database built from it alone is current against it and holds connector_settings', async () => {
+    expect(CONTROL_MIGRATIONS[0]?.name).toBe(GENESIS)
+    const chain = [GENESIS]
     await createMigrationTracker(d1)
     await recordMigrations(d1, chain)
     expect(await readMigrationState(d1, chain)).toMatchObject({ status: 'current' })

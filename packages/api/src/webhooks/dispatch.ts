@@ -1,11 +1,12 @@
 import { WEBHOOK_DELIVERY_SCOPE } from './config.js'
 import { execute, type StorageBinding } from '@vibase/storage'
-import { feedVisibility } from '../events/operations.js'
+import { eventFor, feedVisibility } from '../events/operations.js'
 import { readStableFeed, type FeedEvent } from '../events/feed.js'
 import type { Registry } from '../registry.js'
 import type { BudgetView } from './budget.js'
 import { NIL_CURSOR, agentScopeSet, readEligibleAgents } from './crm-reads.js'
-import type { WebhooksPort } from './port.js'
+import { conditionMatcher } from './conditions.js'
+import type { WebhookConditions, WebhooksPort } from './port.js'
 
 // [[API7]] D4, D6, D17, D19, D20 ([[API219]]), moved onto the control plane by [[CORE337]] (D8): the dispatcher. For every eligible subscription it reads the agent's own view of the event feed after the subscription's cursor
 // (`readStableFeed` on the CRM database, with `feedVisibility` computed from the agent's STORED scopes and identity), records one `pending` delivery row per event and moves the cursor in one control batch (the port).
@@ -34,15 +35,20 @@ export interface DispatchTarget {
   eventTypes: string[]
   cursor: string
   scopes: string[]
+  /** [[API1032]] D5: the subscription's `where`/`becomes`; `null` delivers every event of its types. */
+  conditions: WebhookConditions | null
 }
-/** What one read of a subscription's feed found, applied (or not) by `applyPage`. A plan carries the cursor it was read at: that is the compare-and-set value. */
+/**
+ * What one read of a subscription's feed found, applied (or not) by `applyPage`. A plan carries the cursor it was read at: that is the compare-and-set value. `events` are all the events read
+ * (the cursor passes the last of them); `matched` are the ones the subscription's conditions kept, in feed order: the deliveries ([[API1032]] D5).
+ */
 export type PagePlan =
-  | { kind: 'page'; target: DispatchTarget; events: FeedEvent[]; hasMore: boolean }
+  | { kind: 'page'; target: DispatchTarget; events: FeedEvent[]; matched: FeedEvent[]; hasMore: boolean }
   | { kind: 'unknown_cursor'; target: DispatchTarget }
 export interface DispatchSummary {
   /** Subscriptions that received at least one event this tick. */
   subscriptions: number
-  /** Events recorded as deliveries this tick. */
+  /** Events recorded as deliveries this tick (events a subscription's conditions dropped are not counted). */
   events: number
   /** Subscriptions skipped because their cursor names no event (logged by id, never restarted). */
   unknownCursor: number
@@ -79,7 +85,7 @@ export async function eligibleSubscriptions(d: DispatchDeps): Promise<DispatchTa
  */
 export async function readPage(d: DispatchDeps, target: DispatchTarget): Promise<PagePlan> {
   const organizationId = organizationOf(d)
-  if (organizationId === null) return { kind: 'page', target, events: [], hasMore: false }
+  if (organizationId === null) return { kind: 'page', target, events: [], matched: [], hasMore: false }
   const vis = feedVisibility(d.registry, {
     scopes: agentScopeSet(d.registry, target.scopes),
     actor: { id: target.agentId, kind: 'agent' },
@@ -97,23 +103,38 @@ export async function readPage(d: DispatchDeps, target: DispatchTarget): Promise
     )
   ).value
   if (feed.status === 'unknown_cursor') return { kind: 'unknown_cursor', target }
-  return { kind: 'page', target, events: feed.events, hasMore: feed.has_more }
+  return { kind: 'page', target, events: feed.events, matched: matched(d, target, feed.events), hasMore: feed.has_more }
 }
 
 /**
- * D4, invariant 3: ONE control batch per page (the port). It records the page's delivery rows `ON CONFLICT (subscription_id, event_id) DO NOTHING` and moves the cursor compare-and-set (to the page's last event, only
- * while the state still holds the cursor the page was read at). Overlapping ticks are harmless: the loser writes nothing (`moved` false). An empty page writes nothing.
+ * [[API1032]] D3, D5: the events of the page a subscription's conditions keep, judged on each event as the agent may read it (`eventFor` with the agent's stored scopes, as the sender scrubs it at send
+ * time), so a field the agent cannot read is absent and fails closed. Without conditions every event is kept. CPU only: no query, no call.
+ */
+function matched(d: DispatchDeps, target: DispatchTarget, events: FeedEvent[]): FeedEvent[] {
+  if (target.conditions === null) return events
+  const keep = conditionMatcher(d.registry, target.conditions)
+  const caller = {
+    scopes: agentScopeSet(d.registry, target.scopes),
+    actor: { id: target.agentId, kind: 'agent' as const },
+  }
+  return events.filter((e) => keep(eventFor(d.registry, caller, e)))
+}
+
+/**
+ * D4, invariant 3: ONE control batch per page (the port). It records the delivery rows of the matched events `ON CONFLICT (subscription_id, event_id) DO NOTHING` and moves the cursor compare-and-set (to the last event READ, matched or not, only
+ * while the state still holds the cursor the page was read at). Overlapping ticks are harmless: the loser writes nothing (`moved` false). A page that read nothing writes nothing.
  */
 export async function applyPage(d: DispatchDeps, plan: PagePlan): Promise<{ moved: boolean }> {
   const organizationId = organizationOf(d)
   if (organizationId === null || d.port === null || plan.kind !== 'page' || plan.events.length === 0)
     return { moved: false }
-  const { target, events } = plan
+  const { target, events, matched } = plan
   return d.port.applyPage({
     subscriptionId: target.subscriptionId,
     createdBy: target.createdBy,
     expectedCursor: target.cursor,
-    events: events.map((e) => ({ id: d.newId(), eventId: e.id, eventType: e.type })),
+    cursorEventId: events[events.length - 1]!.id,
+    events: matched.map((e) => ({ id: d.newId(), eventId: e.id, eventType: e.type })),
     now: d.clock().toISOString(),
   })
 }
@@ -153,8 +174,8 @@ export async function dispatchWebhooks(d: DispatchDeps): Promise<DispatchSummary
         if (plan.events.length === 0) break
         const { moved } = await applyPage(d, plan)
         if (moved) {
-          out.events += plan.events.length
-          received = true
+          out.events += plan.matched.length
+          if (plan.matched.length > 0) received = true
         }
         if (!moved || !plan.hasMore) break
         at = { ...at, cursor: plan.events[plan.events.length - 1]!.id }

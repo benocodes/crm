@@ -91,6 +91,8 @@ const EXPECTED: Record<
       { name: 'created_at', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'updated_at', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
       { name: 'deleted_at', type: 'TEXT', notnull: 0, dflt_value: null, pk: 0 },
+      // control 0002 ([[API1032]] D7)
+      { name: 'conditions', type: 'TEXT', notnull: 0, dflt_value: null, pk: 0 },
     ],
     idx: [{ name: 'idx_webhook_subscriptions_agent', unique: 0, partial: 1 }],
     uniq: [],

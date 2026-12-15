@@ -37,6 +37,7 @@ describe('what is shown (D12)', () => {
     }
     expect(Object.keys(got.body).sort()).toEqual([
       'agent_id',
+      'becomes',
       'created_at',
       'created_by',
       'event_types',
@@ -44,6 +45,7 @@ describe('what is shown (D12)', () => {
       'status',
       'updated_at',
       'url',
+      'where',
     ])
     expect(Object.keys(made).sort()).toEqual([...Object.keys(got.body), 'secret'].sort())
   })

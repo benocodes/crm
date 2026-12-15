@@ -4,9 +4,9 @@ import { CONTROL_MIGRATIONS } from './control-migrations-manifest.js'
 import { readMigrationState } from './migration-state.js'
 import { CONTROL_MIGRATIONS_DIR, applyControlMigrations, openLocalD1, type LocalD1 } from './test/index.js'
 
-// [[CORE259]] D4, D13: control 0001 applied to an EMPTY D1 under its own tracker; it holds the auth tables and the control marker and nothing of the CRM.
+// [[CORE259]] D4, D13: control 0001 (and [[API1032]]'s 0002 after it) applied to an EMPTY D1 under its own tracker; it holds the auth tables and the control marker and nothing of the CRM.
 const ORG = '0190b2c4-0000-7000-8000-00000000a001'
-const APPLIED = ['0001_genesis.sql']
+const APPLIED = ['0001_genesis.sql', '0002_webhook_conditions.sql']
 let local: LocalD1
 let control: D1Like
 beforeAll(async () => {

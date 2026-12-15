@@ -586,6 +586,50 @@ describe('webhook subscriptions through the CLI ([[API7]])', () => {
     noKey(await ok(r, ['webhooks', 'list']))
   })
 
+  it('webhooks create --where and update --becomes send the object through the derived JSON flag ([[API1032]] D8)', async () => {
+    const r = await session({ CREDENTIALS_KEY: KEY })
+    const created = JSON.parse(
+      (
+        await ok(r, [
+          'webhooks',
+          'create',
+          '--url',
+          'https://example.com/hook',
+          '--event-types',
+          '["interaction.created"]',
+          '--where',
+          '{"direction":"inbound","occurred_at":["gte.2026-01-01","lt.2027-01-01"]}',
+        ])
+      ).stdout,
+    )
+    expect(created).toMatchObject({
+      where: { direction: 'inbound', occurred_at: ['gte.2026-01-01', 'lt.2027-01-01'] },
+      becomes: null,
+    })
+    const updated = JSON.parse(
+      (await ok(r, ['webhooks', 'update', created.id, '--becomes', '{"thread_id":"not.is.null"}'])).stdout,
+    )
+    expect(updated).toMatchObject({
+      where: { direction: 'inbound', occurred_at: ['gte.2026-01-01', 'lt.2027-01-01'] },
+      becomes: { thread_id: 'not.is.null' },
+    })
+    const got = JSON.parse((await ok(r, ['webhooks', 'get', created.id])).stdout)
+    expect(got).toMatchObject({ where: updated.where, becomes: updated.becomes })
+    const bad = await r.run([
+      'webhooks',
+      'create',
+      '--url',
+      'https://example.com/hook',
+      '--event-types',
+      '["interaction.created"]',
+      '--where',
+      '{"nope":"x"}',
+    ])
+    expect(bad.code).not.toBe(0)
+    expect(bad.stderr).toContain('nope')
+    await ok(r, ['webhooks', 'delete', created.id])
+  })
+
   it('without the key the CLI reports the 501 as an error naming webhooks_not_configured', async () => {
     const r = await session()
     const res = await r.run([

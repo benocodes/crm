@@ -13112,6 +13112,14 @@ export interface operations {
                             created_by: string;
                             created_at: string;
                             updated_at: string;
+                            /** @description The event's record must match every condition: a map of field name to a condition string, or to a list of up to 4 (ANDed), in the filter grammar of the list operations, for example {"direction": "inbound"} or {"amount_minor": ["gte.100", "lt.500"]}. The record is the event's after image (its before image on a deleted event). At most 10 fields, each a filterable column of every type in event_types that the agent may read. An event that does not match gets no delivery. null: none. */
+                            where: {
+                                [key: string]: string | string[];
+                            } | null;
+                            /** @description The event must make the record start to match: the record matches after the change and did not before it (a create counts as starting to match). Same grammar as where; given with where, both must hold. Not available for a *.deleted type. On deal.stage_changed, {"stage_id": "in.(<won stage ids>)"} fires when a deal is won. null: none. */
+                            becomes: {
+                                [key: string]: string | string[];
+                            } | null;
                         }[];
                         /** Format: uuid */
                         next_cursor: string | null;
@@ -13139,6 +13147,14 @@ export interface operations {
                      * @description The agent that owns the subscription. An agent caller may omit it (it owns its own); a person must name one.
                      */
                     agent_id?: string;
+                    /** @description The event's record must match every condition: a map of field name to a condition string, or to a list of up to 4 (ANDed), in the filter grammar of the list operations, for example {"direction": "inbound"} or {"amount_minor": ["gte.100", "lt.500"]}. The record is the event's after image (its before image on a deleted event). At most 10 fields, each a filterable column of every type in event_types that the agent may read. An event that does not match gets no delivery. null: none. */
+                    where?: {
+                        [key: string]: string | string[];
+                    } | null;
+                    /** @description The event must make the record start to match: the record matches after the change and did not before it (a create counts as starting to match). Same grammar as where; given with where, both must hold. Not available for a *.deleted type. On deal.stage_changed, {"stage_id": "in.(<won stage ids>)"} fires when a deal is won. null: none. */
+                    becomes?: {
+                        [key: string]: string | string[];
+                    } | null;
                 };
             };
         };
@@ -13170,6 +13186,14 @@ export interface operations {
                         created_by: string;
                         created_at: string;
                         updated_at: string;
+                        /** @description The event's record must match every condition: a map of field name to a condition string, or to a list of up to 4 (ANDed), in the filter grammar of the list operations, for example {"direction": "inbound"} or {"amount_minor": ["gte.100", "lt.500"]}. The record is the event's after image (its before image on a deleted event). At most 10 fields, each a filterable column of every type in event_types that the agent may read. An event that does not match gets no delivery. null: none. */
+                        where: {
+                            [key: string]: string | string[];
+                        } | null;
+                        /** @description The event must make the record start to match: the record matches after the change and did not before it (a create counts as starting to match). Same grammar as where; given with where, both must hold. Not available for a *.deleted type. On deal.stage_changed, {"stage_id": "in.(<won stage ids>)"} fires when a deal is won. null: none. */
+                        becomes: {
+                            [key: string]: string | string[];
+                        } | null;
                         /** @description The signing secret, whsec_ + base64. Shown only here and in rotate_secret: store it now. */
                         secret: string;
                     };
@@ -13215,6 +13239,14 @@ export interface operations {
                         created_by: string;
                         created_at: string;
                         updated_at: string;
+                        /** @description The event's record must match every condition: a map of field name to a condition string, or to a list of up to 4 (ANDed), in the filter grammar of the list operations, for example {"direction": "inbound"} or {"amount_minor": ["gte.100", "lt.500"]}. The record is the event's after image (its before image on a deleted event). At most 10 fields, each a filterable column of every type in event_types that the agent may read. An event that does not match gets no delivery. null: none. */
+                        where: {
+                            [key: string]: string | string[];
+                        } | null;
+                        /** @description The event must make the record start to match: the record matches after the change and did not before it (a create counts as starting to match). Same grammar as where; given with where, both must hold. Not available for a *.deleted type. On deal.stage_changed, {"stage_id": "in.(<won stage ids>)"} fires when a deal is won. null: none. */
+                        becomes: {
+                            [key: string]: string | string[];
+                        } | null;
                     };
                 };
             };
@@ -13260,6 +13292,14 @@ export interface operations {
                      * @enum {string}
                      */
                     status?: "active" | "paused";
+                    /** @description The event's record must match every condition: a map of field name to a condition string, or to a list of up to 4 (ANDed), in the filter grammar of the list operations, for example {"direction": "inbound"} or {"amount_minor": ["gte.100", "lt.500"]}. The record is the event's after image (its before image on a deleted event). At most 10 fields, each a filterable column of every type in event_types that the agent may read. An event that does not match gets no delivery. null: none. Replaces where whole; omitted leaves it; null clears it. */
+                    where?: {
+                        [key: string]: string | string[];
+                    } | null;
+                    /** @description The event must make the record start to match: the record matches after the change and did not before it (a create counts as starting to match). Same grammar as where; given with where, both must hold. Not available for a *.deleted type. On deal.stage_changed, {"stage_id": "in.(<won stage ids>)"} fires when a deal is won. null: none. Replaces becomes whole; omitted leaves it; null clears it. */
+                    becomes?: {
+                        [key: string]: string | string[];
+                    } | null;
                 };
             };
         };
@@ -13291,6 +13331,14 @@ export interface operations {
                         created_by: string;
                         created_at: string;
                         updated_at: string;
+                        /** @description The event's record must match every condition: a map of field name to a condition string, or to a list of up to 4 (ANDed), in the filter grammar of the list operations, for example {"direction": "inbound"} or {"amount_minor": ["gte.100", "lt.500"]}. The record is the event's after image (its before image on a deleted event). At most 10 fields, each a filterable column of every type in event_types that the agent may read. An event that does not match gets no delivery. null: none. */
+                        where: {
+                            [key: string]: string | string[];
+                        } | null;
+                        /** @description The event must make the record start to match: the record matches after the change and did not before it (a create counts as starting to match). Same grammar as where; given with where, both must hold. Not available for a *.deleted type. On deal.stage_changed, {"stage_id": "in.(<won stage ids>)"} fires when a deal is won. null: none. */
+                        becomes: {
+                            [key: string]: string | string[];
+                        } | null;
                     };
                 };
             };
