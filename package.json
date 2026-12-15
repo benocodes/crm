@@ -18,6 +18,7 @@
     "release:ci": "pnpm -C packages/release release:ci",
     "prepare-release": "node scripts/prepare-release.mjs",
     "publish-template": "node scripts/publish-template.mjs",
+    "publish-release": "node scripts/publish-release.mjs",
     "test": "vitest run",
     "test:postgres": "vitest run --config vitest.postgres.config.ts",
     "typecheck": "pnpm -r typecheck",
