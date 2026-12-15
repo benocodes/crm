@@ -105,21 +105,71 @@ describe('group 1: remote apply (D30, P2)', () => {
     expect(w.err.join('\n')).toContain('0190b2c4-0000-7000-8000-000000000002')
     expect(writes(w)).toEqual([])
   })
-  it('--dry-run writes nothing and prints the statements, created, added, indexed and archived', async () => {
+  it('--dry-run writes nothing and prints the statements, created, added, indexed and the drop lines with their counts', async () => {
     const s = extSim()
     await applySchemaFile(
       (await import('./schema-file-kit.js')).sqliteD1(s.db),
       parseSchemaFile(JSON.stringify({ version: 1, define: { old__c: { fields: {} } } })).objects,
     )
-    const { w, code } = await go('redeploy', s, ['--schema', extFile('a.json', ext.a()), '--dry-run'])
+    s.db.exec(
+      `insert into old__c (id, created_by, created_at, updated_at) values ('0190b2c4-0000-7000-8000-000000000001', 'u', '2026-11-24T09:00:00.000Z', '2026-11-24T09:00:00.000Z'), ('0190b2c4-0000-7000-8000-000000000002', 'u', '2026-11-24T09:00:00.000Z', '2026-11-24T09:00:00.000Z')`,
+    )
+    s.db.exec(
+      `insert into associations (id, a_type, a_id, b_type, b_id) values ('s1', 'contacts', 'c', 'old__c', '0190b2c4-0000-7000-8000-000000000001')`,
+    )
+    const dropOld = { ...ext.a(), drop: { objects: ['old__c', 'never__c'] } }
+    const { w, code } = await go('redeploy', s, ['--schema', extFile('a.json', dropOld), '--dry-run'])
     expect(code).toBe(0)
     expect(writes(w)).toEqual([])
     const out = w.out.join('\n')
     expect(out).toMatch(/create: projects__c, milestones__c/)
-    expect(out).toMatch(/archived: old__c/)
+    expect(out).toMatch(/drop: old__c \(2 rows, 1 association row\)/)
+    expect(out).not.toMatch(/never__c/)
+    expect(out).not.toMatch(/archived:/)
     expect(out).toMatch(/CREATE TABLE/)
+    expect(out).toMatch(/sql: DROP TABLE "old__c"/)
     expect(settingsOf(w).schema).toBeUndefined()
     expect(s.fileRuns).toEqual([])
+    // the counts are reads, and every one of them came before any statement ran
+    expect(w.wrangler.some((c) => c.args.some((a) => /select count\(\*\) as n from "old__c"/.test(a)))).toBe(true)
+  })
+  it('a live table the file neither declares nor drops is exit 2 with no write call ([[CORE1042]] D2)', async () => {
+    const s = extSim()
+    await applySchemaFile(
+      (await import('./schema-file-kit.js')).sqliteD1(s.db),
+      parseSchemaFile(JSON.stringify({ version: 1, define: { old__c: { fields: {} } } })).objects,
+    )
+    const { w, code } = await go('redeploy', s, ['--schema', extFile('a.json', ext.a()), '--yes'])
+    expect(code).toBe(2)
+    expect(w.err.join('\n')).toMatch(/removed_without_drop: old__c is live and the file neither declares nor drops it/)
+    expect(writes(w)).toEqual([])
+    expect(settingsOf(w).schema).toBeUndefined()
+    noTemp(w)
+  })
+  it('a run that drops reports what went with it, after the apply and before the deploy, counts read before the statements', async () => {
+    const s = extSim()
+    const d1 = (await import('./schema-file-kit.js')).sqliteD1(s.db)
+    await applySchemaFile(
+      d1,
+      parseSchemaFile(JSON.stringify({ version: 1, define: { old__c: { fields: {} } } })).objects,
+    )
+    s.db.exec(
+      `insert into old__c (id, created_by, created_at, updated_at, deleted_at) values ('0190b2c4-0000-7000-8000-000000000001', 'u', '2026-11-24T09:00:00.000Z', '2026-11-24T09:00:00.000Z', null), ('0190b2c4-0000-7000-8000-000000000002', 'u', '2026-11-24T09:00:00.000Z', '2026-11-24T09:00:00.000Z', '2026-11-24T10:00:00.000Z')`,
+    )
+    const dropOld = { ...ext.a(), drop: { objects: ['old__c'] } }
+    const { w, code } = await go('redeploy', s, ['--schema', extFile('a.json', dropOld), '--yes'])
+    expect(w.err).toEqual([])
+    expect(code).toBe(0)
+    const out = w.out.join('\n')
+    expect(out).toMatch(/apply: dropped old__c \(2 rows, 0 association rows\)/)
+    expect(out.indexOf('apply: dropped')).toBeGreaterThan(out.indexOf('drop: old__c'))
+    expect(out.indexOf('apply: dropped')).toBeLessThan(out.indexOf('deploy: '))
+    const calls = w.wrangler.map((c) =>
+      c.args.includes('--file') ? 'file' : c.args.some((a) => /count\(\*\)/.test(a)) ? 'count' : 'other',
+    )
+    expect(calls.indexOf('count')).toBeGreaterThanOrEqual(0)
+    expect(calls.lastIndexOf('count')).toBeLessThan(calls.indexOf('file'))
+    expect((s.db.prepare(`select name from sqlite_master where name = 'old__c'`).all() as unknown[]).length).toBe(0)
   })
   it('a failing --file is exit 3 at the step apply, no deploy; the rerun plans what is left', async () => {
     const s = extSim({ failFile: true })
@@ -424,16 +474,37 @@ describe('group 3 (CORE561): remote apply of extend (P4, D30)', () => {
     expect(s2.fileRuns).toEqual([])
     expect(again.w.out.join('\n')).toMatch(/add: none/)
   })
-  it('a file without the field archives it: the column stays', async () => {
+  it('a file without the field is exit 2 with no write call, the column and its values stay ([[CORE1042]] D2)', async () => {
     const s = extSim()
     await applyX(s)
+    s.db.exec(`insert into contacts (id, name, tier__c) values ('c1', 'n', 'gold')`)
     const live = healthOfModule(`${JSON.stringify(ext.x(), null, 2)}\n`)
     const s2 = Object.assign(s, { live })
     const { w, code } = await go('redeploy', s2, ['--schema', extFile('e.json', ext.empty()), '--yes'])
-    expect(code).toBe(0)
-    expect(w.out.join('\n')).toMatch(/archived: .*contacts\.tier__c/)
+    expect(code).toBe(2)
+    expect(w.err.join('\n')).toMatch(/removed_without_drop: contacts\.tier__c is live/)
+    expect(writes(w)).toEqual([])
     expect(COLS(s)).toContain('tier__c')
-    expect(s.staged!.module).toBe(`${JSON.stringify(ext.empty(), null, 2)}\n`)
+    expect(s.db.prepare(`select tier__c from contacts`).all()).toEqual([{ tier__c: 'gold' }])
+  })
+  it('with the field under drop the column goes, nulls are not counted, and the plan says how many values', async () => {
+    const s = extSim()
+    await applyX(s)
+    s.db.exec(`insert into contacts (id, name, code__c) values ('c1', 'n', 'A'), ('c2', 'n', null), ('c3', 'n', 'B')`)
+    const live = healthOfModule(`${JSON.stringify(ext.x(), null, 2)}\n`)
+    const s2 = Object.assign(s, { live })
+    const file = { ...ext.empty(), drop: { fields: { contacts: ['tier__c', 'code__c', 'ghost__c'] } } }
+    const dry = await go('redeploy', s2, ['--schema', extFile('e.json', file), '--dry-run'])
+    expect(dry.code).toBe(0)
+    expect(dry.w.out.join('\n')).toMatch(/drop: contacts\.tier__c \(3 values\)/)
+    expect(dry.w.out.join('\n')).toMatch(/drop: contacts\.code__c \(2 values\)/)
+    expect(dry.w.out.join('\n')).not.toMatch(/ghost__c/)
+    expect(COLS(s)).toContain('tier__c')
+    const { w, code } = await go('redeploy', s2, ['--schema', extFile('e.json', file), '--yes'])
+    expect(code).toBe(0)
+    expect(w.out.join('\n')).toMatch(/apply: dropped contacts\.tier__c \(3 values\)/)
+    expect(COLS(s)).not.toContain('tier__c')
+    expect(s.staged!.module).toBe(`${JSON.stringify(file, null, 2)}\n`)
   })
 })
 
@@ -493,7 +564,7 @@ describe('OPS736 group 3: redeploy --schema on a linked file', () => {
       settings: validSettings({ repo_notice: true }),
     })
     expect(code, w.all()).toBe(0)
-    expect(w.out.filter((l) => /disconnect it now/.test(l))).toHaveLength(1)
+    expect(w.out.filter((l) => /deploys on every push/.test(l))).toHaveLength(1)
     expect(settingsOf(w)).toEqual(validSettings())
     expect(w.out.at(-1)).toBe(COMMIT_LINE)
   })

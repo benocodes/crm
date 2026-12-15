@@ -1295,6 +1295,14 @@
                       "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "is", "like", "ilike"],
                       "indexed": true,
                       "description": "Filter by automation_name (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: automation_name=ilike.*acme*. A range is two conditions: automation_name=gte.a&automation_name=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send automation_name=eq.<value> for a literal."
+                    },
+                    {
+                      "name": "reserved",
+                      "custom": false,
+                      "kind": "text",
+                      "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "is", "like", "ilike"],
+                      "indexed": true,
+                      "description": "Filter by reserved (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: reserved=ilike.*acme*. A range is two conditions: reserved=gte.a&reserved=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send reserved=eq.<value> for a literal."
                     }
                   ],
                   "aggregate": null
@@ -1461,6 +1469,19 @@
                     "default": null,
                     "label": "Automation name",
                     "description": "The automation the agent belongs to: the base name of the automation file whose deploy made it; null for every other agent. Unique among the agents that have one.",
+                    "values": null,
+                    "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "reserved",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": true,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Reserved",
+                    "description": "Set (to 'deploy') on the one agent Vibase itself owns, the deploy agent of an instance: it cannot be updated, and its scopes are fixed in code; null for every agent an owner made. Read-only.",
                     "values": null,
                     "exposed": true,
                     "references": null

@@ -17,8 +17,9 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { Miniflare } from 'miniflare'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'jsonc-parser'
 import { ReleaseRefusal } from '../src/errors.js'
@@ -64,9 +65,10 @@ const empty = (root: string, name: string) => {
   mkdirSync(d)
   return d
 }
-const npmInstall = (dir: string, tarball: string) => {
+/** `beside`: tarballs installed in the same command, which satisfy the package's own dependencies on them (the server's `@vibase/cli`, [[AGT1045]] D8; as the automation tarball installs with the SDK's). */
+const npmInstall = (dir: string, tarball: string, ...beside: string[]) => {
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'vibase-check', private: true }))
-  sh('npm', ['install', '--prefer-offline', '--no-audit', '--no-fund', '--no-progress', tarball], dir)
+  sh('npm', ['install', '--prefer-offline', '--no-audit', '--no-fund', '--no-progress', tarball, ...beside], dir)
 }
 
 export async function checkRelease(
@@ -130,7 +132,7 @@ export async function checkRelease(
       overridableKeys: OVERRIDABLE_KEYS,
     })
     log(
-      `template ok: ${templateDir} holds the six files, @vibase/server-d1 pinned at ${version}, scripts.deploy is vibase-server button-install`,
+      `template ok: ${templateDir} holds the six files, @vibase/server-d1 pinned at ${version}, scripts.deploy is vibase-server deploy`,
     )
 
     // 3. the client, installed alone: nothing but @vibase/cli lands, and `vibase instance` only points at the server package.
@@ -165,7 +167,7 @@ export async function checkRelease(
 
     // 4. the server, installed alone into another empty directory.
     const install = empty(root, 'install-server')
-    npmInstall(install, serverTarball)
+    npmInstall(install, serverTarball, clientTarball)
     const installed = join(install, 'node_modules', '@vibase', 'server-d1')
     assertNoForbidden(installed, { databaseIds })
     assertServerLayout(installed, version, listSkillNames(join(REPO, 'skills')))
@@ -184,6 +186,18 @@ export async function checkRelease(
     if (wranglerVersion !== manifest.wrangler)
       throw new ReleaseRefusal(`the installed wrangler is ${wranglerVersion}, release.json names ${manifest.wrangler}`)
     log(`${serverVersion}; wrangler ${wranglerVersion}`)
+
+    // 4a. [[AGT1045]] D8: the installed server resolves the `vibase` of the installed `@vibase/cli`, as the deploy tooling does (its package.json's bin, never the PATH), and that program is this release's.
+    const cliPackage = createRequire(join(installed, 'package.json')).resolve('@vibase/cli/package.json')
+    const cliBin = (JSON.parse(readFileSync(cliPackage, 'utf8')) as { bin?: Record<string, string> }).bin?.vibase
+    if (cliBin === undefined)
+      throw new ReleaseRefusal('the @vibase/cli the installed server resolves has no vibase bin')
+    const resolvedVersion = sh(process.execPath, [join(dirname(cliPackage), cliBin), '--version'], install).trim()
+    if (resolvedVersion !== `vibase-cli/${version}`)
+      throw new ReleaseRefusal(
+        `the @vibase/cli the installed server resolves prints ${resolvedVersion}, expected vibase-cli/${version}`,
+      )
+    log(`the installed server resolves the installed @vibase/cli bin: ${resolvedVersion}`)
 
     // 4b. the installed `vibase-server` ([[OPS231]] D12, [[OPS240]] D21, [[DX956]] D1): `--help` lists the commands; `status` outside an instance folder proves the command runs and refuses at the missing `vibase.json`, before any network call.
     const help = sh(serverBin, ['--help'], install)
@@ -399,8 +413,9 @@ export async function checkRelease(
       )
     log(`npm exec --package <server tarball> -- vibase-server --version: ${exec.trim()}`)
 
-    // 5b. [[OPS784]] P3: the staged template installs outside the repo and its `deploy` script runs the installed `vibase-server button-install` (D1's premise: a package script runs a dependency's bin).
-    // npm rewrites the pin to the tarball; the Cloudflare variables are unset, so the installer refuses at its first check: exit 2.
+    // 5b. [[OPS784]] P3: the staged template installs outside the repo and its `deploy` script runs the installed `vibase-server deploy` (D1's premise: a package script runs a dependency's bin).
+    // npm rewrites the pin to the tarball. [[OPS1044]] 1044.29: it runs as a production-branch build (`WORKERS_CI` and the branch variables set, no Cloudflare variable), so `deploy` reads no machine secrets file and no git remote,
+    // and refuses at its first credential check: exit 2.
     const templateInstall = empty(root, 'install-template')
     cpSync(templateDir, templateInstall, { recursive: true })
     sh(
@@ -425,14 +440,18 @@ export async function checkRelease(
     })
     if (bindingProblems.length > 0)
       throw new ReleaseRefusal(`the template does not match the installed base config: ${bindingProblems.join('; ')}`)
-    const deploy = spawnSync('npm', ['run', 'deploy'], { cwd: templateInstall, env: cleanEnv(), encoding: 'utf8' })
+    const deploy = spawnSync('npm', ['run', 'deploy'], {
+      cwd: templateInstall,
+      env: { ...cleanEnv(), WORKERS_CI: '1', WORKERS_CI_BRANCH: 'main', VIBASE_PRODUCTION_BRANCH: 'main' },
+      encoding: 'utf8',
+    })
     const expectedDeploy = 'set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in the environment'
     if (deploy.status !== 2 || !deploy.stderr.includes(expectedDeploy))
       throw new ReleaseRefusal(
         `\`npm run deploy\` in the installed template did not refuse at the missing Cloudflare variables (exit ${deploy.status}): ${deploy.stderr.trim()}`,
       )
     log(
-      `template install: main resolves, binding names equal the installed base config; \`npm run deploy\` without the Cloudflare variables exits 2 with "${expectedDeploy}"`,
+      `template install: main resolves, binding names equal the installed base config; \`npm run deploy\` as a production-branch build without the Cloudflare variables exits 2 with "${expectedDeploy}"`,
     )
 
     // 6. every D23 (a) `exports` entry, resolved by Node from the consumer directory the server was installed into.

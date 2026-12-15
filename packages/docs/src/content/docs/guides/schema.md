@@ -62,7 +62,7 @@ Rules the validation enforces, among others:
 - `taggable: true` (on a `define` object only, default false) lets a record of the object be put on a tag: link it with `associations create` like a contact, filter its list and aggregate with `tag_id` and `tag`, and `schema.get` says `taggable: true` for the table. Without it, linking a tag to the object is refused (`400 validation_error`) and the list has neither filter. Turning it off deletes nothing: the existing tag links are kept, the API stops showing them (`associations list` and `get`, `include=associations`), and turning it on again shows them again. Deleting a tag or a record still removes its links, hidden ones too. The flag takes effect when the redeployed Worker serves the file; `redeploy --schema` prints no plan line for it, because it changes no table.
 - Merging two contacts re-points references to the merged contact at the survivor.
 
-Every field except a reference is also a sort of its list, in `define` and `extend` alike (`?sort=score__c&order=desc`): text, an enum (by its stored value), integer, timestamp and boolean (`false` before `true`), with empty values lowest (first ascending, last descending). A reference is not sortable. `indexed: true` makes the sort cheap: `schema.get` reports each sort's `indexed`, and a sort on a field without the flag reads and sorts every live row, so declare it on a field you sort on often. An archived field stops being a sort.
+Every field except a reference is also a sort of its list, in `define` and `extend` alike (`?sort=score__c&order=desc`): text, an enum (by its stored value), integer, timestamp and boolean (`false` before `true`), with empty values lowest (first ascending, last descending). A reference is not sortable. `indexed: true` makes the sort cheap: `schema.get` reports each sort's `indexed`, and a sort on a field without the flag reads and sorts every live row, so declare it on a field you sort on often. A field that is no longer in the file is no longer a sort.
 
 ### What does not belong here
 
@@ -77,11 +77,34 @@ npx vibase-server redeploy --schema ./vibase.schema.json --dry-run
 npx vibase-server redeploy --schema ./vibase.schema.json
 ```
 
-The plan lists what would be created, added (`add: contacts.tier__c`), indexed (`index:`), unindexed (`unindex:`, the indexes dropped because a field lost `indexed`) and archived, with the statements. A refusal (a changed kind or target, a field made required, a unique field that live rows already violate) exits 2 with nothing changed. A real run applies the file's tables to the database after the core migrations, uploads the Worker with the file attached and verifies it. If the apply fails the run exits 3 at the step `apply`, and a rerun plans what is left.
+The plan lists what would be created, added (`add: contacts.tier__c`), indexed (`index:`), unindexed (`unindex:`, the indexes dropped because a field lost `indexed`) and dropped (`drop:`, with what goes: see [Removing an object or a field](#removing-an-object-or-a-field)), with the statements. A refusal (a changed kind or target, a field made required, a unique field that live rows already violate, an object or field the file no longer declares and does not drop) exits 2 with nothing changed. A real run applies the file's tables to the database after the core migrations, uploads the Worker with the file attached and verifies it. If the apply fails the run exits 3 at the step `apply`, and a rerun plans what is left.
 
 Use `redeploy`, not `upgrade`, when the version number has not changed. `upgrade` has no `--schema` flag: it attaches the folder's file.
 
-A field removed from the file **archives** its column: the column stays, the field is no longer served, and nothing is dropped.
+## Removing an object or a field
+
+Nothing is removed by leaving it out of the file. A live `__c` object, a custom field or an extension field that the file neither declares nor lists under `drop` is refused (`removed_without_drop`, exit 2, nothing changed), whether you removed it by hand, an old build left it archived, or the file was cut by mistake. The message says the fix: declare it again to keep it, or list it under `drop` to delete it and its data.
+
+`drop` is the last section of the file. `objects` lists custom objects by key; `fields` is keyed by a custom object (its field names as `define` writes them) or by `contacts`, `companies`, `deals` or `tasks` (their `__c` field names):
+
+```json
+{
+  "version": 1,
+  "define": { "projects__c": { "fields": { "name": { "kind": "text" } } } },
+  "drop": {
+    "objects": ["pilots__c"],
+    "fields": { "projects__c": ["legacy_code"], "contacts": ["tier__c"] }
+  }
+}
+```
+
+- **A drop is immediate and final.** The table and its rows, or the column and its values, are deleted when the run ends. There is no recycle bin and no restore, so keep a backup of anything you may want back. Dropping an object also deletes every association row that names it, tag links included. Events already written about the dropped records stay, and the drop itself writes none (no `contact.updated`, no `association.deleted`).
+- **The plan counts what goes.** `--dry-run` and the real run print one line per live name, read before anything is written: `drop: pilots__c (40 rows, 3 association rows)` (rows include soft-deleted ones) and `drop: contacts.tier__c (12 values)` (rows with a value; empty values are not counted). A name that is not live prints nothing, so a `drop` entry may stay in the file after it ran and on a new instance. Read these lines before you push: they are the only confirmation.
+- **Two drops are refused.** A reference field cannot be dropped (`drop_reference_field`: it must stay declared), and neither can an object that a field the file still declares references (`drop_referenced`). A reference field can be neither dropped nor retargeted, so the way out is to drop the object that holds the reference in the same run (the reference goes with it) or to keep the target. A `__c` reference field on `contacts`, `companies`, `deals` or `tasks` makes its target undroppable.
+- **A name is either declared or dropped.** `drop_declared` refuses both at once, or a field of an object that is itself dropped (its fields go with it). `drop_unknown_object` refuses a key that is not a `__c` object (or, under `fields`, not one of the four built-ins), and `drop_not_custom` a built-in field without `__c`: built-in fields and tables are never dropped.
+- **Columns count until the drop has run.** The additions run before the drops, and D1 allows 100 columns per table, so a file that drops fields to make room for new ones in the same run is refused (`column_cap`): drop first, add in a later run.
+- **After this release,** an instance that holds a table or column archived by an earlier build is refused on its next run until the file declares it or drops it. Add the one line.
+- Agents' stored scopes, webhook subscriptions to the object's event types and stored events are not touched by a drop: a dropped object's scope grants nothing, since the object no longer exists.
 
 ## Where the file lives
 
@@ -89,7 +112,7 @@ The file is `vibase.schema.json` in the instance folder, beside `vibase.json`. `
 
 - **No `--schema` flag is needed.** `redeploy` and `upgrade` attach the folder's file. A missing file reads as the empty declaration.
 - **`redeploy --schema <path>`** attaches another file for that one run only and records nothing. Its success message says the folder's file differs: update it, or the next run applies the folder's file again.
-- **A run with no file** is refused (exit 2) while the live Worker carries one, so a redeploy never drops your objects by accident. Put the file in the folder, or a file with an empty `define` and no `extend` (`{"version":1,"define":{}}`) to drop them on purpose; the tables are kept and reported as archived, never deleted.
+- **A run with no file** is refused (exit 2) while the live Worker carries one, so a redeploy never drops your objects by accident. Put the file in the folder. A file with an empty `define` and no `extend` (`{"version":1,"define":{}}`) detaches the objects from the Worker on purpose, but it must also list each live object and field under `drop`: otherwise the run is refused (`removed_without_drop`), because the tables are never deleted by omission.
 - `vibase-server status` prints the live file's SHA-256 digest and its object names, and what the folder's file holds. The live Worker does not hand the file back, so the folder's copy is the one to keep.
 
 `/health.schema` reports the attached file's digest and object names, and the extension fields as `fields` (sorted `<object>.<name>__c`). A Worker that cannot load its file answers every route but `/health` with `503 schema_invalid`.

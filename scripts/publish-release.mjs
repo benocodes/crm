@@ -33,7 +33,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 if (!version) fail('usage: pnpm publish-release <version> [--dry-run] [--no-wait] [--skip-template]')
 const dir = fromFlag ? resolve(fromFlag) : releaseDir(version)
 const tag = `v${version}`
-const NAMES = ['sdk', 'automation', 'server-d1', 'cli']
+// The order of `publishLines`: the server depends on the CLI, so the CLI is on npm first.
+const NAMES = ['sdk', 'automation', 'cli', 'server-d1']
 const npmName = (n) => `@vibase/${n}`
 const onNpm = (n) => {
   const r = sh('npm', ['view', `${npmName(n)}@${version}`, 'version'])
@@ -95,7 +96,9 @@ while (true) {
   missing = missing.filter((n) => !onNpm(n))
   if (missing.length === 0) break
   if (Date.now() - started > WAIT_MS)
-    fail(`still not on npm after ${WAIT_MS / 60_000} min: ${missing.map(npmName).join(', ')}. Rerun this command to keep waiting.`)
+    fail(
+      `still not on npm after ${WAIT_MS / 60_000} min: ${missing.map(npmName).join(', ')}. Rerun this command to keep waiting.`,
+    )
   console.log(`  ${Math.round((Date.now() - started) / 1000)}s: waiting for ${missing.map(npmName).join(', ')}`)
   await sleep(POLL_MS)
 }

@@ -1,0 +1,5 @@
+---
+'@vibase/server-d1': minor
+---
+
+Deploy by push, finished. `deploy`, `upgrade`, `redeploy`, `setup`, `change-host`, `button-install` and `automations deploy` and `remove` refuse a folder in a git work tree with uncommitted changes (untracked files included, ignored ones not), listing up to ten paths, unless `--allow-dirty`; a dry run, a folder outside git, a machine with no `git` and a Workers Build are not checked. `init`'s closing lines name the commit before the next command. `button-install` is now an alias of `deploy` (`--config`, `--dry-run`): an installed instance is upgraded and a schema file applied instead of refused, so a push to a repository made from the Deploy button deploys it. A button clone may commit a `vibase.json` holding only `transactional_email`; every other key is refused naming it. In a build, a Worker setting changed in the dashboard is refused naming the key, its live value and the line to commit in `wrangler.overrides.jsonc`, and `--adopt-drift` and `--discard-drift` are refused. The template's `deploy` script is `vibase-server deploy`, with no `previews` block, and a README that teaches deploying by push.

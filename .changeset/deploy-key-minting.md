@@ -1,0 +1,5 @@
+---
+'@vibase/server-d1': minor
+---
+
+Deploying automations needs no `vibase login`. `vibase-server upgrade`, `redeploy` and `automations deploy` / `remove` create the reserved deploy agent when it is missing, mint a 30-minute key for it straight into the control database (the commit in the key's `api_key.created` audit detail as `ref`), run the package's own `vibase` with that key (`@vibase/cli` is now a dependency of `@vibase/server-d1`, at the same version; the `vibase` of your `PATH`, your profiles and `VIBASE_PROFILE` / `VIBASE_SERVER` are never used) and revoke the key when the run ends, success or failure. Deploy-agent keys revoked or expired more than 90 days ago are pruned. A `--dry-run` mints and revokes a key to read the automations; the first upgrade onto this release plans the automations "after the migrations" and prints their plan after the server's lines. `automations deploy` and `automations remove` refuse an instance that does not have the deploy agent yet and name `vibase-server upgrade`.

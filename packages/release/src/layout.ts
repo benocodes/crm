@@ -121,16 +121,17 @@ export function serverProblems(dir: string, version: string, skills: readonly st
     if (pkg.publishConfig?.access !== 'public') out.push('package.json publishConfig.access must be public')
     const deps = pkg.dependencies as Record<string, string> | undefined
     const wrangler = manifest?.wrangler
-    // [[DX961]]: wrangler (equal to release.json's) and the two runtime dependencies of `vibase-server init`, all exact.
-    const expected = ['cross-spawn', 'validate-npm-package-name', 'wrangler']
+    // [[DX961]]: wrangler (equal to release.json's) and the two runtime dependencies of `vibase-server init`, all exact; [[AGT1045]] D8: and `@vibase/cli` at the release's version.
+    const expected = ['@vibase/cli', 'cross-spawn', 'validate-npm-package-name', 'wrangler']
     if (
       !deps ||
       Object.keys(deps).sort().join() !== expected.join() ||
       expected.some((n) => !/^\d+\.\d+\.\d+$/.test(deps[n] ?? '')) ||
-      (wrangler !== undefined && deps.wrangler !== wrangler)
+      (wrangler !== undefined && deps.wrangler !== wrangler) ||
+      deps['@vibase/cli'] !== version
     ) {
       out.push(
-        `package.json dependencies must be exactly ${expected.join(', ')}, each at an exact version, wrangler equal to release.json's (${wrangler ?? 'unknown'}), found ${JSON.stringify(deps)}`,
+        `package.json dependencies must be exactly ${expected.join(', ')}, each at an exact version, wrangler equal to release.json's (${wrangler ?? 'unknown'}) and @vibase/cli equal to ${version}, found ${JSON.stringify(deps)}`,
       )
     }
     const exp = pkg.exports as Record<string, string> | undefined

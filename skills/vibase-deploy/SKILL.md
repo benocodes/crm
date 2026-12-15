@@ -15,7 +15,7 @@ their output; read it first and follow it, instead of working from memory:
 - https://docs.vibase.ai/deployment/attach.md (the instance already exists: attach it instead of deploying)
 - Index: https://docs.vibase.ai/llms.txt
 
-If the instance already exists, do not deploy: use the `vibase-connect` skill to get access, or the attach page to make a folder for it.
+If the instance already exists, do not deploy: use the `vibase-connect` skill to get access, or the attach page to make a folder for it. An instance installed with the Deploy button deploys by `git push` (the repository is the instance); to change one, edit the repository and push, or clone it and run `npx vibase-server deploy` there (see the deploy-button page).
 
 ## Ask first
 
@@ -39,7 +39,7 @@ Ask the person for these. Never guess them:
 2. Tell the person to open the secrets file `init` named and put in their Cloudflare account ID and API token themselves.
 3. Run `npx vibase-server setup --dry-run` in the folder. Show the person the plan: it creates resources in their Cloudflare
    account (the Worker, two D1 databases, an R2 bucket and, with a domain, a custom-domain route).
-4. Run `npx vibase-server setup --yes` **only after the person says to go ahead**. If a step fails, fix what it names and run the same command again.
+4. The deploying commands refuse a folder with uncommitted changes, and `init` just wrote files, so commit the folder first (`git init` if it is not a repository, then `git add -A && git commit`; the secrets file is outside it). Then run `npx vibase-server setup --yes` **only after the person says to go ahead**. If a step fails, fix what it names and run the same command again.
 5. Give the person the one-time **owner invitation link** setup prints at the end. It is shown once.
 6. Run `npx vibase-server status` to verify, then hand over to the `vibase-connect` skill so the person (and then you, under
    an agent account of your own) can sign in.
@@ -51,4 +51,4 @@ Ask the person for these. Never guess them:
 - **Never open the owner invitation link.** It is the owner's: opening it would claim the instance for you. Give it to the person and nothing else.
 - Run `setup --yes`, `upgrade`, `redeploy` or any command that changes the instance only when the person asked for it. A dry run is always fine.
 - Do not sign in as the owner or create the owner's account. The person does that in a browser.
-- Commit the instance folder when the person asks; `init` never runs git. The secrets stay out of it.
+- Commit the instance folder (`init` never runs git) before a deploying command; the secrets stay out of it. Never add `--allow-dirty` on your own: it deploys files that no commit holds, and only the person may ask for that.

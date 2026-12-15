@@ -136,9 +136,14 @@ describe('orphans are listed in every plan and acted on only with --prune', () =
     expect(await run(w, '--yes')).toBe(0)
     w.declarations = []
     w.reset()
+    // [[AGT1045]] D9: no automation file and no --prune reads nothing: no key is minted, so no orphan is listed either.
     expect(await run(w, '--yes')).toBe(0)
-    expect(w.out()).toMatch(/orphans:\n {2}(nurture|digest): agent/)
     expect(w.out()).toContain('no automations to deploy')
+    expect(w.keyLog).toEqual([])
+    expect(w.calls).toEqual([])
+    w.reset()
+    expect(await run(w, '--yes', '--prune', '--dry-run')).toBe(0)
+    expect(w.out()).toMatch(/orphans:\n {2}(nurture|digest): agent/)
     expect(w.calls.filter(isWrite)).toEqual([])
     w.reset()
     expect(await run(w, '--yes', '--prune')).toBe(0)

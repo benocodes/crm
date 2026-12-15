@@ -11,11 +11,12 @@ import {
   ident,
   literal,
 } from './ddl.js'
+import type { DropDeclarations } from './drop.js'
 import { EXTENSIBLE_OBJECTS, type ExtendDeclarations } from './extend.js'
 
-// Apply ([[CORE315]] D11, D31, D32; [[CORE542]]): makes a D1 database's `__c` tables match the schema file. Three parts (P1): `readLiveSchema` turns a D1 binding into a plain snapshot, `planApply` is a pure function from
+// Apply ([[CORE315]] D11, D32; [[CORE542]]; [[CORE1042]]): makes a D1 database's `__c` tables match the schema file. Three parts (P1): `readLiveSchema` turns a D1 binding into a plain snapshot, `planApply` is a pure function from
 // (declarations, snapshot) to the plan, and `applySchemaFile` runs the plan: the violation reads first, then the DDL as one batch, and nothing at all when anything is refused (P2). The live schema is the only state (P3):
-// nothing is recorded anywhere, and a second run over an applied schema plans nothing. Apply creates and archives only tables whose name ends `__c` (P7); on the four extensible built-ins its only DDL is `ADD COLUMN`, `CREATE INDEX` and (for a flag removed, [[CORE947]] D5) `DROP INDEX` of `__c` columns ([[CORE555]] P5).
+// nothing is recorded anywhere, and a second run over an applied schema plans nothing. Apply creates and drops only tables whose name ends `__c` (P7), and drops only what the file's `drop` section names: a live `__c` table or column that the file neither declares nor drops is refused ([[CORE1042]] D2). On the four extensible built-ins its only DDL is `ADD COLUMN`, `CREATE INDEX`, `DROP INDEX` ([[CORE947]] D5) and `DROP COLUMN` of `__c` columns ([[CORE555]] P5, [[CORE1042]] D4).
 
 /** The columns every custom table has and apply never compares ([[CORE315]] D19; `additional_props` is [[CORE318]]'s, P7). */
 const BOOKKEEPING = ['id', 'created_by', 'created_at', 'updated_at', 'deleted_at', 'additional_props']
@@ -42,7 +43,7 @@ export interface LiveSchema {
   builtins?: Record<string, LiveTable>
 }
 export interface Refusal {
-  /** A stable code: `kind_changed`, `target_changed`, `required_to_optional`, `optional_to_required`, `required_without_default`, `default_changed`, `unique_removed`, `column_cap`, `unique_violation`, `table_missing`. */
+  /** A stable code: `kind_changed`, `target_changed`, `required_to_optional`, `optional_to_required`, `required_without_default`, `default_changed`, `unique_removed`, `column_cap`, `unique_violation`, `table_missing`, `removed_without_drop`, `drop_reference_field`, `drop_referenced`. */
   rule: string
   object: string
   field?: string
@@ -57,6 +58,20 @@ export interface ViolationRead {
   field: string
   sql: string
 }
+/** [[CORE1042]] D6: one live object or field a run deletes, with what it holds: an object its rows (soft-deleted included) and its association rows, a field its non-null values. Zero until `fillDropCounts` reads them. */
+export interface DropEntry {
+  object: string
+  field?: string
+  rows?: number
+  associations?: number
+  values?: number
+}
+/** A count the plan needs read before any write: `metric` of the `dropped` entry at `index`. */
+export interface DropRead {
+  index: number
+  metric: 'rows' | 'associations' | 'values'
+  sql: string
+}
 export interface ApplyPlan {
   statements: string[]
   created: string[]
@@ -64,17 +79,20 @@ export interface ApplyPlan {
   indexed: { object: string; index: string }[]
   /** [[CORE947]] D5: a `(field, id)` index of a still-declared field that no longer says `indexed` (and is no reference): dropped after the creates. The column and its values stay. */
   unindexed: { object: string; index: string }[]
-  /** D31: a `__c` table (no `field`) or column with no declaration. Nothing is dropped: no table, column or data ([[CORE947]] D5 drops only an index). */
-  archived: { object: string; field?: string }[]
+  /** [[CORE1042]] D4: the live `__c` tables and columns the file's `drop` names, in the order they go. Only what is live: a name that is not is nothing to do. */
+  dropped: DropEntry[]
   refused: Refusal[]
   reads: ViolationRead[]
+  /** The reads that give `dropped` its counts (D6). */
+  dropReads: DropRead[]
 }
 export interface ApplyReport {
   created: string[]
   added: { object: string; field: string }[]
   indexed: { object: string; index: string }[]
   unindexed: { object: string; index: string }[]
-  archived: { object: string; field?: string }[]
+  /** What the run deleted, with the counts read before the batch ran (D6). */
+  dropped: DropEntry[]
   refused: Refusal[]
   /** How many DDL statements ran (0 when anything was refused). */
   statements: number
@@ -121,6 +139,14 @@ export const readLiveSchema = (d1: D1Like): Promise<LiveSchema> =>
           .all()
       ).results ?? []) as T[],
   )
+
+/** D6: runs the plan's count reads (before any write) and puts each number on its `dropped` entry. */
+export async function fillDropCounts(
+  plan: Pick<ApplyPlan, 'dropped' | 'dropReads'>,
+  read: (sql: string) => Promise<{ n: unknown }[]> | { n: unknown }[],
+): Promise<void> {
+  for (const r of plan.dropReads) plan.dropped[r.index]![r.metric] = Number((await read(r.sql))[0]?.n ?? 0)
+}
 
 /** The refusals a violation read's groups make (D22): one per value that more than one live row holds. Shared by the binding's apply and a remote apply. */
 export function violationRefusals(r: ViolationRead, groups: { value: unknown; ids: unknown }[]): Refusal[] {
@@ -228,6 +254,7 @@ export function planApply(
   objects: Record<string, ObjectDeclaration>,
   live: LiveSchema,
   extend: ExtendDeclarations = {},
+  drop: DropDeclarations = { objects: [], fields: {} },
 ): ApplyPlan {
   const creates: string[] = []
   const adds: string[] = []
@@ -240,10 +267,12 @@ export function planApply(
     added: [],
     indexed: [],
     unindexed: [],
-    archived: [],
+    dropped: [],
     refused: [],
     reads: [],
+    dropReads: [],
   }
+  const fieldDrops: string[] = []
   const refuse = (rule: string, object: string, field: string | undefined, message: string) =>
     plan.refused.push({ rule, object, ...(field !== undefined ? { field } : {}), message })
 
@@ -320,14 +349,16 @@ export function planApply(
         )
       if (!lf.unique && f.unique === true) plan.reads.push(violationRead(key, name, f, false))
     }
-    for (const name of fields.keys())
-      if (decl.fields[name] === undefined) plan.archived.push({ object: key, field: name })
+    for (const [name, lf] of fields)
+      if (decl.fields[name] === undefined)
+        planFieldRemoval(key, name, lf, drop.fields[key]?.includes(name) === true, plan, fieldDrops, refuse)
+    // A column a drop deletes still counts: the drops run after the adds, and SQLite refuses the add that passes the cap.
     if (table.columns.length + added > COLUMN_LIMIT)
       refuse(
         'column_cap',
         key,
         undefined,
-        `${key} would have ${table.columns.length + added} columns, over D1's ${COLUMN_LIMIT} (archived columns count)`,
+        `${key} would have ${table.columns.length + added} columns, over D1's ${COLUMN_LIMIT} (a column a drop deletes counts until the drop has run: drop first, add in a later deploy)`,
       )
     const have = new Set(table.indexes.map((i) => i.name))
     for (const s of createTableStatements(key, decl).slice(1)) {
@@ -339,15 +370,147 @@ export function planApply(
     }
     planDrops(key, Object.entries(decl.fields), have, plan, drops)
   }
-  for (const key of Object.keys(live.tables)) if (objects[key] === undefined) plan.archived.push({ object: key })
-  planBuiltins(live, extend, plan, builtinAdds, indexes, drops, refuse)
-  plan.statements = [...creates, ...adds, ...builtinAdds, ...indexes, ...drops]
+  const tableDrops = planTableDrops(objects, extend, live, drop, plan, refuse)
+  planBuiltins(live, extend, drop, plan, builtinAdds, indexes, drops, fieldDrops, refuse)
+  plan.statements = [...creates, ...adds, ...builtinAdds, ...indexes, ...drops, ...fieldDrops, ...tableDrops]
   return plan
+}
+
+type Refuse = (rule: string, object: string, field: string | undefined, message: string) => void
+
+/** [[CORE1042]] D6: a count read (`where` is a condition on the one table). */
+const countSql = (table: string, where?: string): string =>
+  `select count(*) as n from ${table}${where === undefined ? '' : ` where ${where}`}`
+/** The condition that picks every association row an object is on, on either side (tag links included: a tag link is an association row). */
+const associationsOf = (key: string): string => `"a_type" = ${literal(key)} OR "b_type" = ${literal(key)}`
+
+/** The index names a field's drop takes with it ([[CORE1042]] D4): its `(field, id)` index and its unique one; `ADD COLUMN` and `DROP COLUMN` both refuse a column that an index still names. */
+const fieldIndexNames = (key: string, name: string): string[] => [idIndexName(key, name), `idx_${key}_${name}_unique`]
+
+/**
+ * [[CORE1042]] D2, D4, D5: a live column the file does not declare. Not named under `drop` it is `removed_without_drop`; named, it is dropped (its indexes, then the column) unless it is a reference
+ * (`drop_reference_field`: SQLite will not drop a column that carries `REFERENCES`).
+ */
+function planFieldRemoval(
+  key: string,
+  name: string,
+  lf: LiveField,
+  named: boolean,
+  plan: ApplyPlan,
+  fieldDrops: string[],
+  refuse: Refuse,
+): void {
+  const at = `${key}.${name}`
+  if (!named) {
+    refuse(
+      'removed_without_drop',
+      key,
+      name,
+      `${at} is live and the file neither declares nor drops it: declare it again to keep it, or list it under drop to delete it and its data`,
+    )
+    return
+  }
+  if (lf.kind === 'reference') {
+    refuse('drop_reference_field', key, name, `${at} is a reference field and cannot be dropped: it must stay declared`)
+    return
+  }
+  for (const index of fieldIndexNames(key, name)) fieldDrops.push(`DROP INDEX IF EXISTS ${ident(index)}`)
+  fieldDrops.push(`ALTER TABLE ${ident(key)} DROP COLUMN ${ident(name)}`)
+  plan.dropped.push({ object: key, field: name })
+  plan.dropReads.push({
+    index: plan.dropped.length - 1,
+    metric: 'values',
+    sql: countSql(ident(key), `${ident(name)} is not null`),
+  })
+}
+
+/**
+ * [[CORE1042]] D2, D4, D5: the live `__c` tables the file does not declare. Not named under `drop.objects`: `removed_without_drop`. Named: the object's association rows go (whichever side it is on, tag links included: a tag link is an
+ * association row), then the table, referencing tables before referenced ones, and a table that a kept field references is `drop_referenced`. Returns the statements.
+ */
+function planTableDrops(
+  objects: Record<string, ObjectDeclaration>,
+  extend: ExtendDeclarations,
+  live: LiveSchema,
+  drop: DropDeclarations,
+  plan: ApplyPlan,
+  refuse: Refuse,
+): string[] {
+  const going: string[] = []
+  for (const key of Object.keys(live.tables)) {
+    if (objects[key] !== undefined) continue
+    if (!drop.objects.includes(key)) {
+      refuse(
+        'removed_without_drop',
+        key,
+        undefined,
+        `${key} is live and the file neither declares nor drops it: declare it again to keep it, or list it under drop to delete it and its data`,
+      )
+      continue
+    }
+    going.push(key)
+  }
+  if (going.length === 0) return []
+  // D5: a field that stays and references a table that goes. Declared fields (define, extend) and live ones (an undeclared field is refused or dropped on its own, and a dropped reference is `drop_reference_field`).
+  const seen = new Set<string>()
+  const referenced = (object: string, field: string, target: string | undefined) => {
+    if (target === undefined || !going.includes(target) || seen.has(`${object}.${field}`)) return
+    seen.add(`${object}.${field}`)
+    refuse(
+      'drop_referenced',
+      object,
+      field,
+      (EXTENSIBLE_OBJECTS as readonly string[]).includes(object)
+        ? `${object}.${field} references ${target}, which the file drops: a reference field can be neither dropped nor retargeted, so ${target} cannot be dropped while it stays; keep ${target}`
+        : `${object}.${field} references ${target}, which the file drops: a reference field can be neither dropped nor retargeted; drop ${object} in the same run (its reference goes with it), or keep ${target}`,
+    )
+  }
+  for (const [key, decl] of Object.entries(objects))
+    for (const [name, f] of Object.entries(decl.fields)) if (f.kind === 'reference') referenced(key, name, f.target)
+  for (const [key, declared] of Object.entries(extend))
+    for (const [name, f] of Object.entries(declared)) if (f.kind === 'reference') referenced(key, name, f.target)
+  for (const [key, table] of Object.entries(live.tables)) {
+    if (going.includes(key)) continue
+    for (const [name, lf] of liveFields(key, table, (c) => !BOOKKEEPING.includes(c)))
+      if (lf.kind === 'reference' && !(drop.fields[key] ?? []).includes(name)) referenced(key, name, lf.target)
+  }
+  for (const [key, table] of Object.entries(live.builtins ?? {}))
+    for (const [name, lf] of liveFields(key, table, (c) => c.endsWith('__c')))
+      if (lf.kind === 'reference' && !(drop.fields[key] ?? []).includes(name)) referenced(key, name, lf.target)
+  // Referencing before referenced: a table goes once no table still to go points at it (a cycle falls back to name order).
+  const targets = new Map(
+    going.map((k) => [
+      k,
+      new Set(
+        [...liveFields(k, live.tables[k]!, (c) => !BOOKKEEPING.includes(c)).values()].flatMap((f) =>
+          f.kind === 'reference' && f.target !== k ? [f.target!] : [],
+        ),
+      ),
+    ]),
+  )
+  const ordered: string[] = []
+  for (let rest = [...going].sort(); rest.length > 0; ) {
+    const next = rest.find((k) => !rest.some((o) => o !== k && targets.get(o)!.has(k))) ?? rest[0]!
+    ordered.push(next)
+    rest = rest.filter((k) => k !== next)
+  }
+  for (const key of ordered) {
+    plan.dropped.push({ object: key })
+    const index = plan.dropped.length - 1
+    plan.dropReads.push(
+      { index, metric: 'rows', sql: countSql(ident(key)) },
+      { index, metric: 'associations', sql: countSql('"associations"', associationsOf(key)) },
+    )
+  }
+  return [
+    ...ordered.map((k) => `DELETE FROM "associations" WHERE ${associationsOf(k)}`),
+    ...ordered.map((k) => `DROP TABLE ${ident(k)}`),
+  ]
 }
 
 /**
  * [[CORE947]] D5: the `(field, id)` index of a field the file still declares, that is neither a reference nor `indexed`, and that exists live is dropped (`DROP INDEX IF EXISTS`), after the creates. The set comes from the live
- * index list and the declared fields, never from a name pattern: an undeclared (archived) field keeps its index, a reference keeps its one, a unique field keeps its `_unique` index, and no core index of a built-in is named here.
+ * index list and the declared fields, never from a name pattern: an undeclared field is refused or dropped together with its indexes ([[CORE1042]]), a reference keeps its one, a unique field keeps its `_unique` index, and no core index of a built-in is named here.
  */
 function planDrops(
   key: string,
@@ -365,17 +528,19 @@ function planDrops(
 }
 
 /**
- * [[CORE555]] P3 to P5: the extension fields of the four built-in tables against their live columns. The only DDL is `ADD COLUMN` of a `__c` column and `CREATE INDEX` on such columns; the tables themselves are never created or archived,
- * and only a `__c` column with no declaration is archived (D31). What the live column shows is what can be compared: a required field with no default is nullable there, so toggling `required` on it plans nothing (P4).
+ * [[CORE555]] P3 to P5: the extension fields of the four built-in tables against their live columns. The only DDL is `ADD COLUMN` of a `__c` column, `CREATE INDEX` on such columns and, for a column the file's `drop` names, `DROP INDEX` and `DROP COLUMN`; the tables themselves are never created or dropped,
+ * and a `__c` column with no declaration is refused unless dropped (`removed_without_drop`, [[CORE1042]]). What the live column shows is what can be compared: a required field with no default is nullable there, so toggling `required` on it plans nothing (P4).
  */
 function planBuiltins(
   live: LiveSchema,
   extend: ExtendDeclarations,
+  drop: DropDeclarations,
   plan: ApplyPlan,
   adds: string[],
   indexes: string[],
   drops: string[],
-  refuse: (rule: string, object: string, field: string | undefined, message: string) => void,
+  fieldDrops: string[],
+  refuse: Refuse,
 ): void {
   for (const key of EXTENSIBLE_OBJECTS) {
     const declared = extend[key] ?? {}
@@ -452,13 +617,15 @@ function planBuiltins(
         )
       if (!lf.unique && f.unique === true) plan.reads.push(violationRead(key, name, f, false))
     }
-    for (const name of fields.keys()) if (declared[name] === undefined) plan.archived.push({ object: key, field: name })
+    for (const [name, lf] of fields)
+      if (declared[name] === undefined)
+        planFieldRemoval(key, name, lf, drop.fields[key]?.includes(name) === true, plan, fieldDrops, refuse)
     if (table.columns.length + added > COLUMN_LIMIT)
       refuse(
         'column_cap',
         key,
         undefined,
-        `${key} would have ${table.columns.length + added} columns, over D1's ${COLUMN_LIMIT} (core and archived columns count)`,
+        `${key} would have ${table.columns.length + added} columns, over D1's ${COLUMN_LIMIT} (core columns count; a column a drop deletes counts until the drop has run)`,
       )
     const have = new Set(table.indexes.map((i) => i.name))
     for (const [name, f] of Object.entries(declared))
@@ -478,22 +645,25 @@ export async function applySchemaFile(
   d1: D1Like,
   objects: Record<string, ObjectDeclaration>,
   extend: ExtendDeclarations = {},
+  drop?: DropDeclarations,
 ): Promise<ApplyReport> {
-  const plan = planApply(objects, await readLiveSchema(d1), extend)
+  const plan = planApply(objects, await readLiveSchema(d1), extend, drop)
   const refused = [...plan.refused]
   for (const r of plan.reads)
     refused.push(
       ...violationRefusals(r, ((await d1.prepare(r.sql).all()).results ?? []) as { value: unknown; ids: unknown }[]),
     )
   if (refused.length > 0)
-    return { created: [], added: [], indexed: [], unindexed: [], archived: plan.archived, refused, statements: 0 }
+    return { created: [], added: [], indexed: [], unindexed: [], dropped: [], refused, statements: 0 }
+  // D6: the counts are read before the batch, so they are what the batch deletes.
+  await fillDropCounts(plan, async (sql) => ((await d1.prepare(sql).all()).results ?? []) as { n: unknown }[])
   if (plan.statements.length > 0) await d1.batch(plan.statements.map((s) => d1.prepare(s)))
   return {
     created: plan.created,
     added: plan.added,
     indexed: plan.indexed,
     unindexed: plan.unindexed,
-    archived: plan.archived,
+    dropped: plan.dropped,
     refused: [],
     statements: plan.statements.length,
   }

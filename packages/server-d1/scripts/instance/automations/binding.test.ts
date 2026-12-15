@@ -1,5 +1,5 @@
-// [[DX995]] 995.16, 995.17: every `vibase` call is bound to the folder's instance, and the Cloudflare credentials are the instance's account. A machine whose
-// default `vibase` profile signs in to another server (a production instance) must never receive an agent, a key or a subscription.
+// [[DX995]] 995.16, 995.17 (reworked by [[AGT1045]] D8): every `vibase` call is bound to the folder's instance by `--server`, under the run's own key and no profile, and the Cloudflare credentials are the instance's account. A machine whose
+// default `vibase` profile, `VIBASE_PROFILE` or `VIBASE_SERVER` points at another server (a production instance) must never steer a call: the child gets none of them.
 import { afterEach, describe, expect, it } from 'vitest'
 import { ACCOUNT, cleanup } from '../test-kit.js'
 import { runAutomations } from './command.js'
@@ -9,69 +9,35 @@ afterEach(cleanup)
 const OTHER = 'https://hq.invalid'
 const vibaseCalls = (w: ReturnType<typeof makeAutomations>) => w.calls.filter((c) => c.tool === 'vibase')
 
-describe('a default profile that signs in to another server', () => {
-  const other = () => makeAutomations([lead()], { fake: { defaultServer: OTHER } })
+describe("the machine's own profiles and variables never steer the child (AGT1045 D8)", () => {
+  const steered = () => makeAutomations([lead()], { processEnv: { VIBASE_PROFILE: 'hq', VIBASE_SERVER: OTHER } })
 
-  it.each(['--yes', '--dry-run'])(
-    'deploy %s refuses before any write, and nothing reaches the other server',
-    async (flag) => {
-      const w = other()
-      expect(await runAutomations(['deploy', flag], w.deps)).toBe(2)
-      expect(w.err()).toMatch(/no credential for https:\/\/api\.demo\.invalid/)
-      expect(w.fake.foreign).toEqual([])
-      expect(w.calls.filter(isWrite)).toEqual([])
-      expect(w.automationFiles()).toEqual([])
-    },
-  )
-
-  it('deploy --prune refuses the same way', async () => {
-    const w = other()
-    expect(await runAutomations(['deploy', '--prune', '--yes'], w.deps)).toBe(2)
+  it.each(['--yes', '--dry-run'])("deploy %s reaches the folder's instance only", async (flag) => {
+    const w = steered()
+    expect(await runAutomations(['deploy', flag], w.deps)).toBe(0)
     expect(w.fake.foreign).toEqual([])
-    expect(w.calls.filter(isWrite)).toEqual([])
+    expect(vibaseCalls(w).length).toBeGreaterThan(0)
   })
 
-  it('remove refuses the same way, and the agent keeps its name', async () => {
-    const w = other()
-    w.fake.agents.set('a1', {
-      id: 'a1',
-      name: 'lead-followup',
-      scopes: [],
-      disabled_at: null,
-      automation_name: 'lead-followup',
-    })
-    expect(await runAutomations(['remove', 'lead-followup', '--yes'], w.deps)).toBe(2)
+  it('deploy --prune and remove reach it only too', async () => {
+    const w = steered()
+    expect(await runAutomations(['deploy', '--prune', '--yes'], w.deps)).toBe(0)
+    expect(await runAutomations(['remove', 'lead-followup', '--yes'], w.deps)).toBe(0)
     expect(w.fake.foreign).toEqual([])
-    expect(w.calls.filter(isWrite)).toEqual([])
-    expect(w.fake.agents.get('a1')!.automation_name).toBe('lead-followup')
-  })
-
-  it('a profile of this instance on the machine is found, and the deploy runs on it only', async () => {
-    const w = makeAutomations([lead()], { fake: { defaultServer: OTHER, profiles: { demo: API_ORIGIN } } })
-    expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
-    expect(w.fake.foreign).toEqual([])
-    expect(w.fake.agents.size).toBe(1)
   })
 })
 
 describe('every vibase argv carries the binding', () => {
-  it("--server <the folder's origin> on each call that reaches an instance, and --profile once a profile of it is known", async () => {
-    const w = makeAutomations([lead()], { fake: { defaultServer: OTHER, profiles: { demo: API_ORIGIN } } })
+  it("--server <the folder's origin> and no --profile, on each call", async () => {
+    const w = makeAutomations([lead()])
     expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
-    const remote = vibaseCalls(w).filter((c) => c.args[0] !== 'config')
+    const remote = vibaseCalls(w)
     expect(remote.length).toBeGreaterThanOrEqual(5)
     for (const c of remote) {
       expect(c.args, c.args.join(' ')).toContain('--server')
       expect(c.args[c.args.indexOf('--server') + 1]).toBe(API_ORIGIN)
-      expect(c.args[c.args.indexOf('--profile') + 1]).toBe('demo')
+      expect(c.args).not.toContain('--profile')
     }
-  })
-
-  it('a machine with no profile for this instance is still bound by --server (it can only refuse)', async () => {
-    const w = makeAutomations([lead()])
-    expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
-    for (const c of vibaseCalls(w).filter((c) => c.args[0] !== 'config'))
-      expect(c.args[c.args.indexOf('--server') + 1]).toBe(API_ORIGIN)
   })
 
   it('remove binds its calls too', async () => {
@@ -79,7 +45,7 @@ describe('every vibase argv carries the binding', () => {
     await runAutomations(['deploy', '--yes'], w.deps)
     w.reset()
     expect(await runAutomations(['remove', 'lead-followup', '--yes'], w.deps)).toBe(0)
-    const remote = vibaseCalls(w).filter((c) => c.args[0] !== 'config')
+    const remote = vibaseCalls(w)
     expect(remote.length).toBeGreaterThan(3)
     for (const c of remote) expect(c.args[c.args.indexOf('--server') + 1]).toBe(API_ORIGIN)
   })

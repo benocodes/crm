@@ -11,7 +11,8 @@ import type { D1Like } from '@vibase/storage-d1'
 import { runStatus, EXIT_REFUSED } from './status.js'
 import { runInit } from './init.js'
 import { runSetup } from './setup.js'
-import { runButtonInstall } from './button-install.js'
+import { checkDirty, type DirtyPorts } from './dirty-guard.js'
+import { hasInstanceFolder, runButtonInstall, runDeployCommand, type DeployPorts } from './deploy.js'
 import { runChangeHost } from './change-host.js'
 import { runRedeploy, runUpgrade } from './upgrade.js'
 import { runOwnerReset } from './owner-reset.js'
@@ -49,24 +50,30 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
       the machine secrets file when it is missing, then installs. Changes nothing on Cloudflare. Needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN; --schema <path> if the instance has a custom schema; --env for a Clerk instance.
       Exit 0: written, dry run or declined; 2: refused; 3: a write or the install failed.
 
-  vibase-server upgrade [--dry-run] [--yes] [--prune] [--adopt-drift | --discard-drift] [--secrets-file <path>]
+  vibase-server deploy [--dry-run] [--yes] [--prune] [--adopt-drift | --discard-drift] [--allow-dirty] [--secrets-file <path>]
+      Makes the instance match this folder: installs a Deploy-button clone with nothing live, else runs upgrade's steps, and on a current build still applies a changed vibase.schema.json or Worker setting; reconciles automations/.
+      A clone is never written to (its vibase.json may hold only transactional_email); a folder needs a full vibase.json (run init and setup first). It refuses a folder in a git work tree with uncommitted changes (untracked files included) unless --allow-dirty;
+      --dry-run and a Workers Build are not checked. In a Workers Build (WORKERS_CI): no prompt, credentials from the environment, drift refused with the line to commit in wrangler.overrides.jsonc, and a branch other than
+      VIBASE_PRODUCTION_BRANCH (else the repository's default branch) prints the plan and exits 2, deploying nothing. Exit 0: done or nothing to do; 2: refused before any change; 3: failed after a change began.
+
+  vibase-server upgrade [--dry-run] [--yes] [--prune] [--adopt-drift | --discard-drift] [--allow-dirty] [--secrets-file <path>]
       Moves the instance forward to this release: migrates its databases, deploys this package's own Worker and assets, verifies /health
       (version and commit) and runs a read-only smoke. Adds CREDENTIALS_KEY and OAUTH_STATE_SECRET if the Worker lacks them (a generated one
-      goes into the secrets file: back it up); redeploy does too. Applies the folder's vibase.schema.json. Then deploys the folder's automations/ (needs a \`vibase\` login; an unchanged one is not uploaded;
+      goes into the secrets file: back it up); redeploy does too. Applies the folder's vibase.schema.json. Then deploys the folder's automations/ (no login needed: each run mints a 30-minute key for the instance's deploy agent and revokes it at the end; an unchanged one is not uploaded;
       --prune removes the automations that have no file, which are only listed otherwise); a current instance with nothing changed in them is "nothing to do".
       A Worker setting you changed outside the folder (the dashboard) is refused, listed with its live and next values: --adopt-drift keeps the live value in wrangler.overrides.jsonc, --discard-drift deploys over it.
       Exit 0: done, or nothing to do; 2: refused before any change (an older or unknown schema, a newer live version, or the same version
       with a different build: use redeploy); 3: failed after a change began (the instance may be partly upgraded: run status, then upgrade again).
 
-  vibase-server redeploy [--dry-run] [--yes] [--schema <path>] [--prune] [--adopt-drift | --discard-drift] [--secrets-file <path>]
+  vibase-server redeploy [--dry-run] [--yes] [--schema <path>] [--prune] [--adopt-drift | --discard-drift] [--allow-dirty] [--secrets-file <path>]
       Advanced: puts this package's build on the instance, whatever is live (same version, a new build, or an older package: the rollback).
       No version or schema refusal. Applies missing migrations, never reverses one (an older build runs on the newer schema);
       \`upgrade\` is the normal, guarded path. Applies the folder's vibase.schema.json; --schema <path> applies another file for this run only and records nothing
       (update the folder's file to match). A run with no file is refused while the live Worker carries one.
-      Exit codes as upgrade; a Worker setting changed outside the folder is refused as there (--adopt-drift, --discard-drift). Deploys the folder's automations after the server, and --prune, as upgrade.
+      Exit codes as upgrade; a Worker setting changed outside the folder is refused as there (--adopt-drift, --discard-drift). Deploys the folder's automations after the server, and --prune, as upgrade (no login).
 
   vibase-server setup [--api-host <host> | --workers-dev] [--auth better-auth|clerk|none] [--owner-email <email>] [--operator-agent <name> --key-env <NAME>]
-                        [--dry-run] [--yes] [--adopt-drift | --discard-drift] [--only <steps>] [--secrets-file <path>] [more flags: --web-origin, --extra-origin, --org,
+                        [--dry-run] [--yes] [--adopt-drift | --discard-drift] [--allow-dirty] [--only <steps>] [--secrets-file <path>] [more flags: --web-origin, --extra-origin, --org,
                         --worker-name, --d1-name, --control-d1-name, --r2-name, --clerk-publishable-key, --clerk-production, --no-dcr, --rotate-secrets,
                         --register-workers-subdomain <name> (with --workers-dev, only when the account has no subdomain)]
       Installs, or resumes an unfinished install; refuses once there is an owner or a custom schema (it names the command for the job; it checks first, also on a dry run).
@@ -78,11 +85,10 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
       this package, and a Worker setting changed outside the folder when it deploys over one (--adopt-drift, --discard-drift, as upgrade). Exit 0: done, or the dry run is complete; 2: refused before the first step; 3: a step failed (it is named; no later step ran).
 
   vibase-server button-install [--config <path>] [--dry-run]
-      The Deploy to Cloudflare button's deploy command: installs a new instance from the button's clone, with no prompt and no file written (Cloudflare credentials from the environment).
-      Migrates, bootstraps with no owner (the claim page at /app/setup invites one), deploys this package's Worker and puts the secrets the Worker lacks; run again to resume. It only installs.
-      Exit 0: done, or the dry run's plan; 2: refused before any write (an owner or a custom schema exists, or another build is live); 3: a step failed (named; no later step ran).
+      An alias of \`deploy\` for a Deploy-button clone, kept for repositories made from the old template: --config is the clone's wrangler.jsonc, nothing is asked, no other flag is taken.
+      Installs a new instance, upgrades an installed one and applies the schema file, as deploy does. Exit codes as deploy.
 
-  vibase-server change-host --api-host <host> [--dry-run] [--yes] [--adopt-drift | --discard-drift] [--secrets-file <path>]
+  vibase-server change-host --api-host <host> [--dry-run] [--yes] [--adopt-drift | --discard-drift] [--allow-dirty] [--secrets-file <path>]
       Moves a deployed instance to another custom domain (from workers.dev too): redeploys the live build and live schema on it, then verifies it.
       Everyone signs in again and clients reconnect. Better Auth or --auth none, never back to workers.dev; if the live build is not this package's, upgrade first.
       A Worker setting changed outside the folder is refused as in upgrade (--adopt-drift, --discard-drift). Exit 0: done, nothing to do, dry run or declined; 2: refused before any change; 3: failed after the deploy began.
@@ -92,16 +98,18 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
       when there are several. With no owner at all it issues an owner invitation for --email instead. Needs only this instance's Cloudflare credentials.
       Better Auth instances only. --dry-run reads only and prints no link. Exit 0: done; 2: refused before any write; 3: failed after a write began (nothing was printed; run it again).
 
-  vibase-server automations deploy [<name>...] [--prune] [--dry-run] [--yes] [--secrets-file <path>]
+  vibase-server automations deploy [<name>...] [--prune] [--dry-run] [--yes] [--allow-dirty] [--secrets-file <path>]
       Deploys the automations of the folder's automations/ (every *.ts file directly in it; no name: all of them; with names, only those files are read): for each, an agent that carries the file's name
       (agents.automation_name) with exactly the scopes its declaration lists, one key, a Worker and Workflow named vb-auto-<name>-<env> on workers.dev, and a subscription to its event types. It finds all of it by that name
       and records nothing in the folder: it prints the plan, asks \`proceed? [Y/n]\` once, and run again it changes only what differs, repairs a missing Worker, secret or key and keeps one key and one subscription. A disabled agent
       and a paused subscription are left off (it says how to turn them on). An agent that carries a name no file has is an orphan: every plan lists it, and only --prune (the whole folder, never with names) removes it, last, as remove does.
-      Needs @vibase/automation in the folder, \`vibase login\` in it (agents:read, agents:write, webhooks:read and webhooks:write) and the Cloudflare credentials. Exit 0: done, dry run or declined; 2: refused before any change; 3: failed after a change began (run it again).
+      Needs @vibase/automation in the folder and the Cloudflare credentials, and no login: it mints a 30-minute key for the deploy agent (which holds agents:read, agents:write, webhooks:read and webhooks:write) and revokes it when it ends; an instance not yet upgraded to the release that has the deploy agent is refused (run upgrade). Exit 0: done, dry run or declined; 2: refused before any change; 3: failed after a change began (run it again).
 
-  vibase-server automations remove <name> [--dry-run] [--yes] [--secrets-file <path>]
+  vibase-server automations remove <name> [--dry-run] [--yes] [--allow-dirty] [--secrets-file <path>]
       Takes one automation down, found by its name: deletes its subscriptions, revokes its keys, deletes its Workflow and Worker, then disables its agent and clears its name (never deletes it). Each step treats what is already gone as done.
       The file in automations/ stays: delete it, or the next deploy creates it again with a new agent. Exit codes as deploy.
+
+  deploy, upgrade, redeploy, setup, change-host, button-install and automations deploy and remove refuse a folder with uncommitted changes in a git work tree unless --allow-dirty (commit and push is the way).
 
   init --worker, upgrade, redeploy, setup, change-host, owner-reset and automations print their plan, then ask \`proceed? [Y/n]\` once before the first change; --yes (-y), or no terminal on stdin, skips it. --dry-run never asks.
 
@@ -110,7 +118,7 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
 
 Run init of a pinned version without installing it: npx @vibase/server-d1@<version> init ... (every other command: npx vibase-server <command>, inside the instance folder)
 
-Instance:  vibase.json in the current folder, or the nearest parent that has one (the instance folder); vibase.schema.json beside it. Every command but init, button-install, help and --version
+Instance:  vibase.json in the current folder, or the nearest parent that has one (the instance folder); vibase.schema.json beside it. Every command but init, button-install, help and --version (and deploy in a Deploy-button clone)
            runs only from the folder's own installed copy of this package (its package.json pins the version): npx vibase-server <command>
 Secrets:   --secrets-file, else the instance folder's .env when it exists, else $XDG_CONFIG_HOME/vibase/instances/<env>.env (~/.config when unset); one file, mode 600, with CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN (vibase-server init writes the machine file)
 `
@@ -232,12 +240,21 @@ function printVersion(io: { stdout(t: string): void; stderr(t: string): void }, 
   }
 }
 
+/** The commands that parse `--adopt-drift` and `--discard-drift`: a Workers Build refuses both for them ([[OPS1044]] 1044.27). */
+const DRIFT_FLAG_COMMANDS: Record<string, true | undefined> = {
+  deploy: true,
+  upgrade: true,
+  redeploy: true,
+  setup: true,
+  'change-host': true,
+}
+
 /** The words after the program name; returns the exit code. */
 export async function runInstance(
   argv: string[],
   io: { stdout(t: string): void; stderr(t: string): void; env: Record<string, string | undefined> },
   packageDir = fileURLToPath(new URL('..', import.meta.url)),
-  overrides: Partial<AutomationDeps> = {},
+  overrides: Partial<AutomationDeps> & Partial<DeployPorts> & Partial<DirtyPorts> = {},
 ): Promise<number> {
   const [command, ...rest] = argv
   if (command === undefined || command === 'help' || command === '--help' || command === '-h') {
@@ -249,6 +266,7 @@ export async function runInstance(
   const commands: Record<string, (args: string[], d: InstanceDeps) => Promise<number>> = {
     init: runInit,
     status: runStatus,
+    deploy: runDeployCommand,
     upgrade: runUpgrade,
     redeploy: runRedeploy,
     setup: runSetup,
@@ -260,8 +278,20 @@ export async function runInstance(
   const run = commands[command]
   if (run) {
     const d = deps()
+    // [[OPS1044]] D7 (1044.27): a build commits what the CLI answers with a flag; the two drift flags are the CLI's, for every command that parses them.
+    if (io.env.WORKERS_CI && DRIFT_FLAG_COMMANDS[command] === true) {
+      const flag = rest.find((a) => a === '--adopt-drift' || a === '--discard-drift')
+      if (flag !== undefined) {
+        io.stderr(
+          `vibase-server ${command}: ${flag} is for the CLI: a Workers Build never answers a drift question with a flag. Commit the line the refusal shows in wrangler.overrides.jsonc to keep a live value, or undo the change in the dashboard\n`,
+        )
+        return EXIT_REFUSED
+      }
+    }
     // [[DX956]] D6: the folder's own copy, or a refusal before anything else happens.
-    if (!FOLDERLESS_COMMANDS.includes(command)) {
+    // [[OPS1044]] D2: `deploy` in a button clone has no folder: it runs from the clone's own install, like `button-install`.
+    const folderless = FOLDERLESS_COMMANDS.includes(command) || (run === runDeployCommand && !hasInstanceFolder(d.cwd))
+    if (!folderless) {
       try {
         requireFolderCopy(command, d)
       } catch (e) {
@@ -270,7 +300,16 @@ export async function runInstance(
         return EXIT_REFUSED
       }
     }
-    return run(rest, d)
+    // [[OPS1044]] D8: the dirty-tree guard, before the command reads anything remote; it takes `--allow-dirty` out of the arguments.
+    let args: string[]
+    try {
+      args = checkDirty(command, rest, d as InstanceDeps & Partial<DirtyPorts>)
+    } catch (e) {
+      if (!(e instanceof InstanceRefusal)) throw e
+      io.stderr(`${e.message}\n`)
+      return EXIT_REFUSED
+    }
+    return run(args, d)
   }
   io.stderr(`vibase-server: unknown command "${command}"\n${INSTANCE_HELP}`)
   return EXIT_REFUSED

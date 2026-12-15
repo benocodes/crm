@@ -52,7 +52,9 @@ describe('1. init --worker writes a complete folder', () => {
     expect(w.spawned).toHaveLength(1)
     expect(w.spawned[0]).toMatchObject({ command: 'npm', args: ['install'], cwd: w.folder })
     expect(isVibaseFolder(w.folder)).toBe(true)
-    expect(w.out.join('\n')).toMatch(/next:\n {2}npx vibase-server status\n {2}npx vibase-server upgrade/)
+    expect(w.out.join('\n')).toMatch(
+      /next:\n( {2}git init[^\n]*\n)? {2}git add -A && git commit [^\n]*\n {2}npx vibase-server status\n {2}npx vibase-server upgrade/,
+    )
   })
 
   it('with no --schema the folder holds the empty declaration; --package is the pin as given', async () => {

@@ -20,7 +20,7 @@ let owner: Actor
 beforeAll(async () => {
   k = await openActionKit({ registry })
   await createCustomTables(k.d1, OBJECT, PROJECTS_REFS)
-  await applyExtend(k.d1, extend as never)
+  await applyExtend(k.d1, extend as never, { [OBJECT]: PROJECTS_REFS })
 })
 afterAll(() => k.close())
 beforeEach(async () => {

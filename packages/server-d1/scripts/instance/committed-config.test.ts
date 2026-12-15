@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from '
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { unstable_readConfig } from 'wrangler'
-import { runButtonInstall } from './button-install.js'
+import { runButtonInstall } from './deploy.js'
 import { changeHostHarness, PKG_VERSION, upgradeHarness, type Harness } from './deploy-harness-kit.js'
 import { json } from './deploy-harness-kit.js'
 import {

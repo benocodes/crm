@@ -737,6 +737,7 @@ describe('the output (D5, D11)', () => {
       `wrote ${w.defaultSecrets} (mode 600)`,
       `wrote ${w.defaultSettings}`,
       'next:',
+      '  git add -A && git commit -m "Vibase instance folder"   (the deploying commands refuse a folder with uncommitted files, so commit it first)',
       '  npx vibase-server status',
       '  npx vibase-server upgrade',
     ]

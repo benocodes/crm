@@ -133,7 +133,7 @@ describe("D8's shapes on the live table (P3)", () => {
       added: [],
       indexed: [],
       unindexed: [],
-      archived: [],
+      dropped: [],
       refused: [],
       statements: 0,
     })
@@ -236,6 +236,7 @@ describe('refusals and archive on built-ins (P4, P5)', () => {
       statements: [],
       refused: [],
     })
+    await fresh()
     await applySchemaFile(d1, {}, one({ t2__c: { kind: 'text', required: true } }))
     expect(planApply({}, await readLiveSchema(d1), one({ t2__c: { kind: 'text' } }))).toMatchObject({
       statements: [],
@@ -288,12 +289,13 @@ describe('refusals and archive on built-ins (P4, P5)', () => {
     expect((await applySchemaFile(d1, {}, one(make(100 - core)))).refused).toEqual([])
     expect(Object.keys(await info('contacts'))).toHaveLength(100)
   })
-  it('a removed field is archived: reported, kept, its data readable', async () => {
+  it('a removed field is refused without a drop, nothing written, its data readable ([[CORE1042]] D2)', async () => {
     await fresh()
     await applySchemaFile(d1, {}, one({ note__c: { kind: 'text' }, keep__c: { kind: 'text' } }))
     await rowOf('contacts', 1, { note__c: 'hello' })
     const r = await applySchemaFile(d1, {}, one({ keep__c: { kind: 'text' } }))
-    expect(r.archived).toEqual([{ object: 'contacts', field: 'note__c' }])
+    expect(rules(r)).toEqual(['removed_without_drop:contacts.note__c'])
+    expect(r.dropped).toEqual([])
     expect(r.statements).toBe(0)
     expect((await all(`select note__c from contacts`))[0]).toEqual({ note__c: 'hello' })
   })
@@ -312,24 +314,32 @@ describe('the boundary and the snapshot (P5, P6)', () => {
       if (idx) expect(/\("[a-z0-9_]+__c"/.test(s) && !s.includes('organization_id'), s).toBe(true)
     }
   })
-  it('the four tables are never created or archived, with extend or without, also over a fully applied database', async () => {
+  it('the four tables are never created or dropped, with extend or without, also over a fully applied database', async () => {
     await fresh()
     for (const extend of [undefined, {}, everywhere()]) {
       const r = await applySchemaFile(d1, { projects__c: PROJECTS }, extend)
       expect(r.created.filter((t) => TABLES.includes(t))).toEqual([])
-      expect(r.archived.filter((a) => TABLES.includes(a.object) && a.field === undefined)).toEqual([])
+      expect(r.dropped.filter((a) => TABLES.includes(a.object) && a.field === undefined)).toEqual([])
+      expect(r.refused.filter((a) => TABLES.includes(a.object) && a.field === undefined)).toEqual([])
     }
-    expect((await applySchemaFile(d1, { projects__c: PROJECTS })).archived.every((a) => a.field !== undefined)).toBe(
-      true,
+    // even when the file lists a built-in under drop.objects' neighbour, only its `__c` columns are ever named
+    const r = await applySchemaFile(
+      d1,
+      { projects__c: PROJECTS },
+      {},
+      { objects: [], fields: { contacts: ['note__c'] } },
     )
+    expect(r.refused.every((x) => x.field !== undefined)).toBe(true)
+    expect(r.dropped.every((x) => x.field?.endsWith('__c') === true)).toBe(true)
   })
-  it('a __c column left on a built-in with no declaration is archived and kept', async () => {
+  it('a __c column left on a built-in with no declaration is refused without a drop and kept', async () => {
     await fresh()
     await applySchemaFile(d1, {}, everywhere())
     const r = await applySchemaFile(d1, {})
-    expect(r.archived).toHaveLength(Object.keys(shapes()!).length * 4)
-    expect(r.archived).toContainEqual({ object: 'tasks', field: 'note__c' })
+    expect(r.refused).toHaveLength(Object.keys(shapes()!).length * 4)
+    expect(rules(r)).toContain('removed_without_drop:tasks.note__c')
     expect(r.statements).toBe(0)
+    expect(r.dropped).toEqual([])
   })
   it('the snapshot covers the four tables beside the __c tables', async () => {
     await fresh()

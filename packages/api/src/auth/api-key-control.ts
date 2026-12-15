@@ -9,6 +9,7 @@ import {
 } from '@vibase/storage'
 import type { ApiKeyStorePort } from '../admin/api-key-port.js'
 import { ScopeSet } from '../scopes.js'
+import { DEPLOY_AGENT_SCOPES, DEPLOY_RESERVED } from './deploy-agent.js'
 import type { InternalEnv } from '../storage/internal.js'
 import { hashApiKey, LAST_USED_THROTTLE_MS } from './api-keys.js'
 import type { Principal } from './types.js'
@@ -50,6 +51,8 @@ interface AgentRow {
   disabled: boolean
   /** [[CORE573]] D14: `delegated_by` is set; a delegated agent is never reachable by key. */
   delegated: boolean
+  /** [[AGT1043]] D3: `'deploy'` for the reserved deploy agent: its authority is the code constant, whatever `scopes` stores. */
+  reserved: boolean
 }
 
 /** One read-only internal unit: the agent a control key names, by id (keys in control have no foreign key to the CRM's agents, [[CORE259]] D8). */
@@ -61,7 +64,7 @@ export function apiKeyAgentOperation(agentId: string): PreparedOperation<AgentRo
       [AGENT]: readMaybe(
         qc.db
           .selectFrom('agents')
-          .select(['agents.scopes', 'agents.disabled_at', 'agents.delegated_by'])
+          .select(['agents.scopes', 'agents.disabled_at', 'agents.delegated_by', 'agents.reserved'])
           .where('agents.id', '=', agentId),
       ),
     }),
@@ -72,6 +75,7 @@ export function apiKeyAgentOperation(agentId: string): PreparedOperation<AgentRo
             scopes: codecs.stringArray.read(row.scopes),
             disabled: codecs.timestamp.readNullable(row.disabled_at) !== null,
             delegated: row.delegated_by != null,
+            reserved: row.reserved === DEPLOY_RESERVED,
           }
         : null
       return unit({ steps: [], events: [], decode: () => agent })
@@ -118,9 +122,12 @@ export function createApiKeyAuthenticator(opts: {
     if (state.lastUsedAt === null || Date.parse(state.lastUsedAt) < cutoff)
       await port!.stampUsed({ id: m.id, now: now.toISOString() })
     return {
-      actor: { id: m.agentId, kind: 'agent' },
+      actor: agent.reserved
+        ? { id: m.agentId, kind: 'agent', reserved: DEPLOY_RESERVED }
+        : { id: m.agentId, kind: 'agent' },
       organizationId: storage.organizationId,
-      scopes: ScopeSet.parse(agent.scopes),
+      // [[AGT1043]] D3: the deploy agent holds exactly the constant; no other agent's list can hold `agents:*` (`isAgentGrantable`).
+      scopes: ScopeSet.parse(agent.reserved ? DEPLOY_AGENT_SCOPES : agent.scopes),
     }
   }
 

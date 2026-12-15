@@ -32,7 +32,7 @@ export const EXIT_REFUSED = 2
 export const EXIT_FAILED = 3
 
 const USAGE =
-  'usage: vibase-server setup [--api-host <host> | --workers-dev] [--auth better-auth|clerk|none] [--owner-email <e>] [--secrets-file <path>] [--dry-run] [--yes] [--adopt-drift | --discard-drift] [flags]'
+  'usage: vibase-server setup [--api-host <host> | --workers-dev] [--auth better-auth|clerk|none] [--owner-email <e>] [--secrets-file <path>] [--dry-run] [--yes] [--adopt-drift | --discard-drift] [--allow-dirty] [flags]'
 export const row = (r: StepResult) => `${r.status.padEnd(7)} ${r.step.padEnd(17)} ${r.detail}`
 
 /** A step's failure that is a refusal (an unresolvable wrangler) before anything was written is a refusal, not a failed step. */
@@ -208,6 +208,7 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
         fetch: deps.fetch,
         adopt: parsed.adoptDrift,
         discard: parsed.discardDrift,
+        build: Boolean(deps.env.WORKERS_CI),
         live: liveSettings,
       })
       ctx.overrides = drift.overrides

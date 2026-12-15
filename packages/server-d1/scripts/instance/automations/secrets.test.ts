@@ -32,7 +32,13 @@ function expectContained(w: AutomationWorld, printed: string[]) {
     ...w.calls.filter((c) => !(c.args[0] === 'secret' && c.args[1] === 'put')).map((c) => c.input ?? ''),
     JSON.stringify(w.builds),
   ].join('\n')
+  // [[AGT1045]]: the run's minted key is one of them, except in the one place it belongs: the `vibase` child's `VIBASE_API_KEY`.
   for (const secret of w.fake.issued) expect(exposed).not.toContain(secret)
+  const withoutOwnEnv = exposed
+    .split(JSON.stringify(w.calls.filter((c) => c.tool === 'vibase').map((c) => c.env.VIBASE_API_KEY)))
+    .join('')
+  for (const m of w.fake.minted)
+    expect(withoutOwnEnv.replaceAll(`"VIBASE_API_KEY":"${m.key}"`, '')).not.toContain(m.key)
 }
 const printed = (w: AutomationWorld) => [...w.world.out, ...w.world.err]
 
@@ -92,8 +98,7 @@ describe('secrets stay out', () => {
 
 /** Runs everything the engine can ask of `vibase`, and answers each call with what the fake said. */
 async function everyCall(): Promise<{ args: string[]; stdout: string }[]> {
-  const w = makeAutomations([lead()], { processEnv: { VIBASE_PROFILE: 'mine' } })
-  w.fake.profiles.mine = 'https://api.demo.invalid'
+  const w = makeAutomations([lead()])
   const seen: { args: string[]; stdout: string }[] = []
   const run = w.deps.runVibase
   w.deps.runVibase = (args, opts) => {

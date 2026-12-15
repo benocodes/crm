@@ -106,10 +106,10 @@ describe('the table and apply (D13)', () => {
     expect(planApply({ [PROJECTS_KEY]: PROJECTS }, await readLiveSchema(d1)).statements).toEqual([])
   })
 
-  it('the bag is never compared as a declared field: it is not archived, not refused, on a table that has it', async () => {
+  it('the bag is never compared as a declared field: it is not removed, not refused, on a table that has it', async () => {
     await applySchemaFile(d1, { [PROJECTS_KEY]: PROJECTS })
     const plan = planApply({ [PROJECTS_KEY]: PROJECTS }, await readLiveSchema(d1))
-    expect(plan.archived).toEqual([])
+    expect(plan.dropped).toEqual([])
     expect(plan.refused).toEqual([])
   })
 })

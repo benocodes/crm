@@ -94,6 +94,36 @@ function transactionalEmailOf(
   return { from }
 }
 
+/**
+ * [[OPS1044]] D3 (1044.25): a Deploy-button clone's own `vibase.json`, read in memory (a clone is never written to): no key at all, or only `transactional_email` (a Better Auth sender). A key of init's file is refused naming
+ * `setup`; any other key is refused naming the key. A button clone is always Better Auth, so the sender is judged by the Worker's own address rule.
+ */
+export function parseCloneSettings(text: string, path: string): { transactional_email?: TransactionalEmail } {
+  const fail = (message: string): never => {
+    throw new InstanceRefusal(`${path}: ${message}`)
+  }
+  let json: unknown
+  try {
+    json = JSON.parse(text)
+  } catch {
+    return fail('not valid JSON')
+  }
+  if (!isObject(json)) return fail('must be a JSON object')
+  const keys = Object.keys(json)
+  const init = keys.find((k) => INIT_KEYS.includes(k) && k !== 'transactional_email')
+  if (init !== undefined)
+    return fail(
+      `"${init}" is a key of the file vibase-server init writes: this folder is not a Deploy-button clone. Run vibase-server setup in it to install the instance, then deploy`,
+    )
+  const other = keys.find((k) => k !== 'transactional_email')
+  if (other !== undefined)
+    return fail(
+      `unknown key "${other}": a Deploy-button clone's vibase.json holds only transactional_email (every other setting comes from wrangler.jsonc and the account)`,
+    )
+  const transactional_email = transactionalEmailOf(json.transactional_email, 'better-auth', fail)
+  return transactional_email ? { transactional_email } : {}
+}
+
 function parseInit(json: Record<string, unknown>, path: string): InitSettings {
   const fail = (message: string): never => {
     throw new InstanceRefusal(`${path}: ${message}`)

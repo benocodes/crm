@@ -13,7 +13,7 @@ describe('vibase.schema.schema.json', () => {
     expect(s.properties.version).toEqual({ type: 'number', const: 1 })
     expect(s.additionalProperties).toBe(false)
     expect(s.required).toEqual(expect.arrayContaining(['version', 'define']))
-    expect(Object.keys(s.properties).sort()).toEqual(['$schema', 'define', 'extend', 'version'])
+    expect(Object.keys(s.properties).sort()).toEqual(['$schema', 'define', 'drop', 'extend', 'version'])
   })
   it('validates the docs sample for real and limits extend to the four built-ins', () => {
     const sample = {
@@ -31,5 +31,16 @@ describe('vibase.schema.schema.json', () => {
     expect(s.required).not.toContain('extend')
     expect(s.properties.extend.propertyNames.enum).toEqual(['contacts', 'companies', 'deals', 'tasks'])
     expect(s.properties.extend.propertyNames.type).toBe('string')
+  })
+  it('carries the drop section ([[CORE1042]] D1): optional, closed, objects and fields', () => {
+    const s = schemaFileJsonSchema() as any
+    expect(s.required).not.toContain('drop')
+    expect(s.properties.drop.additionalProperties).toBe(false)
+    expect(Object.keys(s.properties.drop.properties).sort()).toEqual(['fields', 'objects'])
+    expect(s.properties.drop.properties.objects).toMatchObject({ type: 'array', items: { type: 'string' } })
+    const ok = { version: 1, define: {}, drop: { objects: ['old__c'], fields: { contacts: ['tier__c'] } } }
+    expect(schemaFileSchema.safeParse(ok).success).toBe(true)
+    expect(schemaFileSchema.safeParse({ ...ok, drop: { objects: 'old__c' } }).success).toBe(false)
+    expect(schemaFileSchema.safeParse({ ...ok, drop: { other: [] } }).success).toBe(false)
   })
 })

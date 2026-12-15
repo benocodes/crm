@@ -1,4 +1,4 @@
-// The two pure parts of `prepare-release.mjs` ([[OPS693]] D8, [[DX991]] D13): the release version the four fixed-group packages share, and the publish lines (the SDK first, then the automation helper that depends on it, then the server, then the CLI).
+// The two pure parts of `prepare-release.mjs` ([[OPS693]] D8, [[DX991]] D13): the release version the four fixed-group packages share, and the publish lines (the SDK first, then the automation helper that depends on it, then the CLI, then the server, which depends on the CLI).
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -23,13 +23,13 @@ export function releaseVersion(root = '.') {
 }
 const name = (f) => f.name
 
-/** The `npm publish` lines in the order a person runs them: the SDK has no dependency on the others, the automation helper depends on the SDK, then the server, then the CLI. */
+/** The `npm publish` lines in the order a person runs them: the SDK has no dependency on the others, the automation helper depends on the SDK, then the CLI, then the server, which depends on the CLI ([[AGT1045]] D8). */
 export function publishLines(version) {
   return [
     `npm publish vibase-sdk-${version}.tgz --access public`,
     `npm publish vibase-automation-${version}.tgz --access public`,
-    `npm publish vibase-server-d1-${version}.tgz --access public`,
     `npm publish vibase-cli-${version}.tgz --access public`,
+    `npm publish vibase-server-d1-${version}.tgz --access public`,
   ]
 }
 

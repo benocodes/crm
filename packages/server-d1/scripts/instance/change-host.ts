@@ -27,7 +27,7 @@ import { InstanceRefusal, isRefusal, type InstanceDeps, type InstanceSettings } 
 import { deployArgs, EXIT_DONE, EXIT_FAILED, EXIT_REFUSED, VERIFY_BOUND_MS, verify } from './upgrade.js'
 
 const USAGE =
-  'usage: vibase-server change-host --api-host <host> [--dry-run] [--yes] [--adopt-drift | --discard-drift] [--secrets-file <path>]'
+  'usage: vibase-server change-host --api-host <host> [--dry-run] [--yes] [--adopt-drift | --discard-drift] [--allow-dirty] [--secrets-file <path>]'
 
 interface Args {
   env: string
@@ -258,6 +258,7 @@ export async function runChangeHost(argv: string[], deps: InstanceDeps): Promise
       fetch: deps.fetch,
       adopt: flags.adopt,
       discard: flags.discard,
+      build: Boolean(deps.env.WORKERS_CI),
     })
     for (const l of drift.lines) say(l)
     if (args.dryRun) {

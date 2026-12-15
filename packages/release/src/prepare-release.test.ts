@@ -1,6 +1,6 @@
 // [[OPS693]] D8: `scripts/prepare-release.mjs` checks the SDK's version beside the other two and prints four publish lines, the SDK first, then the automation helper. The script's checks that need git and
 // GitHub are not run here; its version rule and its printed lines are the two functions of `scripts/prepare-release-lib.mjs` it calls.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -54,13 +54,17 @@ describe('prepare-release.mjs (D8)', () => {
     expect(r.status).toBe(1)
     expect(r.stderr).toMatch(/@vibase\/sdk 0\.3\.0/)
   })
-  it('prints four publish lines: the SDK first, then the automation helper, then the server, then the CLI', async () => {
+  it('prints four publish lines: the SDK first, then the automation helper, then the CLI, then the server (AGT1045 D8: the server depends on the CLI)', async () => {
     const { publishLines } = await lib()
     expect(publishLines('0.4.0')).toEqual([
       'npm publish vibase-sdk-0.4.0.tgz --access public',
       'npm publish vibase-automation-0.4.0.tgz --access public',
-      'npm publish vibase-server-d1-0.4.0.tgz --access public',
       'npm publish vibase-cli-0.4.0.tgz --access public',
+      'npm publish vibase-server-d1-0.4.0.tgz --access public',
     ])
+  })
+  it('publish-release publishes in the order of those lines, naming each package once', () => {
+    const src = readFileSync(join(SCRIPTS, 'publish-release.mjs'), 'utf8')
+    expect(src).toMatch(/const NAMES = \['sdk', 'automation', 'cli', 'server-d1'\]/)
   })
 })

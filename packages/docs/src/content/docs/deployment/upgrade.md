@@ -11,6 +11,8 @@ npm install @vibase/server-d1@<version> --save-exact
 
 Use your package manager's equivalent (`pnpm add`, `yarn add`) if the folder uses one. Versions are listed on the repository's Releases page. Commit the changed `package.json` and lockfile: the pin is how every machine gets the same version. A command run from another copy than the folder's is refused, and names `npx vibase-server <command>`, which runs the folder's.
 
+`vibase-server deploy` is the command that makes the instance match the folder: it upgrades when the pin moved, applies a changed schema file, deploys the Worker when something server-side differs and reconciles the automations; a Deploy-button repository runs it on every push. `upgrade` and `redeploy` remain below.
+
 ## Check status
 
 ```bash
@@ -40,6 +42,40 @@ Every instance has two Worker secrets, `CREDENTIALS_KEY` and `OAUTH_STATE_SECRET
 
 Back up the secrets file after `CREDENTIALS_KEY` is generated: losing it makes stored credentials unreadable. The command refuses, before it changes anything, if it cannot list the Worker's secrets or cannot write a file it has to add a key to. If the put itself fails, run the command again: it puts the value already in the file. In a folder you [attached](/deployment/attach/), the secrets file holds no instance keys; if the Worker lacks one, the command generates it into that file.
 
+## Deploy
+
+```bash
+npx vibase-server deploy --dry-run
+npx vibase-server deploy
+```
+
+`deploy` runs the steps of `upgrade`, with one difference that matters when nothing moved: an instance already at this version still has its schema file applied and its Worker deployed when the file's digest differs from the live one, or when the Worker's settings differ from what the folder would deploy (apart from a setting changed in the dashboard, which is reported as [drift](/deployment/deploy-button/#your-own-worker-settings)). With nothing changed it says `plan: nothing to do, the instance is at <version>`. In an instance folder it needs a full `vibase.json` and a live Worker (a folder `init` wrote and `setup` has not run is refused, naming `setup`).
+
+## Uncommitted folders
+
+`deploy`, `upgrade`, `redeploy`, `setup`, `change-host`, `button-install` and `automations deploy` and `remove` refuse to run in a folder inside a git work tree with uncommitted changes, before they read anything remote. Files that are not yet tracked count; files git ignores do not; a change outside the folder does not. They list up to ten paths and say `commit and push, or deploy this exact state with --allow-dirty`. A commit that is not pushed is fine: no remote is read. Not checked: a folder outside git, a machine with no `git`, any `--dry-run`, and a Workers Build. After `init`, commit the folder before `setup`; `init`'s closing lines say so.
+
+```bash
+git add -A && git commit -m "deploy this"
+npx vibase-server deploy
+```
+
+To deploy the uncommitted state as it is, say so:
+
+```bash
+npx vibase-server deploy --allow-dirty
+```
+
+## What the CLI is for
+
+A push deploys, so you do not need the CLI for upgrades, schema changes or automations. It is for what git does not hold or cannot do:
+
+- **Secrets:** set them with `wrangler secret put`, in the dashboard, or in the secrets file; none belongs in the repository.
+- **A look before you commit:** `--dry-run` prints the plan and changes nothing.
+- **Installs without the button:** `init` and `setup` ([Deploy Vibase](/deployment/self-hosting/)).
+- **Recovery and diagnosis:** `status`, `owner-reset`, `redeploy` (the rollback and `--schema`), `change-host`.
+- **Deploying where no build runs:** from a machine, with `--allow-dirty` only when you mean to deploy that exact state.
+
 ## Redeploy
 
 Redeploy puts the installed package's build on the instance, whatever is live: a new build of the same version, the same build again, or an older package over a newer instance (the rollback). It refuses no version or schema.
@@ -53,7 +89,7 @@ It runs the same steps as upgrade (the migrations the instance lacks, control da
 
 ## Automations
 
-An [automation](/guides/write-an-automation/) is a file in the folder's `automations/` folder; its name is the file's base name. `upgrade` and `redeploy` deploy them, so a change to an automation ships like any other change to the instance, and `npx vibase-server automations deploy` is only for deploying one by itself.
+An [automation](/guides/write-an-automation/) is a file in the folder's `automations/` folder; its name is the file's base name. `upgrade` and `redeploy` deploy them, so a change to an automation ships like any other change to the instance, and `npx vibase-server automations deploy` is only for deploying one by itself. None of them needs a `vibase login`.
 
 ```bash
 npx vibase-server redeploy --dry-run
@@ -63,13 +99,14 @@ npx vibase-server upgrade --prune
 - **Where it sits.** The automations come last: after the migrations, the schema file, the server deploy, the instance keys, verify and the smoke. The plan prints their section after the server's, under `--dry-run` too, and the run asks one question for all of it.
 - **What an unchanged automation costs.** Each automation prints its block of lines, or just `<name>: no change` when nothing about it differs: its Worker already runs this build, its agent holds the declared scopes, and its key, subscription and secrets are in place. A Worker is uploaded only when it is missing or its build changed; the Worker carries the digest of the build it was uploaded from (the plain var `VIBASE_AUTOMATION_DIGEST`). A run in which every automation is `no change` and nothing is pruned asks no question and writes nothing.
 - **`upgrade` on an instance that is already current** says `plan: nothing to do, the instance is at <version>` only when no instance key is due and every automation is `no change`. When an automation changes it prints `plan: the instance is at <version>; only automations change` and runs just that part: no migration, no server deploy, no verify, no smoke.
-- **The `vibase` login.** Once the folder has an automation file (or you pass `--prune`) the command needs a `vibase login` in the folder, held by someone who may manage agents and webhook subscriptions (an owner's login does). With no automation file and no `--prune` the command never looks for `vibase`, and an upgrade needs no login at all. A missing login, a login for another instance, a file that cannot be read or declares nothing it can run, and an event type the instance does not publish are all refused before anything changes (exit 2), and the message names the file or the login.
+- **No login, and the deploy agent.** Deploying automations needs no `vibase login`. Once the folder has an automation file (or you pass `--prune`) the run uses the instance's **deploy agent**, `vibase-deploy`: a reserved agent, made the first time it is needed, that may manage only automation agents, their keys and their subscriptions (it holds `agents:read`, `agents:write`, `webhooks:read` and `webhooks:write`, fixed in the server; nobody can edit, rename, sign in as or switch it off, and no other agent can hold those scopes). Each run mints a key for it straight into the control database, valid for 30 minutes, gives it only to the package's own `vibase` (`@vibase/cli`, installed with the server package; never one on your `PATH`, and no profile of yours is used) and revokes it when the run ends, whether it succeeded or not; a run that is killed leaves a key that expires by itself. The key's audit row records the commit (`cli <short commit>`, or `cli` outside a git repository). Keys of the deploy agent revoked or expired more than 90 days ago are deleted by the next run. Who may deploy is who holds your Cloudflare account and repository, as it already is: the key grants nothing they could not do by writing the databases. With no automation file and no `--prune` the run never mints a key and an upgrade touches nothing of it. A file that cannot be read or declares nothing it can run, and an event type the instance does not publish, are refused before anything changes (exit 2), and the message names the file.
+- **A dry run mints a key too.** `--dry-run` reads the automations' state through the API, so it mints a key, reads and revokes it, and says so (`dry run: a deploy key was minted to read the automations and is revoked at the end of this run`): the one write a dry run makes (and, the first time, the creation of the deploy agent itself).
 - **Remove one.** The agent of an automation carries its name in the `automation_name` field. An agent that carries a name for which there is no file is an *orphan*: every plan lists orphans, and only `--prune` (not `--yes`) removes them. Removing an automation deletes its subscription, revokes its keys, deletes its Workflow and Worker and disables its agent, which is kept with its history and loses the name. So to turn an automation off, delete its file and run `upgrade --prune` (or `redeploy --prune`); the prune happens after every create and update of the run. `--prune` cannot be combined with an automation name on `automations deploy`.
 - **Rename is remove plus add.** Rename the file and the run creates a new agent for the new name, and lists the old one as an orphan until you prune it.
 - **Adopt an agent by hand.** An agent whose `automation_name` is null is not an automation, even if its name matches a file. To make an existing agent the automation `lead-followup`, set the field: `vibase agents update <id> --data '{"automation_name":"lead-followup"}'`. Setting it to `null` releases the agent. A name is held by one agent at a time (`409 automation_name_exists` otherwise).
 - **One at a time.** `npx vibase-server automations deploy [<name>...]` and `automations remove <name>` work on a single automation without touching the server.
 - **If it fails.** A failure of an automation step is exit 3 and names it: `automations: <name>: <step> failed`. The server is already deployed, so run `upgrade` again (add `--prune` if you used it): it finds the server current and picks the automations up where they stopped, because everything is found by the automation's name.
-- **The first run after the column exists.** The `automation_name` field arrives with the same release. A run that deploys it onto an instance from before treats every file as a first deploy, with nothing to prune, and checks the event types against the package's own catalog rather than the old server's.
+- **The first run after the deploy agent exists.** The deploy agent arrives with a migration of the same release. A run that applies it plans the automations before the migrations without reading them (`the automations are planned after the migrations`: every file is shown as a first deploy, nothing is pruned, and the event types are checked against the package's own catalog rather than the old server's); after the server half it reads the automations, prints their plan after the server's lines, and goes on without asking again. `automations deploy` and `automations remove` deploy no server, so on an instance that does not have the deploy agent yet they are refused (exit 2) and name `vibase-server upgrade`.
 
 A Worker's name is `vb-auto-<automation name>-<env>`, and a Cloudflare account holds one Worker per name. On one account, the automation `a-b` in the instance with env `c` and the automation `a` in the instance with env `b-c` would both be `vb-auto-a-b-c`: they collide. Keep environment names free of dashes, or keep automation names distinct across the instances that share one Cloudflare account.
 

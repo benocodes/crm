@@ -224,6 +224,8 @@ export const CATALOG: Catalog = {
         delegated_by: 'A delegated agent: the user who consented and whose role bounds its scopes; null otherwise.',
         automation_name:
           'The automation the agent belongs to: the base name of the automation file whose deploy made it; null for every other agent. Unique among the agents that have one.',
+        reserved:
+          "Set (to 'deploy') on the one agent Vibase itself owns, the deploy agent of an instance: it cannot be updated, and its scopes are fixed in code; null for every agent an owner made. Read-only.",
       },
     },
     threads: {

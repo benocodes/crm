@@ -23,6 +23,12 @@ export interface GateOptions {
   sweepCounts?: boolean
   /** [[OPS927]] D7: `status` reports an edited `wrangler.jsonc`; every other command refuses it (before any network call). */
   committed?: 'report'
+  /**
+   * [[OPS1044]] D2: the instance of a button clone, built in memory from its `wrangler.jsonc` and the account. No `vibase.json`, secrets file or committed config of the folder is read or judged, and nothing will be written to it.
+   */
+  instance?: { folder: InstanceFolder; settings: InstanceSettings; secrets: Secrets; overrides: Overrides }
+  /** [[OPS1044]] D4: a build reads the Cloudflare credentials from the environment alone, whatever the folder. */
+  envCredentials?: boolean
 }
 export interface GateOutcome {
   manifest: ReleaseManifest
@@ -170,13 +176,17 @@ export async function runGate(o: GateOptions, deps: InstanceDeps): Promise<GateO
   if (manifest === null) throw new InstanceRefusal(noReleaseJson(deps.packageDir))
 
   // (b) settings and secrets.
-  const folder = findInstanceFolder(deps)
+  const folder = o.instance?.folder ?? findInstanceFolder(deps)
   const settingsPath = folder.settingsPath
-  const settings = loadSettings(settingsPath)
-  const secretsPath = secretsPathFor(folder, settings.env, o.secretsPath, deps)
-  const secrets = loadSecrets(secretsPath, deps.env)
-  // [[OPS927]] D5, D7: the folder's overrides and the committed file's edit check, before any network call or child process.
-  const folderConfig = loadFolderConfig(folder.dir, deps.packageDir, settings, o.committed !== 'report')
+  const settings = o.instance?.settings ?? loadSettings(settingsPath)
+  const inMemory = o.instance !== undefined
+  const secretsPath =
+    inMemory || o.envCredentials === true ? '' : secretsPathFor(folder, settings.env, o.secretsPath, deps)
+  const secrets = o.instance?.secrets ?? loadSecrets(secretsPath, deps.env)
+  // [[OPS927]] D5, D7: the folder's overrides and the committed file's edit check, before any network call or child process. A clone's `wrangler.jsonc` is the button's manifest, not a generated file: it is not judged ([[OPS1044]] D2).
+  const folderConfig: FolderConfig = inMemory
+    ? { overrides: o.instance!.overrides, fresh: null, state: { state: 'missing' } }
+    : loadFolderConfig(folder.dir, deps.packageDir, settings, o.committed !== 'report')
 
   // (c) the live instance answers.
   const live = await readHealth(`https://${settings.api_host}/health`, deps)

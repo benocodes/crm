@@ -30,7 +30,8 @@
             "auth_subject": null,
             "auth_client_id": null,
             "delegated_by": null,
-            "automation_name": null
+            "automation_name": null,
+            "reserved": null
           },
           "events": [
             {
@@ -44,6 +45,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Bot",
                 "scopes": ["tasks:read", "tasks:write"],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:00:00.000Z",
@@ -76,7 +78,8 @@
             "auth_subject": null,
             "auth_client_id": null,
             "delegated_by": null,
-            "automation_name": null
+            "automation_name": null,
+            "reserved": null
           },
           "events": []
         },
@@ -111,7 +114,8 @@
                 "auth_subject": null,
                 "auth_client_id": null,
                 "delegated_by": null,
-                "automation_name": null
+                "automation_name": null,
+                "reserved": null
               },
               {
                 "id": "0190b2c4-0000-7000-8000-000001000001",
@@ -125,7 +129,8 @@
                 "auth_subject": null,
                 "auth_client_id": null,
                 "delegated_by": null,
-                "automation_name": null
+                "automation_name": null,
+                "reserved": null
               }
             ],
             "next_cursor": null
@@ -154,6 +159,7 @@
             "auth_client_id": null,
             "delegated_by": null,
             "automation_name": null,
+            "reserved": null,
             "sign_in_notice": null
           },
           "events": [
@@ -167,6 +173,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Bot",
                 "scopes": ["tasks:read", "tasks:write"],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:00:00.000Z",
@@ -181,6 +188,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Renamed",
                 "scopes": ["tasks:read", "tasks:write"],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:03:00.000Z",
@@ -216,6 +224,7 @@
             "auth_client_id": null,
             "delegated_by": null,
             "automation_name": null,
+            "reserved": null,
             "sign_in_notice": null
           },
           "events": [
@@ -229,6 +238,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Renamed",
                 "scopes": ["tasks:read", "tasks:write"],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:03:00.000Z",
@@ -243,6 +253,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Renamed",
                 "scopes": ["contacts:read", "tasks:read"],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:04:00.000Z",
@@ -278,6 +289,7 @@
             "auth_client_id": null,
             "delegated_by": null,
             "automation_name": null,
+            "reserved": null,
             "sign_in_notice": null
           },
           "events": [
@@ -291,6 +303,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Renamed",
                 "scopes": ["contacts:read", "tasks:read"],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:04:00.000Z",
@@ -305,6 +318,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Renamed",
                 "scopes": ["contacts:read", "tasks:read"],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:05:00.000Z",
@@ -340,6 +354,7 @@
             "auth_client_id": null,
             "delegated_by": null,
             "automation_name": null,
+            "reserved": null,
             "sign_in_notice": null
           },
           "events": [
@@ -353,6 +368,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Renamed",
                 "scopes": ["contacts:read", "tasks:read"],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:05:00.000Z",
@@ -367,6 +383,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Renamed",
                 "scopes": ["contacts:read", "tasks:read"],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:06:00.000Z",
@@ -402,6 +419,7 @@
             "auth_client_id": null,
             "delegated_by": null,
             "automation_name": null,
+            "reserved": null,
             "sign_in_notice": null
           },
           "events": [
@@ -415,6 +433,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Renamed",
                 "scopes": ["contacts:read", "tasks:read"],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:06:00.000Z",
@@ -429,6 +448,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Renamed",
                 "scopes": ["contacts:read", "tasks:read"],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:07:00.000Z",
@@ -462,6 +482,7 @@
             "auth_client_id": null,
             "delegated_by": null,
             "automation_name": null,
+            "reserved": null,
             "sign_in_notice": null
           },
           "events": []
@@ -487,7 +508,8 @@
             "auth_subject": null,
             "auth_client_id": null,
             "delegated_by": null,
-            "automation_name": null
+            "automation_name": null,
+            "reserved": null
           },
           "events": [
             {
@@ -501,6 +523,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000009",
                 "name": "Bare",
                 "scopes": [],
+                "reserved": null,
                 "created_at": "2026-10-22T09:09:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:09:00.000Z",
@@ -541,7 +564,8 @@
             "auth_subject": null,
             "auth_client_id": null,
             "delegated_by": null,
-            "automation_name": null
+            "automation_name": null,
+            "reserved": null
           },
           "events": [
             {
@@ -555,6 +579,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Bot",
                 "scopes": [],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:00:00.000Z",
@@ -733,7 +758,8 @@
             "auth_subject": null,
             "auth_client_id": null,
             "delegated_by": null,
-            "automation_name": null
+            "automation_name": null,
+            "reserved": null
           },
           "events": [
             {
@@ -747,6 +773,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Bot",
                 "scopes": ["tasks:read", "tasks:write"],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:00:00.000Z",
@@ -782,6 +809,7 @@
             "auth_client_id": null,
             "delegated_by": null,
             "automation_name": null,
+            "reserved": null,
             "sign_in_notice": null
           },
           "events": [
@@ -795,6 +823,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Bot",
                 "scopes": ["tasks:read", "tasks:write"],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:00:00.000Z",
@@ -809,6 +838,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Bot",
                 "scopes": ["contacts:read", "tasks:read", "tasks:write"],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:01:00.000Z",
@@ -844,6 +874,7 @@
             "auth_client_id": null,
             "delegated_by": null,
             "automation_name": null,
+            "reserved": null,
             "sign_in_notice": null
           },
           "events": [
@@ -857,6 +888,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Bot",
                 "scopes": ["contacts:read", "tasks:read", "tasks:write"],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:01:00.000Z",
@@ -871,6 +903,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Bot",
                 "scopes": ["contacts:read", "tasks:read"],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:02:00.000Z",
@@ -907,6 +940,7 @@
             "auth_client_id": null,
             "delegated_by": null,
             "automation_name": null,
+            "reserved": null,
             "sign_in_notice": null
           },
           "events": [
@@ -920,6 +954,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Bot",
                 "scopes": ["contacts:read", "tasks:read"],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:02:00.000Z",
@@ -934,6 +969,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Bot",
                 "scopes": ["messages:request_approval", "tasks:read"],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:03:00.000Z",
@@ -969,6 +1005,7 @@
             "auth_client_id": null,
             "delegated_by": null,
             "automation_name": null,
+            "reserved": null,
             "sign_in_notice": null
           },
           "events": []
@@ -995,6 +1032,7 @@
             "auth_client_id": null,
             "delegated_by": null,
             "automation_name": null,
+            "reserved": null,
             "sign_in_notice": null
           },
           "events": []
@@ -1022,6 +1060,7 @@
             "auth_client_id": null,
             "delegated_by": null,
             "automation_name": null,
+            "reserved": null,
             "sign_in_notice": null
           },
           "events": [
@@ -1035,6 +1074,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Bot",
                 "scopes": ["messages:request_approval", "tasks:read"],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:03:00.000Z",
@@ -1049,6 +1089,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Renamed",
                 "scopes": ["messages:request_approval", "tasks:read"],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:06:00.000Z",
@@ -1151,7 +1192,8 @@
             "auth_subject": null,
             "auth_client_id": null,
             "delegated_by": null,
-            "automation_name": null
+            "automation_name": null,
+            "reserved": null
           },
           "events": []
         }
@@ -1183,7 +1225,8 @@
             "auth_subject": null,
             "auth_client_id": null,
             "delegated_by": null,
-            "automation_name": null
+            "automation_name": null,
+            "reserved": null
           },
           "events": [
             {
@@ -1197,6 +1240,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Bot",
                 "scopes": ["tasks:read"],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:00:00.000Z",
@@ -1395,6 +1439,7 @@
             "auth_client_id": null,
             "delegated_by": null,
             "automation_name": null,
+            "reserved": null,
             "sign_in_notice": null
           },
           "events": [
@@ -1408,6 +1453,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Bot",
                 "scopes": ["tasks:read"],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:00:00.000Z",
@@ -1422,6 +1468,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Bot",
                 "scopes": ["tasks:read"],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:08:00.000Z",
@@ -1532,7 +1579,8 @@
             "auth_subject": null,
             "auth_client_id": null,
             "delegated_by": null,
-            "automation_name": null
+            "automation_name": null,
+            "reserved": null
           },
           "events": [
             {
@@ -1546,6 +1594,7 @@
                 "id": "0190b2c4-0000-7000-8000-000001000001",
                 "name": "Bot",
                 "scopes": [],
+                "reserved": null,
                 "created_at": "2026-10-22T09:00:00.000Z",
                 "created_by": "0190b2c4-0000-7000-8000-00000000b001",
                 "updated_at": "2026-10-22T09:00:00.000Z",

@@ -30,7 +30,7 @@ The CLI's first-party device login lets a person perform administration as thems
 
 A **principal** is an actor Vibase can attribute work to: a user, an agent, or the system. CRM operations record the caller's identity, so an agent's work remains distinguishable from a person's work.
 
-Use a separate identity for each automation you want to grant, audit, or disable independently. An agent that is an [automation](/guides/write-an-automation/) carries its name in its `automation_name` field (null for any other agent); the deploy finds the automation's agent by it.
+Use a separate identity for each automation you want to grant, audit, or disable independently. An agent that is an [automation](/guides/write-an-automation/) carries its name in its `automation_name` field (null for any other agent); the deploy finds the automation's agent by it. The instance also has one **reserved deploy agent**, `vibase-deploy`, made by the first deploy that needs it: it manages only automation agents, their keys and their subscriptions, its four scopes are fixed in the server, nobody can edit or sign in as it, and every deploy run mints it a key that lives 30 minutes and is revoked when the run ends ([upgrade, redeploy and roll back](/deployment/upgrade/#automations)).
 
 ## Grant and revoke authority
 

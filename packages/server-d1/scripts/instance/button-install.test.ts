@@ -5,7 +5,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { openWorkerPair, type WorkerPair } from '../../src/test/kit.js'
 import { bootstrapD1 } from '../../src/bootstrap-d1.js'
 import { openControlDb } from '@vibase/storage-d1'
-import { type ButtonArgs, planLines, preflight, runButtonInstall, parseButtonArgs } from './button-install.js'
+import { type ButtonArgs, planLines, preflight, parseButtonArgs } from './button-install.js'
+import { runButtonInstall } from './deploy.js'
 import {
   BUCKET,
   CONTROL_NAME,
@@ -125,6 +126,30 @@ const ROWS: Row[] = [
     needle: 'HTTP 403',
   },
   {
+    name: 'a Worker read refused with 401',
+    world: () => ({ sim: { apiStatus: [{ match: '/settings', status: 401 }] } }),
+    needle: /cannot check[\s\S]*HTTP 401[\s\S]*Workers Scripts/,
+  },
+  {
+    name: 'a Worker read refused with 403',
+    world: () => ({ sim: { apiStatus: [{ match: '/settings', status: 403 }] } }),
+    needle: /cannot check[\s\S]*HTTP 403[\s\S]*Workers Scripts/,
+  },
+  {
+    name: 'a database read that fails',
+    world: () => ({
+      intercept: (args) =>
+        args[0] === 'd1' && args[1] === 'execute'
+          ? { status: 1, stdout: '', stderr: 'Authentication error [code: 10000] (HTTP 403)' }
+          : undefined,
+    }),
+    needle: /cannot check[\s\S]*DB: memberships[\s\S]*HTTP 401 or 403/,
+  },
+]
+
+/** [[OPS1047]] (1044.24): what the install-only guard used to refuse is no refusal of the alias: it is deploy's installed path. */
+const RETIRED: Row[] = [
+  {
     name: 'a custom object in the schema file',
     clone: { schema: DECLARED },
     needle: /not supported yet[\s\S]*empty or delete vibase\.schema\.json[\s\S]*push again/,
@@ -175,26 +200,6 @@ const ROWS: Row[] = [
     }),
     needle: 'PUBLIC_BASE_URL',
   },
-  {
-    name: 'a Worker read refused with 401',
-    world: () => ({ sim: { apiStatus: [{ match: '/settings', status: 401 }] } }),
-    needle: /cannot check[\s\S]*HTTP 401[\s\S]*Workers Scripts/,
-  },
-  {
-    name: 'a Worker read refused with 403',
-    world: () => ({ sim: { apiStatus: [{ match: '/settings', status: 403 }] } }),
-    needle: /cannot check[\s\S]*HTTP 403[\s\S]*Workers Scripts/,
-  },
-  {
-    name: 'a database read that fails',
-    world: () => ({
-      intercept: (args) =>
-        args[0] === 'd1' && args[1] === 'execute'
-          ? { status: 1, stdout: '', stderr: 'Authentication error [code: 10000] (HTTP 403)' }
-          : undefined,
-    }),
-    needle: /cannot check[\s\S]*DB: memberships[\s\S]*HTTP 401 or 403/,
-  },
 ]
 
 describe('1. every refusal before a write (matrix: with and without --dry-run)', () => {
@@ -222,9 +227,9 @@ describe('1. every refusal before a write (matrix: with and without --dry-run)',
       expect(await runButtonInstall(argvOf(clone.config, true), s.w.deps), s.w.all()).toBe(2)
       return s.w.err.join('\n')
     }
-    it('a missing Cloudflare variable before an unreadable config', async () => {
+    it("an unreadable config before missing credentials (outside a build the credentials are found by the Worker's name, which the config holds; 1044.16)", async () => {
       const s = world({ env: { CLOUDFLARE_API_TOKEN: undefined } })
-      expect(await run(s, mkClone({ write: false }))).toContain('CLOUDFLARE_API_TOKEN')
+      expect(await run(s, mkClone({ write: false }))).toContain('wrangler.jsonc')
     })
     it('an unreadable config before a missing binding', async () => {
       const s = world()
@@ -238,16 +243,6 @@ describe('1. every refusal before a write (matrix: with and without --dry-run)',
       const s = world({ sim: { subdomain: { subdomain: null, puts: [] } } })
       expect(await run(s, mkClone({ name: 'vb', schema: DECLARED }))).toContain('reserved')
     })
-    it('the schema file before the network: with every call failing, it is still the refusal', async () => {
-      const s = world({
-        sim: { denyAll: true, ...OWNER },
-        intercept: () => ({ status: 1, stdout: '', stderr: 'the network is down' }),
-      })
-      const text = await run(s, mkClone({ schema: DECLARED }))
-      expect(text).toContain('not supported yet')
-      expect(s.w.fetchUrls).toEqual([])
-      expect(s.w.wrangler).toEqual([])
-    })
     it('the subdomain before the guard: an owner behind a missing subdomain is not read', async () => {
       const s = world({ sim: { ...OWNER, subdomain: { subdomain: null, puts: [] } } })
       const text = await run(s, mkClone())
@@ -255,13 +250,39 @@ describe('1. every refusal before a write (matrix: with and without --dry-run)',
       expect(text).not.toContain('owner')
       expect(s.w.wrangler.filter((c) => c.args.includes('--command'))).toEqual([])
     })
-    it('the owner or custom schema (rule 1) before the live Worker (rule 2): the Worker is not read', async () => {
-      const s = world({ sim: { ...OWNER, deployed: { version: '9.9.9', commit: 'deadbee' } } })
-      const text = await run(s, mkClone())
-      expect(text).toContain('an owner')
-      expect(text).not.toContain('9.9.9')
-      expect(s.w.fetchUrls.filter((u) => u.includes('/settings'))).toEqual([])
-    })
+  })
+})
+
+const rowsOf = (s: SetupWorld) => s.rows()
+describe('1b. the retired install-only refusals (OPS1047 group 3, 1044.24)', () => {
+  it.each(RETIRED)('$name: the alias does not refuse it; the old refusal text is gone', async (row) => {
+    const first = world()
+    const s = world(row.world?.(() => first) ?? {})
+    const clone = mkClone(row.clone)
+    const code = await runButtonInstall(argvOf(clone.config, true), s.w.deps)
+    const err = s.w.err.join('\n')
+    expect(err, s.w.all()).not.toMatch(/only installs|not supported yet|this build deploys nothing/)
+    // A dry run changes nothing, whatever it finds.
+    expect(s.w.wrangler.filter((c) => isWrite(c.args))).toEqual([])
+    expect([0, 2]).toContain(code)
+  })
+  it('the alias asks nothing, even with a terminal: a first install runs (no `proceed?`)', async () => {
+    const s = world({ terminal: true })
+    const clone = mkClone()
+    // (this world answers no /auth/claim, so the run ends at verify: what matters is that it ran its steps and asked nothing)
+    await runButtonInstall(['--config', clone.config], s.w.deps)
+    expect(s.w.asked).toEqual([])
+    expect(rowsOf(s).length).toBeGreaterThan(0)
+  })
+  it('the alias takes only --config and --dry-run: --yes, --prune and a positional are refused with the old usage', async () => {
+    for (const bad of [['--yes'], ['--prune'], ['x'], ['--allow-dirty']]) {
+      const s = world()
+      expect(await runButtonInstall(bad, s.w.deps), bad.join(' ')).toBe(2)
+      expect(s.w.err.join('\n')).toMatch(
+        /^vibase-server button-install.*usage: vibase-server button-install \[--config <path>\] \[--dry-run\]/,
+      )
+      expect(s.w.wrangler).toEqual([])
+    }
   })
 })
 

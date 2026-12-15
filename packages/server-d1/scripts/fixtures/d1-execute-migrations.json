@@ -30,6 +30,9 @@
       },
       {
         "name": "0010_agent_automation_name.sql"
+      },
+      {
+        "name": "0011_agent_reserved.sql"
       }
     ],
     "success": true,

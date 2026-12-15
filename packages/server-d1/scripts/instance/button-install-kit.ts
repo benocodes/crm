@@ -64,6 +64,8 @@ export interface WorldOpts {
   env?: Record<string, string | undefined>
   /** The kit's secrets file exists (a run of `setup` needs one to write into). */
   secrets?: boolean
+  /** stdin is a terminal: a command that asks would ask. */
+  terminal?: boolean
   intercept?: (args: string[]) => { status: number; stdout: string; stderr: string } | undefined
   interceptFetch?: (url: string) => Response | undefined
 }
@@ -74,6 +76,7 @@ export function world(pair: WorkerPair, o: WorldOpts = {}): SetupWorld {
     control: pair.control,
     settings: null,
     secretsMode: o.secrets ? 0o600 : null,
+    terminal: o.terminal,
     processEnv: { CLOUDFLARE_ACCOUNT_ID: ACCOUNT, CLOUDFLARE_API_TOKEN: TOKEN, ...o.env },
     intercept: o.intercept ? (args) => o.intercept!(args) : undefined,
     interceptFetch: o.interceptFetch ? (url) => o.interceptFetch!(url) : undefined,

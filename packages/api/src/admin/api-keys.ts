@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { UnitDriftError } from '@vibase/storage'
 import { generateApiKey } from '../auth/api-keys.js'
+import { automationAgentIdsOperation, deployReachesOwned, isDeployCaller } from '../auth/deploy-agent.js'
 import { ApiError, mapStorageError } from '../errors.js'
 import type { ControlEnv, ControlOperation, OperationInput } from '../registry.js'
 import { resourceOperations } from '../registry.js'
@@ -64,6 +65,9 @@ async function createKey(
   const secret = await generateApiKey(env.randomBytes)
   const agent = await env.read(readAgentForKey(agentId))
   if (!agent) throw new ApiError(400, 'invalid_reference', 'a referenced record does not exist')
+  // [[AGT1043]] D4: an agent outside the deploy agent's reach is, to it, an agent that does not exist.
+  if (isDeployCaller(env.actor) && !agent.automation)
+    throw new ApiError(400, 'invalid_reference', 'a referenced record does not exist')
   if (agent.formId !== null)
     throw new ApiError(409, 'form_principal', `managed by form ${agent.formId}; change the form`)
   if (agent.delegated)
@@ -100,9 +104,15 @@ async function createKey(
   }
 }
 
-async function getKey(port: ApiKeyStorePort, rawId: string): Promise<ApiKeyRecord> {
+/** [[AGT1043]] D4: whether the caller reaches a key of `agentId`: everyone does, except the deploy agent, which reaches only automation agents' keys (its own are outside). */
+async function reaches(env: ControlEnv, agentId: string): Promise<boolean> {
+  if (!isDeployCaller(env.actor)) return true
+  return deployReachesOwned(new Set(await env.read(automationAgentIdsOperation())), agentId)
+}
+
+async function getKey(port: ApiKeyStorePort, env: ControlEnv, rawId: string): Promise<ApiKeyRecord> {
   const found = UUID.test(rawId) ? await port.get({ id: rawId.toLowerCase() }) : null
-  if (!found) throw notFound()
+  if (!found || !(await reaches(env, found.agentId))) throw notFound()
   return recordOf(found)
 }
 
@@ -112,7 +122,7 @@ async function revokeKey(port: ApiKeyStorePort, env: ControlEnv, rawId: string):
   const id = rawId.toLowerCase()
   return replanned('api_keys.revoke', async () => {
     const before = await port.get({ id })
-    if (!before) throw notFound()
+    if (!before || !(await reaches(env, before.agentId))) throw notFound()
     const now = env.now.toISOString()
     const done = await port.revoke({
       id,
@@ -150,11 +160,19 @@ function storeFilters(conditions: Record<string, unknown>): ApiKeyStoreFilter[] 
 }
 
 /** `api_keys.list` (P3, P4): the control plane's keys only (P3); the sorts, orders, filters and cursors of the generic list, as keyset SQL in the store. */
-async function listKeys(port: ApiKeyStorePort, input: OperationInput) {
+async function listKeys(port: ApiKeyStorePort, env: ControlEnv, input: OperationInput) {
   const { after, limit, sort, order, ...filters } = input.query as Record<string, unknown>
   const q = prepareListQuery(apiKeys, { after, limit, sort, order, filters: filters as Record<string, string> })
+  const storeConditions = storeFilters(q.filters)
+  // [[AGT1043]] D4: the deploy agent's list is the keys of automation agents (its own are outside): an `agent_id in (...)` filter beside the caller's.
+  if (isDeployCaller(env.actor)) {
+    const ids = await env.read(automationAgentIdsOperation())
+    if (ids.length === 0) return { data: [], next_cursor: null }
+    storeConditions.push({ column: 'agent_id', not: false, op: 'in', value: ids })
+  }
+
   const rows = await port.list({
-    filters: storeFilters(q.filters),
+    filters: storeConditions,
     ...(q.sort
       ? {
           sort: {
@@ -202,12 +220,12 @@ export function apiKeyOperations(port: ApiKeyStorePort | null): ControlOperation
     response: op.response,
   })
   return [
-    { ...base, name: 'api_keys.list', ...shape(generatedList), run: (_env, input) => listKeys(store(), input) },
+    { ...base, name: 'api_keys.list', ...shape(generatedList), run: (env, input) => listKeys(store(), env, input) },
     {
       ...base,
       name: 'api_keys.get',
       ...shape(generatedGet),
-      run: (_env, input) => getKey(store(), String((input.params as { id: string }).id)),
+      run: (env, input) => getKey(store(), env, String((input.params as { id: string }).id)),
     },
     {
       ...base,

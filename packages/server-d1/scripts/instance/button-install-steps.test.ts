@@ -19,7 +19,7 @@ import {
   WORKER,
   world as kitWorld,
 } from './button-install-kit.js'
-import { runButtonInstall } from './button-install.js'
+import { runButtonInstall } from './deploy.js'
 import { runInstance, INSTANCE_HELP } from './main.js'
 import { ALL_MIGRATIONS, type SetupWorld } from './setup-kit.js'
 import { CONTROL_ALL } from './test-kit.js'
@@ -400,8 +400,10 @@ describe('3. secrets: only the absent ones are generated, none is replaced, read
       expect(await run(s, clone), s.w.all()).toBe(0)
       const absent = GENERATED_SECRETS.filter((n) => !present.includes(n))
       const secretCalls = s.w.wrangler.filter((c) => c.args[0] === 'secret')
-      // Nothing but a list and, when something is absent, one bulk put.
-      expect(secretCalls.map((c) => c.args[1])).toEqual(absent.length === 0 ? ['list'] : ['list', 'bulk'])
+      // Nothing but a list and, when something is absent, one bulk put; the installed phase of the same run (deploy, [[OPS1047]]) lists once more and puts nothing.
+      expect(secretCalls.map((c) => c.args[1])).toEqual(
+        absent.length === 0 ? ['list', 'list'] : ['list', 'bulk', 'list'],
+      )
       if (absent.length === 0) {
         expect(s.sim.bulk).toEqual([])
         return
@@ -593,15 +595,11 @@ describe('6. the command is registered and its log is clean', () => {
     expect(await runInstance(['button-install', '--bogus'], io, refused.w.pkg.dir, refused.w.deps)).toBe(2)
     expect(refused.w.err.join('\n')).toMatch(new RegExp(`^${PROGRAM}.*usage: vibase-server button-install`))
   })
-  it('the schema-file refusal has no ")" after "linked"', async () => {
+  it('a non-empty schema file is no refusal any more (OPS1044 D1, 1044.24): nothing says "not supported yet" and the install steps ran', async () => {
     const s = world()
-    expect(await run(s, mkClone({ schema: DECLARED })), s.w.all()).toBe(2)
-    const text = s.w.err.join('\n')
-    expect(text).toContain('once the instance is linked')
-    expect(text).not.toMatch(/linked\)/)
-    expect(text.trimEnd().endsWith('linked')).toBe(true)
-    // Every closing parenthesis has its opening one.
-    expect(text.split(')').length).toBe(text.split('(').length)
+    await run(s, mkClone({ schema: DECLARED }))
+    expect(s.w.err.join('\n')).not.toMatch(/not supported yet|only installs/)
+    expect(rowsOf(s).map((r) => r.step)).toEqual([...STEPS])
   })
   it('a full first install and a resume print no token, account id, generated value or invitation link', async () => {
     const s = world()
@@ -616,9 +614,13 @@ describe('6. the command is registered and its log is clean', () => {
     expect(text).not.toMatch(/invitation/i)
     for (const url of text.match(/https?:\/\/\S+/g) ?? [])
       expect(url).toMatch(new RegExp(`^${URL_BASE.replace(/\./g, '\\.')}(/(app/setup|app/home|health|auth/claim))?$`))
-    // The second run did nothing but read.
-    const second = rowsOf(s).slice(STEPS.length)
-    expect(second.map((r) => r.status)).toEqual(['ok', 'ok', 'ok', 'ok', 'ok'])
+    // The second run (1047.10: no owner yet, so never a finished install): every step reports ok and does no work, and the claim address is last.
+    expect(
+      rowsOf(s)
+        .slice(STEPS.length)
+        .map((r) => r.status),
+    ).toEqual(['ok', 'ok', 'ok', 'ok', 'ok'])
+    expect(s.w.out.at(-1)).toBe(`${URL_BASE}/app/setup`)
     expect(s.sim.bulk).toHaveLength(1)
   })
 })
@@ -630,7 +632,8 @@ describe('OPS927 C1 group 6: the clone’s wrangler.overrides.jsonc reaches the 
     JSON.parse(s.w.wrangler.find((c) => c.args[0] === 'deploy')!.configText!) as Record<string, any>
 
   it('a clone’s override replaces the default in the deployed config', async () => {
-    const s = world()
+    // The live Worker shows what was deployed (the fake's settings read is otherwise the defaults), so the installed phase that follows sees no drift.
+    const s = world({ sim: { deployedConfig: { observability: { enabled: false }, limits: { cpu_ms: 40 } } } })
     const clone = mkClone()
     writeOverrides(clone, '// mine\n{ "observability": { "enabled": false }, "limits": { "cpu_ms": 40 }, }')
     expect(await run(s, clone), s.w.all()).toBe(0)

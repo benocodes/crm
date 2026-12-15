@@ -44,11 +44,17 @@ export function inGitRepository(dir: string): boolean {
   }
 }
 
-/** The closing lines of a mode that wrote a folder: the next command, and `git init` when there is no repository (`init` never runs git itself). */
-export function nextLines(dir: string, first: string): string[] {
+/** The commit the guard of the deploying commands asks for ([[OPS1044]] D8, 1044.26): the files `init` wrote are untracked until it is made. */
+export const INIT_COMMIT_LINE =
+  '  git add -A && git commit -m "Vibase instance folder"   (the deploying commands refuse a folder with uncommitted files, so commit it first)'
+
+/** The closing lines of a mode that wrote a folder: `git init` when there is no repository (`init` never runs git), the commit, then the next commands (`first`, and `then`). */
+export function nextLines(dir: string, first: string, then: string[] = []): string[] {
   return [
     'next:',
-    `  ${first}`,
     ...(inGitRepository(dir) ? [] : ['  git init   (this folder is not a git repository; init never runs git)']),
+    INIT_COMMIT_LINE,
+    `  ${first}`,
+    ...then,
   ]
 }

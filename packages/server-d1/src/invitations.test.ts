@@ -145,7 +145,7 @@ async function agentAccount() {
 }
 
 /** An agent of the organisation in the CRM (AGT701 D13): `agents create`'s shape, no credential. */
-async function seedCrmAgent(kind: 'plain' | 'form' | 'delegated' | 'disabled' | 'has_account' = 'plain') {
+async function seedCrmAgent(kind: 'plain' | 'form' | 'delegated' | 'disabled' | 'has_account' | 'reserved' = 'plain') {
   const id = uuidv7(NOW)
   await seedAgent(w.d1, { id, createdBy: bootUser, scopes: ['contacts:read'] })
   if (kind === 'form')
@@ -164,6 +164,7 @@ async function seedCrmAgent(kind: 'plain' | 'form' | 'delegated' | 'disabled' | 
       .run()
   if (kind === 'disabled')
     await w.d1.prepare('update agents set disabled_at = ? where id = ?').bind(NOW.toISOString(), id).run()
+  if (kind === 'reserved') await w.d1.prepare("update agents set reserved = 'deploy' where id = ?").bind(id).run()
   if (kind === 'has_account')
     await w.d1
       .prepare("update agents set auth_provider = 'better-auth', auth_subject = 'subject-1' where id = ?")
@@ -382,6 +383,7 @@ describe('an agent invitation names an existing agent (AGT701 D13)', () => {
     ['a form agent', () => seedCrmAgent('form'), 409, 'form_principal'],
     ['a delegated agent', () => seedCrmAgent('delegated'), 409, 'delegated_agent'],
     ['a disabled agent', () => seedCrmAgent('disabled'), 409, 'agent_disabled'],
+    ['the reserved deploy agent (AGT1043 D2)', () => seedCrmAgent('reserved'), 409, 'agent_reserved'],
     ['an agent that already has an account', () => seedCrmAgent('has_account'), 409, 'agent_has_account'],
   ]
   for (const [label, seedState, status, code] of states) {
@@ -436,6 +438,7 @@ describe('an agent invitation names an existing agent (AGT701 D13)', () => {
       'agent_id_required',
       'agent_disabled',
       'agent_has_account',
+      'agent_reserved',
       'form_principal',
       'delegated_agent',
     ])

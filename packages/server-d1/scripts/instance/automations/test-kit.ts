@@ -6,7 +6,16 @@ import { dirname, join, relative } from 'node:path'
 import { ACCOUNT, makeWorld, mkTmp, validSettings, type World, type WorldOptions } from '../test-kit.js'
 import type { InstanceDeps, RunResult } from '../types.js'
 import { automationDeps } from './wire.js'
-import type { AutomationDeclaration, AutomationDeps, BuildRequest, VibaseResult } from './ports.js'
+import type { D1Like } from '@vibase/storage-d1'
+import { deployKeys } from './deploy-key.js'
+import type {
+  AutomationDeclaration,
+  AutomationDeps,
+  BuildRequest,
+  DeployKeys,
+  MintedKey,
+  VibaseResult,
+} from './ports.js'
 
 export const SUBDOMAIN = 'acme'
 export const API_ORIGIN = 'https://api.demo.invalid'
@@ -81,12 +90,16 @@ export interface Fake {
   webhooks: Map<string, FakeWebhook>
   workers: Map<string, FakeWorker>
   workflows: Set<string>
-  /** The scopes `me get` answers. */
+  /** The scopes `me get` answers (what the deploy agent's key holds). */
   scopes: string[]
-  /** `vibase` is not on the PATH. */
+  /** The package's own `vibase` cannot be resolved ([[AGT1043]] D8). */
   vibaseMissing: boolean
-  /** `vibase` has no credential for the instance. */
-  loggedOut: boolean
+  /** [[AGT1045]]: the live CRM database is from before migration 0011 (no `agents.reserved`): the fake keys' `hasReserved` answers false. */
+  noReservedColumn: boolean
+  /** [[AGT1045]] D6: every key the fake keys minted, in order (`ref` is what the audit detail would carry). */
+  minted: (MintedKey & { ref: string; revoked: boolean })[]
+  /** [[AGT1045]]: `git rev-parse HEAD` of the folder (default none). */
+  head: string | null
   /** The account's workers.dev subdomain; `null`: it has none. */
   subdomain: string | null
   /** [[CORE1039]]: the next `wrangler deploy` uploads the Worker, then fails at its workers.dev route step (once). */
@@ -98,12 +111,6 @@ export interface Fake {
   catalog: string[]
   /** Every secret value the fake `vibase` ever answered. */
   issued: string[]
-  /** `config get profiles.<name>.server`. */
-  profiles: Record<string, string>
-  /** The server the machine's `default` profile signs in to, which a call that names no server reaches (the real client's last resort). */
-  defaultServer: string
-  /** The `default_profile` of the machine's config; `null`: none set. */
-  defaultProfile: string | null
   /** Every `vibase` call that reached a server other than the folder's instance, with the argv: it must stay empty. */
   foreign: { server: string; args: string[] }[]
   /** The Cloudflare account holds the instance's own Worker. */
@@ -134,6 +141,14 @@ export interface AutomationWorld {
   declarations: AutomationDeclaration[]
   builds: BuildRequest[]
   inject: Injected
+  /** [[AGT1045]]: what the fake keys did, in order (`has-reserved`, `mint <ref>`, `revoke <id>`); empty over real databases. */
+  keyLog: string[]
+  /** [[AGT1045]]: how often a run opened the instance's database proxy and disposed it (real databases only). */
+  proxy: {
+    opened: number
+    disposed: number /** Something the simulated world is still doing to the databases (the migrations a wrangler call applied): the next open waits for it. */
+    pending: Promise<unknown>
+  }
   /** [[DX1015]] D1: every file under the folder's `automations/` that is not an automation source (`*.ts`, which a test with the real reader writes itself), relative to the folder: a deploy writes none. */
   automationFiles(): string[]
   /** The ids of what an automation's deploy made, found as the deploy finds them: by the name its agent carries. */
@@ -170,6 +185,7 @@ export const agentRecordOf = (a: FakeAgent) => ({
   created_by: OWNER,
   created_at: AT,
   updated_at: AT,
+  reserved: null,
   auth_provider: null,
   auth_subject: null,
   auth_client_id: null,
@@ -228,6 +244,8 @@ export function makeAutomations(
     serverRunner?: (args: string[], env: Record<string, string>, input?: string) => RunResult
     /** [[DX1016]]: answers a fetch the automations' fake does not (the instance's `/health` and the key-less smoke). */
     fallbackFetch?: (url: string, init?: RequestInit) => Response | Promise<Response>
+    /** [[AGT1045]]: the instance's two real databases (Miniflare): the deploy agent and its keys are then the real ones (`deploy-key.ts`) behind the world's `openD1`, which counts its opens and disposals in `proxy`. */
+    databases?: { crm: D1Like; control: D1Like }
   } = {},
 ): AutomationWorld {
   const fake: Fake = {
@@ -238,16 +256,15 @@ export function makeAutomations(
     workflows: new Set(),
     scopes: [...ALL_SCOPES],
     vibaseMissing: false,
-    loggedOut: false,
+    noReservedColumn: false,
+    minted: [],
+    head: null,
     subdomain: SUBDOMAIN,
     deployFailsAtSubdomain: false,
     subdomainNotYet: 0,
     subdomainPuts: [],
     catalog: [...CATALOG],
     issued: [],
-    profiles: {},
-    defaultServer: API_ORIGIN,
-    defaultProfile: null,
     foreign: [],
     instanceInAccount: true,
     noAutomationColumn: false,
@@ -267,20 +284,16 @@ export function makeAutomations(
     return v
   }
 
-  const vibase = (args: string[]): VibaseResult => {
+  const vibase = (args: string[], env: Record<string, string>): VibaseResult => {
     const [resource, action] = args
-    if (resource !== 'config') {
-      // The real client's rule: `--server` wins over everything; without it the profile's server, else the default profile's. A credential is only used for the server it belongs to.
-      const named = flag(args, '--server')
-      const profile = flag(args, '--profile')
-      const profileServer = profile === undefined ? fake.defaultServer : fake.profiles[profile]
-      const target = named ?? profileServer
-      if (named !== undefined && profileServer !== undefined && profileServer !== named)
-        return apiFail('no_credential', `no credential for ${named}: run \`vibase login --server ${named}\``, 2)
-      if (target !== API_ORIGIN) fake.foreign.push({ server: String(target), args })
-    }
-    if (fake.loggedOut)
-      return apiFail('no_credential', `no credential for ${API_ORIGIN}: run \`vibase login\` in this folder`, 2)
+    // [[AGT1045]] D8: every call names the instance and carries no profile; a call that reached another server, or that named a profile, is recorded: `foreign` must stay empty.
+    const named = flag(args, '--server')
+    if (named !== API_ORIGIN || args.includes('--profile')) fake.foreign.push({ server: String(named), args })
+    // The credential is the minted key in the child's environment: the fake server accepts a live key of its own minting (or, over the real databases, any key of the real shape).
+    const held = env.VIBASE_API_KEY
+    const live = fake.minted.find((m) => m.key === held && !m.revoked && Date.parse(m.expiresAt) > world.deps.now())
+    if (held === undefined || (o.databases === undefined ? live === undefined : !held.startsWith('vk_')))
+      return apiFail('unauthorized', 'the API key is missing, expired or revoked', 1)
     const id = args[2] !== undefined && !args[2].startsWith('--') ? args[2] : undefined
     const body = flag(args, '--data') === undefined ? {} : JSON.parse(flag(args, '--data')!)
     const missing = (what: string) => apiFail('not_found', `${what} not found`)
@@ -290,11 +303,6 @@ export function makeAutomations(
       stderr: '',
     })
     switch (`${resource} ${action}`) {
-      case 'config get': {
-        if (id === 'default_profile') return ok(fake.defaultProfile)
-        const name = /^profiles\.(.+)\.server$/.exec(id ?? '')?.[1] ?? ''
-        return ok(fake.profiles[name] ?? (name === 'default' ? fake.defaultServer : null))
-      }
       case 'me get':
         return ok({
           principal: { id: OWNER, kind: 'user' },
@@ -478,6 +486,35 @@ export function makeAutomations(
     return null
   }
 
+  /** [[AGT1045]]: the deploy agent and its keys, in memory: what `deploy-key.ts` does over the real databases (its own suite proves that), recorded so a suite can say what a run minted and revoked. */
+  const keyLog: string[] = []
+  let deployAgent: string | null = null
+  const fakeKeys: DeployKeys = {
+    hasReserved: async () => {
+      keyLog.push('has-reserved')
+      return !fake.noReservedColumn
+    },
+    mint: async (ref) => {
+      deployAgent ??= newId()
+      const m: MintedKey = {
+        id: newId(),
+        key: `vk_MINTEDVALUE${String(++counter).padStart(6, '0')}`,
+        prefix: 'vk_MINTED',
+        agentId: deployAgent,
+        actorId: OWNER,
+        expiresAt: new Date(world.deps.now() + 30 * 60_000).toISOString(),
+      }
+      fake.minted.push({ ...m, ref, revoked: false })
+      keyLog.push(`mint ${ref}`)
+      return m
+    },
+    revoke: async (m) => {
+      const found = fake.minted.find((x) => x.id === m.id)
+      if (found) found.revoked = true
+      keyLog.push(`revoke ${m.id}`)
+    },
+  }
+
   const wrangler = (args: string[], input: string | undefined): RunResult => {
     const done = { status: 0, stdout: 'done', stderr: '' }
     const gone = { status: 1, stdout: '', stderr: 'workers.api.error.script_not_found [code: 10007]' }
@@ -525,9 +562,27 @@ export function makeAutomations(
 
   const json = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+  const proxy: { opened: number; disposed: number; pending: Promise<unknown> } = {
+    opened: 0,
+    disposed: 0,
+    pending: Promise.resolve(),
+  }
   const world = makeWorld({
     settings: validSettings({ env: 'demo' }),
     ...o,
+    ...(o.databases
+      ? {
+          openD1: async () => {
+            await proxy.pending
+            proxy.opened++
+            return {
+              d1: o.databases!.crm,
+              control: o.databases!.control,
+              dispose: async () => void proxy.disposed++,
+            }
+          },
+        }
+      : {}),
     ...(o.serverRunner ? { runner: o.serverRunner } : {}),
     ownSettings: true,
     fetch: (url, init) => {
@@ -590,6 +645,8 @@ export function makeAutomations(
     declarations,
     builds,
     inject,
+    keyLog,
+    proxy,
     digests: {},
     deps: {
       ...world.deps,
@@ -597,8 +654,10 @@ export function makeAutomations(
         const call: Call = { tool: 'vibase', args, env: opts.env, cwd: opts.cwd }
         calls.push(call)
         if (fake.vibaseMissing) return { status: null, stdout: '', stderr: '', missing: true }
-        return inject.fail?.(call) ?? vibase(args)
+        return inject.fail?.(call) ?? vibase(args, opts.env)
       },
+      openDeployKeys: (k) => (o.databases ? deployKeys(world.deps, k) : fakeKeys),
+      gitHead: () => fake.head,
       runWrangler: (args, opts) => {
         if (o.serverRunner && !args.includes('--name') && ['d1', 'deploy', 'secret'].includes(args[0]!)) {
           // The instance's own call: recorded by the world, answered by the server simulation.
@@ -646,6 +705,7 @@ export function makeAutomations(
     reset: () => {
       calls.length = 0
       builds.length = 0
+      keyLog.length = 0
       world.out.length = 0
       world.err.length = 0
       world.asked.length = 0

@@ -113,7 +113,7 @@ export interface Mail {
   fileIds: string[]
 }
 
-/** A schema file as it stood before: what is in it and not in the current one is archived ([[CORE315]] D31). */
+/** A schema file as it stood before: what is in it and not in the current one is served as archived ([[CORE315]] D31); apply no longer produces that state by removal ([[CORE1042]]), the kit applies the union. */
 export interface EarlierFile {
   objects: Record<string, ObjectDeclaration>
   extend: ExtendDeclarations
@@ -125,8 +125,27 @@ export async function openErasureKit(
   earlier?: EarlierFile,
 ): Promise<ErasureKit> {
   const e = await openD1Engine()
-  // As an instance reaches it: the earlier file is applied, then the current one, which drops nothing.
-  for (const file of [...(earlier ? [earlier] : []), { objects, extend }]) {
+  // As an instance reached it before [[CORE1042]]: the earlier file is applied, then the current one. Apply refuses a removal now (it needs `drop`), so the second apply is the current file with the earlier declarations it
+  // still names, which removes nothing; the earlier tables and columns stay live and the registry below carries only the current file, so they are archived to every reader.
+  const merged: EarlierFile = {
+    objects: Object.fromEntries(
+      [...new Set([...Object.keys(earlier?.objects ?? {}), ...Object.keys(objects)])].map((k) => [
+        k,
+        {
+          ...earlier?.objects[k],
+          ...objects[k],
+          fields: { ...earlier?.objects[k]?.fields, ...objects[k]?.fields },
+        },
+      ]),
+    ),
+    extend: Object.fromEntries(
+      [...new Set([...Object.keys(earlier?.extend ?? {}), ...Object.keys(extend)])].map((k) => [
+        k,
+        { ...earlier?.extend[k as keyof ExtendDeclarations], ...extend[k as keyof ExtendDeclarations] },
+      ]),
+    ) as ExtendDeclarations,
+  }
+  for (const file of [...(earlier ? [earlier] : []), merged]) {
     const applied = await applySchemaFile(e.d1!, file.objects, file.extend)
     if (applied.refused.length > 0) throw new Error(JSON.stringify(applied.refused))
   }

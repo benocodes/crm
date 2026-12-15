@@ -169,7 +169,9 @@ describe('D3/D6 published package.json', () => {
     expect(Object.keys(pkg.bin)).toEqual(['vibase-server'])
     // DX961: wrangler and the two runtime dependencies of `vibase-server init`, read from @vibase/server-d1's package.json, never typed twice.
     const own = JSON.parse(readFileSync(SERVER_D1_PKG, 'utf8')).dependencies
+    // AGT1045 D8: and `@vibase/cli`, at the release's own version (the runner's `vibase`).
     expect(pkg.dependencies).toEqual({
+      '@vibase/cli': '0.1.0',
       'cross-spawn': own['cross-spawn'],
       'validate-npm-package-name': own['validate-npm-package-name'],
       wrangler,

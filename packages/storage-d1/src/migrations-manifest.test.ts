@@ -55,6 +55,7 @@ describe('migrations manifest (D5)', () => {
       '0008_calendar_capture.sql',
       '0009_connection_sync_streams.sql',
       '0010_agent_automation_name.sql',
+      '0011_agent_reserved.sql',
     ])
   })
   it('catches one edited byte', () => {
@@ -81,8 +82,8 @@ describe('migrations manifest (D5)', () => {
     // a further, synthetic file gives the order something to differ in
     const dir = copyOfTree()
     const text = 'select 1;'
-    writeFileSync(join(dir, '0011_synthetic.sql'), text)
-    const second = { name: '0011_synthetic.sql', sha256: createHash('sha256').update(text).digest('hex') }
+    writeFileSync(join(dir, '0012_synthetic.sql'), text)
+    const second = { name: '0012_synthetic.sql', sha256: createHash('sha256').update(text).digest('hex') }
     expect(manifestProblems([...MIGRATIONS, second], dir)).toEqual([])
     expect(manifestProblems([second, ...MIGRATIONS], dir)).toEqual(['order differs from the sorted file names'])
   })

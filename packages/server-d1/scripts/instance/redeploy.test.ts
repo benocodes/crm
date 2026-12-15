@@ -621,10 +621,10 @@ describe('OPS487 D7 status tells builds apart', () => {
 
 // [[OPS736]] D10, P2 to P4: the one-time disconnect notice. The file is written pretty, so "byte-equal" is the whole file.
 const NOTICE =
-  'If a Git repository deploys this Worker (the Deploy to Cloudflare button connects one), disconnect it now: in the Cloudflare dashboard, Workers & Pages > vault-demo > Settings > Builds > Disconnect. Deploy with vibase-server from here on.'
+  'If a Git repository also deploys this Worker (the Deploy to Cloudflare button connects one), it deploys on every push and nothing checks it against this folder: deploy from an up-to-date checkout, or disconnect a repository you no longer deploy from (Workers & Pages > vault-demo > Settings > Builds > Disconnect).'
 const linked = (over: Record<string, unknown> = { repo_notice: true }) => validSettings(over)
 const textOfSettings = (w: World) => readFileSync(w.settingsPath, 'utf8')
-const notices = (w: World) => [...w.out, ...w.err].filter((l) => /disconnect it now/i.test(l))
+const notices = (w: World) => [...w.out, ...w.err].filter((l) => /deploys on every push/i.test(l))
 /** [[DX956]] D2: a rewrite goes to the folder's vibase.json: no settings file is written under the machine's `instances/`. */
 const machineJson = (w: World) => readdirSync(join(w.config, 'vibase', 'instances')).filter((n) => n.endsWith('.json'))
 const beside = (w: World) => readdirSync(dirname(w.settingsPath)).filter((n) => n.endsWith('.tmp'))

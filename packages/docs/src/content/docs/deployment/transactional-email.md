@@ -69,20 +69,17 @@ npx vibase-server redeploy
 
 ### An instance installed with the Deploy to Cloudflare button
 
-The template has no field for a sender, so attach the instance to a folder first. Then add the key there and redeploy:
+Commit the setting to the repository. Add a file named `vibase.json` with only this key and push:
 
-```bash
-mkdir my-crm && cd my-crm
-npx @vibase/server-d1 init --worker <your Worker's name>
-# add "transactional_email": { "from": "invites@example.com" } to vibase.json
-npx vibase-server redeploy
+```json
+{ "transactional_email": { "from": "invites@example.com" } }
 ```
 
-See [Attach an existing instance](/deployment/attach/) for what attaching writes.
+The next build deploys the Worker with email on. No other key is allowed in that file (a repository made from the template gets every other value from `wrangler.jsonc` and the account), and the build never writes it. To make the change from a clone instead, run `npx vibase-server deploy` there; see [Install with the Deploy to Cloudflare button](/deployment/deploy-button/#work-from-a-clone).
 
 ### What the deploy does
 
-From that one key, every deploy (`setup`, `redeploy`, `upgrade`, `change-host`) gives the Worker two things: a send-email binding named `EMAIL`, and the variable `AUTH_EMAIL_FROM` set to the address. Do not add either one yourself:
+From that one key, every deploy (`setup`, `deploy`, `redeploy`, `upgrade`, `change-host`) gives the Worker two things: a send-email binding named `EMAIL`, and the variable `AUTH_EMAIL_FROM` set to the address. Do not add either one yourself:
 
 - `vibase.json` refuses `vars.AUTH_EMAIL_FROM`; use `transactional_email.from`.
 - The binding is Vibase's, so `wrangler.overrides.jsonc` cannot set it.

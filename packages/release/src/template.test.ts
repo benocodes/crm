@@ -74,6 +74,33 @@ describe('group 1: the source holds D10, P1, P2', () => {
     const d = copy((f, t) => (f === 'wrangler.jsonc' ? t.replace(/\{\s*"name"/, `{ "${key}": [], "name"`) : t))
     expect(problemsOf(d)).toMatch(new RegExp(key))
   })
+  it('OPS1047 group 6 (D10): a previews block is refused, so wrangler preview cannot deploy a Preview of an instance', () => {
+    const d = copy((f, t) =>
+      f === 'wrangler.jsonc' ? t.replace(/\{\s*"name"/, '{ "previews": { "workers_dev": true }, "name"') : t,
+    )
+    expect(problemsOf(d)).toMatch(/previews/)
+  })
+  it('OPS1047 group 6 (D10): the source runs deploy, says push-to-deploy, previews off and the production branch, and no longer says only installs', () => {
+    const pkg = JSON.parse(readFileSync(join(SOURCE, 'package.json'), 'utf8')) as {
+      scripts: Record<string, string>
+      description: string
+    }
+    expect(pkg.scripts).toEqual({ deploy: 'vibase-server deploy' })
+    expect(pkg.description).not.toMatch(/installs the instance/)
+    const readme = readFileSync(join(SOURCE, 'README.md'), 'utf8')
+    for (const needle of [
+      'push',
+      'vibase.schema.json',
+      'automations/',
+      'VIBASE_PRODUCTION_BRANCH',
+      'preview builds',
+      'transactional_email',
+      'npx vibase-server deploy',
+    ])
+      expect(readme, needle).toContain(needle)
+    expect(readme).not.toMatch(/Disconnect|attach a folder/i)
+    expect(readFileSync(join(SOURCE, 'wrangler.jsonc'), 'utf8')).toContain('vibase-server deploy')
+  })
   it('a database_id is refused', () => {
     const d = copy((f, t) =>
       f === 'wrangler.jsonc'
@@ -229,10 +256,21 @@ describe('group 5: the check refuses a bad staged template', () => {
       ),
     ).toThrow(/0\.3\.2/)
   })
+  it('scripts.deploy as button-install (the old script) is refused (OPS1047 D10)', () => {
+    expect(() =>
+      assertStagedTemplate(
+        staged((f, t) =>
+          f === 'package.json' ? t.replace('vibase-server deploy', 'vibase-server button-install') : t,
+        ),
+        '0.3.2',
+        r,
+      ),
+    ).toThrow(/scripts\.deploy must be exactly vibase-server deploy/)
+  })
   it('scripts.deploy altered is refused', () => {
     expect(() =>
       assertStagedTemplate(
-        staged((f, t) => (f === 'package.json' ? t.replace('vibase-server button-install', 'vibase-server setup') : t)),
+        staged((f, t) => (f === 'package.json' ? t.replace('vibase-server deploy', 'vibase-server setup') : t)),
         '0.3.2',
         r,
       ),

@@ -126,6 +126,33 @@ describe('2. rung placement (D2)', () => {
   })
 })
 
+// [[AGT1045]] premise (D8): the deploy tooling runs the CLI inside the instance folder with `--server <origin>` and the run's minted key in `VIBASE_API_KEY` and nothing else: the folder's `vibase.json` and the machine's profiles
+// must not steer that call, even when the folder names another instance or the config's default profile signs in to one.
+describe('2b. the deploy tooling call (--server + VIBASE_API_KEY, no profile)', () => {
+  it('neither the folder (naming another instance), nor the default profile, nor a broken vibase.json is read: the key goes to --server only', async () => {
+    const r = setup()
+    profiles(
+      r,
+      [
+        ['work', OTHER, K('a')],
+        ['default', OTHER, K('b')],
+      ],
+      'default',
+    )
+    for (const file of [{ worker: 'vb-x', api_host: 'other.example.com', env: 'work' }, undefined]) {
+      r.seen.length = 0
+      const dir = folder(
+        r,
+        file === undefined ? 'broken' : 'other',
+        file,
+        file === undefined ? '{ not json' : undefined,
+      )
+      await r.run(['widgets', 'list', '--server', ORIGIN], { cwd: dir, env: { VIBASE_API_KEY: K('m') } })
+      expect(usedKey(r)).toEqual([`${ORIGIN} Bearer ${K('m')}`])
+    }
+  })
+})
+
 describe('3. credential selection (D3)', () => {
   const run = (r: R, env: Record<string, string> = {}, f: unknown = FULL) => list(r, folder(r, 'f', f), undefined, env)
   it('VIBASE_API_KEY wins', async () => {

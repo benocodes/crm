@@ -24,7 +24,7 @@ const columns = async (d1: D1Like) =>
   )
 const planned = async (d1: D1Like, extend: ExtendDeclarations) => planApply({}, await readLiveSchema(d1), extend)
 const nothingPlanned = (plan: Awaited<ReturnType<typeof planned>>) =>
-  expect([plan.statements, plan.archived, plan.refused]).toEqual([[], [], []])
+  expect([plan.statements, plan.dropped, plan.refused]).toEqual([[], [], []])
 
 const upgradingFrom = (read: (d1: D1Like) => Promise<void>) =>
   withLocalD1(
@@ -61,10 +61,10 @@ describe('the extension machinery and do_not_contact', () => {
       ])
       expect((await columns(d1)).slice(-3)).toEqual(['code__c', 'vip__c', 'do_not_contact'])
       nothingPlanned(await planned(d1, BEFORE))
-      // Removing the file's entries archives only the `__c` columns.
-      expect((await planned(d1, {})).archived).toEqual([
-        { object: 'contacts', field: 'code__c' },
-        { object: 'contacts', field: 'vip__c' },
+      // Removing the file's entries is refused for the `__c` columns only: the core `do_not_contact` is never named ([[CORE1042]] D2).
+      expect((await planned(d1, {})).refused.map((r) => `${r.rule}:${r.object}.${r.field}`)).toEqual([
+        'removed_without_drop:contacts.code__c',
+        'removed_without_drop:contacts.vip__c',
       ])
       // And more fields can be added afterwards.
       expect((await applySchemaFile(d1, {}, AFTER)).refused).toEqual([])
@@ -77,11 +77,6 @@ describe('the extension machinery and do_not_contact', () => {
       expect((await applySchemaFile(d1, {}, AFTER)).refused).toEqual([])
       expect((await columns(d1)).slice(-5)).toEqual(['do_not_contact', 'code__c', 'vip__c', 'seats__c', 'renew__c'])
       nothingPlanned(await planned(d1, AFTER))
-      expect((await planned(d1, {})).archived.map((a) => a.field)).toEqual([
-        'code__c',
-        'vip__c',
-        'seats__c',
-        'renew__c',
-      ])
+      expect((await planned(d1, {})).refused.map((r) => r.field)).toEqual(['code__c', 'vip__c', 'seats__c', 'renew__c'])
     }))
 })

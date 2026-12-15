@@ -1,5 +1,5 @@
-// `vibase-server button-install [--config <path>] [--dry-run]` ([[OPS241]] D1 to D9): the Deploy to Cloudflare button's installer. It reads the button's clone and the account, builds `setup`'s settings
-// record in memory, runs the install-only guard and either refuses (exit 2, nothing written), prints its plan (`--dry-run`) or runs the steps ([[OPS783]]): migrate, bootstrap, deploy, secrets, verify, each resumable.
+// The Deploy to Cloudflare button's installer ([[OPS241]] D1 to D9), now a part of `vibase-server deploy` ([[OPS1044]]; `button-install` is its alias): it reads the button's clone and the account, builds `setup`'s settings
+// record in memory, runs the guard that tells an installed instance from a new one, and prints its plan (`--dry-run`) or runs the steps ([[OPS783]]): migrate, bootstrap, deploy, secrets, verify, each resumable.
 // Credentials come only from the environment, nothing is asked and no file is written (the generated config of a read is deleted after it). Output holds names and outcomes only, never a secret value.
 import { buttonTurnOnEmailLine } from '../setup/verify-better-auth.js'
 import { existsSync, readFileSync } from 'node:fs'
@@ -7,7 +7,6 @@ import { dirname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { parse, type ParseError } from 'jsonc-parser'
 import { readRelease } from '../../../release/src/manifest.js'
-import { releaseVersion } from './folder-package.js'
 import { RESERVED_WORKER_NAME } from '../remote.js'
 import { envNameProblem } from '../setup/args.js'
 import { betterAuthVars } from '../setup/better-auth.js'
@@ -22,27 +21,18 @@ import { generatedFileProblem } from './committed-config.js'
 import { withGeneratedConfig } from './config.js'
 import { OVERRIDES_FILE, type Overrides, parseOverrides } from './overrides.js'
 import { childEnv, noReleaseJson } from './gate.js'
-import {
-  buttonInstallRefusal,
-  checkedRead,
-  findInstalled,
-  foundLines,
-  remoteRowsOf,
-  type CheckWording,
-} from './install-guard.js'
-import { isFile, loadSchemaFile, type SqlReader } from './schema-file.js'
+import { checkedRead, findInstalled, foundLines, remoteRowsOf, type CheckWording } from './install-guard.js'
+import type { SqlReader } from './schema-file.js'
 import { loadSecrets, type Secrets } from './secrets.js'
 import { row } from './setup.js'
-import { InstanceRefusal, isRefusal, type InstanceDeps, type InstanceSettings } from './types.js'
+import { InstanceRefusal, type InstanceDeps, type InstanceSettings, type TransactionalEmail } from './types.js'
 
 const EXIT_DONE = 0
-const EXIT_REFUSED = 2
 const EXIT_FAILED = 3
 const PROGRAM = 'vibase-server button-install'
 const USAGE = `usage: ${PROGRAM} [--config <path>] [--dry-run]`
 /** A Worker's name is the env: the shape every env has ([[OPS241]] D3). */
 const NAME_SHAPE = '^[a-z0-9][a-z0-9-]*$'
-const SCHEMA_FILE = 'vibase.schema.json'
 /** Cloudflare allows 63 characters in a name; the Workflow's derived name is the longest ([[OPS262]] D5). */
 const NAME_LIMIT = 63
 
@@ -79,6 +69,20 @@ export interface Preflight {
   mode: InstallMode
   /** [[OPS927]] D11: the clone's `wrangler.overrides.jsonc`, checked; empty when the clone has none (an older template). */
   overrides: Overrides
+  /** The credentials this run reads with: the environment's alone (the button), or the folder's rule ([[OPS1044]] D4). */
+  secrets: Secrets
+  /**
+   * [[OPS1044]] D5: only when the caller allowed it (`deploy`): what makes this instance installed (the guard's findings, another build live, or an install of this build that finished), as the lines a plan can name;
+   * `null`: an install to run or resume. `button-install` never allows it: it refuses these.
+   */
+  installed: string[] | null
+}
+
+export interface PreflightOptions {
+  /** [[OPS1044]] D3: the clone's own committed sender (its `vibase.json`'s `transactional_email`): it joins the in-memory record, so the config a clone deploys carries it. */
+  transactionalEmail?: TransactionalEmail
+  /** [[OPS1044]] D4: the credentials by the folder's rule, given the Worker's name (it is the env of a clone). Absent: the environment's alone, asked for before anything is read. */
+  secrets?: (worker: string) => Secrets
 }
 
 interface CloneEntry {
@@ -149,23 +153,6 @@ function checkGeneratedConfig(config: string): void {
   if (problem !== null) throw new InstanceRefusal(problem)
 }
 
-/** D2: the schema file beside the config must be the empty declaration (no network): custom-schema templates are not supported yet (241.10). A missing file is empty. */
-function checkSchemaFile(config: string): void {
-  const path = join(dirname(config), SCHEMA_FILE)
-  if (!existsSync(path)) return
-  let run: ReturnType<typeof loadSchemaFile>
-  try {
-    run = loadSchemaFile(path)
-  } catch (e) {
-    if (isRefusal(e)) throw e
-    throw new InstanceRefusal(`${path}: ${e instanceof Error ? e.message : 'not a schema file'}`)
-  }
-  if (isFile(run))
-    throw new InstanceRefusal(
-      `${path} declares custom objects or fields: custom-schema templates are not supported yet (the Deploy button installs with an empty schema): empty or delete vibase.schema.json in the repository and push again; a custom schema can be applied with the vibase-server CLI once the instance is linked`,
-    )
-}
-
 /** [[OPS927]] D11: the overrides file beside the clone's config, read and key-checked with the other local checks, before any network read; absent is empty. */
 function readOverrides(config: string): Overrides {
   const path = join(dirname(config), OVERRIDES_FILE)
@@ -224,24 +211,27 @@ function liveFindings(
  * D2, D4: every read, every refusal and the install-only guard, in the spec's order; nothing is written, whatever `args.dryRun` says (the flag changes the plan's last line, never a read). Throws `InstanceRefusal`.
  * The local checks (the clone, the Worker's name, the schema file) come before the first network call, so a run with the network down still names them.
  */
-export async function preflight(args: ButtonArgs, deps: InstanceDeps): Promise<Preflight> {
-  const absent = ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'].filter((n) => !deps.env[n])
-  if (absent.length > 0)
-    throw new InstanceRefusal(
-      `set ${absent.join(' and ')} in the environment (Workers Builds sets both): nothing is asked and no file is read for them`,
-    )
-  const secrets = loadSecrets('', deps.env)
-  const creds: Credentials = { accountId: secrets.CLOUDFLARE_ACCOUNT_ID, apiToken: secrets.CLOUDFLARE_API_TOKEN }
+export async function preflight(args: ButtonArgs, deps: InstanceDeps, opts: PreflightOptions = {}): Promise<Preflight> {
+  let secrets: Secrets | undefined
+  if (opts.secrets === undefined) {
+    const absent = ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'].filter((n) => !deps.env[n])
+    if (absent.length > 0)
+      throw new InstanceRefusal(
+        `set ${absent.join(' and ')} in the environment (Workers Builds sets both): nothing is asked and no file is read for them`,
+      )
+    secrets = loadSecrets('', deps.env)
+  }
 
   // [[OPS927]] D11: a config with the generated header is judged first, before the clone is read and before any network read.
   checkGeneratedConfig(args.config)
   const clone = readClone(args.config, deps.env)
-  checkSchemaFile(args.config)
   const overrides = readOverrides(args.config)
+  const held: Secrets = secrets ?? opts.secrets!(clone.worker)
+  const creds: Credentials = { accountId: held.CLOUDFLARE_ACCOUNT_ID, apiToken: held.CLOUDFLARE_API_TOKEN }
 
   const { d1, control } = await checkedRead(
     'the D1 database list (wrangler d1 list)',
-    () => resolveDatabases(clone, deps, secrets),
+    () => resolveDatabases(clone, deps, held),
     D1_WORDING,
   )
   const subdomain = await checkedRead(
@@ -268,6 +258,7 @@ export async function preflight(args: ButtonArgs, deps: InstanceDeps): Promise<P
     jobs_workflow: { name: jobsWorkflowName(clone.worker) },
     // No web or extra origin: the CORS list is empty, as setup's is.
     vars: blockVars({ authVars: betterAuthVars(host), corsOrigins: '' }),
+    ...(opts.transactionalEmail ? { transactional_email: opts.transactionalEmail } : {}),
   }
 
   // D4 rule 1: an owner or a custom schema in the CRM database (a database that was never migrated has neither).
@@ -276,21 +267,13 @@ export async function preflight(args: ButtonArgs, deps: InstanceDeps): Promise<P
       remoteRowsOf(
         deps.runWrangler(['d1', 'execute', 'DB', '--remote', '--json', '--command', sql, '-c', config], {
           cwd: dirname(config),
-          env: childEnv(deps, secrets),
+          env: childEnv(deps, held),
         }),
-        secrets.redact,
+        held.redact,
       ),
     )
   const installed = await findInstalled(readSql, null, D1_WORDING)
-  if (installed !== null)
-    throw new InstanceRefusal(
-      buttonInstallRefusal(foundLines(installed), {
-        worker: clone.worker,
-        host,
-        owners: installed.owners,
-        version: releaseVersion(deps.packageDir),
-      }),
-    )
+  if (installed !== null) return { record, mode: 'resume', overrides, secrets: held, installed: foundLines(installed) }
 
   // D4 rule 2: the live Worker, from the Cloudflare API (never the instance's host).
   const manifest = readRelease(deps.packageDir)
@@ -301,19 +284,17 @@ export async function preflight(args: ButtonArgs, deps: InstanceDeps): Promise<P
     SCRIPTS_WORDING,
   )
   const { mode, found } = liveFindings(live, manifest, record.vars)
-  if (found.length > 0)
-    throw new InstanceRefusal(
-      buttonInstallRefusal(found, { worker: clone.worker, host, owners: 0, version: releaseVersion(deps.packageDir) }),
-    )
-  return { record, mode, overrides }
+  if (found.length > 0) return { record, mode, overrides, secrets: held, installed: found }
+  // [[OPS1047]] 1047.10 (supersedes 1044.22): a clone with no owner, no custom schema and no other build is never a finished install: deploy resumes the install steps (done ones report ok and do no work), verify runs and the claim line prints.
+  return { record, mode, overrides, secrets: held, installed: null }
 }
 
 /** The plan a dry run prints (D9): names and outcomes, never a value. */
-export function planLines(p: Preflight, dryRun: boolean): string[] {
+export function planLines(p: Preflight, dryRun: boolean, program: string = PROGRAM): string[] {
   const { record } = p
   const resume = p.mode === 'resume'
   return [
-    `${PROGRAM}: ${record.worker} (env ${record.env}): ${p.mode}`,
+    `${program}: ${record.worker} (env ${record.env}): ${p.mode}`,
     `host: ${record.api_host}`,
     `database: ${record.d1.name} (${record.d1.id})`,
     `control database: ${record.control_d1!.name} (${record.control_d1!.id})`,
@@ -337,36 +318,23 @@ export function planLines(p: Preflight, dryRun: boolean): string[] {
 }
 
 /**
- * The command. Exit 0: done (or the dry run's plan was printed); 2: refused before any write; 3: a step failed (named, no later step run). Everything printed is masked first: the token, the
- * account id and every value generated in this run (names and outcomes only are ever meant to reach it, D9).
+ * The install steps and what a finished one prints, after a plan: shared with `deploy` ([[OPS1044]] D5), which names itself in `program`. Exit 0: done; 3: a step failed (named; no later step ran).
  */
-export async function runButtonInstall(argv: string[], deps: InstanceDeps): Promise<number> {
-  const masks: string[] = []
-  const token = deps.env.CLOUDFLARE_API_TOKEN
-  const account = deps.env.CLOUDFLARE_ACCOUNT_ID
-  // A refusal is built from names; a Cloudflare error body could still echo a value, so the credentials are masked here too.
-  const redact = (t: string): string =>
-    [token, account, ...masks].reduce<string>((s, v) => (v && v.length >= 4 ? s.split(v).join('***') : s), t)
-  const say = (l: string) => deps.out(redact(l))
-  let p: Preflight
-  let args: ButtonArgs
-  try {
-    args = parseButtonArgs(argv)
-    p = await preflight(args, deps)
-  } catch (e) {
-    if (!isRefusal(e)) throw e
-    deps.err(`${PROGRAM}: ${redact((e as Error).message)}`)
-    return EXIT_REFUSED
-  }
-  for (const line of planLines(p, args.dryRun)) say(line)
-  if (args.dryRun) return EXIT_DONE
+export async function installFrom(
+  p: Preflight,
+  deps: InstanceDeps,
+  say: (line: string) => void,
+  masks: string[],
+  redact: (t: string) => string,
+  program: string,
+): Promise<number> {
   const run = await runSteps(p, deps, say, masks, row)
   if (run.failed !== null) {
-    deps.err(`${PROGRAM}: ${run.failed.step} failed: ${redact(run.failed.detail)}`)
+    deps.err(`${program}: ${run.failed.step} failed: ${redact(run.failed.detail)}`)
     return EXIT_FAILED
   }
   const host = p.record.api_host
-  say(`${PROGRAM}: done`)
+  say(`${program}: done`)
   // [[DX968]] D10: the button installs without email. Before the endings below, so the claim address stays the last line.
   say(buttonTurnOnEmailLine(p.record.worker))
   if (run.claimable === true) {

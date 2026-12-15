@@ -5,7 +5,9 @@ import type { InstanceDeps } from '../types.js'
 import { makeBuilder } from './build.js'
 import type { AutomationDeps } from './ports.js'
 import { automationNames, makeReader } from './reader.js'
-import { spawnVibase } from './vibase-cli.js'
+import crossSpawn from 'cross-spawn'
+import { deployKeys } from './deploy-key.js'
+import { vibaseRunner } from './vibase-cli.js'
 
 /** The event types the deployed server will publish: the registry the Worker builds from the run's schema file (`src/schema-file-module.ts`: the objects through `defineCustomObject`, the `extend`), so a custom object's events count ([[DX1016]] 1016.17). */
 export function packageEventTypesOf(schema: SchemaFileRun | null): string[] {
@@ -19,10 +21,19 @@ export function packageEventTypesOf(schema: SchemaFileRun | null): string[] {
   )
 }
 
+/** `git rev-parse HEAD` in the folder: `null` outside a repository, with no commit, or with no git ([[AGT1043]] D6). */
+export function gitHead(folderDir: string): string | null {
+  const r = crossSpawn.sync('git', ['rev-parse', 'HEAD'], { cwd: folderDir, encoding: 'utf8' })
+  const sha = r.status === 0 ? String(r.stdout ?? '').trim() : ''
+  return /^[0-9a-f]{40,64}$/.test(sha) ? sha : null
+}
+
 export function automationDeps(deps: InstanceDeps): AutomationDeps {
   const reader = makeReader(deps)
   return {
-    runVibase: spawnVibase,
+    runVibase: vibaseRunner(deps.packageDir),
+    openDeployKeys: (o) => deployKeys(deps, o),
+    gitHead,
     declarations: reader.declarations,
     buildWorker: makeBuilder(deps, reader.read),
     fileNames: automationNames,

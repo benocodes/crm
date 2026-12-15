@@ -232,9 +232,9 @@ export const ALLOW: AllowList = {
         'two read-only summary lookups (the send connection mailbox and a reply thread subject) as typed sql templates; portable SQL, not yet moved to the builder',
     },
     'api/src/custom/apply.ts': {
-      count: 6,
+      count: 8,
       reason:
-        'plain-string SQL for the custom-schema apply: four live-schema reads over sqlite_master and pragma_table_info and two duplicate probes, run on a D1 handle (see sqlite-only, direct-d1)',
+        'plain-string SQL for the custom-schema apply: four live-schema reads over sqlite_master and pragma_table_info, two duplicate probes, and (CORE1042) the count read and the association delete of a drop, run on a D1 handle or through wrangler (see sqlite-only, direct-d1)',
     },
     'api/src/channels/gmail/push.ts': {
       count: 1,
@@ -402,9 +402,9 @@ export const ALLOW: AllowList = {
   },
   'direct-d1': {
     'api/src/custom/apply.ts': {
-      count: 4,
+      count: 5,
       reason:
-        'applies a custom-schema plan straight on a D1 handle: prepare for the live-schema reader and the duplicate probes, and one batch of prepared DDL statements',
+        'applies a custom-schema plan straight on a D1 handle: prepare for the live-schema reader, the duplicate probes and the drop counts, and one batch of prepared DDL statements',
     },
   },
 }
