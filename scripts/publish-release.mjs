@@ -95,7 +95,9 @@ while (true) {
   missing = missing.filter((n) => !onNpm(n))
   if (missing.length === 0) break
   if (Date.now() - started > WAIT_MS)
-    fail(`still not on npm after ${WAIT_MS / 60_000} min: ${missing.map(npmName).join(', ')}. Rerun this command to keep waiting.`)
+    fail(
+      `still not on npm after ${WAIT_MS / 60_000} min: ${missing.map(npmName).join(', ')}. Rerun this command to keep waiting.`,
+    )
   console.log(`  ${Math.round((Date.now() - started) / 1000)}s: waiting for ${missing.map(npmName).join(', ')}`)
   await sleep(POLL_MS)
 }

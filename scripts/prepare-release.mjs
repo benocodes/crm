@@ -154,6 +154,8 @@ try {
 console.log(`\nVerified. Publish from ${dest}:`)
 for (const line of publishLines(version)) console.log(`  ${line}`)
 console.log('then publish the draft GitHub Release.')
-console.log(`Or do all of it, waiting for npm in between: pnpm publish-release ${version}  (add --dry-run to see the steps)`)
+console.log(
+  `Or do all of it, waiting for npm in between: pnpm publish-release ${version}  (add --dry-run to see the steps)`,
+)
 console.log()
 for (const line of templateLines(version)) console.log(line)
