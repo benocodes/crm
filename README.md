@@ -16,7 +16,7 @@ A headless CRM is a CRM without an app of its own. It keeps the data and the rul
 
 Vibase is that backend for teams working with AI agents. Every interaction (email today, more channels over time) lands in one database alongside your contacts, companies, notes, tasks and deals. The agents you bring read it and act on it through a command line, a remote MCP server or a REST API, and you decide what each agent may do.
 
-This is a complete GTM stack for builders (solo founders running their own go-to-market, and the consultants and IT services firms who build for others) who want one shared record of every customer interaction that their own agents can work from, safely.
+This is a complete GTM stack for builders who want one shared record of every customer interaction that their own agents can work from, safely.
 
 - **One place for every interaction.** Email and your CRM records sit together, so every agent and person works from the same history. Email is supported today; more channels are on the roadmap below.
 - **Agents act within the authority you grant.** For each resource an owner grants an agent `read`, `request_approval` or `write`. An agent can act directly or propose for approval, and every write is attributed to the agent or person who made it.
