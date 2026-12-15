@@ -27,24 +27,12 @@ This is a complete GTM stack for builders who want one shared record of every cu
 
 **Full documentation: https://docs.vibase.ai** (concepts, quickstart, guides, API reference).
 
-## Install
+## Quickstart
 
-The command line is `@vibase/cli` (the `vibase` program); running an instance is the separate package `@vibase/server-d1` (the `vibase-server` program, run with `npx` from the instance folder). Both need Node 22 or newer.
+With an instance deployed and claimed, install the command line (`@vibase/cli`, Node 22 or newer), sign in and use it:
 
 ```bash
 npm install -g @vibase/cli
-vibase --version
-```
-
-## Runs on Cloudflare
-
-Cloudflare is the deployment target. Vibase deploys as a Cloudflare Worker with two D1 databases (one for CRM data, one for sign-in and access data), one instance per organisation, and also uses R2 (message bodies), Workflows (mail sync) and scheduled triggers. You run your own instance in your own Cloudflare account.
-
-## Quickstart
-
-With an instance deployed and claimed, sign in and use it from the command line:
-
-```bash
 vibase login --server https://<your-api-host>   # prints a URL and a code; approve in a browser
 vibase me get                                   # who you are and what you may do
 vibase contacts create --name "Ada"
@@ -53,6 +41,10 @@ vibase --help                                   # every operation of your instan
 ```
 
 The commands are discovered from the instance you log in to, so `vibase --help` always matches its server. Step-by-step guides are at https://docs.vibase.ai.
+
+## Runs on Cloudflare
+
+Cloudflare is the deployment target. Vibase deploys as a Cloudflare Worker with two D1 databases (one for CRM data, one for sign-in and access data), one instance per organisation, and also uses R2 (message bodies), Workflows (mail sync) and scheduled triggers. You run your own instance in your own Cloudflare account. A deploy target you can host anywhere, with no Cloudflare dependency, is on the roadmap.
 
 ## Sign-in
 
@@ -77,6 +69,7 @@ Vibase is still in alpha. We will make every effort to avoid breaking changes. I
 ## Roadmap
 
 - More channels: WhatsApp, iMessage and others.
+- A completely self-hostable deploy target, beyond Cloudflare.
 
 ## Contributing
 
