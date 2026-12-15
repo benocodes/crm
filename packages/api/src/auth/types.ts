@@ -3,7 +3,8 @@ import type { Role } from './roles.js'
 import type { ScopeSet } from '../scopes.js'
 import type { InternalEnv } from '../storage/internal.js'
 
-export type Actor = { id: string; kind: 'user' | 'agent' }
+/** `reserved`: set only on the reserved deploy agent's principal ([[AGT1043]] D3), from its stored row by the API-key authenticator; the operations that narrow for it read it (`auth/deploy-agent.ts`). */
+export type Actor = { id: string; kind: 'user' | 'agent'; reserved?: 'deploy' }
 
 export type Principal = {
   actor: Actor

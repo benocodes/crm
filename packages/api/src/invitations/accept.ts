@@ -230,6 +230,7 @@ export function linkAgentAccountOperation(a: {
         .where('agents.auth_provider', 'is', null)
         .where('agents.auth_client_id', 'is', null)
         .where('agents.disabled_at', 'is', null)
+        .where('agents.reserved', 'is', null)
       const steps: Step[] = [
         ...sys.steps,
         step(update, undefined, { expect: 'affected' }),

@@ -100,6 +100,7 @@ export function engineSuite(engineName: EngineName): void {
           auth_client_id: null,
           delegated_by: null,
           automation_name: null,
+          reserved: null,
         })
         expect(await row('principals', a.id)).toMatchObject({ kind: 'agent', created_at: iso(1) })
         expect((await e.rows('principals')).length).toBe(principalsBefore + 1)

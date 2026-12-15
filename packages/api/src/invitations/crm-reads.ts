@@ -9,6 +9,8 @@ export interface AgentForInvitation {
   delegated: boolean
   disabled: boolean
   hasAccount: boolean
+  /** [[AGT1043]] D2: the reserved deploy agent (`agents.reserved` set): no person signs in as it. */
+  reserved: boolean
 }
 
 /** The agent, or `null` when there is none (an unknown id). */
@@ -20,7 +22,7 @@ export function readAgentForInvitation(agentId: string): PreparedOperation<Agent
       agent: readMaybe(
         qc.db
           .selectFrom('agents')
-          .select(['agents.id', 'agents.delegated_by', 'agents.disabled_at', 'agents.auth_subject'])
+          .select(['agents.id', 'agents.delegated_by', 'agents.disabled_at', 'agents.auth_subject', 'agents.reserved'])
           .where('agents.id', '=', agentId),
       ),
       form: readMaybe(qc.db.selectFrom('forms').select('forms.id').where('forms.id', '=', agentId)),
@@ -38,6 +40,7 @@ export function readAgentForInvitation(agentId: string): PreparedOperation<Agent
             delegated: agent.delegated_by != null,
             disabled: agent.disabled_at != null,
             hasAccount: agent.auth_subject != null,
+            reserved: agent.reserved != null,
           }
         },
       }),

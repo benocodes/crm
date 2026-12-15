@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { UnitDriftError } from '@vibase/storage'
+import { automationAgentIdsOperation, deployReachesOwned, isDeployCaller } from '../auth/deploy-agent.js'
 import { ApiError, mapStorageError } from '../errors.js'
 import { feedVisibility } from '../events/operations.js'
 import type { ControlEnv, ControlOperation, Registry } from '../registry.js'
@@ -270,7 +271,18 @@ const deliveryOf = (r: WebhookDeliveryRecord): z.infer<typeof deliveryRecord> =>
 
 /** D1: an agent caller's own id, folded into every store call; a user (the scope is the owner's) sees all. */
 const ownerOf = (env: ControlEnv): { ownerAgentId?: string } =>
-  env.actor.kind === 'agent' ? { ownerAgentId: env.actor.id } : {}
+  env.actor.kind === 'agent' && !isDeployCaller(env.actor) ? { ownerAgentId: env.actor.id } : {}
+
+/**
+ * [[AGT1043]] D4: the deploy agent is the one agent caller that is owner-like (`ownerOf` folds nothing for it) within a reach: only subscriptions of automation agents. The ids of those agents when the caller is the deploy agent,
+ * else `null` (no narrowing). Subscriptions live in the control plane, so reach is judged on the agent of the row, read from the CRM.
+ */
+async function reachOf(env: ControlEnv): Promise<ReadonlySet<string> | null> {
+  if (!isDeployCaller(env.actor)) return null
+  return new Set(await env.read(automationAgentIdsOperation()))
+}
+const reaches = (reach: ReadonlySet<string> | null, agentId: string) =>
+  reach === null || deployReachesOwned(reach, agentId)
 
 /**
  * A guarded write that reports `drifted` (the row moved between the caller's read and the write) is planned afresh and run once more; a second drift is `409 conflict`, as the storage unit's
@@ -284,23 +296,41 @@ async function replanned<T>(name: string, attempt: () => Promise<T | 'drifted'>)
   throw mapStorageError(new UnitDriftError(name))
 }
 
+/** How many subscriptions one store read takes while the deploy agent's list looks for the rows in its reach. */
+const DEPLOY_LIST_BATCH = 100
+
 // ---- reads ---------------------------------------------------------------------------------------------
 
 async function listOperation(port: WebhooksPort, env: ControlEnv, q: z.infer<typeof listQuery>) {
   const limit = q.limit ?? 50
-  const rows = await port.list({
-    ...ownerOf(env),
-    ...(q.agent_id !== undefined ? { agentId: lower(q.agent_id) } : {}),
-    ...(q.after !== undefined ? { after: lower(q.after) } : {}),
-    limit: limit + 1,
-  })
+  const reach = await reachOf(env)
+  const fetch = (after: string | undefined, take: number) =>
+    port.list({
+      ...ownerOf(env),
+      ...(q.agent_id !== undefined ? { agentId: lower(q.agent_id) } : {}),
+      ...(after !== undefined ? { after } : {}),
+      limit: take,
+    })
+  let rows: WebhookSubscriptionRecord[]
+  if (reach === null) rows = await fetch(q.after !== undefined ? lower(q.after) : undefined, limit + 1)
+  else {
+    // The deploy agent's page holds only the rows of its reach: read the store in batches and keep those, until a page and one more are found or the store is exhausted.
+    rows = []
+    let cursor = q.after !== undefined ? lower(q.after) : undefined
+    for (;;) {
+      const batch = await fetch(cursor, DEPLOY_LIST_BATCH)
+      rows.push(...batch.filter((r) => reaches(reach, r.agentId)))
+      if (rows.length > limit || batch.length < DEPLOY_LIST_BATCH) break
+      cursor = batch[batch.length - 1]!.id
+    }
+  }
   const page = rows.slice(0, limit).map(recordOf)
   return { data: page, next_cursor: rows.length > limit ? page[page.length - 1]!.id : null }
 }
 
 async function getOperation(port: WebhooksPort, env: ControlEnv, rawId: string) {
   const row = await port.get({ id: lower(rawId), ...ownerOf(env) })
-  if (!row) throw notFound()
+  if (!row || !reaches(await reachOf(env), row.agentId)) throw notFound()
   return recordOf(row)
 }
 
@@ -312,6 +342,11 @@ async function deliveriesOperation(
   q: z.infer<typeof deliveriesQuery>,
 ) {
   const limit = q.limit ?? 50
+  const reach = await reachOf(env)
+  if (reach !== null) {
+    const sub = await port.get({ id: lower(rawId) })
+    if (!sub || !reaches(reach, sub.agentId)) throw notFound()
+  }
   const rows = await port.deliveries({
     subscriptionId: lower(rawId),
     ...ownerOf(env),
@@ -335,7 +370,7 @@ async function createOperation(
 ) {
   checkUrl(runtime, body.url)
   const minted = await mintSecret(env.randomBytes, runtime.key.bytes)
-  const own = env.actor.kind === 'agent'
+  const own = env.actor.kind === 'agent' && !isDeployCaller(env.actor)
   if (own && body.agent_id !== undefined && lower(body.agent_id) !== env.actor.id) throw invalidReference()
   if (!own && body.agent_id === undefined)
     throw new ApiError(400, 'validation_error', 'agent_id is required: a subscription belongs to an agent')
@@ -343,6 +378,8 @@ async function createOperation(
   const types = unique(body.event_types ?? DEFAULT_EVENT_TYPES)
   const agent = await env.read(readAgent(agentId))
   if (!agent || agent.disabledAt !== null) throw invalidReference()
+  // [[AGT1043]] D4: an agent outside the deploy agent's reach is, to it, an agent that does not exist.
+  if (!reaches(await reachOf(env), agentId)) throw invalidReference()
   if (agent.delegatedBy !== null)
     throw new ApiError(
       400,
@@ -401,7 +438,7 @@ async function updateOperation(
   const empty = body.url === undefined && types === undefined && body.status === undefined && !touchesConditions
   return replanned('webhooks.update', async () => {
     const before = await port.get({ id, ...ownerOf(env) })
-    if (!before) throw notFound()
+    if (!before || !reaches(await reachOf(env), before.agentId)) throw notFound()
     const conditions = touchesConditions ? conditionsOf(before.conditions, body) : before.conditions
     if (types !== undefined || touchesConditions) {
       // The agent as the subscription's owner holds it now; one that is gone has no grants, so nothing is readable.
@@ -442,7 +479,7 @@ async function deleteOperation(port: WebhooksPort, env: ControlEnv, rawId: strin
   const id = lower(rawId)
   await replanned('webhooks.delete', async () => {
     const before = await port.get({ id, ...ownerOf(env) })
-    if (!before) throw notFound()
+    if (!before || !reaches(await reachOf(env), before.agentId)) throw notFound()
     const done = await port.delete({
       id,
       auditId: env.newId(),
@@ -463,6 +500,11 @@ async function rotateOperation(
   runtime: WebhooksRuntime & { key: NonNullable<WebhooksRuntime['key']> },
   rawId: string,
 ) {
+  const reach = await reachOf(env)
+  if (reach !== null) {
+    const sub = await port.get({ id: lower(rawId) })
+    if (!sub || !reaches(reach, sub.agentId)) throw notFound()
+  }
   const minted = await mintSecret(env.randomBytes, runtime.key.bytes)
   const done = await port.rotateSecret({
     id: lower(rawId),

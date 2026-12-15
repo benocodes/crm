@@ -596,6 +596,7 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "auth_client_id": "query",
       "delegated_by": "query",
       "automation_name": "query",
+      "reserved": "query",
       "sort": "query",
       "order": "query"
     },
@@ -736,6 +737,22 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
         "max": 4
       },
       "automation_name": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "is",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "reserved": {
         "kind": "text",
         "operators": [
           "eq",

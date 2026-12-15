@@ -95,6 +95,7 @@ describe('agents.update: a write field that is not a column is a hook input only
       auth_client_id: null,
       delegated_by: null,
       automation_name: null,
+      reserved: null,
       __stamp: '2026-10-21T08:00:00.000000Z',
     }
     const op = updateOperation(agents, env, AGENT, { disabled: true })

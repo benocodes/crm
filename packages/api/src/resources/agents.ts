@@ -10,10 +10,20 @@ import {
   type PreparedOperation,
   type QueryContext,
 } from '@vibase/storage'
+import { deployAgentListRestriction, deployReachesAgent, isDeployCaller } from '../auth/deploy-agent.js'
 import { SCOPE_POLICY, isAgentGrantable, isCustomScope, type ScopePolicy } from '../auth/roles.js'
 import { ApiError } from '../errors.js'
 import { eventStatement } from '../outbox.js'
-import { columnsOf, receipt, resultStep, toRecord, updateOperation } from '../storage/crud.js'
+import {
+  columnsOf,
+  getOperation,
+  listOperation,
+  type ListResult,
+  receipt,
+  resultStep,
+  toRecord,
+  updateOperation,
+} from '../storage/crud.js'
 import { definePreparedResource, type Conflict, type PreparedEnv } from '../storage/definition.js'
 import { withColumnSorts } from '../storage/sorts.js'
 import { withColumnFilters } from '../storage/column-filters.js'
@@ -37,6 +47,8 @@ export const agentRecord = z.object({
   delegated_by: z.uuid().nullable(),
   /** [[DX1015]] D3: the automation this agent belongs to (its file's base name); null for every other agent. At most one agent holds a name. */
   automation_name: z.string().nullable(),
+  /** [[AGT1043]] D1: `'deploy'` on the one agent Vibase owns (the deploy agent, which no one can update); null for every other agent. Read-only. */
+  reserved: z.string().nullable(),
 })
 export type AgentRecord = z.infer<typeof agentRecord>
 
@@ -133,7 +145,7 @@ export const agents = withColumnFilters(
       operations: ['list', 'get', 'create', 'update'],
       descriptions: {
         update:
-          'Change an agent: its name, scopes (the whole list, or add_scopes and remove_scopes) or disabled flag. 409 form_principal for the agent of a form (live or deleted): that agent is managed by its form, so rename, disable or delete the form instead. A connector (an agent a person signed in through an OAuth client) can be narrowed only within what the person approved at sign-in: 409 scope_not_consented for a scope outside it, and a later sign-in with a different list replaces the change; for a limit no sign-in can change, use an agent account. When the call adds a scope to an agent account, sign_in_notice says it reaches the agent when it signs in again with vibase login; for a connector it says so for any change of its list; it is null for an API-key agent, which applies at once, and when nothing changed. automation_name marks the agent as the one of an automation deployed from the file of that name (null clears it); 409 automation_name_exists when another agent holds the name. Example: vibase agents update <id> --disabled true',
+          "Change an agent: its name, scopes (the whole list, or add_scopes and remove_scopes) or disabled flag. 409 form_principal for the agent of a form (live or deleted): that agent is managed by its form, so rename, disable or delete the form instead. A connector (an agent a person signed in through an OAuth client) can be narrowed only within what the person approved at sign-in: 409 scope_not_consented for a scope outside it, and a later sign-in with a different list replaces the change; for a limit no sign-in can change, use an agent account. When the call adds a scope to an agent account, sign_in_notice says it reaches the agent when it signs in again with vibase login; for a connector it says so for any change of its list; it is null for an API-key agent, which applies at once, and when nothing changed. automation_name marks the agent as the one of an automation deployed from the file of that name (null clears it); 409 automation_name_exists when another agent holds the name. 409 agent_reserved for the reserved deploy agent (its record shows reserved: 'deploy'): nobody can update it. Example: vibase agents update <id> --disabled true",
       },
       record: agentRecord,
       updateRecord: agentUpdateRecord,
@@ -164,6 +176,8 @@ export const agents = withColumnFilters(
       override: {
         create: (env, input) => createAgentOperation(env, input),
         update: (env, input) => updateAgentOperation(env, input as { id: string; body: unknown }),
+        list: (env, raw) => listAgentsOperation(env, raw as Parameters<typeof listOperation>[2]),
+        get: (env, id) => getAgentOperation(env, id as string),
       },
     }),
     ['name'],
@@ -225,6 +239,54 @@ function refuseOutsideConsent(bound: readonly string[], body: unknown): void {
     )
 }
 
+/** [[AGT1043]] D4: the deploy agent lists the automation agents and itself only; every other caller sees all. */
+function listAgentsOperation(
+  env: PreparedEnv,
+  raw: Parameters<typeof listOperation>[2],
+): PreparedOperation<ListResult<AgentRecord>> {
+  return listOperation(
+    agents,
+    env,
+    raw,
+    isDeployCaller(env.actor) ? deployAgentListRestriction(env.actor) : undefined,
+  ) as PreparedOperation<ListResult<AgentRecord>>
+}
+
+const agentNotFound = () => new ApiError(404, 'not_found', 'agents not found')
+
+/** [[AGT1043]] D4: `agents.get` answers not found to the deploy agent for an agent outside its reach, as for an unknown id. */
+function getAgentOperation(env: PreparedEnv, id: string): PreparedOperation<AgentRecord> {
+  const inner = getOperation(agents, env, id)
+  if (!isDeployCaller(env.actor)) return inner as PreparedOperation<AgentRecord>
+  return defineOperation<AgentRecord>({
+    ...(inner as PreparedOperation<AgentRecord>),
+    build: (found, qc) => {
+      const built = (inner as PreparedOperation<AgentRecord>).build(found, qc)
+      return {
+        ...built,
+        decode: (rows, f) => {
+          const record = built.decode(rows, f)
+          if (!deployReachesAgent(env.actor, record)) throw agentNotFound()
+          return record
+        },
+      }
+    },
+  })
+}
+
+/**
+ * [[AGT1043]] D2, D4: the checks on the stored row, before any write and before the refusals that read other rows. The deploy agent updates an agent outside its reach (a plain agent, whatever the body says) as it would an unknown one;
+ * the reserved agent itself is `409 agent_reserved` for every caller and every valid body (the body is validated first, as for `form_principal`). A missing row falls through to the update's own 404.
+ */
+function refuseUnreachableOrReserved(env: PreparedEnv, row: Record<string, unknown> | null): void {
+  if (!row) return
+  const { __stamp, ...rest } = row
+  const stored = toRecord(agents, rest) as AgentRecord
+  if (isDeployCaller(env.actor) && !deployReachesAgent(env.actor, stored)) throw agentNotFound()
+  if (stored.reserved !== null)
+    throw new ApiError(409, 'agent_reserved', 'the deploy agent is reserved: it cannot be changed')
+}
+
 /**
  * `agents.update` for every body shape, refusing the principal of a form ([[CHN423]] D4, P1 to P3): `409 form_principal` when the agent's id is a `forms` row, live or soft-deleted. The check comes after the body validation
  * (`planAgentUpdate` throws 400 first) and after the existence check (its `build` throws 404 first), and before any write; the agent and its form are written in one unit, so no guard is needed (P3). The form read rides the same plan phase.
@@ -244,6 +306,7 @@ export function updateAgentOperation(
       consent: readMaybe(qc.db.selectFrom('agents').select('agents.consented_scopes').where('agents.id', '=', id)),
     }),
     build: (found, qc) => {
+      refuseUnreachableOrReserved(env, found.maybe('before') as Record<string, unknown> | null)
       const built = inner.build(found, qc) // 404 for an unknown agent comes first
       if (found.maybe('form') !== null)
         throw new ApiError(409, 'form_principal', `managed by form ${id}; change the form`)
@@ -277,6 +340,13 @@ export function updateAgentOperation(
 export function createAgentOperation(env: PreparedEnv, input: unknown): PreparedOperation<AgentRecord> {
   const values = prepareCreate(agents, env.actor, input)
   const scopes = normalizeAgentScopes(values.scopes as string[], SCOPE_POLICY, env.declaredScopes)
+  // [[AGT1043]] D4: the deploy agent creates automation agents only.
+  if (isDeployCaller(env.actor) && values.automation_name === undefined)
+    throw new ApiError(
+      403,
+      'out_of_reach',
+      'the deploy agent creates automation agents only: automation_name is required',
+    )
   const id = env.newId()
   const eventId = env.newId()
   const at = codecs.timestamp.write(env.now)
@@ -302,6 +372,7 @@ export function createAgentOperation(env: PreparedEnv, input: unknown): Prepared
               disabled_at: null,
               created_by: env.actor.id,
               automation_name: (values.automation_name as string | undefined) ?? null,
+              reserved: null,
             }),
           ),
           step(
