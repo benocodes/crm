@@ -564,7 +564,7 @@ describe('OPS736 group 3: redeploy --schema on a linked file', () => {
       settings: validSettings({ repo_notice: true }),
     })
     expect(code, w.all()).toBe(0)
-    expect(w.out.filter((l) => /disconnect it now/.test(l))).toHaveLength(1)
+    expect(w.out.filter((l) => /deploys on every push/.test(l))).toHaveLength(1)
     expect(settingsOf(w)).toEqual(validSettings())
     expect(w.out.at(-1)).toBe(COMMIT_LINE)
   })

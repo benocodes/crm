@@ -70,6 +70,7 @@ const flagsOf = (words: string[]) =>
 const SERVER_COMMANDS = [
   'init',
   'status',
+  'deploy',
   'upgrade',
   'redeploy',
   'setup',

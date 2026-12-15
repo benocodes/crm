@@ -80,10 +80,10 @@ describe('the command surface', () => {
 describe('the help', () => {
   it('lists both commands with their flags, and the release check accepts it', () => {
     expect(INSTANCE_HELP).toContain(
-      'vibase-server automations deploy [<name>...] [--prune] [--dry-run] [--yes] [--secrets-file <path>]',
+      'vibase-server automations deploy [<name>...] [--prune] [--dry-run] [--yes] [--allow-dirty] [--secrets-file <path>]',
     )
     expect(INSTANCE_HELP).toContain(
-      'vibase-server automations remove <name> [--dry-run] [--yes] [--secrets-file <path>]',
+      'vibase-server automations remove <name> [--dry-run] [--yes] [--allow-dirty] [--secrets-file <path>]',
     )
     expect(INSTANCE_HELP).not.toContain('--adopt <agent-id>')
     expect(INSTANCE_HELP).not.toContain('deployed.json')

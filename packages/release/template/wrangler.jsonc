@@ -1,5 +1,5 @@
-// The Deploy to Cloudflare button's provisioning manifest: names only. The deploy script (`vibase-server button-install`) deploys the instance from the installed
-// package's own config, so nothing here is a setting. No vars, secrets, workflows or routes: nothing for the person to fill in.
+// The Deploy to Cloudflare button's provisioning manifest: names only. The button writes the ids of the resources it creates into this file; the deploy script (`vibase-server deploy`) reads them
+// and deploys the instance from the installed package's own config, so nothing here is a setting. No vars, secrets, workflows, routes or previews: nothing for the person to fill in.
 {
   "name": "vibase",
   "main": "node_modules/@vibase/server-d1/worker/worker.js",

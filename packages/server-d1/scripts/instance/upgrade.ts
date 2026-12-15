@@ -81,7 +81,7 @@ export interface DeployExtras {
   keysToWorker: boolean
 }
 const usageOf = (mode: DeployMode): string =>
-  `usage: vibase-server ${mode} [--dry-run] [--yes]${mode === 'redeploy' ? ' [--schema <path>]' : ''} [--prune] [--adopt-drift | --discard-drift] [--secrets-file <path>]`
+  `usage: vibase-server ${mode} [--dry-run] [--yes]${mode === 'redeploy' ? ' [--schema <path>]' : ''} [--prune] [--adopt-drift | --discard-drift] [--allow-dirty] [--secrets-file <path>]`
 
 /** The exact argument list of the deploy: the release's own version and commit stamped as vars, no bundling. `check.ts` hands the same list to the installed wrangler. */
 export const deployArgs = (version: string, commit: string, configPath: string): string[] => [
@@ -122,7 +122,7 @@ class StepFailure extends Error {
 
 /** [[OPS732]] D10's text. */
 const repoNotice = (worker: string): string =>
-  `If a Git repository deploys this Worker (the Deploy to Cloudflare button connects one), disconnect it now: in the Cloudflare dashboard, Workers & Pages > ${worker} > Settings > Builds > Disconnect. Deploy with vibase-server from here on.`
+  `If a Git repository also deploys this Worker (the Deploy to Cloudflare button connects one), it deploys on every push and nothing checks it against this folder: deploy from an up-to-date checkout, or disconnect a repository you no longer deploy from (Workers & Pages > ${worker} > Settings > Builds > Disconnect).`
 
 /** Prints the notice once and removes its key. The deploy has succeeded, so a failed removal is a note and the notice shows again next time ([[OPS736]] P3). */
 function showRepoNotice(
@@ -412,6 +412,7 @@ async function runDeploy(
         fetch: deps.fetch,
         adopt: values['adopt-drift'] === true,
         discard: values['discard-drift'] === true,
+        build: Boolean(deps.env.WORKERS_CI),
       })
       for (const l of drift.lines) deps.out(l)
     }

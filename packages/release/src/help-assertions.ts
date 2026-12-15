@@ -11,6 +11,10 @@ export const SERVER_HELP_NEEDLES: ReadonlyArray<{ name: string; pattern: RegExp 
     pattern: /vibase-server init --worker <name> \[--env <name>\] \[--schema <path>\][^\n]*\[--dry-run\] \[--yes\]/,
   },
   {
+    name: 'deploy [--dry-run] [--yes] [--prune] ... [--allow-dirty]',
+    pattern: /vibase-server deploy \[--dry-run\] \[--yes\] \[--prune\][^\n]*\[--allow-dirty\]/,
+  },
+  {
     name: 'upgrade [--dry-run] [--yes] [--prune] (no --rollback)',
     pattern: /vibase-server upgrade \[--dry-run\] \[--yes\] \[--prune\](?! \[--rollback\])/,
   },
@@ -45,6 +49,10 @@ export const SERVER_HELP_NEEDLES: ReadonlyArray<{ name: string; pattern: RegExp 
   {
     name: 'automations remove <name> [--dry-run] [--yes]',
     pattern: /vibase-server automations remove <name> \[--dry-run\] \[--yes\]/,
+  },
+  {
+    name: 'the dirty-tree guard: --allow-dirty is explained',
+    pattern: /uncommitted changes[^\n]*--allow-dirty/,
   },
   { name: 'the shared proceed? [Y/n] line', pattern: /proceed\? \[Y\/n\]/ },
 ]

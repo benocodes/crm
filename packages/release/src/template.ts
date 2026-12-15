@@ -16,7 +16,7 @@ export const TEMPLATE_FILES: readonly string[] = [
 ]
 /** The source's pin on `@vibase/server-d1`: no release has this version; staging replaces it (P2). */
 export const TEMPLATE_SOURCE_PIN = '0.0.0'
-export const DEPLOY_SCRIPT = 'vibase-server button-install'
+export const DEPLOY_SCRIPT = 'vibase-server deploy'
 const PACKAGE = '@vibase/server-d1'
 const NAMES = { worker: 'vibase', db: 'vibase-crm', control: 'vibase-control', bucket: 'vibase-bodies' }
 const MAIN = 'node_modules/@vibase/server-d1/worker/worker.js'
@@ -81,6 +81,9 @@ export function templateProblems(dir: string, rules: TemplateRules): string[] {
       )
     if (cfg.workers_dev !== true) out.push('wrangler.jsonc: workers_dev must be true')
     if (cfg.preview_urls !== false) out.push('wrangler.jsonc: preview_urls must be false')
+    // [[OPS1044]] D6, D10: no `previews` block, so `wrangler preview` cannot deploy a Preview of an instance (other branches deploy nothing).
+    if ('previews' in cfg)
+      out.push('wrangler.jsonc: previews must not be set (other branches deploy nothing, and a Preview would)')
     for (const k of REFUSED_KEYS)
       if (k in cfg) out.push(`wrangler.jsonc: ${k} must not be set (nothing for the button to ask)`)
     const dbs: Json[] = cfg.d1_databases ?? []

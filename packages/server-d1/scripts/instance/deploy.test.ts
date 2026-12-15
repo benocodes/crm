@@ -229,14 +229,6 @@ describe('1. routing (matrix)', () => {
       expect(s.w.err.join('\n')).toMatch(setupNamed)
       untouched(s)
     })
-    it('a clone-settings-shaped vibase.json (not the full record) is refused too, naming setup (1044.13)', async () => {
-      const s = world()
-      const clone = mkClone()
-      writeFileSync(join(clone.dir, 'vibase.json'), JSON.stringify({ transactional_email: { from: 'a@b.example' } }))
-      expect(await deploy(s, clone)).toBe(2)
-      expect(s.w.err.join('\n')).toMatch(setupNamed)
-      untouched(s)
-    })
     it('a CLI folder with no live instance: refused naming setup, nothing written', async () => {
       const s = world({ secrets: true })
       writeFileSync(
@@ -339,7 +331,7 @@ describe('3. a current build with something changed (the clone cases)', () => {
   const sha = (text: string) => createHash('sha256').update(text).digest('hex')
 
   it('the schema file differs from /health: the schema is applied and the Worker deployed (exit 0), then the digest is live', async () => {
-    const s = world({ sim: await installedSim() })
+    const s = world({ sim: await installedSim({ ...OWNER }) })
     const clone = mkClone({ schema: DECLARED })
     expect(await deploy(s, clone, ['--yes']), s.w.all()).toBe(0)
     expect(s.sim.opened).toEqual([])
@@ -381,7 +373,7 @@ describe('3. a current build with something changed (the clone cases)', () => {
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 describe('4. a finished install, nothing changed; a first install with a schema file', () => {
-  it('after an install the same command again reruns no install step and deploys no Worker (exit 0)', async () => {
+  it('after an install with no owner yet the same command resumes the install (1047.10): every step ok, no Worker deploy, no secret put, the claim address last', async () => {
     const s = world()
     const clone = mkClone()
     expect(await deploy(s, clone), s.w.all()).toBe(0)
@@ -392,11 +384,12 @@ describe('4. a finished install, nothing changed; a first install with a schema 
     s.w.err.length = 0
     s.w.wrangler.length = 0
     s.sim.opened.length = 0
+    s.sim.bulk.length = 0
     expect(await deploy(s, clone), s.w.all()).toBe(0)
-    expect(wranglerWrites(s)).toEqual([])
-    expect(s.sim.opened).toEqual([])
-    expect(s.w.out.join('\n')).toContain('plan: nothing to do')
-    expect(s.w.out.join('\n')).not.toContain('vibase-server deploy: done')
+    expect(deployedByWrangler(s)).toBe(0)
+    expect(s.sim.bulk).toEqual([])
+    expect(s.w.out.at(-1)).toBe(`https://${HOST}/app/setup`)
+    expect(s.w.out.join('\n')).toContain('vibase-server deploy: done')
   })
 
   it('a first install with a schema file: the install, then the schema apply (and its Worker deploy), in one run', async () => {
@@ -497,10 +490,10 @@ describe('8. the command surface', () => {
     const s = world()
     expect(await runDeployCommand(['--bogus'], depsFor(s, mkClone().dir))).toBe(2)
     expect(s.w.err.join('\n')).toMatch(
-      /usage: vibase-server deploy \[--dry-run\] \[--yes\] \[--prune\] \[--adopt-drift \| --discard-drift\] \[--secrets-file <path>\]/,
+      /usage: vibase-server deploy \[--dry-run\] \[--yes\] \[--prune\] \[--adopt-drift \| --discard-drift\] \[--allow-dirty\] \[--secrets-file <path>\]/,
     )
     expect(s.w.wrangler).toEqual([])
-    // no --allow-dirty here (C2), and the two drift flags exclude each other
+    // --allow-dirty is the guard's: main.ts takes it out before any parser (dirty-guard.test.ts), so a parser handed it raw still refuses it; and the two drift flags exclude each other
     expect(await runDeployCommand(['--allow-dirty'], depsFor(s, mkClone().dir))).toBe(2)
     expect(await runDeployCommand(['--adopt-drift', '--discard-drift'], depsFor(s, mkClone().dir))).toBe(2)
   })
@@ -515,7 +508,7 @@ describe('8. the command surface', () => {
 
   it('the help names deploy (the usage line and what it does), also for `help` and `help deploy`', async () => {
     expect(INSTANCE_HELP).toMatch(
-      /vibase-server deploy \[--dry-run\] \[--yes\] \[--prune\] \[--adopt-drift \| --discard-drift\] \[--secrets-file <path>\]/,
+      /vibase-server deploy \[--dry-run\] \[--yes\] \[--prune\] \[--adopt-drift \| --discard-drift\] \[--allow-dirty\] \[--secrets-file <path>\]/,
     )
     const at = INSTANCE_HELP.indexOf('vibase-server deploy [--dry-run]')
     const entry = INSTANCE_HELP.slice(at, INSTANCE_HELP.indexOf('vibase-server upgrade [--dry-run]'))
@@ -536,5 +529,168 @@ describe('8. the command surface', () => {
     expect(code).toBe(2)
     expect(s.w.err.join('')).toMatch(/usage: vibase-server deploy/)
     expect(s.w.err.join('')).not.toMatch(/is not installed|is not the instance folder/)
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+describe("OPS1047 group 4: a clone's own settings (vibase.json holding only transactional_email; 1044.25)", () => {
+  const settingsOf = (clone: { dir: string }, body: unknown) =>
+    writeFileSync(join(clone.dir, 'vibase.json'), typeof body === 'string' ? body : `${JSON.stringify(body)}\n`)
+  const SENDER = { transactional_email: { from: 'invites@example.com' } }
+  const lastDeployConfig = (s: SetupWorld) =>
+    JSON.parse(s.w.wrangler.filter((c) => c.args[0] === 'deploy').at(-1)!.configText!) as Record<string, any>
+  const untouched = (s: SetupWorld) => {
+    expect(s.w.wrangler).toEqual([])
+    expect(s.w.fetchUrls).toEqual([])
+    expect(wranglerWrites(s)).toEqual([])
+  }
+
+  it('the sender reaches the Worker a clone deploys: an installed clone on a current build deploys it (D5 a), the clone stays byte-identical', async () => {
+    const s = world({ sim: await installedSim() })
+    const clone = mkClone()
+    settingsOf(clone, SENDER)
+    const before = snapshot(clone.dir)
+    expect(await deploy(s, clone, ['--yes']), s.w.all()).toBe(0)
+    expect(deployedByWrangler(s)).toBe(1)
+    expect(s.w.out.join('\n')).toMatch(/the Worker's settings differ from the live one:/)
+    const config = lastDeployConfig(s)
+    expect(config.vars.AUTH_EMAIL_FROM).toBe('invites@example.com')
+    expect(JSON.stringify(config)).toContain('"EMAIL"')
+    expect(snapshot(clone.dir)).toEqual(before)
+  })
+
+  it('a first install deploys the sender in its own config', async () => {
+    const s = world()
+    const clone = mkClone()
+    settingsOf(clone, SENDER)
+    expect(await deploy(s, clone), s.w.all()).toBe(0)
+    expect(lastDeployConfig(s).vars.AUTH_EMAIL_FROM).toBe('invites@example.com')
+  })
+
+  it('{} is as no file: nothing to do, no Worker deploy', async () => {
+    const s = world({ sim: await installedSim() })
+    const clone = mkClone()
+    settingsOf(clone, '{}\n')
+    expect(await deploy(s, clone), s.w.all()).toBe(0)
+    expect(s.w.out.join('\n')).toContain('plan: nothing to do')
+    expect(deployedByWrangler(s)).toBe(0)
+    expect(wranglerWrites(s)).toEqual([])
+  })
+
+  it.each([
+    ['an unknown key, named', { transactional_email: SENDER.transactional_email, foo: 1 }, /unknown key "foo"/],
+    ['a key of the full record, named', { vars: {} }, /unknown key "vars"/],
+    [
+      'an init key, naming setup',
+      { env: 'demo', transactional_email: SENDER.transactional_email },
+      /"env"[\s\S]*vibase-server setup/,
+    ],
+    [
+      'the init file itself, naming setup',
+      { env: 'demo', stage: 'init', workers_dev: true, auth: 'better-auth' },
+      /vibase-server setup/,
+    ],
+    ['a sender that is not an address', { transactional_email: { from: 'nobody' } }, /bare email address/],
+    ['a sender with a stray key', { transactional_email: { from: 'a@b.example', to: 'x' } }, /transactional_email\.to/],
+    ['text that is not JSON', '{ nope', /not valid JSON/],
+  ])('refused before any remote read, with a sentence: %s', async (_n, body, needle) => {
+    const s = world({ sim: await installedSim() })
+    const clone = mkClone()
+    settingsOf(clone, body)
+    const before = snapshot(clone.dir)
+    expect(await deploy(s, clone, ['--yes'])).toBe(2)
+    expect(s.w.err.join('\n')).toMatch(needle)
+    untouched(s)
+    expect(snapshot(clone.dir)).toEqual(before)
+  })
+
+  it('through the program: deploy routes the clone (no folder-copy refusal), and every other command in the folder refuses with a sentence, not a crash', async () => {
+    const clone = mkClone()
+    settingsOf(clone, SENDER)
+    const s = world({ sim: await installedSim() })
+    const io = { stdout: () => {}, stderr: () => {}, env: s.w.deps.env }
+    // No installed copy of the package beside the clone: a folder's command would be refused for it, a clone's deploy runs from the build's own.
+    const deps = { ...depsFor(s, clone.dir), folderPackageDir: () => null }
+    expect(await runInstance(['deploy', '--dry-run'], io, s.w.pkg.dir, deps), s.w.all()).toBe(0)
+    expect(s.w.err.join('\n')).not.toMatch(/folder's copy|not installed/)
+    for (const argv of [
+      ['upgrade'],
+      ['redeploy'],
+      ['status'],
+      ['setup'],
+      ['change-host', '--api-host', 'a.example.com'],
+    ]) {
+      const o = world({ sim: await installedSim() })
+      let code: number
+      try {
+        code = await runInstance(
+          argv,
+          { stdout: () => {}, stderr: () => {}, env: o.w.deps.env },
+          o.w.pkg.dir,
+          depsFor(o, clone.dir),
+        )
+      } catch (e) {
+        throw new Error(`${argv.join(' ')} crashed in a clone-settings folder: ${e instanceof Error ? e.message : e}`)
+      }
+      expect(code, argv.join(' ')).toBe(2)
+      expect(o.w.err.join('\n').length, argv.join(' ')).toBeGreaterThan(10)
+    }
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+describe('OPS1047 group 5: drift in a build (1044.27)', () => {
+  const driftedClone = async () => {
+    const s = world({ sim: await installedSim({ deployedConfig: { observability: { enabled: false } } }) })
+    const clone = mkClone()
+    // An overrides file exists (a clone made from this template has one), so drift is refused rather than seeded.
+    writeFileSync(join(clone.dir, 'wrangler.overrides.jsonc'), '{}\n')
+    return { s, clone }
+  }
+
+  it('in a build: refused (exit 2) before any write, naming the key, the live value and the line to commit in wrangler.overrides.jsonc', async () => {
+    const { s, clone } = await driftedClone()
+    const before = snapshot(clone.dir)
+    expect(await deploy(s, clone, [], BUILD)).toBe(2)
+    const err = s.w.err.join('\n')
+    expect(err).toContain('observability: live disabled, this deploy {"enabled":true}')
+    expect(err).toContain('commit this in wrangler.overrides.jsonc')
+    expect(err).toContain('"observability": {"enabled":false}')
+    expect(err).toContain('undo the change in the dashboard')
+    expect(err).not.toMatch(/--adopt-drift|--discard-drift/)
+    expect(wranglerWrites(s)).toEqual([])
+    expect(s.sim.opened).toEqual([])
+    expect(snapshot(clone.dir)).toEqual(before)
+  })
+
+  it("outside a build the message is today's, with its flags", async () => {
+    const { s, clone } = await driftedClone()
+    expect(await deploy(s, clone, ['--yes'])).toBe(2)
+    const err = s.w.err.join('\n')
+    expect(err).toContain('run again with --adopt-drift to keep the live value')
+    expect(err).not.toContain('commit this in')
+  })
+
+  it.each(['--adopt-drift', '--discard-drift'])(
+    '%s is refused in a build, on deploy and on upgrade, before anything is read',
+    async (flag) => {
+      for (const command of ['deploy', 'upgrade']) {
+        const { s, clone } = await driftedClone()
+        const err: string[] = []
+        const io = { stdout: () => {}, stderr: (t: string) => void err.push(t), env: { ...s.w.deps.env, ...BUILD } }
+        expect(await runInstance([command, flag], io, s.w.pkg.dir, depsFor(s, clone.dir, BUILD)), command).toBe(2)
+        expect(err.join(''), command).toMatch(new RegExp(`${flag} is for the CLI`))
+        expect(s.w.wrangler, command).toEqual([])
+        expect(s.w.fetchUrls, command).toEqual([])
+      }
+    },
+  )
+
+  it('outside a build the flags are accepted: --adopt-drift keeps the live value', async () => {
+    const { s, clone } = await driftedClone()
+    const io = { stdout: () => {}, stderr: () => {}, env: s.w.deps.env }
+    const code = await runInstance(['deploy', '--adopt-drift', '--yes'], io, s.w.pkg.dir, depsFor(s, clone.dir))
+    expect(s.w.err.join('\n')).not.toContain('is for the CLI')
+    expect(code, s.w.all()).toBe(0)
   })
 })

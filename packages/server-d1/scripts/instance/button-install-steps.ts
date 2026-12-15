@@ -22,7 +22,6 @@ import type { Preflight } from './button-install.js'
 import { withGeneratedConfig, withGeneratedConfigAsync } from './config.js'
 import { childEnv, readTrackerAt } from './gate.js'
 import { readOnce } from './reach.js'
-import type { Secrets } from './secrets.js'
 import {
   deployArgs,
   migrateArgs,
@@ -32,8 +31,7 @@ import {
   VERIFY_INTERVAL_MS,
   verify,
 } from './upgrade.js'
-import type { Overrides } from './overrides.js'
-import type { InstanceDeps, InstanceSettings, RunResult } from './types.js'
+import type { InstanceDeps, RunResult } from './types.js'
 
 /** The secrets the Worker needs that no one supplies: the installer generates the absent ones ([[OPS241]] D7). Never replaced, never read. */
 export const GENERATED_SECRETS = ['AUTH_SECRET', 'CREDENTIALS_KEY', 'OAUTH_STATE_SECRET'] as const
@@ -71,45 +69,6 @@ function readMarkers(
   return {
     marker: read('DB', MARKER_SQL) as ReturnType<typeof parseMarkerOutput>,
     control: read('CONTROL_DB', CONTROL_MARKER_SQL) as ReturnType<typeof parseControlMarkerOutput>,
-  }
-}
-
-/** [[OPS1044]] 1044.22: a finished install, read-only: the bootstrap marker on both databases and every generated secret on the Worker. */
-export function bootstrapDone(
-  record: InstanceSettings,
-  overrides: Overrides,
-  deps: InstanceDeps,
-  secrets: Secrets,
-): boolean {
-  const env = childEnv(deps, secrets)
-  const tail = (r: RunResult): string => secrets.redact(r.stderr.trim() || r.stdout.trim()).slice(-400)
-  const sql = (binding: 'DB' | 'CONTROL_DB', text: string): RunResult =>
-    withGeneratedConfig({ packageDir: deps.packageDir, settings: record, tmpRoot: deps.tmpRoot, overrides }, (config) =>
-      deps.runWrangler(['d1', 'execute', binding, '--remote', '--json', '--command', text, '-c', config], {
-        cwd: dirname(config),
-        env,
-      }),
-    )
-  const { marker, control } = readMarkers(sql, tail)
-  if (
-    marker === 'no-table' ||
-    control === 'no-table' ||
-    marker === null ||
-    marker.organizations <= 0 ||
-    control === null
-  )
-    return false
-  // [[OPS1044]] 1044.22: the steps after the bootstrap (deploy, secrets) must have finished too: every generated secret is on the Worker. An unreadable list is not finished.
-  const list = withGeneratedConfig(
-    { packageDir: deps.packageDir, settings: record, tmpRoot: deps.tmpRoot, overrides },
-    (config) => deps.runWrangler(secretListArgs(config), { cwd: dirname(config), env }),
-  )
-  if (list.status !== 0) return false
-  try {
-    const present = parseSecretList(list.stdout)
-    return GENERATED_SECRETS.every((n) => present.includes(n))
-  } catch {
-    return false
   }
 }
 

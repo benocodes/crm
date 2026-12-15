@@ -177,33 +177,3 @@ export function installedRefusal(f: Installed, c: RefusalContext): string {
       : []),
   ].join('\n')
 }
-
-export interface ButtonRefusalContext {
-  /** The Worker, which is also the env the instance's marker names ([[OPS732]] D4). */
-  worker: string
-  host: string
-  /** This package's release, which the hand-off's `npx @vibase/server-d1@<version> init --worker` names. */
-  version?: string | null
-  /** Live owner memberships found: with none, `owner-reset` needs the address of an invitation. */
-  owners: number
-}
-
-/**
- * [[OPS241]] D5: what the Deploy button's installer prints instead of installing. `found` is the lines of the finding (`foundLines`, or the live Worker's version and commit or its differing var names);
- * the commands are only those that accept a button instance once `init --worker` has written its folder: `init --worker`, then `upgrade` and `owner-reset` from that folder. Names only, never a value.
- */
-export function buttonInstallRefusal(found: string[], c: ButtonRefusalContext): string {
-  return [
-    'this repository only installs Vibase, and this instance is installed (or was changed by another command), so this build deploys nothing (nothing was changed). Found:',
-    ...found.map((l) => `  ${l}`),
-    'To manage it from here on:',
-    `  disconnect this repository: Workers & Pages > ${c.worker} > Settings > Builds > Disconnect`,
-    '  attach the instance in an empty folder (the CLI writes the whole folder):',
-    `    ${attachLine(c.version, c.worker)}`,
-    "  then, in that folder, deploy this package's release:",
-    '    npx vibase-server upgrade',
-    `  Gmail: the owner sets it up on https://${c.host}/app/accounts`,
-    '  recover owner access, in that folder:',
-    `    npx vibase-server owner-reset${c.owners === 0 ? ' --email <address>' : ''}`,
-  ].join('\n')
-}

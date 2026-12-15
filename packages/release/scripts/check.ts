@@ -132,7 +132,7 @@ export async function checkRelease(
       overridableKeys: OVERRIDABLE_KEYS,
     })
     log(
-      `template ok: ${templateDir} holds the six files, @vibase/server-d1 pinned at ${version}, scripts.deploy is vibase-server button-install`,
+      `template ok: ${templateDir} holds the six files, @vibase/server-d1 pinned at ${version}, scripts.deploy is vibase-server deploy`,
     )
 
     // 3. the client, installed alone: nothing but @vibase/cli lands, and `vibase instance` only points at the server package.
@@ -413,8 +413,9 @@ export async function checkRelease(
       )
     log(`npm exec --package <server tarball> -- vibase-server --version: ${exec.trim()}`)
 
-    // 5b. [[OPS784]] P3: the staged template installs outside the repo and its `deploy` script runs the installed `vibase-server button-install` (D1's premise: a package script runs a dependency's bin).
-    // npm rewrites the pin to the tarball; the Cloudflare variables are unset, so the installer refuses at its first check: exit 2.
+    // 5b. [[OPS784]] P3: the staged template installs outside the repo and its `deploy` script runs the installed `vibase-server deploy` (D1's premise: a package script runs a dependency's bin).
+    // npm rewrites the pin to the tarball. [[OPS1044]] 1044.29: it runs as a production-branch build (`WORKERS_CI` and the branch variables set, no Cloudflare variable), so `deploy` reads no machine secrets file and no git remote,
+    // and refuses at its first credential check: exit 2.
     const templateInstall = empty(root, 'install-template')
     cpSync(templateDir, templateInstall, { recursive: true })
     sh(
@@ -439,14 +440,18 @@ export async function checkRelease(
     })
     if (bindingProblems.length > 0)
       throw new ReleaseRefusal(`the template does not match the installed base config: ${bindingProblems.join('; ')}`)
-    const deploy = spawnSync('npm', ['run', 'deploy'], { cwd: templateInstall, env: cleanEnv(), encoding: 'utf8' })
+    const deploy = spawnSync('npm', ['run', 'deploy'], {
+      cwd: templateInstall,
+      env: { ...cleanEnv(), WORKERS_CI: '1', WORKERS_CI_BRANCH: 'main', VIBASE_PRODUCTION_BRANCH: 'main' },
+      encoding: 'utf8',
+    })
     const expectedDeploy = 'set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in the environment'
     if (deploy.status !== 2 || !deploy.stderr.includes(expectedDeploy))
       throw new ReleaseRefusal(
         `\`npm run deploy\` in the installed template did not refuse at the missing Cloudflare variables (exit ${deploy.status}): ${deploy.stderr.trim()}`,
       )
     log(
-      `template install: main resolves, binding names equal the installed base config; \`npm run deploy\` without the Cloudflare variables exits 2 with "${expectedDeploy}"`,
+      `template install: main resolves, binding names equal the installed base config; \`npm run deploy\` as a production-branch build without the Cloudflare variables exits 2 with "${expectedDeploy}"`,
     )
 
     // 6. every D23 (a) `exports` entry, resolved by Node from the consumer directory the server was installed into.

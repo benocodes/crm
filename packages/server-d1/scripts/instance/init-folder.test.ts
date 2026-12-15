@@ -110,10 +110,12 @@ describe('2. a new instance’s files (D8)', () => {
       'CLAUDE.md',
     ])
     expect(w.spawned).toHaveLength(1)
-    expect(w.out.slice(-3)).toEqual([
+    // [[OPS1047]] group 8 (1044.26): the commit comes before the command that needs a clean tree, and `git init` before the commit.
+    expect(w.out.slice(-4)).toEqual([
       'next:',
-      '  npx vibase-server setup',
       '  git init   (this folder is not a git repository; init never runs git)',
+      '  git add -A && git commit -m "Vibase instance folder"   (the deploying commands refuse a folder with uncommitted files, so commit it first)',
+      '  npx vibase-server setup',
     ])
   })
   it('package.json: private, the exact pin of the running copy, engines.node >=22, no range; the name comes from the folder', async () => {
@@ -186,6 +188,12 @@ describe('2. a new instance’s files (D8)', () => {
     mkdirSync(join(repo.folder, '.git'))
     expect(await runInit(ARGS, repo.deps)).toBe(0)
     expect(repo.out.join('\n')).not.toMatch(/git init/)
+    // In a repository: no `git init`, the commit still comes before setup.
+    expect(repo.out.slice(-3)).toEqual([
+      'next:',
+      '  git add -A && git commit -m "Vibase instance folder"   (the deploying commands refuse a folder with uncommitted files, so commit it first)',
+      '  npx vibase-server setup',
+    ])
   })
 })
 

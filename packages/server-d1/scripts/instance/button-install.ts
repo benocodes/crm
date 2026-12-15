@@ -1,5 +1,5 @@
-// `vibase-server button-install [--config <path>] [--dry-run]` ([[OPS241]] D1 to D9): the Deploy to Cloudflare button's installer. It reads the button's clone and the account, builds `setup`'s settings
-// record in memory, runs the install-only guard and either refuses (exit 2, nothing written), prints its plan (`--dry-run`) or runs the steps ([[OPS783]]): migrate, bootstrap, deploy, secrets, verify, each resumable.
+// The Deploy to Cloudflare button's installer ([[OPS241]] D1 to D9), now a part of `vibase-server deploy` ([[OPS1044]]; `button-install` is its alias): it reads the button's clone and the account, builds `setup`'s settings
+// record in memory, runs the guard that tells an installed instance from a new one, and prints its plan (`--dry-run`) or runs the steps ([[OPS783]]): migrate, bootstrap, deploy, secrets, verify, each resumable.
 // Credentials come only from the environment, nothing is asked and no file is written (the generated config of a read is deleted after it). Output holds names and outcomes only, never a secret value.
 import { buttonTurnOnEmailLine } from '../setup/verify-better-auth.js'
 import { existsSync, readFileSync } from 'node:fs'
@@ -7,7 +7,6 @@ import { dirname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { parse, type ParseError } from 'jsonc-parser'
 import { readRelease } from '../../../release/src/manifest.js'
-import { releaseVersion } from './folder-package.js'
 import { RESERVED_WORKER_NAME } from '../remote.js'
 import { envNameProblem } from '../setup/args.js'
 import { betterAuthVars } from '../setup/better-auth.js'
@@ -17,32 +16,23 @@ import { readSubdomain, WORKERS_DEV_SUFFIX } from '../setup/host.js'
 import { jobsWorkflowName, workflowName } from '../setup/names.js'
 import type { Credentials } from '../setup/types.js'
 import { readWorkerSettings, type WorkerSettings } from './cf-api.js'
-import { bootstrapDone, runSteps } from './button-install-steps.js'
+import { runSteps } from './button-install-steps.js'
 import { generatedFileProblem } from './committed-config.js'
 import { withGeneratedConfig } from './config.js'
 import { OVERRIDES_FILE, type Overrides, parseOverrides } from './overrides.js'
 import { childEnv, noReleaseJson } from './gate.js'
-import {
-  buttonInstallRefusal,
-  checkedRead,
-  findInstalled,
-  foundLines,
-  remoteRowsOf,
-  type CheckWording,
-} from './install-guard.js'
-import { isFile, loadSchemaFile, type SqlReader } from './schema-file.js'
+import { checkedRead, findInstalled, foundLines, remoteRowsOf, type CheckWording } from './install-guard.js'
+import type { SqlReader } from './schema-file.js'
 import { loadSecrets, type Secrets } from './secrets.js'
 import { row } from './setup.js'
-import { InstanceRefusal, isRefusal, type InstanceDeps, type InstanceSettings } from './types.js'
+import { InstanceRefusal, type InstanceDeps, type InstanceSettings, type TransactionalEmail } from './types.js'
 
 const EXIT_DONE = 0
-const EXIT_REFUSED = 2
 const EXIT_FAILED = 3
 const PROGRAM = 'vibase-server button-install'
 const USAGE = `usage: ${PROGRAM} [--config <path>] [--dry-run]`
 /** A Worker's name is the env: the shape every env has ([[OPS241]] D3). */
 const NAME_SHAPE = '^[a-z0-9][a-z0-9-]*$'
-const SCHEMA_FILE = 'vibase.schema.json'
 /** Cloudflare allows 63 characters in a name; the Workflow's derived name is the longest ([[OPS262]] D5). */
 const NAME_LIMIT = 63
 
@@ -89,8 +79,8 @@ export interface Preflight {
 }
 
 export interface PreflightOptions {
-  /** [[OPS1044]] D5: an installed instance is a result, not a refusal; the schema file beside the config is not judged (the installed path applies it). */
-  allowInstalled?: boolean
+  /** [[OPS1044]] D3: the clone's own committed sender (its `vibase.json`'s `transactional_email`): it joins the in-memory record, so the config a clone deploys carries it. */
+  transactionalEmail?: TransactionalEmail
   /** [[OPS1044]] D4: the credentials by the folder's rule, given the Worker's name (it is the env of a clone). Absent: the environment's alone, asked for before anything is read. */
   secrets?: (worker: string) => Secrets
 }
@@ -161,23 +151,6 @@ function checkGeneratedConfig(config: string): void {
   if (!existsSync(config)) return
   const problem = generatedFileProblem(readFileSync(config, 'utf8'), config)
   if (problem !== null) throw new InstanceRefusal(problem)
-}
-
-/** D2: the schema file beside the config must be the empty declaration (no network): custom-schema templates are not supported yet (241.10). A missing file is empty. */
-function checkSchemaFile(config: string): void {
-  const path = join(dirname(config), SCHEMA_FILE)
-  if (!existsSync(path)) return
-  let run: ReturnType<typeof loadSchemaFile>
-  try {
-    run = loadSchemaFile(path)
-  } catch (e) {
-    if (isRefusal(e)) throw e
-    throw new InstanceRefusal(`${path}: ${e instanceof Error ? e.message : 'not a schema file'}`)
-  }
-  if (isFile(run))
-    throw new InstanceRefusal(
-      `${path} declares custom objects or fields: custom-schema templates are not supported yet (the Deploy button installs with an empty schema): empty or delete vibase.schema.json in the repository and push again; a custom schema can be applied with the vibase-server CLI once the instance is linked`,
-    )
 }
 
 /** [[OPS927]] D11: the overrides file beside the clone's config, read and key-checked with the other local checks, before any network read; absent is empty. */
@@ -252,7 +225,6 @@ export async function preflight(args: ButtonArgs, deps: InstanceDeps, opts: Pref
   // [[OPS927]] D11: a config with the generated header is judged first, before the clone is read and before any network read.
   checkGeneratedConfig(args.config)
   const clone = readClone(args.config, deps.env)
-  if (opts.allowInstalled !== true) checkSchemaFile(args.config)
   const overrides = readOverrides(args.config)
   const held: Secrets = secrets ?? opts.secrets!(clone.worker)
   const creds: Credentials = { accountId: held.CLOUDFLARE_ACCOUNT_ID, apiToken: held.CLOUDFLARE_API_TOKEN }
@@ -286,6 +258,7 @@ export async function preflight(args: ButtonArgs, deps: InstanceDeps, opts: Pref
     jobs_workflow: { name: jobsWorkflowName(clone.worker) },
     // No web or extra origin: the CORS list is empty, as setup's is.
     vars: blockVars({ authVars: betterAuthVars(host), corsOrigins: '' }),
+    ...(opts.transactionalEmail ? { transactional_email: opts.transactionalEmail } : {}),
   }
 
   // D4 rule 1: an owner or a custom schema in the CRM database (a database that was never migrated has neither).
@@ -300,17 +273,7 @@ export async function preflight(args: ButtonArgs, deps: InstanceDeps, opts: Pref
       ),
     )
   const installed = await findInstalled(readSql, null, D1_WORDING)
-  if (installed !== null && opts.allowInstalled === true)
-    return { record, mode: 'resume', overrides, secrets: held, installed: foundLines(installed) }
-  if (installed !== null)
-    throw new InstanceRefusal(
-      buttonInstallRefusal(foundLines(installed), {
-        worker: clone.worker,
-        host,
-        owners: installed.owners,
-        version: releaseVersion(deps.packageDir),
-      }),
-    )
+  if (installed !== null) return { record, mode: 'resume', overrides, secrets: held, installed: foundLines(installed) }
 
   // D4 rule 2: the live Worker, from the Cloudflare API (never the instance's host).
   const manifest = readRelease(deps.packageDir)
@@ -321,21 +284,8 @@ export async function preflight(args: ButtonArgs, deps: InstanceDeps, opts: Pref
     SCRIPTS_WORDING,
   )
   const { mode, found } = liveFindings(live, manifest, record.vars)
-  if (found.length > 0 && opts.allowInstalled === true)
-    return { record, mode, overrides, secrets: held, installed: found }
-  if (found.length > 0)
-    throw new InstanceRefusal(
-      buttonInstallRefusal(found, { worker: clone.worker, host, owners: 0, version: releaseVersion(deps.packageDir) }),
-    )
-  // [[OPS1044]] D5, 1044.9: an install of this build that has finished (the bootstrap step's own "ok") is an installed instance.
-  if (opts.allowInstalled === true && mode === 'resume') {
-    const done = await checkedRead(
-      'the bootstrap marker read',
-      () => bootstrapDone(record, overrides, deps, held),
-      D1_WORDING,
-    )
-    if (done) return { record, mode, overrides, secrets: held, installed: ['the install of this build has finished'] }
-  }
+  if (found.length > 0) return { record, mode, overrides, secrets: held, installed: found }
+  // [[OPS1047]] 1047.10 (supersedes 1044.22): a clone with no owner, no custom schema and no other build is never a finished install: deploy resumes the install steps (done ones report ok and do no work), verify runs and the claim line prints.
   return { record, mode, overrides, secrets: held, installed: null }
 }
 
@@ -365,33 +315,6 @@ export function planLines(p: Preflight, dryRun: boolean, program: string = PROGR
     `  verify     /health and /auth/claim at https://${record.api_host}`,
     ...(dryRun ? ['dry run: nothing was written'] : []),
   ]
-}
-
-/**
- * The command. Exit 0: done (or the dry run's plan was printed); 2: refused before any write; 3: a step failed (named, no later step run). Everything printed is masked first: the token, the
- * account id and every value generated in this run (names and outcomes only are ever meant to reach it, D9).
- */
-export async function runButtonInstall(argv: string[], deps: InstanceDeps): Promise<number> {
-  const masks: string[] = []
-  const token = deps.env.CLOUDFLARE_API_TOKEN
-  const account = deps.env.CLOUDFLARE_ACCOUNT_ID
-  // A refusal is built from names; a Cloudflare error body could still echo a value, so the credentials are masked here too.
-  const redact = (t: string): string =>
-    [token, account, ...masks].reduce<string>((s, v) => (v && v.length >= 4 ? s.split(v).join('***') : s), t)
-  const say = (l: string) => deps.out(redact(l))
-  let p: Preflight
-  let args: ButtonArgs
-  try {
-    args = parseButtonArgs(argv)
-    p = await preflight(args, deps)
-  } catch (e) {
-    if (!isRefusal(e)) throw e
-    deps.err(`${PROGRAM}: ${redact((e as Error).message)}`)
-    return EXIT_REFUSED
-  }
-  for (const line of planLines(p, args.dryRun)) say(line)
-  if (args.dryRun) return EXIT_DONE
-  return installFrom(p, deps, say, masks, redact, PROGRAM)
 }
 
 /**

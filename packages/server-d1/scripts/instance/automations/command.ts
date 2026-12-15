@@ -11,8 +11,8 @@ import { Progress } from './progress.js'
 import { remove } from './remove.js'
 import { VibaseFailure } from './vibase-cli.js'
 
-const USAGE = `usage: vibase-server automations deploy [<name>...] [--prune] [--dry-run] [--yes] [--secrets-file <path>]
-       vibase-server automations remove <name> [--dry-run] [--yes] [--secrets-file <path>]`
+const USAGE = `usage: vibase-server automations deploy [<name>...] [--prune] [--dry-run] [--yes] [--allow-dirty] [--secrets-file <path>]
+       vibase-server automations remove <name> [--dry-run] [--yes] [--allow-dirty] [--secrets-file <path>]`
 
 function parse(argv: string[]) {
   const [verb, ...rest] = argv

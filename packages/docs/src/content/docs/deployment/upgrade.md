@@ -11,6 +11,8 @@ npm install @vibase/server-d1@<version> --save-exact
 
 Use your package manager's equivalent (`pnpm add`, `yarn add`) if the folder uses one. Versions are listed on the repository's Releases page. Commit the changed `package.json` and lockfile: the pin is how every machine gets the same version. A command run from another copy than the folder's is refused, and names `npx vibase-server <command>`, which runs the folder's.
 
+`vibase-server deploy` is the command that makes the instance match the folder: it upgrades when the pin moved, applies a changed schema file, deploys the Worker when something server-side differs and reconciles the automations; a Deploy-button repository runs it on every push. `upgrade` and `redeploy` remain below.
+
 ## Check status
 
 ```bash
@@ -39,6 +41,40 @@ Upgrade moves an instance forward by version. When the instance already runs thi
 Every instance has two Worker secrets, `CREDENTIALS_KEY` and `OAUTH_STATE_SECRET`. `upgrade` (and `redeploy`) puts either one when the Worker does not have it, which is how an instance installed without Gmail gets them. The value comes from the secrets file when the file holds one. Otherwise it is generated and added to the file before it is put on the Worker, and it is never printed. The plan names each key and where it comes from. A key the Worker already has is never replaced. If the instance already runs this build and only a key is missing, `upgrade` puts the key and deploys nothing.
 
 Back up the secrets file after `CREDENTIALS_KEY` is generated: losing it makes stored credentials unreadable. The command refuses, before it changes anything, if it cannot list the Worker's secrets or cannot write a file it has to add a key to. If the put itself fails, run the command again: it puts the value already in the file. In a folder you [attached](/deployment/attach/), the secrets file holds no instance keys; if the Worker lacks one, the command generates it into that file.
+
+## Deploy
+
+```bash
+npx vibase-server deploy --dry-run
+npx vibase-server deploy
+```
+
+`deploy` runs the steps of `upgrade`, with one difference that matters when nothing moved: an instance already at this version still has its schema file applied and its Worker deployed when the file's digest differs from the live one, or when the Worker's settings differ from what the folder would deploy (apart from a setting changed in the dashboard, which is reported as [drift](/deployment/deploy-button/#your-own-worker-settings)). With nothing changed it says `plan: nothing to do, the instance is at <version>`. In an instance folder it needs a full `vibase.json` and a live Worker (a folder `init` wrote and `setup` has not run is refused, naming `setup`).
+
+## Uncommitted folders
+
+`deploy`, `upgrade`, `redeploy`, `setup`, `change-host`, `button-install` and `automations deploy` and `remove` refuse to run in a folder inside a git work tree with uncommitted changes, before they read anything remote. Files that are not yet tracked count; files git ignores do not; a change outside the folder does not. They list up to ten paths and say `commit and push, or deploy this exact state with --allow-dirty`. A commit that is not pushed is fine: no remote is read. Not checked: a folder outside git, a machine with no `git`, any `--dry-run`, and a Workers Build. After `init`, commit the folder before `setup`; `init`'s closing lines say so.
+
+```bash
+git add -A && git commit -m "deploy this"
+npx vibase-server deploy
+```
+
+To deploy the uncommitted state as it is, say so:
+
+```bash
+npx vibase-server deploy --allow-dirty
+```
+
+## What the CLI is for
+
+A push deploys, so you do not need the CLI for upgrades, schema changes or automations. It is for what git does not hold or cannot do:
+
+- **Secrets:** set them with `wrangler secret put`, in the dashboard, or in the secrets file; none belongs in the repository.
+- **A look before you commit:** `--dry-run` prints the plan and changes nothing.
+- **Installs without the button:** `init` and `setup` ([Deploy Vibase](/deployment/self-hosting/)).
+- **Recovery and diagnosis:** `status`, `owner-reset`, `redeploy` (the rollback and `--schema`), `change-host`.
+- **Deploying where no build runs:** from a machine, with `--allow-dirty` only when you mean to deploy that exact state.
 
 ## Redeploy
 

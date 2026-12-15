@@ -97,6 +97,8 @@ export interface DriftInput {
   discard: boolean
   /** A read the caller already made (`setup` reads the Worker once). `null`: there is no Worker. */
   live?: WorkerSettings | null
+  /** [[OPS1044]] D7 (1044.27): a Workers Build (`WORKERS_CI`) has no flag to answer with: a refusal names the line to commit in the overrides file instead. */
+  build?: boolean
 }
 
 /** The live Worker's settings for a drift read; an unreadable answer is a refusal (the check cannot be skipped silently). */
@@ -174,6 +176,17 @@ export async function planDrift(o: DriftInput): Promise<DriftPlan> {
     )
     return { overrides: o.overrides, write: {}, lines, noWorker: false }
   }
+  if (o.build)
+    throw new InstanceRefusal(
+      [
+        `Worker settings were changed outside this repository (the dashboard or wrangler); this deploy would overwrite them (nothing was deployed):`,
+        ...d.overridable.map((e) => `  ${e.key}: live ${show(e.live, e.key)}, this deploy ${show(e.next, e.key)}`),
+        ...lines.map((l) => `  ${l}`),
+        `to keep the live value, commit this in ${OVERRIDES_FILE} and push:`,
+        ...d.overridable.map((e) => `  ${JSON.stringify(e.key)}: ${JSON.stringify(asOverride(e.key, e.live))}`),
+        'or undo the change in the dashboard to drop it',
+      ].join('\n'),
+    )
   throw new InstanceRefusal(
     [
       `Worker settings were changed outside this folder (the dashboard or wrangler); this deploy would overwrite them:`,

@@ -6,9 +6,22 @@ description: Make an instance folder for an instance that is already deployed, o
 An instance is a folder, and `npx @vibase/server-d1 init --worker <name>` makes one for an instance that is already deployed: it reads the live Worker and writes the whole folder. Use it when:
 
 - you have no folder for the instance (lost, or never made); or
-- a connected Git repository deploys the instance (for example one installed with the [Deploy to Cloudflare button](/deployment/deploy-button/)), so no folder was ever written, and you want to upgrade it or add custom objects.
+- you want a folder of your own for an instance a Git repository deploys, for example one installed with the [Deploy to Cloudflare button](/deployment/deploy-button/). That is optional: such a repository deploys by push and can be cloned and deployed from as it is (below).
 
 If the folder is in git, clone it instead and run plain `init` in the clone (see [Deploy Vibase](/deployment/self-hosting/)).
+
+## A button repository needs no attaching
+
+A repository made from the Deploy button is deployed from by cloning it, not by attaching:
+
+```bash
+git clone <your repository> my-crm && cd my-crm
+npm install
+npx vibase-server deploy --dry-run
+npx vibase-server deploy
+```
+
+`deploy` reads the clone's `wrangler.jsonc` (the button wrote the resource ids there) and the account, and writes nothing to the clone. Your Cloudflare credentials come from the environment, a `.env` in the clone, or `--secrets-file`. It refuses a clone with uncommitted changes unless you pass `--allow-dirty`. The push-to-deploy build and this command work side by side; neither checks the other. See [Install with the Deploy to Cloudflare button](/deployment/deploy-button/#work-from-a-clone).
 
 It changes nothing on Cloudflare or in either database.
 
@@ -80,8 +93,8 @@ npx vibase-server upgrade
 
 See [upgrade, redeploy and roll back](/deployment/upgrade/). To get an owner back in, see [recover the owner](/deployment/recover-owner/). Commit the folder: `vibase.json` is new.
 
-### Disconnect the Git repository
+### The notice about a Git repository
 
-After attaching, the first `upgrade` or `redeploy` that deploys and passes its health check and smoke ends with a one-time notice. If a Git repository deploys the Worker, disconnect it then: in the Cloudflare dashboard, Workers & Pages > your Worker > Settings > Builds > Disconnect. From then on, deploy from the folder with `npx vibase-server`. If no repository deploys the Worker, there is nothing to do.
+After attaching, the first `upgrade` or `redeploy` that deploys and passes its health check and smoke ends with a one-time notice: if a Git repository also deploys the Worker (the Deploy to Cloudflare button connects one), it deploys on every push and nothing checks it against this folder, so deploy from an up-to-date checkout, or disconnect a repository you no longer deploy from (Workers & Pages > your Worker > Settings > Builds > Disconnect). A button repository may stay connected.
 
-A dry run or a run that fails does not show the notice: until a deploy from your machine works, the repository may be your only way to deploy.
+A dry run or a run that fails does not show the notice.

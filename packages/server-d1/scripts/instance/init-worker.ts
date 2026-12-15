@@ -459,12 +459,9 @@ async function initWorker(flags: WorkerFlags, deps: InstanceDeps): Promise<numbe
   )
   const nextSteps = () => {
     const extra = flags.secretsFile === undefined ? '' : ` --secrets-file ${shellWord(flags.secretsFile)}`
-    const lines = nextLines(dir, `npx vibase-server status${extra}`)
-    lines.splice(
-      2,
-      0,
+    const lines = nextLines(dir, `npx vibase-server status${extra}`, [
       `  npx vibase-server upgrade${extra}   (or redeploy, to deploy this package's build whatever is live)`,
-    )
+    ])
     for (const l of lines) deps.out(l)
   }
   if (flags.dryRun) {
