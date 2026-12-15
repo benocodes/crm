@@ -3,7 +3,7 @@
 import type { D1Like } from '@vibase/storage-d1'
 import { applySchemaFile } from '../custom/apply.js'
 import type { ExtendDeclarations } from '../custom/extend.js'
-import type { FieldDeclaration } from '../custom/declaration.js'
+import type { FieldDeclaration, ObjectDeclaration } from '../custom/declaration.js'
 import { createVibaseRegistry } from '../operations.js'
 import { openActionKit, type ActionKit, type Actor } from './action-kit.js'
 
@@ -41,8 +41,13 @@ export const every = (fields: Record<string, FieldDeclaration>): ExtendDeclarati
   tasks: fields,
 })
 
-export async function applyExtend(d1: D1Like, extend: ExtendDeclarations): Promise<void> {
-  const r = await applySchemaFile(d1, {}, extend)
+/** `objects` are the custom tables the database already holds: apply refuses a live `__c` table the file does not declare ([[CORE1042]] D2). */
+export async function applyExtend(
+  d1: D1Like,
+  extend: ExtendDeclarations,
+  objects: Record<string, ObjectDeclaration> = {},
+): Promise<void> {
+  const r = await applySchemaFile(d1, objects, extend)
   if (r.refused.length > 0) throw new Error(JSON.stringify(r.refused))
 }
 

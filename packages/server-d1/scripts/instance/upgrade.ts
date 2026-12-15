@@ -34,6 +34,7 @@ import {
   liveSchemaFileLine,
   liveSchemaFileOf,
   loadSchemaFile,
+  dropText,
   planLines,
   planRemote,
   refusalText,
@@ -344,20 +345,25 @@ async function runDeploy(
       remote = await withGeneratedConfigAsync(
         { packageDir: deps.packageDir, settings, tmpRoot: deps.tmpRoot, overrides: g.folderConfig.overrides },
         (configPath) =>
-          planRemote(schemaFileRun!.objects, schemaFileRun!.extend, (sql) => {
-            const r = deps.runWrangler(
-              ['d1', 'execute', 'DB', '--remote', '--json', '--command', sql, '-c', configPath],
-              { cwd: dirname(configPath), env: childEnv(deps, g.secrets) },
-            )
-            try {
-              return rowsOf(r.stdout)
-            } catch (e) {
-              const detail = (r.stderr.trim() || (e instanceof Error ? e.message : '')).slice(-400)
-              throw new InstanceRefusal(
-                `wrangler d1 execute failed (exit ${r.status ?? 'none'}): ${g.secrets.redact(detail)}`,
+          planRemote(
+            schemaFileRun!.objects,
+            schemaFileRun!.extend,
+            (sql) => {
+              const r = deps.runWrangler(
+                ['d1', 'execute', 'DB', '--remote', '--json', '--command', sql, '-c', configPath],
+                { cwd: dirname(configPath), env: childEnv(deps, g.secrets) },
               )
-            }
-          }),
+              try {
+                return rowsOf(r.stdout)
+              } catch (e) {
+                const detail = (r.stderr.trim() || (e instanceof Error ? e.message : '')).slice(-400)
+                throw new InstanceRefusal(
+                  `wrangler d1 execute failed (exit ${r.status ?? 'none'}): ${g.secrets.redact(detail)}`,
+                )
+              }
+            },
+            schemaFileRun!.drop,
+          ),
       )
       for (const l of planLines(remote)) deps.out(l)
       if (remote.refused.length > 0) throw new InstanceRefusal(refusalText(remote.refused))
@@ -479,6 +485,7 @@ async function runDeploy(
           if (a.status !== 0)
             throw new StepFailure('apply', `wrangler d1 execute --file failed (exit ${a.status ?? 'none'}): ${tail(a)}`)
           deps.out(`apply: ${remote.plan.statements.length} statement(s) applied`)
+          for (const d of remote.plan.dropped) deps.out(`apply: dropped ${dropText(d)}`)
         }
         step = 'deploy'
         const d = wrangler(configPath, deployArgs(manifest.version, manifest.commit, configPath))

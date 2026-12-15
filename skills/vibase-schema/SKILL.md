@@ -58,8 +58,9 @@ https://docs.vibase.ai/llms.txt.
 }
 ```
 
-**It is the whole schema.** An object or field left out of the file is no longer served (its column is archived, never
-dropped). When you add something, add it to the existing file; never write a file holding only your change.
+**It is the whole schema.** An object or field left out of the file is refused by the plan (`removed_without_drop`, exit 2,
+nothing changed), never silently archived or dropped. When you add something, add it to the existing file; never write a
+file holding only your change. To delete an object or field and its data, list it under `drop` (see "Removing").
 
 ## Names
 
@@ -111,20 +112,34 @@ How to choose:
 ## Changing an existing schema
 
 Safe: adding objects and optional fields, adding enum values, adding or removing `indexed` (removing drops the index and
-keeps the data), turning an object's `taggable` on or off, editing labels and descriptions, removing a field (archived; it still
-counts towards the table's column limit).
+keeps the data), turning an object's `taggable` on or off, editing labels and descriptions, nothing else without a `drop` (below).
 
 Refused by the plan, with nothing changed: changing a field's kind or a reference's target, making a field required or
 optional, changing a default, dropping `unique`, a new required field with no default, a new unique field whose live
 values repeat (the refusal names the rows). To make such a change, add a new field, move the values with ordinary
 updates, then remove the old one.
 
+## Removing an object or a field
+
+Only on the person's explicit say-so, because it deletes data for good (no recycle bin, no events). Keep the name's
+declaration out of `define` or `extend` and list it under `drop`:
+
+```json
+"drop": { "objects": ["pilots__c"], "fields": { "projects__c": ["legacy_code"], "contacts": ["tier__c"] } }
+```
+
+`objects` are `define` keys; `fields` is keyed by a custom object (its plain field names) or `contacts`, `companies`,
+`deals`, `tasks` (their `__c` names). Dropping an object also deletes its association rows, tag links included. A
+reference field cannot be dropped, nor an object a declared field still references (`drop_reference_field`,
+`drop_referenced`): the only ways out are dropping the holder object in the same run or keeping the target, and a `__c` reference on a built-in makes its target undroppable. The plan prints a `drop:` line with the counts of rows and values that go: show it to the person
+before the real run. A name that is not live is nothing to do, so an entry may stay in the file.
+
 ## Ship it
 
 Only when the person asks for the change: a redeploy deploys to their Cloudflare account. In the instance folder:
 
 ```bash
-npx vibase-server redeploy --dry-run   # read the plan: create, add, index, unindex, archive, and any refusal
+npx vibase-server redeploy --dry-run   # read the plan: create, add, index, unindex, drop (with counts), and any refusal
 npx vibase-server redeploy
 ```
 

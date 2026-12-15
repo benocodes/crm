@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createVibaseRegistry } from '../operations.js'
 import { MAX_CONDITIONS } from './column-filters.js'
 import { openActionKit, type ActionKit, type Actor, type Res } from '../test/action-kit.js'
-import { PROJECTS_KEY, createCustomTables, projectsDefinition } from '../test/custom-objects.js'
+import { PROJECTS, PROJECTS_KEY, createCustomTables, projectsDefinition } from '../test/custom-objects.js'
 import { applyExtend, every } from '../test/extension-kit.js'
 
 // [[CORE602]] D1-D5, D7, D8 on the D1 app over REST and MCP: a column filter carries 1 to 4 conditions that AND together, on every list kind.
@@ -12,13 +12,13 @@ let k: ActionKit
 let owner: Actor
 beforeAll(async () => {
   k = await openActionKit({ registry })
-  await applyExtend(k.d1, EXTEND)
+  await applyExtend(k.d1, EXTEND, { [PROJECTS_KEY]: PROJECTS })
   await createCustomTables(k.d1)
 })
 afterAll(() => k.close())
 beforeEach(async () => {
   await k.reset()
-  await applyExtend(k.d1, EXTEND)
+  await applyExtend(k.d1, EXTEND, { [PROJECTS_KEY]: PROJECTS })
   owner = await k.actor('all', 'agent', registry.declaredScopes())
 })
 

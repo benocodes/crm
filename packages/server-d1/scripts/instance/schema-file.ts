@@ -4,14 +4,17 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
+  fillDropCounts,
   liveSchemaFrom,
   planApply,
   violationRefusals,
   type ApplyPlan,
+  type DropEntry,
   type LiveSchema,
   type Refusal,
 } from '../../../api/src/custom/apply.js'
 import { DeclarationError, type ObjectDeclaration } from '../../../api/src/custom/declaration.js'
+import type { DropDeclarations } from '../../../api/src/custom/drop.js'
 import type { ExtendDeclarations } from '../../../api/src/custom/extend.js'
 import { literal } from '../../../api/src/custom/ddl.js'
 import { parseSchemaFile } from '../../../api/src/custom/schema-file.js'
@@ -30,6 +33,8 @@ export interface SchemaFileRun {
   objects: Record<string, ObjectDeclaration>
   /** The file's extension fields of the built-ins ([[CORE561]]); `{}` when it has none. */
   extend: ExtendDeclarations
+  /** What the file drops ([[CORE1042]]); empty when it has no `drop`. */
+  drop: DropDeclarations
 }
 /** What a `/health` says of the attached file ([[CORE543]] P1, [[1000]]): `null` none, `{digest}` a file, `{digest, error}` a file the Worker could not load. Names are never on `/health`; the run's own names come from the local file. */
 export type LiveSchemaFile = null | { digest: string } | { digest: string; error: string }
@@ -47,7 +52,14 @@ export function loadSchemaFile(path: string): SchemaFileRun {
   }
   try {
     const file = parseSchemaFile(bytes.toString('utf8'))
-    return { path: abs, bytes, digest: sha256Hex(bytes), objects: file.objects, extend: file.extend ?? {} }
+    return {
+      path: abs,
+      bytes,
+      digest: sha256Hex(bytes),
+      objects: file.objects,
+      extend: file.extend ?? {},
+      drop: file.drop ?? { objects: [], fields: {} },
+    }
   } catch (e) {
     if (e instanceof DeclarationError)
       throw new InstanceRefusal(`${abs}: ${e.rule}${e.path ? ` at ${e.path}` : ''}: ${e.message}`)
@@ -146,14 +158,23 @@ export async function planRemote(
   objects: Record<string, ObjectDeclaration>,
   extend: ExtendDeclarations,
   readSql: SqlReader,
+  drop?: DropDeclarations,
 ): Promise<RemotePlan> {
-  const plan = planApply(objects, await readRemoteLiveSchema(readSql), extend)
+  const plan = planApply(objects, await readRemoteLiveSchema(readSql), extend, drop)
   const refused = [...plan.refused]
   for (const r of plan.reads)
     refused.push(...violationRefusals(r, (await readSql(r.sql)) as { value: unknown; ids: unknown }[]))
+  // [[CORE1042]] D6: what a drop deletes is read here, before any write, so the plan and `--dry-run` show it.
+  await fillDropCounts(plan, async (sql) => (await readSql(sql)) as { n: unknown }[])
   return { plan, refused }
 }
 
+const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`
+/** [[CORE1042]] D6: one line per live object or field the run deletes, with what goes with it (nothing is printed for a name that is not live). */
+export const dropText = (d: DropEntry): string =>
+  d.field === undefined
+    ? `${d.object} (${plural(d.rows ?? 0, 'row')}, ${plural(d.associations ?? 0, 'association row')})`
+    : `${d.object}.${d.field} (${plural(d.values ?? 0, 'value')})`
 const list = (items: string[]): string => (items.length === 0 ? 'none' : items.join(', '))
 /** The plan lines `--dry-run` and the question print (P2). */
 export function planLines(p: RemotePlan): string[] {
@@ -164,7 +185,7 @@ export function planLines(p: RemotePlan): string[] {
     `  add: ${list(plan.added.map((a) => `${a.object}.${a.field}`))}`,
     `  index: ${list(plan.indexed.map((i) => i.index))}`,
     `  unindex: ${list(plan.unindexed.map((i) => i.index))}`,
-    `  archived: ${list(plan.archived.map((a) => (a.field === undefined ? a.object : `${a.object}.${a.field}`)))}`,
+    ...plan.dropped.map((d) => `  drop: ${dropText(d)}`),
     ...plan.statements.map((s) => `  sql: ${s.replace(/\s+/g, ' ')}`),
   ]
 }

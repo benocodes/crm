@@ -111,7 +111,7 @@ describe('apply from empty, and idempotence', () => {
       added: [],
       indexed: [],
       unindexed: [],
-      archived: [],
+      dropped: [],
       refused: [],
       statements: 0,
     })
@@ -123,7 +123,7 @@ describe('apply from empty, and idempotence', () => {
       added: [],
       indexed: [],
       unindexed: [],
-      archived: [],
+      dropped: [],
       refused: [],
       statements: 0,
     })
@@ -180,7 +180,7 @@ describe('allowed changes over data', () => {
       added: [],
       indexed: [],
       unindexed: [],
-      archived: [],
+      dropped: [],
       refused: [],
       statements: 0,
     })
@@ -211,22 +211,21 @@ describe('allowed changes over data', () => {
     o.projects__c!.fields.stage = { kind: 'enum', values: ['planned', 'active', 'done'], default: 'planned' }
     const before = await schema()
     const r = await applySchemaFile(d1, o)
-    expect(r).toEqual({ created: [], added: [], indexed: [], unindexed: [], archived: [], refused: [], statements: 0 })
+    expect(r).toEqual({ created: [], added: [], indexed: [], unindexed: [], dropped: [], refused: [], statements: 0 })
     expect(await schema()).toBe(before)
   })
-  it('a removed field and a removed object are reported archived, and their column, table and values stay', async () => {
+  it('a removed field and a removed object are refused without a drop and nothing is written ([[CORE1042]] D2)', async () => {
     await applySchemaFile(d1, { ...projects(), notes__c: { fields: { body: { kind: 'text' } } } })
     await insert('notes__c', 3, { body: 'keep me' })
+    const before = await schema()
     const r = await applySchemaFile(d1, without('budget'))
-    expect(r.refused).toEqual([])
-    expect(r.archived).toEqual(
-      expect.arrayContaining([{ object: 'projects__c', field: 'budget' }, { object: 'notes__c' }]),
-    )
+    expect(rules(r.refused)).toEqual(['removed_without_drop:projects__c.budget', 'removed_without_drop:notes__c'])
+    expect(r.statements).toBe(0)
+    expect(r.dropped).toEqual([])
+    expect(await schema()).toBe(before)
     expect(await columns('projects__c')).toContain('budget')
     expect((await all(`select name from projects__c order by id`)).map((x) => x.name)).toEqual(['A', 'B'])
     expect(await all(`select body from notes__c`)).toEqual([{ body: 'keep me' }])
-    // and a second run reports the same archive but plans no statement
-    expect((await applySchemaFile(d1, without('budget'))).statements).toBe(0)
   })
 })
 
@@ -314,18 +313,26 @@ describe('refusals', () => {
       'projects__c.t is a text field and the file declares enum: a kind never changes',
     ])
   })
-  it('the column cap counts archived columns and names the table', async () => {
+  it('the column cap counts every live column and names the table, a column to be dropped included', async () => {
     const many = (names: string[]) => o(Object.fromEntries(names.map((n) => [n, { kind: 'text' as const }])))
     const first = Array.from({ length: 90 }, (_, i) => `f${i}`)
     expect((await applySchemaFile(d1, many(first))).refused).toEqual([])
     const before = await schema()
-    const next = many([...first.slice(0, 10), 'n1', 'n2', 'n3', 'n4', 'n5'])
+    const next = many([...first, 'n1', 'n2', 'n3', 'n4', 'n5'])
     const r = await applySchemaFile(d1, next)
     expect(rules(r.refused)).toEqual(['column_cap:projects__c'])
     expect(r.refused[0]!.message).toContain('projects__c')
     expect(await schema()).toBe(before)
     // 100 columns exactly is allowed
-    expect((await applySchemaFile(d1, many([...first.slice(0, 10), 'n1', 'n2', 'n3', 'n4']))).refused).toEqual([])
+    expect((await applySchemaFile(d1, many([...first, 'n1', 'n2', 'n3', 'n4']))).refused).toEqual([])
+    // a column a drop deletes counts until the drop has run (the adds run first and SQLite refuses the one past 100): the same file refused, the drop alone then the additions
+    const drop = { objects: [], fields: { projects__c: first.slice(0, 10) } }
+    const wanted = many([...first.slice(10), 'n1', 'n2', 'n3', 'n4', 'n5'])
+    expect(rules((await applySchemaFile(d1, wanted, {}, drop)).refused)).toEqual(['column_cap:projects__c'])
+    const dropped = await applySchemaFile(d1, many([...first.slice(10), 'n1', 'n2', 'n3', 'n4']), {}, drop)
+    expect(dropped.refused).toEqual([])
+    expect(dropped.dropped).toHaveLength(10)
+    expect((await applySchemaFile(d1, wanted, {}, drop)).refused).toEqual([])
   })
 })
 

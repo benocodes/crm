@@ -135,7 +135,8 @@ describe('a form submission through the composed Worker', () => {
   }
   const ORIGIN = 'https://site.test'
   const submit = async (extend?: ExtendDeclarations) => {
-    const r = await applySchemaFile(w.d1, {}, DEFAULTED)
+    // the file as it now stands: `beforeAll` applied EXTEND, and a removal needs a drop ([[CORE1042]]), so the defaulted field is added beside it
+    const r = await applySchemaFile(w.d1, {}, { ...EXTEND, contacts: { ...EXTEND.contacts, ...DEFAULTED.contacts } })
     expect(r.refused).toEqual([])
     const at = NOW.toISOString()
     const id = '0190b2c4-0000-7000-8000-0000000f0001'

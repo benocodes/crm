@@ -59,6 +59,13 @@ export async function makeCombined(
       return args[1] === 'execute'
         ? { status: 0, stdout: trackerJson(CONTROL_ALL), stderr: '' }
         : { status: 0, stdout: 'applied', stderr: '' }
+    // A read of the live custom schema ([[CORE1042]]: apply refuses an undeclared live table, so its rows must not be tracker names) finds an empty database.
+    if (
+      args[0] === 'd1' &&
+      args[1] === 'execute' &&
+      /sqlite_master|pragma_table_info/.test(args[args.indexOf('--command') + 1] ?? '')
+    )
+      return { status: 0, stdout: JSON.stringify([{ results: [], success: true, meta: {} }]), stderr: '' }
     if (args[0] === 'd1' && args[1] === 'execute') return { status: 0, stdout: trackerJson(server.applied), stderr: '' }
     if (args[0] === 'd1' && args[1] === 'migrations') {
       trace.push('migrate')

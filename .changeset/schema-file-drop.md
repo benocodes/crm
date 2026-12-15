@@ -1,0 +1,5 @@
+---
+'@vibase/server-d1': minor
+---
+
+The schema file removes an object or a field only when it says so. A new `drop` section lists custom objects (`"objects": ["pilots__c"]`) and fields (`"fields": { "projects__c": ["legacy"], "contacts": ["tier__c"] }`) to delete, with their data, for good: no recycle bin, no events. A live `__c` table or column that the file neither declares nor drops is now refused (`removed_without_drop`, exit 2, nothing changed) instead of being kept as archived. `redeploy`, `upgrade` and `setup` print what a drop deletes before anything is written (`drop: pilots__c (40 rows, 3 association rows)`, `drop: contacts.tier__c (12 values)`), and a reference field, or an object a declared field still references, cannot be dropped. The plan's `archived:` line is gone. Upgrading an instance that already holds a table or column an earlier build left archived: its next run is refused until the file declares it again or lists it under `drop`. The published `vibase.schema.schema.json` gains the section.

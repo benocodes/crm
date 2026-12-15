@@ -100,6 +100,8 @@ export const extSim = (over: Partial<ExtSim> = {}): ExtSim => {
   for (const t of ['contacts', 'companies', 'deals', 'tasks'])
     db.exec(`create table ${t} (id text primary key, name text, deleted_at text) strict`)
   db.exec(`create table principals (id text primary key) strict`)
+  // [[CORE1042]] D6: the count of a dropped object's association rows is a read of this table.
+  db.exec(`create table associations (id text primary key, a_type text, a_id text, b_type text, b_id text) strict`)
   return {
     db,
     d1: sqliteD1(db),

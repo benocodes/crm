@@ -7,7 +7,7 @@ import { deriveTools } from '../mcp/tools.js'
 import { resourcePath } from '../resources/define.js'
 import { d1Backend } from '../test/d1-backend.js'
 import type { ContractSession, ContractTenant } from '../test/contract.js'
-import { PROJECTS_KEY, createCustomTables, projectsDefinition } from '../test/custom-objects.js'
+import { PROJECTS, PROJECTS_KEY, createCustomTables, projectsDefinition } from '../test/custom-objects.js'
 import { applySchemaFile } from './apply.js'
 import { defineCustomObject } from './resource.js'
 import type { ObjectDeclaration } from './declaration.js'
@@ -32,7 +32,7 @@ beforeAll(async () => {
     setup: async (d1) => {
       await createCustomTables(d1)
       await createCustomTables(d1, MULTI_KEY, MULTI)
-      const r = await applySchemaFile(d1, {}, EXTEND)
+      const r = await applySchemaFile(d1, { [PROJECTS_KEY]: PROJECTS, [MULTI_KEY]: MULTI }, EXTEND)
       if (r.refused.length > 0) throw new Error(JSON.stringify(r.refused))
     },
   }).open(registry)

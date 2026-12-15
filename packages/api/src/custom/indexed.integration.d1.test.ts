@@ -151,7 +151,7 @@ describe('group 5: apply drops (D5)', () => {
     expect(plan.unindexed).toEqual([])
     expect(plan.statements).toEqual([])
   })
-  it('a reference that loses the flag keeps its index; a unique field loses only the _id one; an archived field keeps its index', async () => {
+  it('a reference that loses the flag keeps its index; a unique field loses only the _id one; an undeclared field is refused and keeps its indexes until a drop names it', async () => {
     await fresh()
     await applySchemaFile(
       d1,
@@ -169,14 +169,23 @@ describe('group 5: apply drops (D5)', () => {
     const extend = contacts({})
     const plan = planApply(objects, await readLiveSchema(d1), extend)
     expect(plan.unindexed).toEqual([{ object: 'places__c', index: 'idx_places__c_code_id' }])
-    expect(plan.archived.map((a) => `${a.object}.${a.field}`).sort()).toEqual(['contacts.gone__c', 'places__c.gone'])
-    await applySchemaFile(d1, objects, extend)
+    // [[CORE1042]] D2: the two undeclared fields are removals without a drop: refused, nothing runs, every index stays
+    expect(plan.refused.map((r) => `${r.rule}:${r.object}.${r.field}`).sort()).toEqual([
+      'removed_without_drop:contacts.gone__c',
+      'removed_without_drop:places__c.gone',
+    ])
+    expect((await applySchemaFile(d1, objects, extend)).statements).toBe(0)
     expect((await names('places__c')).sort()).toEqual([
+      'idx_places__c_code_id',
       'idx_places__c_code_unique',
       'idx_places__c_company_id',
       'idx_places__c_gone_id',
     ])
-    expect(await names('contacts')).toContain('idx_contacts_gone__c_id')
+    // named under drop, the field leaves with its index and the unindex of the kept field runs in the same batch
+    const drop = { objects: [], fields: { places__c: ['gone'], contacts: ['gone__c'] } }
+    expect((await applySchemaFile(d1, objects, extend, drop)).refused).toEqual([])
+    expect((await names('places__c')).sort()).toEqual(['idx_places__c_code_unique', 'idx_places__c_company_id'])
+    expect(await names('contacts')).not.toContain('idx_contacts_gone__c_id')
   })
   it('a core index on a built-in is never dropped, even when it looks like a field index by name', async () => {
     await fresh()
