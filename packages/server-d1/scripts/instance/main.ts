@@ -12,6 +12,7 @@ import { runStatus, EXIT_REFUSED } from './status.js'
 import { runInit } from './init.js'
 import { runSetup } from './setup.js'
 import { runButtonInstall } from './button-install.js'
+import { hasInstanceFolder, runDeployCommand, type DeployPorts } from './deploy.js'
 import { runChangeHost } from './change-host.js'
 import { runRedeploy, runUpgrade } from './upgrade.js'
 import { runOwnerReset } from './owner-reset.js'
@@ -48,6 +49,11 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
       Attaches a live instance: in an empty folder, reads the deployed Worker and writes the whole folder for it (vibase.json; --schema is copied in as vibase.schema.json, else the empty declaration; .gitignore, package.json, and the agent entry-point files),
       the machine secrets file when it is missing, then installs. Changes nothing on Cloudflare. Needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN; --schema <path> if the instance has a custom schema; --env for a Clerk instance.
       Exit 0: written, dry run or declined; 2: refused; 3: a write or the install failed.
+
+  vibase-server deploy [--dry-run] [--yes] [--prune] [--adopt-drift | --discard-drift] [--secrets-file <path>]
+      Makes the instance match this folder: installs a Deploy-button clone with nothing live, else runs upgrade's steps, and on a current build still applies a changed vibase.schema.json or Worker setting; reconciles automations/.
+      A clone is never written to; a folder needs a full vibase.json (run init and setup first). In a Workers Build (WORKERS_CI): no prompt, credentials from the environment, and a branch other than
+      VIBASE_PRODUCTION_BRANCH (else the repository's default branch) prints the plan and exits 2, deploying nothing. Exit 0: done or nothing to do; 2: refused before any change; 3: failed after a change began.
 
   vibase-server upgrade [--dry-run] [--yes] [--prune] [--adopt-drift | --discard-drift] [--secrets-file <path>]
       Moves the instance forward to this release: migrates its databases, deploys this package's own Worker and assets, verifies /health
@@ -237,7 +243,7 @@ export async function runInstance(
   argv: string[],
   io: { stdout(t: string): void; stderr(t: string): void; env: Record<string, string | undefined> },
   packageDir = fileURLToPath(new URL('..', import.meta.url)),
-  overrides: Partial<AutomationDeps> = {},
+  overrides: Partial<AutomationDeps> & Partial<DeployPorts> = {},
 ): Promise<number> {
   const [command, ...rest] = argv
   if (command === undefined || command === 'help' || command === '--help' || command === '-h') {
@@ -249,6 +255,7 @@ export async function runInstance(
   const commands: Record<string, (args: string[], d: InstanceDeps) => Promise<number>> = {
     init: runInit,
     status: runStatus,
+    deploy: runDeployCommand,
     upgrade: runUpgrade,
     redeploy: runRedeploy,
     setup: runSetup,
@@ -261,7 +268,9 @@ export async function runInstance(
   if (run) {
     const d = deps()
     // [[DX956]] D6: the folder's own copy, or a refusal before anything else happens.
-    if (!FOLDERLESS_COMMANDS.includes(command)) {
+    // [[OPS1044]] D2: `deploy` in a button clone has no folder: it runs from the clone's own install, like `button-install`.
+    const folderless = FOLDERLESS_COMMANDS.includes(command) || (run === runDeployCommand && !hasInstanceFolder(d.cwd))
+    if (!folderless) {
       try {
         requireFolderCopy(command, d)
       } catch (e) {

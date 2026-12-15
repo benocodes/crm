@@ -20,7 +20,15 @@ import {
   type Plan,
 } from './plan.js'
 import type { AutomationDeclaration, AutomationDeps } from './ports.js'
-import { acquireKey, checkAccount, dryRunKeyLine, openSession, readKeyLine, type Session } from './session.js'
+import {
+  acquireKey,
+  checkAccount,
+  dryRunKeyLine,
+  openSession,
+  readKeyLine,
+  type Session,
+  type SessionInstance,
+} from './session.js'
 import type { Progress } from './progress.js'
 import { lacksAutomationFilter, type Agent } from './vibase-cli.js'
 
@@ -120,6 +128,10 @@ export interface PrepareOptions {
   deploysServer: boolean
   /** The schema file the run attaches (the `--schema` override, else the folder's): its objects' events are in the package's catalog (1016.17). */
   schema?: SchemaFileRun | null
+  /** [[OPS1044]] D2, D4: the instance `deploy` already read (a clone's record is in memory, a build's credentials come from the environment): no folder, settings or secrets file is read again. */
+  instance?: SessionInstance
+  /** [[OPS1044]] D6: the run is a Workers Build: the key's ref names the commit in full. */
+  build?: boolean
 }
 
 /** What the read-only half of a deploy found: everything the plan prints and the run needs. Making it changes nothing. */
@@ -151,7 +163,7 @@ export async function prepare(o: PrepareOptions, deps: AutomationDeps, progress:
     throw new InstanceRefusal(
       `--prune removes what has no automation file, which only a deploy of the whole folder can tell: run vibase-server automations deploy --prune without a name`,
     )
-  const s = openSession(o.secretsFile, deps)
+  const s = openSession(o.secretsFile, deps, o.instance, o.build === true)
   progress.redact = s.redact
   try {
     return await prepareWith(s, o, deps)

@@ -28,8 +28,16 @@ export interface DueKey {
   held: string | undefined
 }
 
-export const keyPlanLines = (due: readonly DueKey[], file: string): string[] =>
-  due.map((k) => `instance key to put: ${k.name} (${k.held === undefined ? 'generated into' : 'from'} ${file})`)
+/** `file` is `null` when the run has no secrets file ([[OPS1044]] D5): a generated key goes straight into the Worker. */
+export const keyPlanLines = (due: readonly DueKey[], file: string | null): string[] =>
+  due.map(
+    (k) =>
+      `instance key to put: ${k.name} (${file === null ? 'generated into the Worker' : `${k.held === undefined ? 'generated into' : 'from'} ${file}`})`,
+  )
+
+/** [[OPS1044]] D5 (b): with no secrets file (a build, a button clone) every key the Worker lacks is generated into the Worker alone: nothing to read or write on disk. */
+export const planWorkerKeys = (present: readonly string[]): DueKey[] =>
+  INSTANCE_KEY_NAMES.filter((n) => !present.includes(n)).map((name) => ({ name, held: undefined }))
 
 /** Why `path` cannot take an append: a read-only file is honoured although the write replaces it by rename, which only the folder's mode would stop. */
 function checkWritable(path: string): void {

@@ -184,6 +184,25 @@ export async function planDrift(o: DriftInput): Promise<DriftPlan> {
   )
 }
 
+/**
+ * [[OPS1044]] D5 (a): the keys in which the Worker this folder would deploy differs from the live one and that are not drift, so a deploy on a current build still has something to do. Drift (a live value that is not what the last deploy set) is
+ * not a change: a deploy reports and restores it only when it runs anyway. With no baseline (a button clone has no committed file, so nothing says what was last deployed) every difference counts; with no overrides file the live
+ * overridable values are kept, as `planDrift` does, so they are no difference.
+ */
+export function workerConfigChanged(
+  o: Pick<DriftInput, 'folderDir' | 'packageDir' | 'settings' | 'overrides'>,
+  live: WorkerSettings,
+): string[] {
+  const d = readDrift(o, live)
+  const overrides = overridesExist(o.folderDir) ? o.overrides : { ...o.overrides, ...d.seed }
+  const next = configView(generateCommitted(o.packageDir, o.settings, overrides))
+  const baseline = readBaseline(o.folderDir)
+  const base = baseline === null ? null : configView(baseline)
+  const lv = liveView(live)
+  const keys = new Set([...Object.keys(lv), ...Object.keys(next)])
+  return [...keys].filter((k) => !same(lv[k], next[k]) && (base === null || same(lv[k], base[k]))).sort()
+}
+
 /** `status`'s lines (read-only): the same comparison, reported and never refused. */
 export function driftStatusLines(
   o: Pick<DriftInput, 'folderDir' | 'packageDir' | 'settings' | 'overrides'>,

@@ -17,7 +17,7 @@ import { readSubdomain, WORKERS_DEV_SUFFIX } from '../setup/host.js'
 import { jobsWorkflowName, workflowName } from '../setup/names.js'
 import type { Credentials } from '../setup/types.js'
 import { readWorkerSettings, type WorkerSettings } from './cf-api.js'
-import { runSteps } from './button-install-steps.js'
+import { bootstrapDone, runSteps } from './button-install-steps.js'
 import { generatedFileProblem } from './committed-config.js'
 import { withGeneratedConfig } from './config.js'
 import { OVERRIDES_FILE, type Overrides, parseOverrides } from './overrides.js'
@@ -79,6 +79,20 @@ export interface Preflight {
   mode: InstallMode
   /** [[OPS927]] D11: the clone's `wrangler.overrides.jsonc`, checked; empty when the clone has none (an older template). */
   overrides: Overrides
+  /** The credentials this run reads with: the environment's alone (the button), or the folder's rule ([[OPS1044]] D4). */
+  secrets: Secrets
+  /**
+   * [[OPS1044]] D5: only when the caller allowed it (`deploy`): what makes this instance installed (the guard's findings, another build live, or an install of this build that finished), as the lines a plan can name;
+   * `null`: an install to run or resume. `button-install` never allows it: it refuses these.
+   */
+  installed: string[] | null
+}
+
+export interface PreflightOptions {
+  /** [[OPS1044]] D5: an installed instance is a result, not a refusal; the schema file beside the config is not judged (the installed path applies it). */
+  allowInstalled?: boolean
+  /** [[OPS1044]] D4: the credentials by the folder's rule, given the Worker's name (it is the env of a clone). Absent: the environment's alone, asked for before anything is read. */
+  secrets?: (worker: string) => Secrets
 }
 
 interface CloneEntry {
@@ -224,24 +238,28 @@ function liveFindings(
  * D2, D4: every read, every refusal and the install-only guard, in the spec's order; nothing is written, whatever `args.dryRun` says (the flag changes the plan's last line, never a read). Throws `InstanceRefusal`.
  * The local checks (the clone, the Worker's name, the schema file) come before the first network call, so a run with the network down still names them.
  */
-export async function preflight(args: ButtonArgs, deps: InstanceDeps): Promise<Preflight> {
-  const absent = ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'].filter((n) => !deps.env[n])
-  if (absent.length > 0)
-    throw new InstanceRefusal(
-      `set ${absent.join(' and ')} in the environment (Workers Builds sets both): nothing is asked and no file is read for them`,
-    )
-  const secrets = loadSecrets('', deps.env)
-  const creds: Credentials = { accountId: secrets.CLOUDFLARE_ACCOUNT_ID, apiToken: secrets.CLOUDFLARE_API_TOKEN }
+export async function preflight(args: ButtonArgs, deps: InstanceDeps, opts: PreflightOptions = {}): Promise<Preflight> {
+  let secrets: Secrets | undefined
+  if (opts.secrets === undefined) {
+    const absent = ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'].filter((n) => !deps.env[n])
+    if (absent.length > 0)
+      throw new InstanceRefusal(
+        `set ${absent.join(' and ')} in the environment (Workers Builds sets both): nothing is asked and no file is read for them`,
+      )
+    secrets = loadSecrets('', deps.env)
+  }
 
   // [[OPS927]] D11: a config with the generated header is judged first, before the clone is read and before any network read.
   checkGeneratedConfig(args.config)
   const clone = readClone(args.config, deps.env)
-  checkSchemaFile(args.config)
+  if (opts.allowInstalled !== true) checkSchemaFile(args.config)
   const overrides = readOverrides(args.config)
+  const held: Secrets = secrets ?? opts.secrets!(clone.worker)
+  const creds: Credentials = { accountId: held.CLOUDFLARE_ACCOUNT_ID, apiToken: held.CLOUDFLARE_API_TOKEN }
 
   const { d1, control } = await checkedRead(
     'the D1 database list (wrangler d1 list)',
-    () => resolveDatabases(clone, deps, secrets),
+    () => resolveDatabases(clone, deps, held),
     D1_WORDING,
   )
   const subdomain = await checkedRead(
@@ -276,12 +294,14 @@ export async function preflight(args: ButtonArgs, deps: InstanceDeps): Promise<P
       remoteRowsOf(
         deps.runWrangler(['d1', 'execute', 'DB', '--remote', '--json', '--command', sql, '-c', config], {
           cwd: dirname(config),
-          env: childEnv(deps, secrets),
+          env: childEnv(deps, held),
         }),
-        secrets.redact,
+        held.redact,
       ),
     )
   const installed = await findInstalled(readSql, null, D1_WORDING)
+  if (installed !== null && opts.allowInstalled === true)
+    return { record, mode: 'resume', overrides, secrets: held, installed: foundLines(installed) }
   if (installed !== null)
     throw new InstanceRefusal(
       buttonInstallRefusal(foundLines(installed), {
@@ -301,19 +321,30 @@ export async function preflight(args: ButtonArgs, deps: InstanceDeps): Promise<P
     SCRIPTS_WORDING,
   )
   const { mode, found } = liveFindings(live, manifest, record.vars)
+  if (found.length > 0 && opts.allowInstalled === true)
+    return { record, mode, overrides, secrets: held, installed: found }
   if (found.length > 0)
     throw new InstanceRefusal(
       buttonInstallRefusal(found, { worker: clone.worker, host, owners: 0, version: releaseVersion(deps.packageDir) }),
     )
-  return { record, mode, overrides }
+  // [[OPS1044]] D5, 1044.9: an install of this build that has finished (the bootstrap step's own "ok") is an installed instance.
+  if (opts.allowInstalled === true && mode === 'resume') {
+    const done = await checkedRead(
+      'the bootstrap marker read',
+      () => bootstrapDone(record, overrides, deps, held),
+      D1_WORDING,
+    )
+    if (done) return { record, mode, overrides, secrets: held, installed: ['the install of this build has finished'] }
+  }
+  return { record, mode, overrides, secrets: held, installed: null }
 }
 
 /** The plan a dry run prints (D9): names and outcomes, never a value. */
-export function planLines(p: Preflight, dryRun: boolean): string[] {
+export function planLines(p: Preflight, dryRun: boolean, program: string = PROGRAM): string[] {
   const { record } = p
   const resume = p.mode === 'resume'
   return [
-    `${PROGRAM}: ${record.worker} (env ${record.env}): ${p.mode}`,
+    `${program}: ${record.worker} (env ${record.env}): ${p.mode}`,
     `host: ${record.api_host}`,
     `database: ${record.d1.name} (${record.d1.id})`,
     `control database: ${record.control_d1!.name} (${record.control_d1!.id})`,
@@ -360,13 +391,27 @@ export async function runButtonInstall(argv: string[], deps: InstanceDeps): Prom
   }
   for (const line of planLines(p, args.dryRun)) say(line)
   if (args.dryRun) return EXIT_DONE
+  return installFrom(p, deps, say, masks, redact, PROGRAM)
+}
+
+/**
+ * The install steps and what a finished one prints, after a plan: shared with `deploy` ([[OPS1044]] D5), which names itself in `program`. Exit 0: done; 3: a step failed (named; no later step ran).
+ */
+export async function installFrom(
+  p: Preflight,
+  deps: InstanceDeps,
+  say: (line: string) => void,
+  masks: string[],
+  redact: (t: string) => string,
+  program: string,
+): Promise<number> {
   const run = await runSteps(p, deps, say, masks, row)
   if (run.failed !== null) {
-    deps.err(`${PROGRAM}: ${run.failed.step} failed: ${redact(run.failed.detail)}`)
+    deps.err(`${program}: ${run.failed.step} failed: ${redact(run.failed.detail)}`)
     return EXIT_FAILED
   }
   const host = p.record.api_host
-  say(`${PROGRAM}: done`)
+  say(`${program}: done`)
   // [[DX968]] D10: the button installs without email. Before the endings below, so the claim address stays the last line.
   say(buttonTurnOnEmailLine(p.record.worker))
   if (run.claimable === true) {

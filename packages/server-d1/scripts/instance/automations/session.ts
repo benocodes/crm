@@ -2,7 +2,7 @@
 // and revoked at its end. Read-only until the mint; everything it refuses, it refuses before any change.
 import { childEnv } from '../gate.js'
 import { findInstanceFolder, secretsPathFor, type InstanceFolder } from '../folder.js'
-import { loadSecrets } from '../secrets.js'
+import { loadSecrets, type Secrets } from '../secrets.js'
 import { readWorkerSettings } from '../cf-api.js'
 import { loadSettings } from '../settings.js'
 import { InstanceRefusal, type InstanceSettings, type RunResult } from '../types.js'
@@ -47,10 +47,22 @@ function vibaseEnv(env: Record<string, string | undefined>): Record<string, stri
   )
 }
 
-export function openSession(secretsFlag: string | undefined, deps: AutomationDeps): Session {
-  const folder = findInstanceFolder(deps)
-  const settings = loadSettings(folder.settingsPath)
-  const secrets = loadSecrets(secretsPathFor(folder, settings.env, secretsFlag, deps), deps.env)
+/** [[OPS1044]] D2: an instance the caller already read (the same folder, record and credentials its run used). */
+export interface SessionInstance {
+  folder: InstanceFolder
+  settings: InstanceSettings
+  secrets: Secrets
+}
+
+export function openSession(
+  secretsFlag: string | undefined,
+  deps: AutomationDeps,
+  given?: SessionInstance,
+  build = false,
+): Session {
+  const folder = given?.folder ?? findInstanceFolder(deps)
+  const settings = given?.settings ?? loadSettings(folder.settingsPath)
+  const secrets = given?.secrets ?? loadSecrets(secretsPathFor(folder, settings.env, secretsFlag, deps), deps.env)
   const masks: string[] = []
   const redact = (text: string) => masks.reduce((t, v) => t.split(v).join('***'), secrets.redact(text))
   const env = vibaseEnv(deps.env)
@@ -66,7 +78,7 @@ export function openSession(secretsFlag: string | undefined, deps: AutomationDep
     keys,
     minted: null,
     async mint() {
-      const minted = await keys.mint(deployRef({ build: false, sha: deps.gitHead(folder.dir) }))
+      const minted = await keys.mint(deployRef({ build, sha: deps.gitHead(folder.dir) }))
       s.minted = minted
       s.mask(minted.key)
       env.VIBASE_API_KEY = minted.key

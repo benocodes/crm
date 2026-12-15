@@ -18,6 +18,7 @@ import type { DropDeclarations } from '../../../api/src/custom/drop.js'
 import type { ExtendDeclarations } from '../../../api/src/custom/extend.js'
 import { literal } from '../../../api/src/custom/ddl.js'
 import { parseSchemaFile } from '../../../api/src/custom/schema-file.js'
+import type { DeployMode } from './upgrade.js'
 import { InstanceRefusal } from './types.js'
 
 /** The Text module's name: the release-built `worker.js` imports it by exactly this ([[CORE543]] P7). */
@@ -115,11 +116,7 @@ export const schemaFileLine = (live: LiveSchemaFile, run: SchemaFileRun | null):
   `schema: live ${liveText(live)} -> run ${runText(run)}`
 
 /** The refusal text, or `null` ([[CORE543]] D29): the live Worker has a file (or one it could not load) and this run has none, so the deploy would drop it silently. */
-export function schemaFileGuard(
-  live: LiveSchemaFile,
-  run: SchemaFileRun | null,
-  mode: 'upgrade' | 'redeploy',
-): string | null {
+export function schemaFileGuard(live: LiveSchemaFile, run: SchemaFileRun | null, mode: DeployMode): string | null {
   if (live === null || run !== null) return null
   const what =
     'error' in live
@@ -128,7 +125,7 @@ export function schemaFileGuard(
   const drop = `a file with an empty define and no extend (${EMPTY_SCHEMA_FILE.trim()}) drops it on purpose`
   return mode === 'redeploy'
     ? `the live Worker carries ${what} and this run has none: it would be dropped. Pass --schema <path> to attach one, or put one in the instance folder as vibase.schema.json (${drop})`
-    : `the live Worker carries ${what} and the instance folder has no vibase.schema.json: upgrade would drop it. Put the file in the folder (${drop}), or run vibase-server redeploy --schema <path> for one run`
+    : `the live Worker carries ${what} and the instance folder has no vibase.schema.json: ${mode} would drop it. Put the file in the folder (${drop}), or run vibase-server redeploy --schema <path> for one run`
 }
 
 /** True when `/health` shows what this run attached (P4): none and none, or the same digest and no error. */

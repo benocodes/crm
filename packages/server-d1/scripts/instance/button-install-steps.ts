@@ -22,7 +22,7 @@ import type { Preflight } from './button-install.js'
 import { withGeneratedConfig, withGeneratedConfigAsync } from './config.js'
 import { childEnv, readTrackerAt } from './gate.js'
 import { readOnce } from './reach.js'
-import { loadSecrets } from './secrets.js'
+import type { Secrets } from './secrets.js'
 import {
   deployArgs,
   migrateArgs,
@@ -32,7 +32,8 @@ import {
   VERIFY_INTERVAL_MS,
   verify,
 } from './upgrade.js'
-import type { InstanceDeps, RunResult } from './types.js'
+import type { Overrides } from './overrides.js'
+import type { InstanceDeps, InstanceSettings, RunResult } from './types.js'
 
 /** The secrets the Worker needs that no one supplies: the installer generates the absent ones ([[OPS241]] D7). Never replaced, never read. */
 export const GENERATED_SECRETS = ['AUTH_SECRET', 'CREDENTIALS_KEY', 'OAUTH_STATE_SECRET'] as const
@@ -52,6 +53,66 @@ export interface StepsOutcome {
   claimable?: boolean
 }
 
+/** The bootstrap step's two reads: the CRM database's marker and the control database's, as the step judges them (`no-table`: not migrated). A failed read throws with what wrangler said. */
+function readMarkers(
+  sql: (binding: 'DB' | 'CONTROL_DB', text: string) => RunResult,
+  tail: (r: RunResult) => string,
+): { marker: ReturnType<typeof parseMarkerOutput>; control: ReturnType<typeof parseControlMarkerOutput> } {
+  const read = (binding: 'DB' | 'CONTROL_DB', text: string) => {
+    const r = sql(binding, text)
+    try {
+      return binding === 'DB' ? parseMarkerOutput(r.stdout) : parseControlMarkerOutput(r.stdout)
+    } catch (e) {
+      throw new Error(
+        `wrangler d1 execute failed (exit ${r.status ?? 'none'}): ${tail(r) || (e instanceof Error ? e.message : '')}`,
+      )
+    }
+  }
+  return {
+    marker: read('DB', MARKER_SQL) as ReturnType<typeof parseMarkerOutput>,
+    control: read('CONTROL_DB', CONTROL_MARKER_SQL) as ReturnType<typeof parseControlMarkerOutput>,
+  }
+}
+
+/** [[OPS1044]] 1044.22: a finished install, read-only: the bootstrap marker on both databases and every generated secret on the Worker. */
+export function bootstrapDone(
+  record: InstanceSettings,
+  overrides: Overrides,
+  deps: InstanceDeps,
+  secrets: Secrets,
+): boolean {
+  const env = childEnv(deps, secrets)
+  const tail = (r: RunResult): string => secrets.redact(r.stderr.trim() || r.stdout.trim()).slice(-400)
+  const sql = (binding: 'DB' | 'CONTROL_DB', text: string): RunResult =>
+    withGeneratedConfig({ packageDir: deps.packageDir, settings: record, tmpRoot: deps.tmpRoot, overrides }, (config) =>
+      deps.runWrangler(['d1', 'execute', binding, '--remote', '--json', '--command', text, '-c', config], {
+        cwd: dirname(config),
+        env,
+      }),
+    )
+  const { marker, control } = readMarkers(sql, tail)
+  if (
+    marker === 'no-table' ||
+    control === 'no-table' ||
+    marker === null ||
+    marker.organizations <= 0 ||
+    control === null
+  )
+    return false
+  // [[OPS1044]] 1044.22: the steps after the bootstrap (deploy, secrets) must have finished too: every generated secret is on the Worker. An unreadable list is not finished.
+  const list = withGeneratedConfig(
+    { packageDir: deps.packageDir, settings: record, tmpRoot: deps.tmpRoot, overrides },
+    (config) => deps.runWrangler(secretListArgs(config), { cwd: dirname(config), env }),
+  )
+  if (list.status !== 0) return false
+  try {
+    const present = parseSecretList(list.stdout)
+    return GENERATED_SECRETS.every((n) => present.includes(n))
+  } catch {
+    return false
+  }
+}
+
 /** Runs the steps in order, saying each one's row as it finishes (`say` redacts), and stops at the first that fails. */
 export async function runSteps(
   p: Preflight,
@@ -62,7 +123,7 @@ export async function runSteps(
 ): Promise<StepsOutcome> {
   const { record } = p
   const manifest = readRelease(deps.packageDir) as ReleaseManifest
-  const secrets = loadSecrets('', deps.env)
+  const secrets = p.secrets
   const env = childEnv(deps, secrets)
   const redact = (t: string): string => masks.reduce((s, v) => s.split(v).join('***'), secrets.redact(t))
   const tail = (r: RunResult): string => redact(r.stderr.trim() || r.stdout.trim()).slice(-400)
@@ -130,18 +191,7 @@ export async function runSteps(
 
   const bootstrap = async (): Promise<StepResult> => {
     const want = { authProvider: 'better-auth', authOrgId: record.env }
-    const readMarker = (binding: 'DB' | 'CONTROL_DB', text: string) => {
-      const r = sql(binding, text)
-      try {
-        return binding === 'DB' ? parseMarkerOutput(r.stdout) : parseControlMarkerOutput(r.stdout)
-      } catch (e) {
-        throw new Error(
-          `wrangler d1 execute failed (exit ${r.status ?? 'none'}): ${tail(r) || (e instanceof Error ? e.message : '')}`,
-        )
-      }
-    }
-    const marker = readMarker('DB', MARKER_SQL) as ReturnType<typeof parseMarkerOutput>
-    const control = readMarker('CONTROL_DB', CONTROL_MARKER_SQL) as ReturnType<typeof parseControlMarkerOutput>
+    const { marker, control } = readMarkers(sql, tail)
     if (marker === 'no-table' || control === 'no-table')
       return step('bootstrap', 'fail', 'the database is not migrated: run migrate first')
     const problem = markerProblem(want, marker, control)
