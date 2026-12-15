@@ -156,6 +156,10 @@ export function serverProblems(dir: string, version: string, skills: readonly st
       out.push(
         'wrangler.base.jsonc compatibility_flags must include nodejs_compat (the Worker bundle imports node: modules)',
       )
+    if (!flags.includes('global_fetch_strictly_public'))
+      out.push(
+        'wrangler.base.jsonc compatibility_flags must include global_fetch_strictly_public (#1036: without it a webhook delivery to a same-account workers.dev URL answers error 1042)',
+      )
   } catch {
     /* a missing base config is already reported by the file list */
   }

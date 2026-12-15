@@ -4,7 +4,7 @@
   "name": "vibase",
   "main": "node_modules/@vibase/server-d1/worker/worker.js",
   "compatibility_date": "2026-07-30",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": true,
   "preview_urls": false,
   "d1_databases": [
