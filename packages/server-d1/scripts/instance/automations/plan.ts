@@ -1,6 +1,7 @@
 // What one automation's deploy will do ([[DX992]] D6, D7, D9, [[DX1015]] D4, D5, D6): the file's declaration against the live records, found by the automation's name,
 // read-only, and the lines that say it.
 import { readWorkerSettings } from '../cf-api.js'
+import { workerRouteEnabled } from './cloudflare.js'
 import type { AutomationDeclaration, Conditions } from './ports.js'
 import type { Session } from './session.js'
 import type { Agent, LiveConditions, Webhook } from './vibase-cli.js'
@@ -32,6 +33,8 @@ export interface Plan {
     revoke: string[]
   }
   workerExists: boolean
+  /** [[CORE1039]]: the Worker is kept (it runs this build) but its workers.dev route is off, which a deploy that stopped at that step leaves: the run turns it on. */
+  routeOff: boolean
   /** [[DX1015]] D7: the build's digest, and whether the Worker is uploaded: it is missing, carries no digest, or carries another. */
   digest: string
   upload: boolean
@@ -191,6 +194,7 @@ export async function planAutomation(
     agent: { id: agent?.id ?? null, patch, changes, disabled },
     key,
     workerExists: live !== null,
+    routeOff: live !== null && !(await workerRouteEnabled(s.creds, worker, s.deps.fetch)),
     digest: o.digest,
     upload: live === null || live.plain[DIGEST_VAR] !== o.digest,
     holds,
@@ -225,6 +229,7 @@ function leftOff(p: Plan): string[] {
 /** Nothing of the plan changes anything: the Worker runs this build, the agent, the key and the subscription are as declared, and both secrets are on the Worker. */
 export const isIdle = (p: Plan): boolean =>
   !p.upload &&
+  !p.routeOff &&
   p.agent.id !== null &&
   p.agent.changes.length === 0 &&
   p.key.action === 'keep' &&
@@ -257,7 +262,11 @@ export function planLines(p: Plan): string[] {
     `  agent: ${agentLine}`,
     `  scopes: ${p.declared.scopes.join(', ') || 'none'} (write includes request_approval)`,
     `  key: ${keyLine}`,
-    p.upload ? `  worker: deploy ${p.worker} at ${p.url}` : `  worker: keep ${p.worker} (it runs this build)`,
+    p.upload
+      ? `  worker: deploy ${p.worker} at ${p.url}`
+      : p.routeOff
+        ? `  worker: keep ${p.worker} (it runs this build), turn its workers.dev route on`
+        : `  worker: keep ${p.worker} (it runs this build)`,
     `  secrets: ${KEY_SECRET} ${key.action === 'keep' ? 'keep' : 'put'}, ${HOOK_SECRET} ${hookPut ? 'put' : 'keep'}`,
     `  subscription: ${subLine}`,
     ...leftOff(p).map((l) => `  left off: ${l}`),

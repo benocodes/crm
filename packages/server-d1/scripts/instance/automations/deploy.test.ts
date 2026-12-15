@@ -89,6 +89,27 @@ describe('first deploy', () => {
     expectComplete(w)
   })
 
+  it("1039: a deploy that stopped at the Worker's workers.dev route is repaired by the rerun, which enables it though the Worker is kept", async () => {
+    const w = makeAutomations([lead()])
+    w.fake.deployFailsAtSubdomain = true
+    expect(await deploy(w)).toBe(3)
+    expect(w.fake.workers.get(W)!.subdomain).toBe(false)
+    w.reset()
+    w.fake.subdomainNotYet = 2
+    expect(await deploy(w)).toBe(0)
+    expect(w.fake.workers.get(W)!.subdomain).toBe(true)
+    expect(w.fake.subdomainPuts).toEqual([W, W, W])
+    expect(w.writes().some((x) => x === `deploy ${W}`)).toBe(false)
+    expectComplete(w)
+  })
+
+  it('1039: a run with the route on and the Worker kept makes no enabling call', async () => {
+    const w = makeAutomations([lead()])
+    expect(await deploy(w)).toBe(0)
+    expect(await deploy(w)).toBe(0)
+    expect(w.fake.subdomainPuts).toEqual([])
+  })
+
   it('a key that was issued but never reached the Worker is revoked and replaced', async () => {
     const w = makeAutomations([lead()])
     w.inject.fail = failWhen(isPut('VIBASE_API_KEY'))

@@ -3,6 +3,7 @@
 import { dirname } from 'node:path'
 import { AUTOMATION_NAME_PATTERN, openApiPath } from '@vibase/api'
 import { readSubdomain, WORKERS_DEV_SUFFIX } from '../../setup/host.js'
+import { enableWorkerRoute } from './cloudflare.js'
 import { ABORT_LINE, confirmProceed } from '../prompt.js'
 import type { SchemaFileRun } from '../schema-file.js'
 import { InstanceRefusal } from '../types.js'
@@ -221,7 +222,7 @@ export async function execute(p: Prepared, deps: AutomationDeps, progress: Progr
   const { s, plans, orphans } = p
   const changed: string[] = []
   for (const plan of plans) {
-    const done = apply(s, plan, p.builds.get(plan)!, progress)
+    const done = await apply(s, plan, p.builds.get(plan)!, progress)
     if (done.length > 0) changed.push(`  ${plan.declared.name}: ${done.join(', ')}`)
   }
   // D8: after every create and update, so a run that stopped earlier has removed nothing.
@@ -265,7 +266,7 @@ export async function deploy(o: DeployOptions, deps: AutomationDeps, progress: P
 }
 
 /** D8's order: the agent, its key, the Worker, the key secret, the subscription last, then its secret. Returns what changed. */
-function apply(s: Session, p: Plan, configPath: string, progress: Progress): string[] {
+async function apply(s: Session, p: Plan, configPath: string, progress: Progress): Promise<string[]> {
   const { name } = p.declared
   const changed: string[] = []
   const step = (what: string) => progress.begin(name, what)
@@ -320,6 +321,12 @@ function apply(s: Session, p: Plan, configPath: string, progress: Progress): str
     step('deploy the Worker')
     wrangler(['deploy', '--no-bundle', '--var', `VIBASE_URL:${s.origin}`, '--var', `${DIGEST_VAR}:${p.digest}`])
     changed.push(p.workerExists ? 'Worker uploaded' : 'Worker created')
+  }
+  // [[CORE1039]]: a kept Worker whose workers.dev route is off (the deploy stopped at that step) is repaired here; the call retries Cloudflare's "does not exist yet".
+  if (!p.upload && p.routeOff) {
+    step('turn the workers.dev route on')
+    await enableWorkerRoute(s.creds, p.worker, s.deps.fetch, s.deps.sleep)
+    changed.push('workers.dev route enabled')
   }
   if (key !== null) put(KEY_SECRET, key)
 
