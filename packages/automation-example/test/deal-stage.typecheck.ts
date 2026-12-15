@@ -23,13 +23,14 @@ export function typedFields(event: AutomationEvent<typeof automation>) {
 
 export const positives = [
   // the same declaration over the built-in events has no such field
-  defineAutomation({ on: ['deal.stage_changed'], scopes: ['events:read'], when: (e) => e.after.stage_id !== '' }),
+  defineAutomation({ on: ['deal.stage_changed'], scopes: ['events:read'], where: { amount_minor: { gte: 1 } } }),
   defineAutomation({
     on: ['deal.stage_changed'],
     scopes: ['events:read'],
     events: workspaceEvents,
     operations: workspaceOperations,
-    when: (e) => e.after.renewal_tier__c === 'strategic',
+    where: { renewal_tier__c: 'strategic', amount_minor: { gte: 1 } },
+    becomes: { account_owner__c: { not: { is: null } } },
   }),
 ]
 
@@ -42,6 +43,22 @@ export const misspeltOn = defineAutomation({
 export const builtInHasNoField = defineAutomation({
   on: ['deal.stage_changed'],
   scopes: ['events:read'],
-  // @ts-expect-error the built-in event has no workspace field
-  when: (e) => e.after.renewal_tier__c === 'strategic',
+  // @ts-expect-error the built-in deals.list has no workspace filter
+  where: { renewal_tier__c: 'strategic' },
+})
+export const misspeltFilter = defineAutomation({
+  on: ['deal.stage_changed'],
+  scopes: ['events:read'],
+  events: workspaceEvents,
+  operations: workspaceOperations,
+  // @ts-expect-error a misspelt workspace filter
+  where: { renewal_tire__c: 'strategic' },
+})
+export const wrongOperatorOnWorkspaceField = defineAutomation({
+  on: ['deal.stage_changed'],
+  scopes: ['events:read'],
+  events: workspaceEvents,
+  operations: workspaceOperations,
+  // @ts-expect-error renewal_tier__c is text: its operand is a string
+  where: { renewal_tier__c: 3 },
 })

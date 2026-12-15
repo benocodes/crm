@@ -49,6 +49,20 @@ const CASES: { name: string; file: string; says: RegExp[] }[] = [
     file: `${HEAD}throw new Error('boom at load')\n${DECLARE}export class A extends Automation<typeof automation> {}\n`,
     says: [/throws when it is loaded: boom at load/],
   },
+  // [[DX1035]] D9: where and becomes are read beside on and scopes; a hand-written default export may hold anything.
+  ...(['where', 'becomes'] as const).flatMap((key) =>
+    [
+      ['a string', `'eq.1'`],
+      ['null', 'null'],
+      ['a list', `['eq.1']`],
+      ['a field whose value is a bare string', `{ amount_minor: 'eq.1' }`],
+      ['a field whose list holds a number', `{ amount_minor: [1] }`],
+    ].map(([what, value]) => ({
+      name: `${key} that is ${what}`,
+      file: `export default { kind: 'vibase.automation', version: 1, on: ['deal.created'], scopes: ['events:read'], ${key}: ${value} }\n`,
+      says: [new RegExp(`its declaration's ${key} must be an object of string lists`)],
+    })),
+  ),
   { name: 'a file that does not bundle', file: `export default (\n`, says: [/it does not bundle/] },
 ]
 

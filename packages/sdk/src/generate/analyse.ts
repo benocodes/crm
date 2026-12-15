@@ -246,6 +246,8 @@ export interface AnalysedEvent {
   type: string
   resourceType: string
   action: string
+  /** DX1035 D10: the operation id of the resource's list (`x-vibase-list`); absent when the document names none. */
+  list?: string
 }
 
 const EVENT_TYPE = /^([a-z][a-z0-9_]*)\.([a-z][a-z0-9_]*)$/
@@ -272,6 +274,10 @@ export function analyseEvents(api: unknown): AnalysedEvent[] {
       const values = deref(api, body.properties?.type).enum
       if (!Array.isArray(values) || values.length !== 1 || values[0] !== type)
         throw bad(`the body's type must be the enum ["${type}"]`)
-      return { type, resourceType: parts[1], action: parts[2] }
+      const post = deref(api, webhooks[type]).post as Record<string, unknown>
+      const list = post['x-vibase-list']
+      if (list !== undefined && (typeof list !== 'string' || list === ''))
+        throw bad('x-vibase-list must be an operation id')
+      return { type, resourceType: parts[1], action: parts[2], ...(list ? { list } : {}) }
     })
 }

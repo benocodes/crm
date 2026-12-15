@@ -9,8 +9,8 @@ const automation = defineAutomation({
   scopes: ['events:read', 'deals:read', 'tasks:request_approval'],
   events: workspaceEvents,
   operations: workspaceOperations,
-  // `after` is the deal as it is now: a strategic renewal is the one this automation follows up.
-  when: (event) => event.after.renewal_tier__c === 'strategic',
+  // The subscription holds this: Vibase delivers a stage change of a strategic renewal only. A field of the workspace is a filter of `deals.list` like any other.
+  where: { renewal_tier__c: 'strategic' },
 })
 export default automation
 

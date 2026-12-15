@@ -14,6 +14,8 @@ export interface EventDescription {
   image: z.ZodType
   /** The event as `events.get` and a webhook delivery show it. */
   schema: z.ZodObject
+  /** [[DX1035]] D10: the operation id of the resource's list (`deals.list`), whose column filters a condition on this event may use; absent when the resource has none. */
+  listOperation?: string
 }
 
 /**
@@ -66,15 +68,19 @@ export function describeEvents(
 ): ReadonlyMap<string, EventDescription> {
   const out = new Map<string, EventDescription>()
   const defs = new Map(registry.resources().map((d) => [d.eventName, d]))
+  const operations = new Set(registry.operations().map((o) => o.name))
   for (const [resourceType, actions] of registry.eventCatalog()) {
     const image = imageOf(defs.get(resourceType))
     const named = name(resourceType, image)
+    const list = defs.has(resourceType) ? `${defs.get(resourceType)!.name}.list` : undefined
+    const listOperation = list !== undefined && operations.has(list) ? list : undefined
     for (const action of actions) {
       const type = `${resourceType}.${action}`
       out.set(type, {
         type,
         resourceType,
         summary: summaryOf(resourceType, action),
+        ...(listOperation ? { listOperation } : {}),
         image,
         schema: z.object({
           id: z.uuid(),

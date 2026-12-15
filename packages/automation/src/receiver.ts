@@ -18,9 +18,9 @@ async function alreadyStarted(workflow: WorkflowBinding, id: string, error: unkn
   }
 }
 
+/** DX1035 D9: the types are all the receiver knows; `where` and `becomes` are the subscription's, and Vibase delivers only the events that meet them. */
 export interface ReceiverConfig {
   on: readonly string[]
-  when?: (event: never) => boolean
 }
 
 export function createReceiver(config: ReceiverConfig) {
@@ -38,14 +38,6 @@ export function createReceiver(config: ReceiverConfig) {
       return answer(400, { error: 'invalid_body' })
     }
     if (typeof event.type !== 'string' || !config.on.includes(event.type)) return answer(200, { ignored: true })
-    if (config.when) {
-      // A predicate that throws must not 500: Vibase would retry an event that throws every time until it is dead (D3).
-      try {
-        if (!config.when(event as never)) return answer(200, { ignored: true })
-      } catch {
-        return answer(200, { ignored: true })
-      }
-    }
     const id = request.headers.get('webhook-id') as string
     try {
       await env.AUTOMATION.create({ id, params: event })

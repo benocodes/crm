@@ -47,6 +47,9 @@ export interface FakeWebhook {
   status: 'active' | 'paused' | 'disabled'
   secret: string
   deleted: boolean
+  /** [[DX1035]] D9: the conditions as the subscription was written (the server stores what it was given); `undefined`: a record from before them. */
+  where?: Record<string, string | string[]> | null
+  becomes?: Record<string, string | string[]> | null
 }
 export interface FakeWorker {
   secrets: Map<string, string>
@@ -105,6 +108,8 @@ export interface Fake {
   realPackageEvents?: boolean
   /** Every `wrangler deploy` of an automation Worker, in order. */
   uploads: Upload[]
+  /** [[DX1035]] D9c: the live server is from before webhook conditions: its subscription bodies refuse `where` and `becomes`, and its records carry neither. */
+  noWebhookConditions: boolean
 }
 
 export interface Injected {
@@ -173,12 +178,13 @@ const keyRecordOf = (k: FakeKey) => ({
   created_at: AT,
   updated_at: AT,
 })
-const webhookRecordOf = (w: FakeWebhook) => ({
+const webhookRecordOf = (w: FakeWebhook, older = false) => ({
   id: w.id,
   agent_id: w.agent_id,
   url: w.url,
   event_types: w.event_types,
   status: w.status,
+  ...(older ? {} : { where: w.where ?? null, becomes: w.becomes ?? null }),
   created_by: OWNER,
   created_at: AT,
   updated_at: AT,
@@ -236,6 +242,7 @@ export function makeAutomations(
     noAutomationColumn: false,
     packageCatalog: [...CATALOG],
     uploads: [],
+    noWebhookConditions: false,
     ...o.fake,
   }
   const calls: Call[] = []
@@ -380,13 +387,13 @@ export function makeAutomations(
       }
       case 'webhooks get': {
         const w = fake.webhooks.get(id!)
-        return w && !w.deleted ? ok(webhookRecordOf(w)) : missing('webhook')
+        return w && !w.deleted ? ok(webhookRecordOf(w, fake.noWebhookConditions)) : missing('webhook')
       }
       case 'webhooks list':
         return lines(
           [...fake.webhooks.values()]
             .filter((w) => !w.deleted && w.agent_id === flag(args, '--agent-id'))
-            .map(webhookRecordOf),
+            .map((w) => webhookRecordOf(w, fake.noWebhookConditions)),
         )
       case 'webhooks create': {
         if (body.agent_id === undefined)
@@ -395,6 +402,8 @@ export function makeAutomations(
         if (!a || a.disabled_at !== null) return apiFail('invalid_reference', 'a referenced record does not exist')
         const bad = checkTypes(a, body.event_types)
         if (bad) return bad
+        const refused = refuseConditions(body)
+        if (refused) return refused
         const w: FakeWebhook = {
           id: newId(),
           agent_id: a.id,
@@ -403,9 +412,11 @@ export function makeAutomations(
           status: 'active',
           secret: secret('whsec'),
           deleted: false,
+          where: body.where ?? null,
+          becomes: body.becomes ?? null,
         }
         fake.webhooks.set(w.id, w)
-        return ok({ ...webhookRecordOf(w), secret: w.secret })
+        return ok({ ...webhookRecordOf(w, fake.noWebhookConditions), secret: w.secret })
       }
       case 'webhooks update': {
         const w = fake.webhooks.get(id!)
@@ -415,9 +426,14 @@ export function makeAutomations(
           if (bad) return bad
           w.event_types = body.event_types
         }
+        const refused = refuseConditions(body)
+        if (refused) return refused
         if (body.url !== undefined) w.url = body.url
         if (body.status !== undefined) w.status = body.status
-        return ok(webhookRecordOf(w))
+        // The server stores what it is given; null clears a key, an absent key leaves it (API1032 D3, 1032.17).
+        if (body.where !== undefined) w.where = body.where
+        if (body.becomes !== undefined) w.becomes = body.becomes
+        return ok(webhookRecordOf(w, fake.noWebhookConditions))
       }
       case 'webhooks delete': {
         const w = fake.webhooks.get(id!)
@@ -434,6 +450,12 @@ export function makeAutomations(
       default:
         return apiFail('usage', `unknown command "${args.join(' ')}"`, 2)
     }
+  }
+  /** [[DX1035]] D9c: a server from before conditions refuses the keys, as its strict body does. */
+  function refuseConditions(body: Record<string, unknown>): VibaseResult | null {
+    if (!fake.noWebhookConditions) return null
+    const key = ['where', 'becomes'].find((k) => k in body)
+    return key === undefined ? null : apiFail('validation_error', `Unrecognized key: "${key}"`)
   }
   /** The server's rule, reduced to what these tests need: a type is in the catalog, and the agent reads its resource. */
   function checkTypes(agent: FakeAgent, types: string[]): VibaseResult | null {

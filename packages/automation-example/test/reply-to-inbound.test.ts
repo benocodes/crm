@@ -138,30 +138,30 @@ describe('draftReply', () => {
   })
 })
 
-describe('`when` keeps events this automation is not about from starting a run (receiver)', () => {
+describe("where is the subscription's filter, and the receiver starts a run for every event of `on` (DX1035)", () => {
   const deliver = async (event: Record<string, unknown>) => {
     const { env, workflow } = makeEnv(new FakeWorkflow())
     const response = await automation.fetch(await signedRequest({ body: JSON.stringify(event) }), env as never)
     return { response, workflow }
   }
+  it('declares inbound messages in the wire form the subscription stores, and no becomes', () => {
+    expect(automation.where).toEqual({ kind: ['eq.message'], direction: ['eq.inbound'] })
+    expect(automation.becomes).toBeUndefined()
+    expect('when' in automation).toBe(false)
+  })
   it('an inbound message starts one run keyed by the webhook id', async () => {
     const { response, workflow } = await deliver(interactionEvent())
     expect(response.status).toBe(200)
     expect(workflow.creates).toHaveLength(1)
   })
-  it('an outbound message, a reaction and another event type start no run and make no call', async () => {
-    const vibase = new FakeVibase(API_KEY)
-    vi.stubGlobal('fetch', vibase.fetch)
-    for (const event of [
+  it('an event of on starts a run whatever it holds (Vibase sent it because it met where), and another event type starts none', async () => {
+    const outbound = await deliver(
       interactionEvent({ after: { id: IDS.interaction, kind: 'message', direction: 'outbound' } }),
-      interactionEvent({ after: { id: IDS.interaction, kind: 'reaction', direction: 'inbound' } }),
-      interactionEvent({ type: 'contact.created' }),
-    ]) {
-      const { response, workflow } = await deliver(event)
-      expect(response.status).toBe(200)
-      expect(workflow.creates).toHaveLength(0)
-    }
-    expect(vibase.requests).toEqual([])
+    )
+    expect(outbound.workflow.creates).toHaveLength(1)
+    const other = await deliver(interactionEvent({ type: 'contact.created' }))
+    expect(other.response.status).toBe(200)
+    expect(other.workflow.creates).toHaveLength(0)
   })
   it('the receiver is the declaration itself and its secret is the one the environment holds', () => {
     expect(makeEnv().env.WEBHOOK_SECRET).toBe(SECRET)

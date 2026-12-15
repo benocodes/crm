@@ -72,9 +72,11 @@ export function documentEvents(app: OpenAPIHono<AppEnv>, registry: Registry): vo
       method: 'post',
       path: event.type,
       summary: event.summary,
+      // [[DX1035]] D10: the resource's list operation, which the SDK generator links the event type to.
+      ...(event.listOperation ? { 'x-vibase-list': event.listOperation } : {}),
       request: { body: { required: true, content: { 'application/json': { schema: event.schema } } } },
       responses: { 200: { description: 'Any 2xx answer acknowledges the delivery.' } },
-    })
+    } as never)
   }
 }
 

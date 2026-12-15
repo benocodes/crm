@@ -33,6 +33,9 @@ export const BUILT_IN_PROFILE: EmitProfile = {
   helpersFrom: '../typing.js',
 }
 
+/** DX1035 D10: the name of the map from event type to its resource's list operation id, beside the event map. */
+const listsName = (profile: EmitProfile) => `${profile.eventMapName}Lists`
+
 const lit = (value: unknown, indent: number): string =>
   JSON.stringify(value, null, 2).replace(/\n/g, `\n${' '.repeat(indent)}`)
 const q = (s: string) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
@@ -60,16 +63,17 @@ export function emitOperations(
     return `  ${q(o.id)}: ${lit(entry, 2)},`
   })
   const eventRows = events.map(
-    (e) => `  ${q(e.type)}: { resource_type: ${q(e.resourceType)}, action: ${q(e.action)} },\n`,
+    (e) =>
+      `  ${q(e.type)}: { resource_type: ${q(e.resourceType)}, action: ${q(e.action)}${e.list ? `, list: ${q(e.list)}` : ''} },\n`,
   )
   return `${profile.header}import type { EventTable, OperationTable } from '${profile.tableFrom}'
-import type { ${profile.eventMapName}, ${profile.mapName} } from './types.js'
+import type { ${profile.eventMapName}, ${listsName(profile)}, ${profile.mapName} } from './types.js'
 
 export const ${profile.operationsName}: OperationTable<${profile.mapName}> = {
 ${rows.join('\n')}
 }
 
-export const ${profile.eventsName}: EventTable<${profile.eventMapName}> = {${eventRows.length ? `\n${eventRows.join('')}` : ''}}
+export const ${profile.eventsName}: EventTable<${profile.eventMapName}, ${listsName(profile)}> = {${eventRows.length ? `\n${eventRows.join('')}` : ''}}
 `
 }
 
@@ -104,16 +108,16 @@ export async function emitTypes(
     const result =
       o.output === 'json' ? `ResultOf<${op}, ${o.status}>` : o.output === 'empty' ? 'undefined' : 'Response'
     const filterNames = Object.keys(o.filters)
-    const args = filterNames.length
-      ? `WithFilters<ArgsOf<${op}>, { ${filterNames
-          .map((n) => `${q(n)}: [${q(o.filters[n].kind)}, ${o.filters[n].operators.map(q).join(' | ')}]`)
-          .join('; ')} }>`
-      : `ArgsOf<${op}>`
+    const spec = `{ ${filterNames
+      .map((n) => `${q(n)}: [${q(o.filters[n].kind)}, ${o.filters[n].operators.map(q).join(' | ')}]`)
+      .join('; ')} }`
+    const args = filterNames.length ? `WithFilters<ArgsOf<${op}>, ${spec}>` : `ArgsOf<${op}>`
     return [
       `  ${q(o.id)}: {`,
       `    namespace: ${q(o.namespace)}`,
       `    method: ${q(o.method)}`,
       `    args: ${args}`,
+      ...(filterNames.length ? [`    filters: ${spec}`] : []),
       `    result: ${result}`,
       ...(o.aggregate ? [`    aggregate: ${aggregateShape(o.aggregate)}`] : []),
       ...(o.paginated ? [`    item: ItemOf<${result}>`] : []),
@@ -144,6 +148,16 @@ ${entries.join('\n')}
 /** The event map: for each event type, the event as a webhook delivers it (DX990 D6). */
 export type ${profile.eventMapName} = ${
     events.length ? `{\n${events.map((e) => eventEntry(e.type)).join('')}}` : 'Record<never, never>'
+  }
+
+/** The event types whose resource has a list operation, each with its id (DX1035 D10): what types \`where\` and \`becomes\` of an automation. */
+export type ${listsName(profile)} = ${
+    events.some((e) => e.list)
+      ? `{\n${events
+          .filter((e) => e.list)
+          .map((e) => `  ${q(e.type)}: ${q(e.list as string)}\n`)
+          .join('')}}`
+      : 'Record<never, never>'
   }
 `
 }

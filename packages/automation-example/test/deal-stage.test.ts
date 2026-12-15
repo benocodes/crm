@@ -60,19 +60,20 @@ describe('the deal-stage automation', () => {
     })
     expect(vibase.authorizations()).toEqual(new Set([`Bearer ${API_KEY}`]))
   })
-  it('`when` starts a run for a strategic renewal only, and a standard one starts none', async () => {
-    for (const [tier, runs] of [
-      ['strategic', 1],
-      ['standard', 0],
-      [null, 0],
-    ] as const) {
+  it("declares where as the subscription holds it, in the wire form, and no becomes (a stage id is the owner's, so the example cannot name one)", () => {
+    expect(automation.where).toEqual({ renewal_tier__c: ['eq.strategic'] })
+    expect(automation.becomes).toBeUndefined()
+    expect('when' in automation).toBe(false)
+  })
+  it('the receiver starts a run for every stage change it is delivered: the subscription filters, the receiver does not', async () => {
+    for (const tier of ['strategic', 'standard', null] as const) {
       const { env, workflow } = makeEnv(new FakeWorkflow())
       const response = await automation.fetch(
         await signedRequest({ body: JSON.stringify(stageChanged(tier)) }),
         env as never,
       )
       expect(response.status).toBe(200)
-      expect(workflow.creates).toHaveLength(runs)
+      expect(workflow.creates).toHaveLength(1)
     }
   })
 })

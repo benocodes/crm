@@ -655,10 +655,11 @@ describe('OPS757: setup installs only, in the docs', () => {
     expect(md).not.toMatch(/also run setup/)
     expect(md).toMatch(/Clerk[^.]*no command[^.]*scope catalog/)
   })
-  it('sign-in-and-email: Gmail on --auth none is set at install only, the owner sets it in /app/accounts otherwise, and no step tells a later setup to put values back (P4)', () => {
-    const md = page('deployment/sign-in-and-email')
-    expect(md).toMatch(/--auth none[^.]*at install only/)
+  it('the Gmail guide (sign-in-and-email is sign-in only now): setup takes the Google client at install only (--auth none), the owner sets it in /app/accounts otherwise, and no step tells a later setup to put values back (P4)', () => {
+    const md = page('guides/gmail')
+    expect(md).toMatch(/only at install[^.]*--auth none/)
     expect(md).not.toMatch(/a later `setup`/)
+    expect(page('deployment/sign-in-and-email')).not.toMatch(/a later `setup`/)
     expect(md).toMatch(/\/app\/accounts/)
   })
   it('the clerk page: a failed scope check at install is resumed by the same command only before an owner signs in, and the catalog after an upgrade has no command', () => {

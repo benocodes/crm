@@ -333,7 +333,13 @@ function apply(s: Session, p: Plan, configPath: string, progress: Progress): str
   if (sub.action === 'create') {
     if (p.holds.hook) drop(HOOK_SECRET)
     step('create the subscription')
-    const made = s.vibase.createWebhook({ agent_id: agentId, url: p.url, event_types: p.declared.on })
+    const made = s.vibase.createWebhook({
+      agent_id: agentId,
+      url: p.url,
+      event_types: p.declared.on,
+      ...(p.declared.where ? { where: p.declared.where } : {}),
+      ...(p.declared.becomes ? { becomes: p.declared.becomes } : {}),
+    })
     s.mask(made.secret)
     hookSecret = made.secret
     changed.push('subscription created')

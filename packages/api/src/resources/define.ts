@@ -70,6 +70,21 @@ function equalityOf(raw: string): string | undefined {
   return m[1] === 'eq' ? m[2] : undefined
 }
 
+/**
+ * [[CORE201]] D10, [[CORE602]] D8: the plain equalities among a call's filters, by field, as text: an option that reads another filter sees only these. A field with two or more conditions is
+ * not a plain equality, even when one of them is `eq`. Shared with a webhook subscription's conditions ([[API1032]] D4), which are the same grammar.
+ */
+export function plainEqualities(filters: Readonly<Record<string, unknown>>): Record<string, string | undefined> {
+  const siblings: Record<string, string | undefined> = {}
+  for (const [key, value] of Object.entries(filters))
+    siblings[key] = Array.isArray(value)
+      ? value.length === 1
+        ? equalityOf(String(value[0]))
+        : undefined
+      : equalityOf(String(value))
+  return siblings
+}
+
 export function parseListQuery(
   def: ListDef,
   raw: {
@@ -158,14 +173,7 @@ export function parseListQuery(
   }
   const declared = { ...(def.filters ?? {}), ...(def.customFilters ?? {}) }
   // [[CORE201]] D10: an option that reads another filter (identities `value` needs `kind`) sees only the plain equalities of the call.
-  const siblings: Record<string, string | undefined> = {}
-  // [[CORE602]] D8: a field with two or more conditions is not a plain equality, even when one of them is `eq`.
-  for (const [key, value] of Object.entries(raw.filters ?? {}))
-    siblings[key] = Array.isArray(value)
-      ? value.length === 1
-        ? equalityOf(String(value[0]))
-        : undefined
-      : equalityOf(String(value))
+  const siblings = plainEqualities(raw.filters ?? {})
   const parsed: Record<string, unknown> = {}
   const conditions: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(raw.filters ?? {})) {

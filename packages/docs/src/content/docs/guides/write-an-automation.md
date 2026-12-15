@@ -19,7 +19,7 @@ import { Automation, defineAutomation } from '@vibase/automation'
 const automation = defineAutomation({
   on: ['interaction.created'],                              // the event types that start a run
   scopes: ['events:read', 'interactions:read', 'tasks:request_approval'],
-  when: (event) => event.after.direction === 'inbound',     // optional: ignore events that aren't about it
+  where: { direction: 'inbound' },                          // optional: the subscription sends only events whose record meets this
 })
 export default automation
 
@@ -34,7 +34,7 @@ export class FollowUpInbound extends Automation<typeof automation> {
 }
 ```
 
-The default export is also the Worker's request handler. It accepts only a signed `POST`, answers `200` without starting a run for an event outside `on` or one `when` rejects, and otherwise starts one Workflow run with the event's `webhook-id` as the instance id, so a re-delivery finds the run already started. `event.payload` is the Vibase event, typed by the types in `on`; `step` is Cloudflare's `WorkflowStep`.
+The default export is also the Worker's request handler. It accepts only a signed `POST`, answers `200` without starting a run for an event outside `on`, and otherwise starts one Workflow run with the event's `webhook-id` as the instance id, so a re-delivery finds the run already started. `event.payload` is the Vibase event, typed by the types in `on`; `step` is Cloudflare's `WorkflowStep`.
 
 The deploy sets three values in the Worker's environment, `VIBASE_URL`, `VIBASE_API_KEY` and `WEBHOOK_SECRET`, and the Workflow binding `AUTOMATION`. Secrets never go in the file.
 
@@ -43,7 +43,7 @@ The deploy sets three values in the Worker's environment, `VIBASE_URL`, `VIBASE_
 Cloudflare draws a flow diagram of a Workflow from its `run` method, and a retried Workflow replays from the last finished step. These rules keep both working.
 
 - **List at least one event type in `on`, none twice** (`<resource>.<action>`, such as `interaction.created`). Write `scopes` as the owner will read them: [Declare the right scopes](#declare-the-right-scopes) says which.
-- **Use `when` for which events matter and `if` for what to do.** `when` is synchronous and runs in the receiver, so an event it rejects costs no Workflow run; it can only look at the event. A condition that needs a read is an `if` in `run`.
+- **Use `where` and `becomes` for which events matter and `if` for what to do.** `where` is a condition on the record the event carries and `becomes` one on what the event changes it to, each by the filters of the list operation of the event's resource (`vibase schema get` shows them): `where: { amount_minor: { gte: 10_000_000 } }`, `becomes: { stage_id: { in: [wonStageId] } }`. A field must be a filter of every type in `on`, and a wrong field, operator or operand is a type error. The deploy writes them to the automation's subscription, so Vibase sends only the events that meet them and an event that does not costs no delivery and no Workflow run; the receiver does not check them again, and `automations deploy` counts a subscription that no longer holds what the file says as a change. They can only look at the event. A condition they cannot say (an `or`, a field the event does not hold, one that needs a read) is an `if` in `run`. The operators are the list filters' own ([receive only the events you need](/guides/webhooks/#receive-only-the-events-you-need)).
 - **Write `step` calls directly in `run`.** The diagram is clearest that way. A step may also sit in a module-level function that `run` calls (it is drawn as a called function). A callback or a method of another class is untested: do not use them.
 - **Give each side of a branch its own named step.** `if (...) await step.do('a', ...) else await step.do('b', ...)`, never one step name used on both sides.
 - **Branch only on `event.payload` or on what a step returned.** State computed outside a step is not kept across retries.
@@ -55,7 +55,7 @@ Cloudflare draws a flow diagram of a Workflow from its `run` method, and a retri
 
 ## Example: reply to an email by proposal
 
-An inbound email becomes a proposed reply. The `when` keeps outbound mail and reactions from starting a run; the four steps read the message, find the mailbox it came to, draft the text with a plain function and propose a send in reply mode. The proposal waits for a person or an agent with `messages:write` to approve it. Asking for an earlier proposal on the interaction first means a retried step or a replayed event never proposes twice.
+An inbound email becomes a proposed reply. The `where` keeps outbound mail and reactions from being delivered, so they start no run; the four steps read the message, find the mailbox it came to, draft the text with a plain function and propose a send in reply mode. The proposal waits for a person or an agent with `messages:write` to approve it. Asking for an earlier proposal on the interaction first means a retried step or a replayed event never proposes twice.
 
 ```ts
 // An inbound email becomes a proposed reply: the declaration says which events start a run and which scopes the agent holds;
@@ -74,8 +74,8 @@ const automation = defineAutomation({
     'action_requests:read',
     'messages:request_approval',
   ],
-  // Runs in the receiver, so an outbound message or a reaction starts no Workflow run at all.
-  when: (event) => event.after.kind === 'message' && event.after.direction === 'inbound',
+  // The subscription holds these, so Vibase delivers no outbound message and no reaction: they start no Workflow run at all. The fields are the filters of `interactions.list`.
+  where: { kind: 'message', direction: 'inbound' },
 })
 export default automation
 
@@ -180,8 +180,8 @@ const automation = defineAutomation({
   scopes: ['events:read', 'deals:read', 'tasks:request_approval'],
   events: workspaceEvents,
   operations: workspaceOperations,
-  // `after` is the deal as it is now: a strategic renewal is the one this automation follows up.
-  when: (event) => event.after.renewal_tier__c === 'strategic',
+  // The subscription holds this: Vibase delivers a stage change of a strategic renewal only. A field of the workspace is a filter of `deals.list` like any other.
+  where: { renewal_tier__c: 'strategic' },
 })
 export default automation
 
@@ -208,7 +208,7 @@ export class FollowUpStrategicDeal extends Automation<typeof automation> {
 }
 ```
 
-The file's `when` makes a strategic renewal the only event worth a run. The run reads `before?.stage_id` and `after.stage_id` off the event and proposes one follow-up task, with the event id as its `dedup_key`.
+The file's `where` makes a strategic renewal the only event delivered, so the only one worth a run. The run reads `before?.stage_id` and `after.stage_id` off the event and proposes one follow-up task, with the event id as its `dedup_key`.
 
 The example package keeps its generated fixture in `workspace/` beside a checked-in schema file, so its tests can regenerate and compare it.
 

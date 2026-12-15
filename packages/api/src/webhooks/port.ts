@@ -5,6 +5,13 @@
 
 export type WebhookStatus = 'active' | 'paused' | 'disabled'
 export type WebhookDeliveryStatus = 'pending' | 'delivered' | 'dead' | 'cancelled'
+/** [[API1032]] D1, D2: one condition set: a field name to one condition string or 1 to 4 of them (the list filter grammar), ANDed. */
+export type WebhookConditionSet = Record<string, string | string[]>
+/** [[API1032]] D1: the stored `conditions` (one JSON column). A key is absent when not given; a later `changed` key sits beside these two. */
+export interface WebhookConditions {
+  where?: WebhookConditionSet
+  becomes?: WebhookConditionSet
+}
 export interface WebhookSubscriptionRecord {
   id: string
   agentId: string
@@ -14,6 +21,8 @@ export interface WebhookSubscriptionRecord {
   createdBy: string
   createdAt: string
   updatedAt: string
+  /** `null`: none. */
+  conditions: WebhookConditions | null
 }
 export interface WebhookDeliveryRecord {
   id: string
@@ -36,6 +45,7 @@ export interface WebhookDispatchTarget {
   agentId: string
   eventTypes: string[]
   cursor: string
+  conditions: WebhookConditions | null
 }
 export interface WebhookDueDelivery {
   id: string
@@ -75,6 +85,8 @@ export interface NewWebhookSubscription {
   cursorEventId: string
   /** [[API7]] D16: the caller's limit of live subscriptions per agent. */
   maxLivePerAgent: number
+  /** [[API1032]] D1: stored with the subscription; absent or `null` means none. */
+  conditions?: WebhookConditions | null
   now: string
 }
 export interface WebhookChange {
@@ -93,7 +105,13 @@ export interface WebhooksPort {
   create(a: NewWebhookSubscription): Promise<'created' | 'limit'>
   /** `not_found`: missing, deleted or another agent's; `drifted`: the row moved since `expectedUpdatedAt`. Nothing is written in either case. */
   update(
-    a: WebhookChange & { url?: string; eventTypes?: string[]; status?: 'active' | 'paused' },
+    a: WebhookChange & {
+      url?: string
+      eventTypes?: string[]
+      status?: 'active' | 'paused'
+      /** [[API1032]] D1: the whole new value, `null` clearing both keys; absent leaves the stored one. */
+      conditions?: WebhookConditions | null
+    },
   ): Promise<'updated' | 'not_found' | 'drifted'>
   delete(a: WebhookChange): Promise<'deleted' | 'not_found' | 'drifted'>
   rotateSecret(a: {
@@ -130,6 +148,9 @@ export interface WebhooksPort {
     subscriptionId: string
     createdBy: string
     expectedCursor: string
+    /** [[API1032]] D5: the last event the page read, matched or not: the cursor goes here. */
+    cursorEventId: string
+    /** The deliveries only: the events the subscription's conditions kept. */
     events: Array<{ id: string; eventId: string; eventType: string }>
     now: string
   }): Promise<{ moved: boolean }>

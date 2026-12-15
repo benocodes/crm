@@ -14329,6 +14329,14 @@ export interface operations {
                             created_by: string;
                             created_at: string;
                             updated_at: string;
+                            /** @description The event's record must match every condition: a map of field name to a condition string, or to a list of up to 4 (ANDed), in the filter grammar of the list operations, for example {"direction": "inbound"} or {"amount_minor": ["gte.100", "lt.500"]}. The record is the event's after image (its before image on a deleted event). At most 10 fields, each a filterable column of every type in event_types that the agent may read. An event that does not match gets no delivery. null: none. */
+                            where: {
+                                [key: string]: string | string[];
+                            } | null;
+                            /** @description The event must make the record start to match: the record matches after the change and did not before it (a create counts as starting to match). Same grammar as where; given with where, both must hold. Not available for a *.deleted type. On deal.stage_changed, {"stage_id": "in.(<won stage ids>)"} fires when a deal is won. null: none. */
+                            becomes: {
+                                [key: string]: string | string[];
+                            } | null;
                         }[];
                         /** Format: uuid */
                         next_cursor: string | null;
@@ -14356,6 +14364,14 @@ export interface operations {
                      * @description The agent that owns the subscription. An agent caller may omit it (it owns its own); a person must name one.
                      */
                     agent_id?: string;
+                    /** @description The event's record must match every condition: a map of field name to a condition string, or to a list of up to 4 (ANDed), in the filter grammar of the list operations, for example {"direction": "inbound"} or {"amount_minor": ["gte.100", "lt.500"]}. The record is the event's after image (its before image on a deleted event). At most 10 fields, each a filterable column of every type in event_types that the agent may read. An event that does not match gets no delivery. null: none. */
+                    where?: {
+                        [key: string]: string | string[];
+                    } | null;
+                    /** @description The event must make the record start to match: the record matches after the change and did not before it (a create counts as starting to match). Same grammar as where; given with where, both must hold. Not available for a *.deleted type. On deal.stage_changed, {"stage_id": "in.(<won stage ids>)"} fires when a deal is won. null: none. */
+                    becomes?: {
+                        [key: string]: string | string[];
+                    } | null;
                 };
             };
         };
@@ -14387,6 +14403,14 @@ export interface operations {
                         created_by: string;
                         created_at: string;
                         updated_at: string;
+                        /** @description The event's record must match every condition: a map of field name to a condition string, or to a list of up to 4 (ANDed), in the filter grammar of the list operations, for example {"direction": "inbound"} or {"amount_minor": ["gte.100", "lt.500"]}. The record is the event's after image (its before image on a deleted event). At most 10 fields, each a filterable column of every type in event_types that the agent may read. An event that does not match gets no delivery. null: none. */
+                        where: {
+                            [key: string]: string | string[];
+                        } | null;
+                        /** @description The event must make the record start to match: the record matches after the change and did not before it (a create counts as starting to match). Same grammar as where; given with where, both must hold. Not available for a *.deleted type. On deal.stage_changed, {"stage_id": "in.(<won stage ids>)"} fires when a deal is won. null: none. */
+                        becomes: {
+                            [key: string]: string | string[];
+                        } | null;
                         /** @description The signing secret, whsec_ + base64. Shown only here and in rotate_secret: store it now. */
                         secret: string;
                     };
@@ -14432,6 +14456,14 @@ export interface operations {
                         created_by: string;
                         created_at: string;
                         updated_at: string;
+                        /** @description The event's record must match every condition: a map of field name to a condition string, or to a list of up to 4 (ANDed), in the filter grammar of the list operations, for example {"direction": "inbound"} or {"amount_minor": ["gte.100", "lt.500"]}. The record is the event's after image (its before image on a deleted event). At most 10 fields, each a filterable column of every type in event_types that the agent may read. An event that does not match gets no delivery. null: none. */
+                        where: {
+                            [key: string]: string | string[];
+                        } | null;
+                        /** @description The event must make the record start to match: the record matches after the change and did not before it (a create counts as starting to match). Same grammar as where; given with where, both must hold. Not available for a *.deleted type. On deal.stage_changed, {"stage_id": "in.(<won stage ids>)"} fires when a deal is won. null: none. */
+                        becomes: {
+                            [key: string]: string | string[];
+                        } | null;
                     };
                 };
             };
@@ -14477,6 +14509,14 @@ export interface operations {
                      * @enum {string}
                      */
                     status?: "active" | "paused";
+                    /** @description The event's record must match every condition: a map of field name to a condition string, or to a list of up to 4 (ANDed), in the filter grammar of the list operations, for example {"direction": "inbound"} or {"amount_minor": ["gte.100", "lt.500"]}. The record is the event's after image (its before image on a deleted event). At most 10 fields, each a filterable column of every type in event_types that the agent may read. An event that does not match gets no delivery. null: none. Replaces where whole; omitted leaves it; null clears it. */
+                    where?: {
+                        [key: string]: string | string[];
+                    } | null;
+                    /** @description The event must make the record start to match: the record matches after the change and did not before it (a create counts as starting to match). Same grammar as where; given with where, both must hold. Not available for a *.deleted type. On deal.stage_changed, {"stage_id": "in.(<won stage ids>)"} fires when a deal is won. null: none. Replaces becomes whole; omitted leaves it; null clears it. */
+                    becomes?: {
+                        [key: string]: string | string[];
+                    } | null;
                 };
             };
         };
@@ -14508,6 +14548,14 @@ export interface operations {
                         created_by: string;
                         created_at: string;
                         updated_at: string;
+                        /** @description The event's record must match every condition: a map of field name to a condition string, or to a list of up to 4 (ANDed), in the filter grammar of the list operations, for example {"direction": "inbound"} or {"amount_minor": ["gte.100", "lt.500"]}. The record is the event's after image (its before image on a deleted event). At most 10 fields, each a filterable column of every type in event_types that the agent may read. An event that does not match gets no delivery. null: none. */
+                        where: {
+                            [key: string]: string | string[];
+                        } | null;
+                        /** @description The event must make the record start to match: the record matches after the change and did not before it (a create counts as starting to match). Same grammar as where; given with where, both must hold. Not available for a *.deleted type. On deal.stage_changed, {"stage_id": "in.(<won stage ids>)"} fires when a deal is won. null: none. */
+                        becomes: {
+                            [key: string]: string | string[];
+                        } | null;
                     };
                 };
             };
@@ -14614,6 +14662,7 @@ export type WorkspaceOperations = {
     namespace: 'actionExecutions'
     method: 'list'
     args: WithFilters<ArgsOf<ApiDocument.operations['action_executions.list']>, { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'operation': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'action_request_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'authorised_by': ['uuid', 'eq' | 'neq' | 'in']; 'idempotency_key': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'error_code': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'error_message': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'deadline_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'done_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'operation': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'action_request_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'authorised_by': ['uuid', 'eq' | 'neq' | 'in']; 'idempotency_key': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'error_code': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'error_message': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'deadline_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'done_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<ApiDocument.operations['action_executions.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['action_executions.list'], 200>>
     proposable: false
@@ -14651,6 +14700,7 @@ export type WorkspaceOperations = {
     namespace: 'actionRequests'
     method: 'list'
     args: WithFilters<ArgsOf<ApiDocument.operations['action_requests.list']>, { 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'operation': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'decided_by': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'contact_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'thread_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'interaction_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'dedup_key': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'reason': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'expires_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'decided_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'decision_reason': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'superseded_by_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'target_summary': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'operation': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'decided_by': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'contact_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'thread_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'interaction_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'dedup_key': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'reason': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'expires_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'decided_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'decision_reason': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'superseded_by_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'target_summary': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<ApiDocument.operations['action_requests.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['action_requests.list'], 200>>
     proposable: false
@@ -14697,6 +14747,7 @@ export type WorkspaceOperations = {
     namespace: 'agents'
     method: 'list'
     args: WithFilters<ArgsOf<MetaDocument.operations['agents.list']>, { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'disabled_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'auth_provider': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'auth_subject': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'auth_client_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'delegated_by': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'automation_name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike'] }>
+    filters: { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'disabled_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'auth_provider': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'auth_subject': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'auth_client_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'delegated_by': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'automation_name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike'] }
     result: ResultOf<MetaDocument.operations['agents.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['agents.list'], 200>>
     proposable: false
@@ -14734,6 +14785,7 @@ export type WorkspaceOperations = {
     namespace: 'apiKeys'
     method: 'list'
     args: WithFilters<ArgsOf<MetaDocument.operations['api_keys.list']>, { 'agent_id': ['uuid', 'eq' | 'neq' | 'in']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'prefix': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'last_used_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'revoked_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'expires_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'agent_id': ['uuid', 'eq' | 'neq' | 'in']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'prefix': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'last_used_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'revoked_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'expires_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<MetaDocument.operations['api_keys.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['api_keys.list'], 200>>
     proposable: false
@@ -14829,6 +14881,7 @@ export type WorkspaceOperations = {
     namespace: 'blockedSenders'
     method: 'list'
     args: WithFilters<ArgsOf<MetaDocument.operations['blocked_senders.list']>, { 'kind': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'value': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'connection_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'kind': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'value': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'connection_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<MetaDocument.operations['blocked_senders.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['blocked_senders.list'], 200>>
     proposable: false
@@ -14848,6 +14901,7 @@ export type WorkspaceOperations = {
     namespace: 'calendarEvents'
     method: 'list'
     args: WithFilters<ArgsOf<ApiDocument.operations['calendar_events.list']>, { 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'title': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'start_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'end_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'all_day': ['boolean', 'eq' | 'neq']; 'location': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'ical_uid': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'booked_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'title': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'start_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'end_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'all_day': ['boolean', 'eq' | 'neq']; 'location': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'ical_uid': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'booked_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<ApiDocument.operations['calendar_events.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['calendar_events.list'], 200>>
     proposable: false
@@ -14858,6 +14912,7 @@ export type WorkspaceOperations = {
     namespace: 'companies'
     method: 'aggregate'
     args: WithFilters<ArgsOf<ApiDocument.operations['companies.aggregate']>, { 'domain': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'domain': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<ApiDocument.operations['companies.aggregate'], 200>
     aggregate: { fields: { sum: never; avg: never; min: 'name' | 'domain' | 'created_at' | 'updated_at'; max: 'name' | 'domain' | 'created_at' | 'updated_at'; group_by: 'name' | 'domain' | 'owner_id' | 'created_by' }; kinds: { 'name': 'text'; 'domain': 'text'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'owner_id': 'uuid'; 'created_by': 'uuid' }; money: {  } }
     proposable: false
@@ -14895,6 +14950,7 @@ export type WorkspaceOperations = {
     namespace: 'companies'
     method: 'list'
     args: WithFilters<ArgsOf<ApiDocument.operations['companies.list']>, { 'domain': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'domain': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<ApiDocument.operations['companies.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['companies.list'], 200>>
     proposable: false
@@ -14932,6 +14988,7 @@ export type WorkspaceOperations = {
     namespace: 'connectionPurges'
     method: 'list'
     args: WithFilters<ArgsOf<MetaDocument.operations['connection_purges.list']>, { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'provider': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'account_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'connection_id': ['uuid', 'eq' | 'neq' | 'in']; 'mailbox': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'finished_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is'] }>
+    filters: { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'provider': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'account_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'connection_id': ['uuid', 'eq' | 'neq' | 'in']; 'mailbox': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'finished_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is'] }
     result: ResultOf<MetaDocument.operations['connection_purges.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['connection_purges.list'], 200>>
     proposable: false
@@ -14969,6 +15026,7 @@ export type WorkspaceOperations = {
     namespace: 'connections'
     method: 'list'
     args: WithFilters<ArgsOf<MetaDocument.operations['connections.list']>, { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'provider': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'account_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'identity_id': ['uuid', 'eq' | 'neq' | 'in']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in']; 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'connected_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'exclude_group_addresses': ['boolean', 'eq' | 'neq']; 'exclude_personal_domains': ['boolean', 'eq' | 'neq']; 'contact_creation': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'capture_private_events': ['boolean', 'eq' | 'neq']; 'capture_internal_events': ['boolean', 'eq' | 'neq']; 'capture_events_without_contact': ['boolean', 'eq' | 'neq']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'provider': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'account_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'identity_id': ['uuid', 'eq' | 'neq' | 'in']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in']; 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'connected_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'exclude_group_addresses': ['boolean', 'eq' | 'neq']; 'exclude_personal_domains': ['boolean', 'eq' | 'neq']; 'contact_creation': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'capture_private_events': ['boolean', 'eq' | 'neq']; 'capture_internal_events': ['boolean', 'eq' | 'neq']; 'capture_events_without_contact': ['boolean', 'eq' | 'neq']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<MetaDocument.operations['connections.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['connections.list'], 200>>
     proposable: false
@@ -15006,6 +15064,7 @@ export type WorkspaceOperations = {
     namespace: 'contacts'
     method: 'aggregate'
     args: WithFilters<ArgsOf<ApiDocument.operations['contacts.aggregate']>, { 'company_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'merged_into_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'do_not_contact': ['boolean', 'eq' | 'neq']; 'tier__c': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'referral_source__c': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike'] }>
+    filters: { 'company_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'merged_into_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'do_not_contact': ['boolean', 'eq' | 'neq']; 'tier__c': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'referral_source__c': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike'] }
     result: ResultOf<ApiDocument.operations['contacts.aggregate'], 200>
     aggregate: { fields: { sum: never; avg: never; min: 'name' | 'created_at' | 'updated_at' | 'tier__c' | 'referral_source__c'; max: 'name' | 'created_at' | 'updated_at' | 'tier__c' | 'referral_source__c'; group_by: 'name' | 'company_id' | 'owner_id' | 'merged_into_id' | 'created_by' | 'do_not_contact' | 'tier__c' | 'referral_source__c' }; kinds: { 'name': 'text'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'tier__c': 'text'; 'referral_source__c': 'text'; 'company_id': 'uuid'; 'owner_id': 'uuid'; 'merged_into_id': 'uuid'; 'created_by': 'uuid'; 'do_not_contact': 'boolean' }; money: {  } }
     proposable: false
@@ -15043,6 +15102,7 @@ export type WorkspaceOperations = {
     namespace: 'contacts'
     method: 'list'
     args: WithFilters<ArgsOf<ApiDocument.operations['contacts.list']>, { 'company_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'merged_into_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'do_not_contact': ['boolean', 'eq' | 'neq']; 'tier__c': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'referral_source__c': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike'] }>
+    filters: { 'company_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'merged_into_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'do_not_contact': ['boolean', 'eq' | 'neq']; 'tier__c': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'referral_source__c': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike'] }
     result: ResultOf<ApiDocument.operations['contacts.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['contacts.list'], 200>>
     proposable: false
@@ -15080,6 +15140,7 @@ export type WorkspaceOperations = {
     namespace: 'deals'
     method: 'aggregate'
     args: WithFilters<ArgsOf<ApiDocument.operations['deals.aggregate']>, { 'pipeline_id': ['uuid', 'eq' | 'neq' | 'in']; 'stage_id': ['uuid', 'eq' | 'neq' | 'in']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'currency': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'company_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'amount_minor': ['integer', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'expected_close_date': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'closed_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'pipeline_id': ['uuid', 'eq' | 'neq' | 'in']; 'stage_id': ['uuid', 'eq' | 'neq' | 'in']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'currency': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'company_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'amount_minor': ['integer', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'expected_close_date': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'closed_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<ApiDocument.operations['deals.aggregate'], 200>
     aggregate: { fields: { sum: 'amount_minor'; avg: 'amount_minor'; min: 'name' | 'amount_minor' | 'currency' | 'expected_close_date' | 'closed_at' | 'created_at' | 'updated_at'; max: 'name' | 'amount_minor' | 'currency' | 'expected_close_date' | 'closed_at' | 'created_at' | 'updated_at'; group_by: 'name' | 'pipeline_id' | 'stage_id' | 'amount_minor' | 'currency' | 'expected_close_date' | 'owner_id' | 'company_id' | 'created_by' }; kinds: { 'amount_minor': 'integer'; 'name': 'text'; 'currency': 'text'; 'expected_close_date': 'text'; 'closed_at': 'timestamp'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'pipeline_id': 'uuid'; 'stage_id': 'uuid'; 'owner_id': 'uuid'; 'company_id': 'uuid'; 'created_by': 'uuid' }; money: { 'amount_minor': 'currency' } }
     proposable: false
@@ -15117,6 +15178,7 @@ export type WorkspaceOperations = {
     namespace: 'deals'
     method: 'list'
     args: WithFilters<ArgsOf<ApiDocument.operations['deals.list']>, { 'pipeline_id': ['uuid', 'eq' | 'neq' | 'in']; 'stage_id': ['uuid', 'eq' | 'neq' | 'in']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'currency': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'company_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'amount_minor': ['integer', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'expected_close_date': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'closed_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'pipeline_id': ['uuid', 'eq' | 'neq' | 'in']; 'stage_id': ['uuid', 'eq' | 'neq' | 'in']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'currency': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'company_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'amount_minor': ['integer', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'expected_close_date': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'closed_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<ApiDocument.operations['deals.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['deals.list'], 200>>
     proposable: false
@@ -15172,6 +15234,7 @@ export type WorkspaceOperations = {
     namespace: 'erasures'
     method: 'list'
     args: WithFilters<ArgsOf<MetaDocument.operations['erasures.list']>, { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'finished_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is'] }>
+    filters: { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'finished_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is'] }
     result: ResultOf<MetaDocument.operations['erasures.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['erasures.list'], 200>>
     proposable: false
@@ -15228,6 +15291,7 @@ export type WorkspaceOperations = {
     namespace: 'files'
     method: 'list'
     args: WithFilters<ArgsOf<ApiDocument.operations['files.list']>, { 'sha256': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'mime_type': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'size_bytes': ['integer', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'sha256': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'mime_type': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'size_bytes': ['integer', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<ApiDocument.operations['files.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['files.list'], 200>>
     proposable: false
@@ -15265,6 +15329,7 @@ export type WorkspaceOperations = {
     namespace: 'forms'
     method: 'list'
     args: WithFilters<ArgsOf<MetaDocument.operations['forms.list']>, { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'public_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'enabled': ['boolean', 'eq' | 'neq']; 'email_field': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'phone_field': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'name_field': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'consent_text': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'challenge': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'public_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'enabled': ['boolean', 'eq' | 'neq']; 'email_field': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'phone_field': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'name_field': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'consent_text': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'challenge': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<MetaDocument.operations['forms.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['forms.list'], 200>>
     proposable: false
@@ -15311,6 +15376,7 @@ export type WorkspaceOperations = {
     namespace: 'identities'
     method: 'list'
     args: WithFilters<ArgsOf<ApiDocument.operations['identities.list']>, { 'kind': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'value': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'contact_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'own': ['boolean', 'eq' | 'neq']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'kind': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'value': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'contact_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'own': ['boolean', 'eq' | 'neq']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<ApiDocument.operations['identities.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['identities.list'], 200>>
     proposable: false
@@ -15366,6 +15432,7 @@ export type WorkspaceOperations = {
     namespace: 'interactions'
     method: 'list'
     args: WithFilters<ArgsOf<ApiDocument.operations['interactions.list']>, { 'kind': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'channel': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'direction': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'origin': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'thread_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'message_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'occurred_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'summary': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'external_ref': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'kind': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'channel': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'direction': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'origin': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'thread_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'message_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'occurred_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'summary': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'external_ref': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<ApiDocument.operations['interactions.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['interactions.list'], 200>>
     proposable: false
@@ -15440,6 +15507,7 @@ export type WorkspaceOperations = {
     namespace: 'memberships'
     method: 'list'
     args: WithFilters<ArgsOf<MetaDocument.operations['memberships.list']>, { 'user_id': ['uuid', 'eq' | 'neq' | 'in']; 'role': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'user_id': ['uuid', 'eq' | 'neq' | 'in']; 'role': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<MetaDocument.operations['memberships.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['memberships.list'], 200>>
     proposable: false
@@ -15477,6 +15545,7 @@ export type WorkspaceOperations = {
     namespace: 'messages'
     method: 'list'
     args: WithFilters<ArgsOf<ApiDocument.operations['messages.list']>, { 'thread_id': ['uuid', 'eq' | 'neq' | 'in']; 'channel': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'kind': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'external_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'in_reply_to': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'occurred_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'preview': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'version': ['integer', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'retracted_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'thread_id': ['uuid', 'eq' | 'neq' | 'in']; 'channel': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'kind': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'external_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'in_reply_to': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'occurred_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'preview': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'version': ['integer', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'retracted_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<ApiDocument.operations['messages.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['messages.list'], 200>>
     proposable: false
@@ -15523,6 +15592,7 @@ export type WorkspaceOperations = {
     namespace: 'notes'
     method: 'list'
     args: WithFilters<ArgsOf<ApiDocument.operations['notes.list']>, { 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'title': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'content': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'title': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'content': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<ApiDocument.operations['notes.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['notes.list'], 200>>
     proposable: false
@@ -15614,6 +15684,7 @@ export type WorkspaceOperations = {
     namespace: 'pipelineStages'
     method: 'list'
     args: WithFilters<ArgsOf<MetaDocument.operations['pipeline_stages.list']>, { 'pipeline_id': ['uuid', 'eq' | 'neq' | 'in']; 'kind': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'position': ['integer', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'pipeline_id': ['uuid', 'eq' | 'neq' | 'in']; 'kind': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'position': ['integer', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<MetaDocument.operations['pipeline_stages.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['pipeline_stages.list'], 200>>
     proposable: false
@@ -15660,6 +15731,7 @@ export type WorkspaceOperations = {
     namespace: 'pipelines'
     method: 'list'
     args: WithFilters<ArgsOf<MetaDocument.operations['pipelines.list']>, { 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<MetaDocument.operations['pipelines.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['pipelines.list'], 200>>
     proposable: false
@@ -15679,6 +15751,7 @@ export type WorkspaceOperations = {
     namespace: 'projects__c'
     method: 'aggregate'
     args: WithFilters<ArgsOf<ApiDocument.operations['projects__c.aggregate']>, { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'budget': ['integer', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'stage': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike'] }>
+    filters: { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'budget': ['integer', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'stage': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike'] }
     result: ResultOf<ApiDocument.operations['projects__c.aggregate'], 200>
     aggregate: { fields: { sum: 'budget'; avg: 'budget'; min: 'created_at' | 'updated_at' | 'name' | 'budget' | 'stage'; max: 'created_at' | 'updated_at' | 'name' | 'budget' | 'stage'; group_by: 'created_by' | 'name' | 'budget' | 'stage' }; kinds: { 'budget': 'integer'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'name': 'text'; 'stage': 'text'; 'created_by': 'uuid' }; money: {  } }
     proposable: false
@@ -15716,6 +15789,7 @@ export type WorkspaceOperations = {
     namespace: 'projects__c'
     method: 'list'
     args: WithFilters<ArgsOf<ApiDocument.operations['projects__c.list']>, { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'budget': ['integer', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'stage': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike'] }>
+    filters: { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'budget': ['integer', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'stage': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike'] }
     result: ResultOf<ApiDocument.operations['projects__c.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['projects__c.list'], 200>>
     proposable: false
@@ -15753,6 +15827,7 @@ export type WorkspaceOperations = {
     namespace: 'sessionRecordings__c'
     method: 'aggregate'
     args: WithFilters<ArgsOf<ApiDocument.operations['session_recordings__c.aggregate']>, { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'title': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'length_seconds': ['integer', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is'] }>
+    filters: { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'title': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'length_seconds': ['integer', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is'] }
     result: ResultOf<ApiDocument.operations['session_recordings__c.aggregate'], 200>
     aggregate: { fields: { sum: 'length_seconds'; avg: 'length_seconds'; min: 'created_at' | 'updated_at' | 'title' | 'length_seconds'; max: 'created_at' | 'updated_at' | 'title' | 'length_seconds'; group_by: 'created_by' | 'title' | 'length_seconds' }; kinds: { 'length_seconds': 'integer'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'title': 'text'; 'created_by': 'uuid' }; money: {  } }
     proposable: false
@@ -15790,6 +15865,7 @@ export type WorkspaceOperations = {
     namespace: 'sessionRecordings__c'
     method: 'list'
     args: WithFilters<ArgsOf<ApiDocument.operations['session_recordings__c.list']>, { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'title': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'length_seconds': ['integer', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is'] }>
+    filters: { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'title': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'length_seconds': ['integer', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is'] }
     result: ResultOf<ApiDocument.operations['session_recordings__c.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['session_recordings__c.list'], 200>>
     proposable: false
@@ -15845,6 +15921,7 @@ export type WorkspaceOperations = {
     namespace: 'tags'
     method: 'list'
     args: WithFilters<ArgsOf<ApiDocument.operations['tags.list']>, { 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'description': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'description': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<ApiDocument.operations['tags.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['tags.list'], 200>>
     proposable: false
@@ -15864,6 +15941,7 @@ export type WorkspaceOperations = {
     namespace: 'tasks'
     method: 'aggregate'
     args: WithFilters<ArgsOf<ApiDocument.operations['tasks.aggregate']>, { 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'assignee_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'title': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'description': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'due_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'completed_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'assignee_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'title': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'description': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'due_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'completed_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<ApiDocument.operations['tasks.aggregate'], 200>
     aggregate: { fields: { sum: never; avg: never; min: 'title' | 'description' | 'status' | 'due_at' | 'completed_at' | 'created_at' | 'updated_at'; max: 'title' | 'description' | 'status' | 'due_at' | 'completed_at' | 'created_at' | 'updated_at'; group_by: 'title' | 'description' | 'status' | 'assignee_id' | 'created_by' }; kinds: { 'title': 'text'; 'description': 'text'; 'status': 'text'; 'due_at': 'timestamp'; 'completed_at': 'timestamp'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'assignee_id': 'uuid'; 'created_by': 'uuid' }; money: {  } }
     proposable: false
@@ -15901,6 +15979,7 @@ export type WorkspaceOperations = {
     namespace: 'tasks'
     method: 'list'
     args: WithFilters<ArgsOf<ApiDocument.operations['tasks.list']>, { 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'assignee_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'title': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'description': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'due_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'completed_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'assignee_id': ['uuid', 'eq' | 'neq' | 'in' | 'is']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'title': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'description': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'due_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'completed_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<ApiDocument.operations['tasks.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['tasks.list'], 200>>
     proposable: false
@@ -15938,6 +16017,7 @@ export type WorkspaceOperations = {
     namespace: 'threads'
     method: 'list'
     args: WithFilters<ArgsOf<ApiDocument.operations['threads.list']>, { 'channel': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'subject': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'channel': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'id': ['uuid', 'eq' | 'neq' | 'in']; 'subject': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<ApiDocument.operations['threads.list'], 200>
     item: ItemOf<ResultOf<ApiDocument.operations['threads.list'], 200>>
     proposable: false
@@ -16106,4 +16186,68 @@ export type WorkspaceEvents = {
   'task.deleted': ApiDocument.webhooks['task.deleted']['post']['requestBody']['content']['application/json']
   'task.updated': ApiDocument.webhooks['task.updated']['post']['requestBody']['content']['application/json']
   'thread.created': ApiDocument.webhooks['thread.created']['post']['requestBody']['content']['application/json']
+}
+
+/** The event types whose resource has a list operation, each with its id (DX1035 D10): what types `where` and `becomes` of an automation. */
+export type WorkspaceEventsLists = {
+  'agent.created': 'agents.list'
+  'agent.updated': 'agents.list'
+  'blocked_sender.created': 'blocked_senders.list'
+  'blocked_sender.deleted': 'blocked_senders.list'
+  'calendar_event.created': 'calendar_events.list'
+  'calendar_event.updated': 'calendar_events.list'
+  'company.created': 'companies.list'
+  'company.deleted': 'companies.list'
+  'company.updated': 'companies.list'
+  'connection.created': 'connections.list'
+  'connection.deleted': 'connections.list'
+  'connection.updated': 'connections.list'
+  'connection_purge.created': 'connection_purges.list'
+  'connection_purge.updated': 'connection_purges.list'
+  'contact.created': 'contacts.list'
+  'contact.deleted': 'contacts.list'
+  'contact.merged': 'contacts.list'
+  'contact.updated': 'contacts.list'
+  'deal.created': 'deals.list'
+  'deal.deleted': 'deals.list'
+  'deal.stage_changed': 'deals.list'
+  'deal.updated': 'deals.list'
+  'erasure.created': 'erasures.list'
+  'erasure.updated': 'erasures.list'
+  'file.created': 'files.list'
+  'form.created': 'forms.list'
+  'form.deleted': 'forms.list'
+  'form.updated': 'forms.list'
+  'identity.created': 'identities.list'
+  'identity.deleted': 'identities.list'
+  'identity.updated': 'identities.list'
+  'interaction.created': 'interactions.list'
+  'interaction.deleted': 'interactions.list'
+  'interaction.updated': 'interactions.list'
+  'membership.created': 'memberships.list'
+  'membership.deleted': 'memberships.list'
+  'membership.updated': 'memberships.list'
+  'message.created': 'messages.list'
+  'note.created': 'notes.list'
+  'note.deleted': 'notes.list'
+  'note.updated': 'notes.list'
+  'pipeline.created': 'pipelines.list'
+  'pipeline.deleted': 'pipelines.list'
+  'pipeline.updated': 'pipelines.list'
+  'pipeline_stage.created': 'pipeline_stages.list'
+  'pipeline_stage.deleted': 'pipeline_stages.list'
+  'pipeline_stage.updated': 'pipeline_stages.list'
+  'projects__c.created': 'projects__c.list'
+  'projects__c.deleted': 'projects__c.list'
+  'projects__c.updated': 'projects__c.list'
+  'session_recordings__c.created': 'session_recordings__c.list'
+  'session_recordings__c.deleted': 'session_recordings__c.list'
+  'session_recordings__c.updated': 'session_recordings__c.list'
+  'tag.created': 'tags.list'
+  'tag.deleted': 'tags.list'
+  'tag.updated': 'tags.list'
+  'task.created': 'tasks.list'
+  'task.deleted': 'tasks.list'
+  'task.updated': 'tasks.list'
+  'thread.created': 'threads.list'
 }

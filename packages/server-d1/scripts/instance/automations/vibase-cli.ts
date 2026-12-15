@@ -54,11 +54,16 @@ export interface ApiKey {
   revoked_at: string | null
   expires_at?: string | null
 }
+/** [[DX1035]] D9b: a subscription's conditions as the server returns them: a field to a condition string or a list of them; `null` (or no key, on a server from before them) for none. */
+export type LiveConditions = Record<string, string | string[]> | null
+
 export interface Webhook {
   id: string
   url: string
   event_types: string[]
   status: 'active' | 'paused' | 'disabled'
+  where?: LiveConditions
+  becomes?: LiveConditions
 }
 
 /** The CLI prints a failure as `{ "error": { code, message } }` on stderr, possibly after notices. */
@@ -170,10 +175,23 @@ export function vibaseClient(run: VibaseRunner, cwd: string, env: Record<string,
       one<{ id: string; key: string }>(['api-keys', 'create', ...data({ agent_id: agentId })], 'id', 'key'),
     revokeKey: (id: string) => orGone(() => one<ApiKey>(['api-keys', 'revoke', id], 'id')),
     webhooksOf: (agentId: string) => all<Webhook>(['webhooks', 'list', '--agent-id', agentId]),
-    createWebhook: (body: { agent_id: string; url: string; event_types: string[] }) =>
-      one<{ id: string; secret: string }>(['webhooks', 'create', ...data(body)], 'id', 'secret'),
-    updateWebhook: (id: string, body: { url?: string; event_types?: string[] }) =>
-      void one<Webhook>(['webhooks', 'update', id, ...data(body)], 'id'),
+    createWebhook: (body: {
+      agent_id: string
+      url: string
+      event_types: string[]
+      where?: Record<string, string[]>
+      becomes?: Record<string, string[]>
+    }) => one<{ id: string; secret: string }>(['webhooks', 'create', ...data(body)], 'id', 'secret'),
+    /** `where` and `becomes`: the key is sent only when it differs, and `null` clears it ([[DX1035]] D9b). */
+    updateWebhook: (
+      id: string,
+      body: {
+        url?: string
+        event_types?: string[]
+        where?: Record<string, string[]> | null
+        becomes?: Record<string, string[]> | null
+      },
+    ) => void one<Webhook>(['webhooks', 'update', id, ...data(body)], 'id'),
     /** `false` when it was already gone. A delete answers nothing. */
     deleteWebhook: (id: string): boolean => orGone(() => call(['webhooks', 'delete', id])) !== null,
     rotateSecret: (id: string) => one<{ secret: string }>(['webhooks', 'rotate-secret', id], 'secret').secret,

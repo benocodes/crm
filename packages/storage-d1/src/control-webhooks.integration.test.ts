@@ -510,6 +510,7 @@ describe('group 4: reads', () => {
       createdBy: ACTOR,
       createdAt: NOW,
       updatedAt: NOW,
+      conditions: null,
     })
     expect((await getWebhookSubscription(c(), { id: a.id, ownerAgentId: a.agentId }))?.id).toBe(a.id)
     expect(await getWebhookSubscription(c(), { id: a.id, ownerAgentId: nextId() })).toBeNull()
@@ -615,8 +616,13 @@ describe('group 4: reads', () => {
         agentId: a.agentId,
         eventTypes: ['interaction.created'],
         cursor: a.cursorEventId,
+        conditions: null,
       },
     ])
+    const withConditions = await make({ conditions: { becomes: { stage_id: 'in.(x)' } } })
+    expect(
+      (await listDispatchableWebhooks(c(), { eligibleAgentIds: [withConditions.agentId] }))[0]!.conditions,
+    ).toEqual({ becomes: { stage_id: 'in.(x)' } })
     expect(
       (await listDispatchableWebhooks(c(), { eligibleAgentIds: [a.agentId, b.agentId] })).map((t) => t.subscriptionId),
     ).toEqual([a.id, b.id].sort())
@@ -630,6 +636,7 @@ describe('group 4: reads', () => {
       subscriptionId: a.id,
       createdBy: ACTOR,
       expectedCursor: a.cursorEventId,
+      cursorEventId: events[events.length - 1]!,
       now: NOW,
       events: events.map((e) => ({ id: nextId(), eventId: e, eventType: 'interaction.created' })),
     })
@@ -666,6 +673,7 @@ describe('group 5: machinery (P3, invariant 3)', () => {
     subscriptionId: a.id,
     createdBy: ACTOR,
     expectedCursor,
+    cursorEventId: eventIds[eventIds.length - 1] ?? expectedCursor,
     now,
     events: eventIds.map((e) => ({ id: nextId(), eventId: e, eventType: 'task.created' })),
   })
@@ -719,6 +727,55 @@ describe('group 5: machinery (P3, invariant 3)', () => {
       (await rows('select cursor_event_id from webhook_dispatch_state where subscription_id = ?', a.id))[0]!
         .cursor_event_id,
     ).toBe(fresh)
+  })
+
+  it('[[API1032]] D5: a page with no delivery still moves the cursor to the target (compare-and-set), writes no delivery and stamps last_dispatched_at', async () => {
+    const a = await make()
+    const target = nextId()
+    expect(await applyWebhookDispatchPage(c(), { ...page(a, a.cursorEventId, []), cursorEventId: target })).toEqual({
+      moved: true,
+    })
+    const state = (
+      await rows(
+        'select cursor_event_id, last_dispatched_at from webhook_dispatch_state where subscription_id = ?',
+        a.id,
+      )
+    )[0]
+    expect(state).toEqual({ cursor_event_id: target, last_dispatched_at: NOW })
+    expect(await count('webhook_deliveries', 'subscription_id', a.id)).toBe(0)
+  })
+
+  it('[[API1032]] D5: the cursor target may lie beyond the last delivery: only the given events become rows', async () => {
+    const a = await make()
+    const [e1, e2, e3] = [nextId(), nextId(), nextId()]
+    expect(await applyWebhookDispatchPage(c(), { ...page(a, a.cursorEventId, [e1]), cursorEventId: e3 })).toEqual({
+      moved: true,
+    })
+    expect(await count('webhook_deliveries', 'subscription_id', a.id)).toBe(1)
+    expect(
+      (await rows('select cursor_event_id from webhook_dispatch_state where subscription_id = ?', a.id))[0]!
+        .cursor_event_id,
+    ).toBe(e3)
+    expect(e2).not.toBe(e3)
+  })
+
+  it('[[API1032]] D5: a stale no-delivery page cannot move or rewind the cursor, and a stale page with a delivery writes neither', async () => {
+    const a = await make()
+    const [e1, e2, e3] = [nextId(), nextId(), nextId()]
+    expect(await applyWebhookDispatchPage(c(), { ...page(a, a.cursorEventId, []), cursorEventId: e2 })).toEqual({
+      moved: true,
+    })
+    expect(await applyWebhookDispatchPage(c(), { ...page(a, a.cursorEventId, []), cursorEventId: e1 })).toEqual({
+      moved: false,
+    })
+    expect(await applyWebhookDispatchPage(c(), { ...page(a, a.cursorEventId, [e3]), cursorEventId: e3 })).toEqual({
+      moved: false,
+    })
+    expect(
+      (await rows('select cursor_event_id from webhook_dispatch_state where subscription_id = ?', a.id))[0]!
+        .cursor_event_id,
+    ).toBe(e2)
+    expect(await count('webhook_deliveries', 'subscription_id', a.id)).toBe(0)
   })
 
   it('an empty page writes nothing', async () => {

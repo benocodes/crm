@@ -1,9 +1,9 @@
 // What one automation's deploy will do ([[DX992]] D6, D7, D9, [[DX1015]] D4, D5, D6): the file's declaration against the live records, found by the automation's name,
 // read-only, and the lines that say it.
 import { readWorkerSettings } from '../cf-api.js'
-import type { AutomationDeclaration } from './ports.js'
+import type { AutomationDeclaration, Conditions } from './ports.js'
 import type { Session } from './session.js'
-import type { Agent, Webhook } from './vibase-cli.js'
+import type { Agent, LiveConditions, Webhook } from './vibase-cli.js'
 
 export const KEY_SECRET = 'VIBASE_API_KEY'
 export const HOOK_SECRET = 'WEBHOOK_SECRET'
@@ -14,7 +14,7 @@ export const DIGEST_VAR = 'VIBASE_AUTOMATION_DIGEST'
 export const workerName = (automation: string, env: string): string => `vb-auto-${automation}-${env}`
 
 export interface Plan {
-  /** The declaration, its scopes and event types without repeats. */
+  /** The declaration, its scopes and event types without repeats; `where` and `becomes` as the file gave them, absent when it gave none. */
   declared: AutomationDeclaration
   worker: string
   url: string
@@ -42,7 +42,7 @@ export interface Plan {
     action: 'create' | 'keep' | 'update' | 'none'
     id: string | null
     status: Webhook['status'] | null
-    patch: { url?: string; event_types?: string[] }
+    patch: { url?: string; event_types?: string[]; where?: Conditions | null; becomes?: Conditions | null }
     changes: string[]
     /** [[DX1015]] D5: the other subscriptions of the agent, deleted. */
     delete: string[]
@@ -57,6 +57,43 @@ const difference = (from: readonly string[], to: readonly string[]) => [
   ...from.filter((x) => !to.includes(x)).map((x) => `-${x}`),
 ]
 
+/** [[DX1035]] D9b: conditions as a comparison sees them: a bare string is its one-element list, the conditions of a field and the fields themselves are in one order, and none (`null`, an absent key, `{}`) is an empty map. */
+export function canonicalConditions(c: LiveConditions | Conditions | undefined): Record<string, string[]> {
+  const out: Record<string, string[]> = {}
+  for (const field of Object.keys(c ?? {}).sort()) {
+    const value = c![field]!
+    const list = (typeof value === 'string' ? [value] : [...value]).sort()
+    if (list.length > 0) out[field] = list
+  }
+  return out
+}
+
+const show = (c: Record<string, string[]>, field: string) => c[field]!.join(', ')
+
+/** One change line per field that differs, in the style of the scope lines: `where +f: <conditions>`, `where -f`, `where ~f: <live> -> <declared>`. */
+function conditionChanges(
+  key: 'where' | 'becomes',
+  live: Record<string, string[]>,
+  declared: Record<string, string[]>,
+) {
+  const lines: string[] = []
+  for (const f of [...new Set([...Object.keys(declared), ...Object.keys(live)])].sort()) {
+    if (!(f in live)) lines.push(`${key} +${f}: ${show(declared, f)}`)
+    else if (!(f in declared)) lines.push(`${key} -${f}`)
+    else if (show(live, f) !== show(declared, f)) lines.push(`${key} ~${f}: ${show(live, f)} -> ${show(declared, f)}`)
+  }
+  return lines
+}
+
+/** How a subscription's conditions read in a `create` line. */
+export function describeConditions(declared: Pick<AutomationDeclaration, 'where' | 'becomes'>): string {
+  const parts = (['where', 'becomes'] as const).flatMap((key) => {
+    const c = canonicalConditions(declared[key])
+    return Object.keys(c).map((f) => `${key} ${f}: ${show(c, f)}`)
+  })
+  return parts.length > 0 ? ` (${parts.join('; ')})` : ''
+}
+
 export async function planAutomation(
   s: Session,
   o: {
@@ -69,7 +106,13 @@ export async function planAutomation(
   },
 ): Promise<Plan> {
   const { worker, url } = o
-  const declared = { name: o.declared.name, on: unique(o.declared.on), scopes: unique(o.declared.scopes).sort() }
+  const declared: AutomationDeclaration = {
+    name: o.declared.name,
+    on: unique(o.declared.on),
+    scopes: unique(o.declared.scopes).sort(),
+    ...(o.declared.where ? { where: o.declared.where } : {}),
+    ...(o.declared.becomes ? { becomes: o.declared.becomes } : {}),
+  }
   // D4: by the name the agent carries; an agent of the same display name with no marker is not looked at.
   const agent = o.columnAbsent === true ? null : s.vibase.agentOf(declared.name)
   const live = await readWorkerSettings(s.creds, worker, s.deps.fetch)
@@ -119,7 +162,17 @@ export async function planAutomation(
     const types = difference(hook.event_types, declared.on)
     if (types.length > 0) hookPatch.event_types = declared.on
     if (hook.url !== url) hookPatch.url = url
-    const hookChanges = [...types, ...(hookPatch.url ? [`url ${hook.url} -> ${url}`] : [])]
+    // D9b: a key is patched only when it differs; a file that dropped one patches null.
+    const conditionLines: string[] = []
+    for (const key of ['where', 'becomes'] as const) {
+      const live = canonicalConditions(hook[key])
+      const want = canonicalConditions(declared[key])
+      const lines = conditionChanges(key, live, want)
+      if (lines.length === 0) continue
+      hookPatch[key] = Object.keys(want).length > 0 ? (declared[key] as Conditions) : null
+      conditionLines.push(...lines)
+    }
+    const hookChanges = [...types, ...(hookPatch.url ? [`url ${hook.url} -> ${url}`] : []), ...conditionLines]
     subscription = {
       action: hookChanges.length > 0 ? 'update' : 'keep',
       id: hook.id,
@@ -193,7 +246,7 @@ export function planLines(p: Plan): string[] {
   const deleted = sub.delete.length > 0 ? ` (delete ${sub.delete.join(', ')})` : ''
   const subLine = `${
     {
-      create: `create for ${p.declared.on.join(', ')}`,
+      create: `create for ${p.declared.on.join(', ')}${describeConditions(p.declared)}`,
       keep: `keep ${sub.id}`,
       update: `update ${sub.id}: ${sub.changes.join(', ')}`,
       none: 'none while the agent is disabled',

@@ -5,7 +5,8 @@ import { feedVisibility } from '../events/operations.js'
 import type { ControlEnv, ControlOperation, Registry } from '../registry.js'
 import { NIL_CURSOR, agentScopeSet, readAgent, readLatestEventId, type AgentFacts } from './crm-reads.js'
 import type { WebhooksRuntime } from './config.js'
-import type { WebhookDeliveryRecord, WebhookSubscriptionRecord, WebhooksPort } from './port.js'
+import { CONDITION_KEYS, MAX_CONDITION_FIELDS, checkConditions } from './conditions.js'
+import type { WebhookConditions, WebhookDeliveryRecord, WebhookSubscriptionRecord, WebhooksPort } from './port.js'
 import { ROTATION_OVERLAP_MS, mintSecret } from './secrets.js'
 import { validateWebhookUrl } from './urls.js'
 
@@ -21,6 +22,15 @@ export const DEFAULT_EVENT_TYPES = ['interaction.created'] as const
 const EVENT_TYPE = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/
 const SCOPE_STRING = /^[a-z][a-z0-9_]*:(read|read_metadata|request_approval|write)$/
 
+/**
+ * [[API1032]] D1, D2: a condition set: a field name to one condition string or a list of 1 to 4, in the list filter grammar (`[not.]<operator>.<operand>`, a bare value meaning eq), ANDed.
+ * At most 10 fields. A field must be a column filter of every event type in event_types.
+ */
+const conditionSet = z.record(z.string(), z.union([z.string(), z.array(z.string())]))
+const WHERE_DESCRIPTION = `The event's record must match every condition: a map of field name to a condition string, or to a list of up to 4 (ANDed), in the filter grammar of the list operations, for example {"direction": "inbound"} or {"amount_minor": ["gte.100", "lt.500"]}. The record is the event's after image (its before image on a deleted event). At most ${MAX_CONDITION_FIELDS} fields, each a filterable column of every type in event_types that the agent may read. An event that does not match gets no delivery. null: none.`
+const BECOMES_DESCRIPTION =
+  'The event must make the record start to match: the record matches after the change and did not before it (a create counts as starting to match). Same grammar as where; given with where, both must hold. Not available for a *.deleted type. On deal.stage_changed, {"stage_id": "in.(<won stage ids>)"} fires when a deal is won. null: none.'
+
 export const webhookRecord = z.object({
   id: z.uuid(),
   agent_id: z
@@ -34,6 +44,8 @@ export const webhookRecord = z.object({
   created_by: z.uuid(),
   created_at: z.string(),
   updated_at: z.string(),
+  where: conditionSet.nullable().describe(WHERE_DESCRIPTION),
+  becomes: conditionSet.nullable().describe(BECOMES_DESCRIPTION),
 })
 export type WebhookRecord = z.infer<typeof webhookRecord>
 
@@ -53,6 +65,8 @@ const createBody = z.strictObject({
     .describe(
       'The agent that owns the subscription. An agent caller may omit it (it owns its own); a person must name one.',
     ),
+  where: conditionSet.nullable().optional().describe(WHERE_DESCRIPTION),
+  becomes: conditionSet.nullable().optional().describe(BECOMES_DESCRIPTION),
 })
 const updateBody = z.strictObject({
   url: z.string().optional(),
@@ -68,6 +82,14 @@ const updateBody = z.strictObject({
     .describe(
       'paused stops delivery and keeps the position; active resumes (and re-enables a subscription Vibase disabled).',
     ),
+  where: conditionSet
+    .nullable()
+    .optional()
+    .describe(`${WHERE_DESCRIPTION} Replaces where whole; omitted leaves it; null clears it.`),
+  becomes: conditionSet
+    .nullable()
+    .optional()
+    .describe(`${BECOMES_DESCRIPTION} Replaces becomes whole; omitted leaves it; null clears it.`),
 })
 const idParams = z.object({ id: z.uuid() })
 const listQuery = z.object({
@@ -153,6 +175,22 @@ const noStore = () =>
     'webhook subscriptions are held in the control plane; this deployment has none',
   )
 const lower = (s: string) => s.toLowerCase()
+/**
+ * [[API1032]] D1: the conditions a subscription holds after a write: each key from the body when it names one (an object replaces it whole, `null` clears it), else from `before`; `null` when neither
+ * key is left. Absent keys stay absent, never `null`, in what is stored.
+ */
+function conditionsOf(
+  before: WebhookConditions | null | undefined,
+  body: { where?: WebhookConditions['where'] | null; becomes?: WebhookConditions['becomes'] | null },
+): WebhookConditions | null {
+  const out: WebhookConditions = {}
+  for (const key of CONDITION_KEYS) {
+    const given = body[key]
+    const set = given === undefined ? before?.[key] : (given ?? undefined)
+    if (set !== undefined) out[key] = set
+  }
+  return Object.keys(out).length === 0 ? null : out
+}
 const unique = (types: readonly string[]) => [...new Set(types)]
 
 /**
@@ -211,6 +249,8 @@ const recordOf = (r: WebhookSubscriptionRecord): z.infer<typeof webhookRecord> =
   created_by: r.createdBy,
   created_at: r.createdAt,
   updated_at: r.updatedAt,
+  where: r.conditions?.where ?? null,
+  becomes: r.conditions?.becomes ?? null,
 })
 const deliveryOf = (r: WebhookDeliveryRecord): z.infer<typeof deliveryRecord> =>
   deliveryRecord.parse({
@@ -310,6 +350,8 @@ async function createOperation(
       'a delegated agent (an OAuth client acting for a person) cannot own a webhook subscription',
     )
   checkEventTypes(registry, { id: agentId, scopes: agent.scopes }, types)
+  const conditions = conditionsOf(undefined, body)
+  checkConditions(registry, { id: agentId, scopes: agent.scopes }, types, conditions)
   // D5: the position is the newest event now; nothing committed before creation is delivered, nothing after is lost.
   const cursorEventId = (await env.read(readLatestEventId())) ?? NIL_CURSOR
   const id = env.newId()
@@ -326,6 +368,7 @@ async function createOperation(
     keyVersion: runtime.key.version,
     cursorEventId,
     maxLivePerAgent: MAX_SUBSCRIPTIONS_PER_AGENT,
+    ...(conditions !== null ? { conditions } : {}),
     now,
   })
   if (made === 'limit')
@@ -339,6 +382,8 @@ async function createOperation(
     created_by: env.actor.id,
     created_at: now,
     updated_at: now,
+    where: conditions?.where ?? null,
+    becomes: conditions?.becomes ?? null,
     secret: minted.secret,
   }
 }
@@ -352,14 +397,19 @@ async function updateOperation(
 ) {
   const id = lower(rawId)
   const types = body.event_types === undefined ? undefined : unique(body.event_types)
-  const empty = body.url === undefined && types === undefined && body.status === undefined
+  const touchesConditions = body.where !== undefined || body.becomes !== undefined
+  const empty = body.url === undefined && types === undefined && body.status === undefined && !touchesConditions
   return replanned('webhooks.update', async () => {
     const before = await port.get({ id, ...ownerOf(env) })
     if (!before) throw notFound()
-    if (types !== undefined) {
+    const conditions = touchesConditions ? conditionsOf(before.conditions, body) : before.conditions
+    if (types !== undefined || touchesConditions) {
       // The agent as the subscription's owner holds it now; one that is gone has no grants, so nothing is readable.
       const agent: AgentFacts | null = await env.read(readAgent(before.agentId))
-      checkEventTypes(registry, { id: agent?.id ?? '', scopes: agent?.scopes ?? [] }, types)
+      const owner = { id: agent?.id ?? '', scopes: agent?.scopes ?? [] }
+      if (types !== undefined) checkEventTypes(registry, owner, types)
+      // D4: changed event types re-check the stored conditions against them, and changed conditions are checked against the types in force.
+      checkConditions(registry, owner, types ?? before.eventTypes, conditions)
     }
     if (empty) return recordOf(before)
     const now = env.now.toISOString()
@@ -373,6 +423,7 @@ async function updateOperation(
       ...(body.url !== undefined ? { url: body.url } : {}),
       ...(types !== undefined ? { eventTypes: types } : {}),
       ...(body.status !== undefined ? { status: body.status } : {}),
+      ...(touchesConditions ? { conditions } : {}),
     })
     if (done === 'not_found') throw notFound()
     if (done === 'drifted') return 'drifted' as const
@@ -382,6 +433,7 @@ async function updateOperation(
       ...(body.url !== undefined ? { url: body.url } : {}),
       ...(types !== undefined ? { eventTypes: types } : {}),
       ...(body.status !== undefined ? { status: body.status } : {}),
+      ...(touchesConditions ? { conditions } : {}),
     })
   })
 }
