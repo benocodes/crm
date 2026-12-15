@@ -1,5 +1,12 @@
 # @vibase/sdk
 
+## 0.8.0
+
+### Minor Changes
+
+- f55d72b: An automation declares which events start it with `where` and `becomes`, in place of `when`. `defineAutomation({ on: ['deal.stage_changed'], becomes: { stage_id: { in: wonStageIds } }, where: { amount_minor: { gte: 10_000_000 } } })` takes the SDK's typed filters, keyed by the filters of the list operation of each resource in `on`: a field that is not a filter of every type in `on`, an operator its kind lacks or an operand of the wrong type is a type error, a workspace's own `__c` fields included. `when` is gone from the declaration and the receiver, which no longer checks anything beyond `on`: `vibase-server automations deploy` writes `where` and `becomes` to the automation's subscription, so Vibase sends only the events that meet them, and a subscription that differs from the file counts as a change in the plan. A deploy against a server from before webhook conditions fails at the subscription step with the server's message; run it again after `vibase-server upgrade`. The generated SDK files carry the link from each event type to its list operation (`x-vibase-list` in the `api` document, `list` in the event table, `BuiltInEventsLists`), so run `vibase gen types` again for a workspace's own types. `@vibase/sdk` also exports `serialiseFilter` and `builtInOperations`.
+- 0a4f268: A webhook subscription can filter events with `where` and `becomes`. Both are optional objects in the list filter grammar (`{"direction": "inbound"}`, `{"stage_id": "in.(<won stage ids>)"}`) on `webhooks.create` and `webhooks.update`, answered on the webhook record (`null` when none). `where` delivers only events whose record matches; `becomes` only a change into matching (a create counts). Conditions are checked when written (each field must be a filter of every subscribed type, readable by the owning agent) and evaluated at dispatch on the event as the agent may read it: an event that does not match gets no delivery and the cursor passes it. Control migration `0002_webhook_conditions` adds the nullable `webhook_subscriptions.conditions` column; existing subscriptions read as no conditions, so run `vibase-server upgrade` to apply it.
+
 ## 0.7.1
 
 No changes in this release.
