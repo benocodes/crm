@@ -30,7 +30,7 @@ If \`vibase\` is not installed, run \`npm i -g @vibase/cli\`. If it says there i
 Edit \`vibase.schema.json\` (read \`${AGENT_SKILLS[3]}\` first) or the version in \`package.json\`, commit it, then run \`npx vibase-server deploy\` (\`upgrade\` and \`redeploy\` still work),
 only when the person asks for that change: these deploy to their Cloudflare account. Without a Cloudflare token on this
 machine or in \`.env\` they refuse; do not look for one. They also refuse a folder with uncommitted changes: commit first; never add \`--allow-dirty\` unless the person asks to deploy that exact state.
-An automation is a file in \`automations/\`: \`npx vibase-server deploy\`, \`redeploy\` and \`upgrade\` deploy the folder's automations too (\`--prune\` takes down one whose file is gone); \`automations deploy [<name>]\` deploys one alone and \`automations remove <name>\` takes it down; run any of them only when the person asks.
+An automation is a file in \`automations/\`: \`npx vibase-server deploy\`, \`redeploy\` and \`upgrade\` deploy the folder's automations too (\`--prune\` takes down one whose file is gone); \`automations deploy\` deploys them all alone (the folder is one Worker) and \`automations remove <name>\` takes one down; run any of them only when the person asks.
 
 ## Never
 

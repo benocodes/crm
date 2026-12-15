@@ -31,6 +31,7 @@ import {
   VERIFY_INTERVAL_MS,
   verify,
 } from './upgrade.js'
+import { ensureSharedWorker } from './automations/install-worker.js'
 import type { InstanceDeps, RunResult } from './types.js'
 
 /** The secrets the Worker needs that no one supplies: the installer generates the absent ones ([[OPS241]] D7). Never replaced, never read. */
@@ -191,13 +192,26 @@ export async function runSteps(
     )
   }
 
-  const deploy = (): StepResult => {
-    // Rule 2 of the guard: the live Worker is this installer's own build, so the deploy already landed.
+  const deploy = async (): Promise<StepResult> => {
+    // Rule 2 of the guard: the live Worker is this installer's own build, so the deploy already landed (and with it the Worker it is bound to).
     if (p.mode === 'resume')
       return step('deploy', 'ok', `the Worker already shows ${manifest.version} @ ${manifest.commit}`)
+    // [[DX1054]] D7 (1052.8): the instance Worker is bound to the automations Worker, which is created (empty) first when absent and never replaced when there.
+    const automations = await ensureSharedWorker({
+      deps,
+      creds: { accountId: secrets.CLOUDFLARE_ACCOUNT_ID, apiToken: secrets.CLOUDFLARE_API_TOKEN },
+      env: record.env,
+      origin: `https://${record.api_host}`,
+      dryRun: false,
+      run: (args, cwd) => deps.runWrangler(args, { cwd, env }),
+      tail,
+    })
+    if (automations.kind === 'failed') return step('deploy', 'fail', automations.detail)
+    const said = automations.kind === 'created' ? `created the empty automations Worker ${automations.worker}; ` : ''
     const r = wr((c) => deployArgs(manifest.version, manifest.commit, c))
-    if (r.status !== 0) return step('deploy', 'fail', `wrangler deploy failed (exit ${r.status ?? 'none'}): ${tail(r)}`)
-    return step('deploy', 'update', `deployed ${manifest.version} @ ${manifest.commit}`)
+    if (r.status !== 0)
+      return step('deploy', 'fail', `${said}wrangler deploy failed (exit ${r.status ?? 'none'}): ${tail(r)}`)
+    return step('deploy', 'update', `${said}deployed ${manifest.version} @ ${manifest.commit}`)
   }
 
   const putSecrets = (): StepResult => {

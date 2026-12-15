@@ -3,7 +3,7 @@ title: Write an automation
 description: Write one file that says which Vibase events start it and holds the steps, on Cloudflare Workflows, with @vibase/automation.
 ---
 
-An automation is your own code, running on Cloudflare Workflows in your own Cloudflare account. Vibase does not run it: it delivers a signed [webhook](/guides/webhooks/) when something happens, and your Workflow does the work with its own agent key. `@vibase/automation` is the package that turns that into one file: the declaration of which events start it and which scopes its agent holds, and a class that holds the steps. It does the signature check, the one-run-per-event start and the client for you.
+An automation is your own code, running on Cloudflare Workflows in your own Cloudflare account. Vibase does not run it: when something happens it delivers the event to your instance's own automations Worker (an [automation address](/guides/webhooks/#automation-addresses), reached through a service binding, never over the internet), and your Workflow does the work with its own agent key. `@vibase/automation` is the package that turns that into one file: the declaration of which events start it and which scopes its agent holds, and a class that holds the steps. It does the one-run-per-event start and the client for you, and there is no signature to check.
 
 ```bash
 npm install @vibase/automation @vibase/sdk
@@ -34,9 +34,11 @@ export class FollowUpInbound extends Automation<typeof automation> {
 }
 ```
 
-The default export is also the Worker's request handler. It accepts only a signed `POST`, answers `200` without starting a run for an event outside `on`, and otherwise starts one Workflow run with the event's `webhook-id` as the instance id, so a re-delivery finds the run already started. `event.payload` is the Vibase event, typed by the types in `on`; `step` is Cloudflare's `WorkflowStep`.
+The deploy builds one Worker from every file in `automations/`, and its router sends each delivery to the right automation: it answers `200` without starting a run for an event outside that automation's `on`, and otherwise starts one Workflow run with the event's `webhook-id` as the instance id, so a re-delivery finds the run already started. `event.payload` is the Vibase event, typed by the types in `on`; `step` is Cloudflare's `WorkflowStep`.
 
-The deploy sets three values in the Worker's environment, `VIBASE_URL`, `VIBASE_API_KEY` and `WEBHOOK_SECRET`, and the Workflow binding `AUTOMATION`. Secrets never go in the file.
+**One Worker for all.** Your instance has one automations Worker, `vb-automations-<env>`, with no route and no workers.dev address, that holds every automation of the folder (with none, it is an empty Worker that answers `404`). Each automation has its own Workflow and its own agent, scopes and key. This is one trust domain: every automation's code runs in the same Worker and can read every automation's key from its environment. An agent's scopes are what that automation is allowed to do and what the owner reads and the server enforces; they are not a wall between automations' code, which already shares a repository and an author. Keep automations of different authors or trust levels in different instances.
+
+The environment an automation sees has `VIBASE_URL`, one key secret per automation (`VIBASE_API_KEY_<NAME>`, the name upper-cased with dashes as underscores) and the Workflow binding of each automation. There is no `WEBHOOK_SECRET` and no signature check: only your instance, through its service binding, can reach the Worker. `automation.client(this.env)` picks the automation's own key for you. Secrets never go in the file.
 
 ## How to write an automation
 
@@ -242,4 +244,4 @@ npx vibase-server redeploy --dry-run
 npx vibase-server redeploy
 ```
 
-`redeploy` and `upgrade` deploy every file in `automations/` after the server: the agent with those scopes, its key, the Worker, the Workflow and the webhook subscription. An automation whose file did not change is not uploaded again and prints `<name>: no change`. To turn one off, delete its file and run with `--prune`. You need no `vibase login`: the deploy mints a short-lived key for the instance's deploy agent and revokes it at the end of the run. How the step works, what `--prune` removes and how to adopt an agent by hand are in [upgrade, redeploy and roll back](/deployment/upgrade/#automations).
+`redeploy` and `upgrade` upload the one automations Worker before the instance Worker (which is bound to it), then, after the server, deploy each file in `automations/`: the agent with those scopes, its key (the Worker's secret `VIBASE_API_KEY_<NAME>`), and the webhook subscription at `automation:<name>`. The Worker is uploaded only when its build changed, and an automation that did not change prints `<name>: no change`. To turn one off, run `npx vibase-server automations remove <name>` (and delete its file, or the next run deploys it again) or delete its file and run with `--prune`: the Worker is uploaded without it, and its key secret and Workflow are deleted; the other automations keep running. You need no `vibase login`: the deploy mints a short-lived key for the instance's deploy agent and revokes it at the end of the run. How the step works, what `--prune` removes and how to adopt an agent by hand are in [upgrade, redeploy and roll back](/deployment/upgrade/#automations).

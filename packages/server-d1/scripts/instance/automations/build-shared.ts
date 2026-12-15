@@ -30,6 +30,8 @@ export interface SharedBuildRequest {
   env: string
   /** The instance's API origin, the Worker's `VIBASE_URL`. */
   vibaseUrl: string
+  /** [[DX1054]] D10: names left out of this build though their files are there: `remove` uploads the folder's Worker without the automation it removes. */
+  exclude?: readonly string[]
 }
 
 /** [[DX1052]] D7: the instance's service binding to the shared Worker; the name `@vibase/api` reads (`env.AUTOMATIONS`). */
@@ -64,8 +66,9 @@ export function makeSharedBuilder(deps: InstanceDeps, read: Map<string, ReadFile
     const dir = sharedCacheDir(request.folderDir)
     // A refusal leaves no upload config behind, not even the one of an earlier build.
     rmSync(join(dir, 'upload.jsonc'), { force: true })
-    const names = automationNames(request.folderDir)
-    assertWithinCap(names)
+    const all = automationNames(request.folderDir)
+    assertWithinCap(all)
+    const names = all.filter((n) => !(request.exclude ?? []).includes(n))
     // [[DX1052]] D1 (1052.7): with no automation file the Worker is an entry that imports nothing, so the folder needs no `@vibase/automation`.
     if (names.length > 0) requireHelper(request.folderDir)
     const files = names.map((name) => read.get(name) ?? readFile(deps, request.folderDir, name))

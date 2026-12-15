@@ -570,6 +570,11 @@ export function makeAutomations(
       const cf = `/client/v4/accounts/${ACCOUNT}/`
       if (u.host === 'api.cloudflare.com' && u.pathname.startsWith(cf)) {
         const path = u.pathname.slice(cf.length)
+        const workflow = /^workflows\/([^/]+)$/.exec(path)?.[1]
+        if (workflow !== undefined)
+          return fake.workflows.has(decodeURIComponent(workflow))
+            ? json(200, { success: true, result: { name: workflow } })
+            : json(404, { success: false, errors: [{ code: 10200 }] })
         const script = /^workers\/scripts\/([^/]+)\/settings$/.exec(path)?.[1]
         if (script !== undefined && script === validSettings().worker && fake.instanceInAccount)
           return json(200, { success: true, result: { bindings: [] } })
@@ -593,6 +598,8 @@ export function makeAutomations(
   })
 
   const configDir = mkTmp('dx992-build-')
+  const digestOf = (list: AutomationDeclaration[]) =>
+    `digest-of-${list.map((d) => w.digests[d.name] ?? d.name).join('+')}`
   const w: AutomationWorld = {
     world,
     fake,
@@ -603,7 +610,7 @@ export function makeAutomations(
     keyLog,
     proxy,
     digests: {},
-    digest: () => `digest-of-${w.declarations.map((d) => w.digests[d.name] ?? d.name).join('+')}`,
+    digest: () => digestOf(w.declarations),
     deps: {
       ...world.deps,
       runVibase: (args, opts) => {
@@ -634,11 +641,13 @@ export function makeAutomations(
         builds.push(request)
         const dir = mkdtempSync(join(configDir, 'shared-'))
         const configPath = join(dir, 'upload.jsonc')
+        // [[DX1054]] D10: a build with names left out is the folder's Worker without them.
+        const kept = w.declarations.filter((d) => !(request.exclude ?? []).includes(d.name))
         writeFileSync(
           configPath,
-          JSON.stringify({ name: SHARED, workflows: w.declarations.map((d) => ({ name: workflowOf(d.name) })) }),
+          JSON.stringify({ name: SHARED, workflows: kept.map((d) => ({ name: workflowOf(d.name) })) }),
         )
-        return { configPath, digest: w.digest() }
+        return { configPath, digest: digestOf(kept) }
       },
     },
     automationFiles: () => {

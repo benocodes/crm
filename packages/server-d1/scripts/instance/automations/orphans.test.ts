@@ -1,8 +1,17 @@
-// [[DX1015]] D8, [[DX1052]] 1052.3: an agent that carries an automation name no file has is an orphan: every plan lists it, and only --prune removes it (its Vibase half), after every create and update.
+// [[DX1015]] D8, [[DX1054]] D10 (1054.3): an agent that carries an automation name no file has is an orphan: every plan lists it and says it no longer runs, and only --prune removes it (its Vibase half, its secret and its Workflow), after every create and update.
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup } from '../test-kit.js'
 import { runAutomations } from './command.js'
-import { type AutomationWorld, type Call, isWrite, lead, makeAutomations, secretOf } from './test-kit.js'
+import {
+  type AutomationWorld,
+  type Call,
+  isWrite,
+  lead,
+  makeAutomations,
+  SHARED,
+  secretOf,
+  workflowOf,
+} from './test-kit.js'
 
 afterEach(cleanup)
 
@@ -31,7 +40,8 @@ const removalOf = (w: AutomationWorld, old: { agent_id: string; api_key_id: stri
         l.includes(old.agent_id) ||
         l.includes(old.api_key_id) ||
         l.includes(old.webhook_id) ||
-        l.includes(secretOf('nurture')),
+        l.includes(secretOf('nurture')) ||
+        l.includes(workflowOf('nurture')),
     )
 
 describe('orphans are listed in every plan and acted on only with --prune', () => {
@@ -39,13 +49,13 @@ describe('orphans are listed in every plan and acted on only with --prune', () =
     const { w, old } = await renamed()
     expect(await run(w, '--dry-run')).toBe(0)
     expect(w.out()).toContain(
-      `orphans:\n  nurture: agent ${old.agent_id}, no automation file: left as it is (add --prune to remove it)`,
+      `orphans:\n  nurture: agent ${old.agent_id}, no automation file: it no longer runs (its code leaves the Worker with its file); its agent, subscriptions, keys, secret and Workflow stay: add --prune to remove them`,
     )
     expect(w.calls.filter(isWrite)).toEqual([])
     w.reset()
     expect(await run(w, '--dry-run', '--prune')).toBe(0)
     expect(w.out()).toMatch(
-      /nurture: agent \S+, no automation file: remove \(its subscriptions and keys go; the agent is disabled/,
+      /nurture: agent \S+, no automation file: remove \(its subscriptions, keys, secret and Workflow go; the agent is disabled/,
     )
     expect(w.calls.filter(isWrite)).toEqual([])
   })
@@ -71,16 +81,36 @@ describe('orphans are listed in every plan and acted on only with --prune', () =
     expect(removalOf(w, old)).toEqual([
       `webhooks delete ${old.webhook_id}`,
       `api-keys revoke ${old.api_key_id}`,
+      `secret delete ${secretOf('nurture')} ${SHARED}`,
+      `workflows delete ${workflowOf('nurture')}`,
       `agents update ${old.agent_id}`,
     ])
     expect(w.fake.agents.get(old.agent_id)).toMatchObject({ automation_name: null })
     expect(w.fake.agents.get(old.agent_id)!.disabled_at).not.toBeNull()
-    // 1052.3: no Worker, Workflow or secret step is taken until DX1054.
-    expect(
-      w.calls.filter((c) => c.tool === 'wrangler' && (c.args[0] === 'delete' || c.args[0] === 'workflows')),
-    ).toEqual([])
+    // The kept automation's secret and Workflow are untouched; the Worker itself is never deleted.
+    expect(w.fake.workers.get(SHARED)!.secrets.has(secretOf('digest'))).toBe(true)
+    expect(w.fake.workers.get(SHARED)!.secrets.has(secretOf('nurture'))).toBe(false)
+    expect(w.fake.workflows.has(workflowOf('digest'))).toBe(true)
+    expect(w.fake.workflows.has(workflowOf('nurture'))).toBe(false)
+    expect(w.calls.filter((c) => c.tool === 'wrangler' && c.args[0] === 'delete')).toEqual([])
     // The removal never touches a file.
     expect(w.automationFiles()).toEqual([])
+  })
+
+  it("--prune uploads the Worker once, without the orphan, before the orphan's secret and Workflow are deleted", async () => {
+    const { w, old } = await renamed()
+    expect(await run(w, '--yes', '--prune')).toBe(0)
+    const writes = w.writes()
+    expect(writes.filter((l) => l === `deploy ${SHARED}`)).toHaveLength(1)
+    const upload = w.fake.uploads.at(-1)!
+    expect((upload.config!.workflows as { name: string }[]).map((x) => x.name).sort()).toEqual(
+      [workflowOf('digest'), workflowOf('welcome')].sort(),
+    )
+    expect(writes.indexOf(`deploy ${SHARED}`)).toBeLessThan(
+      writes.indexOf(`secret delete ${secretOf('nurture')} ${SHARED}`),
+    )
+    expect(writes.indexOf(`deploy ${SHARED}`)).toBeLessThan(writes.indexOf(`workflows delete ${workflowOf('nurture')}`))
+    expect(old.agent_id).toBeTruthy()
   })
 
   it('--prune runs the removal after every create and update of the run', async () => {

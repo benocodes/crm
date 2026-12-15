@@ -310,7 +310,7 @@ export function planLines(p: Preflight, dryRun: boolean, program: string = PROGR
     `  bootstrap  the deployment, the organisation ${record.worker} and the control marker; no owner (the claim page invites one)`,
     resume
       ? '  deploy     skipped: the live Worker is already this build'
-      : "  deploy     this package's Worker and assets, through the generated config",
+      : `  deploy     the empty automations Worker vb-automations-${record.env} when it is absent (never replaced), then this package's Worker and assets, through the generated config`,
     '  secrets    generate the absent AUTH_SECRET, CREDENTIALS_KEY and OAUTH_STATE_SECRET on the Worker, and nowhere else',
     `  verify     /health and /auth/claim at https://${record.api_host}`,
     ...(dryRun ? ['dry run: nothing was written'] : []),

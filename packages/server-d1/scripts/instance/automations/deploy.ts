@@ -6,9 +6,9 @@ import { ABORT_LINE, confirmProceed } from '../prompt.js'
 import type { SchemaFileRun } from '../schema-file.js'
 import { InstanceRefusal } from '../types.js'
 import { findParts, removeLines, removeParts } from './remove.js'
+import { uploadArgs } from './upload.js'
 import { assertWithinCap, sharedWorkerName, workflowName } from './build-shared.js'
 import {
-  DIGEST_VAR,
   isIdle,
   orphanLines,
   planAutomation,
@@ -226,21 +226,9 @@ export function uploadShared(p: Prepared, progress: Progress): void {
   const { s, shared, configPath } = p
   if (!shared.upload || p.uploaded !== null) return
   progress.begin(shared.worker, 'deploy the Worker')
-  s.wrangler(
-    [
-      'deploy',
-      '--no-bundle',
-      '--var',
-      `VIBASE_URL:${s.origin}`,
-      '--var',
-      `${DIGEST_VAR}:${shared.digest}`,
-      '--name',
-      shared.worker,
-      '-c',
-      configPath,
-    ],
-    { cwd: dirname(configPath) },
-  )
+  s.wrangler(uploadArgs({ worker: shared.worker, origin: s.origin, digest: shared.digest, configPath }), {
+    cwd: dirname(configPath),
+  })
   p.uploaded = `  ${shared.worker}: Worker ${shared.exists ? 'uploaded' : 'created'}`
 }
 
@@ -259,8 +247,8 @@ export async function execute(p: Prepared, deps: AutomationDeps, progress: Progr
     for (const orphan of orphans) {
       const parts = await findParts(s, orphan.automation_name!)
       deps.out(`remove ${orphan.automation_name}`)
-      for (const line of removeLines(parts)) deps.out(line)
-      await removeParts(s, deps, progress, parts)
+      for (const line of removeLines(parts, null)) deps.out(line)
+      await removeParts(s, deps, progress, parts, { configPath: p.configPath, upload: null })
       changed.push(`  ${orphan.automation_name}: removed`)
     }
   if (changed.length > 0) {

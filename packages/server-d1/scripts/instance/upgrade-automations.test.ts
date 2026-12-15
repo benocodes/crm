@@ -206,7 +206,7 @@ describe('group 7: --prune and failure in the combined run', () => {
     const { c } = await withOrphan(mode)
     expect(await run(c, mode, '--yes')).toBe(0)
     expect(c.world.out.join('\n')).toContain('orphans:')
-    expect(c.world.out.join('\n')).toContain('add --prune to remove it')
+    expect(c.world.out.join('\n')).toContain('it no longer runs')
     const old = [...c.fake.agents.values()].find((a) => a.name === 'old')!
     expect(old.automation_name).toBe('old')
     expect(old.disabled_at).toBeNull()

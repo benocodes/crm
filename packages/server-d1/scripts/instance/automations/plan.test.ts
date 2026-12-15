@@ -123,7 +123,7 @@ describe('the plan', () => {
     const nurtureAgent = w.ids('nurture').agent_id
     expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
     expect(w.out()).toMatch(
-      new RegExp(`orphans:\\n  nurture: agent ${nurtureAgent}, no automation file: left as it is \\(add --prune`),
+      new RegExp(`orphans:\\n  nurture: agent ${nurtureAgent}, no automation file: it no longer runs .*add --prune`),
     )
     expect(w.fake.agents.get(nurtureAgent)!.automation_name).toBe('nurture')
     // The folder's build changed (a file is gone), so the one Worker is uploaded again; nothing is called against the orphan.

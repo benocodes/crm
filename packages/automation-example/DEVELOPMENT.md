@@ -39,4 +39,3 @@ This Worker is for local development. The router checks no signature, so a deplo
 ## Tests
 
 `pnpm -C packages/automation-example test` runs each automation's `run` in Node against a fake Vibase with the workerd step shim, the declarations' `where` in the wire form the subscription stores, the declared scopes against the real operation registry, the freshness of the `workspace/` fixture, and the loadability of each file under the `cloudflare:*` stubs. `pnpm -C packages/automation-example typecheck` also proves the type-level file `test/deal-stage.typecheck.ts`.
-The end-to-end run (a real capture through workerd, no network) is `pnpm -C packages/server-d1 e2e:webhook-example`.

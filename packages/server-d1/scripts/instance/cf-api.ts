@@ -93,6 +93,14 @@ async function get(creds: Credentials, path: string, f: typeof fetch): Promise<{
   return { status: res.status, body }
 }
 
+/** [[DX1054]] 1054.13: `GET accounts/{account_id}/workflows/{workflow_name}`: 404 is "no such Workflow"; 400 is one that exists with no deployed version. Read before a delete, so "already gone" never rests on wrangler's wording. */
+export async function workflowExists(creds: Credentials, name: string, f: typeof fetch): Promise<boolean> {
+  const { status } = await get(creds, `workflows/${encodeURIComponent(name)}`, f)
+  if (status === 404) return false
+  if (status === 200 || status === 400) return true
+  throw new CfApiError('Workflow', status)
+}
+
 const hasCode = (body: any, code: number): boolean =>
   Array.isArray(body?.errors) && body.errors.some((e: { code?: unknown }) => e?.code === code)
 

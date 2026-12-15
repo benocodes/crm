@@ -218,7 +218,7 @@ export function orphanLines(orphans: readonly Agent[], prune: boolean): string[]
     'orphans:',
     ...orphans.map(
       (a) =>
-        `  ${a.automation_name}: agent ${a.id}${a.disabled_at !== null ? ' (disabled)' : ''}, no automation file: ${prune ? 'remove (its subscriptions and keys go; the agent is disabled, and keeps its history)' : 'left as it is (add --prune to remove it)'}`,
+        `  ${a.automation_name}: agent ${a.id}${a.disabled_at !== null ? ' (disabled)' : ''}, no automation file: ${prune ? 'remove (its subscriptions, keys, secret and Workflow go; the agent is disabled, and keeps its history)' : 'it no longer runs (its code leaves the Worker with its file); its agent, subscriptions, keys, secret and Workflow stay: add --prune to remove them'}`,
     ),
   ]
 }
