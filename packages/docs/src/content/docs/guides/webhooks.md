@@ -51,11 +51,11 @@ vibase webhooks create --url https://hooks.example.com/vibase \
   --where '{"amount_minor":"gte.10000000"}'
 ```
 
-A deal that moves between two open stages does not fire the second one, and neither does one that was already won: a later `deal.updated` that raises its amount is a different event type. A deal's won or lost `status` is worked out from its stage and is in no event, so you name the won stages by id (`vibase pipeline-stages list --kind won` lists them).
+A deal that moves between two open stages does not fire the won-deal subscription, and neither does one that was already won: a later `deal.updated` that raises its amount is a different event type. A deal's won or lost `status` is worked out from its stage and is in no event, so you name the won stages by id (`vibase pipeline-stages list --kind won` lists them).
 
 What you can filter on is checked when you create or update the subscription, and a refusal is `400 validation_error` naming the field and the event type:
 
-- Each field must be a filter of the list of that event's resource (`schema.get` shows them), for **every** type in `event_types`, and a value of its kind (an operator the field lacks, or a bad value, is refused).
+- Each field must be a filter of that resource's list operation (`schema.get` shows them), for **every** type in `event_types`, and a value of its kind (an operator the field lacks, or a bad value, is refused).
 - A content field (a message's `preview`) needs the content scope, which the agent that owns the subscription must hold.
 - Changing `event_types` checks the stored conditions against the new types.
 - `PATCH` replaces a key whole: an object sets it, `null` clears it, and a key you leave out stays as it was.

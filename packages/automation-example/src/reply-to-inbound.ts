@@ -14,8 +14,8 @@ const automation = defineAutomation({
     'action_requests:read',
     'messages:request_approval',
   ],
-  // Runs in the receiver, so an outbound message or a reaction starts no Workflow run at all.
-  when: (event) => event.after.kind === 'message' && event.after.direction === 'inbound',
+  // The subscription holds these, so Vibase delivers no outbound message and no reaction: they start no Workflow run at all. The fields are the filters of \`interactions.list\`.
+  where: { kind: 'message', direction: 'inbound' },
 })
 export default automation
 

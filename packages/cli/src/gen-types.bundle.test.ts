@@ -62,7 +62,7 @@ describe('the built bundle, as a child process', () => {
     expect(types).toContain('export type WorkspaceEvents = {')
     const operations = readFileSync(out.files[0], 'utf8')
     expect(operations).toContain(`'projects__c.list'`)
-    expect(operations).toContain('export const workspaceEvents: EventTable<WorkspaceEvents> = {')
+    expect(operations).toContain('export const workspaceEvents: EventTable<WorkspaceEvents, WorkspaceEventsLists> = {')
   }, 120_000)
 
   it('refuses with missing_dependency (exit 2) in a project with no openapi-typescript', async () => {

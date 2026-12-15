@@ -1,4 +1,4 @@
-import type { FilterEntry } from './filters.js'
+import type { FilterEntry, FilterSpecs } from './filters.js'
 import type { AggregateMethod, AggregateShape } from './typing.js'
 
 /** What the generator and the client share: the operation map (types) and the operation table (data), DX603 D5 and D12. */
@@ -24,6 +24,11 @@ export interface OperationShape {
   scope?: string | null
   /** DX993 D2: a second scope that also passes the gate (today `blocked_senders` writes, `connections:write`). */
   also_scope?: string
+  /**
+   * DX1035 D9: the operation's column filters, name to `[kind, operators]`, the spec its `args` are typed with. Absent in a map generated before it, whose
+   * events then have no typed `where`/`becomes` in `@vibase/automation`. Types only: the runtime table carries the same as `filters`.
+   */
+  filters?: FilterSpecs
   /** An aggregate operation's field lists, kinds and money fields (DX616 D2); absent on every other operation. */
   aggregate?: AggregateShape
 }
@@ -58,12 +63,15 @@ export interface OperationEntry<O extends OperationShape = OperationShape> {
 /** The runtime table, typed by the map it was generated with, so `createClient` infers the map from it. */
 export type OperationTable<Ops extends OperationMap> = { readonly [K in keyof Ops]: OperationEntry<Ops[K]> }
 
-/** The runtime event table, typed by the event map it was generated with (DX990 D6): each event type's two halves. */
-export type EventTable<M> = {
+/**
+ * The runtime event table, typed by the event map it was generated with (DX990 D6): each event type's two halves, and (DX1035 D10) the operation id of its
+ * resource's list, `L` being the generated map from event type to that id. A type with no list has no `list`; `L` is empty for a table generated before D10.
+ */
+export type EventTable<M, L extends { [K in keyof L]: string } = Record<never, never>> = {
   readonly [K in keyof M]: {
     readonly resource_type: K extends `${infer R}.${string}` ? R : string
     readonly action: K extends `${string}.${infer A}` ? A : string
-  }
+  } & (K extends keyof L ? { readonly list: L[K] } : unknown)
 }
 
 export interface CallOptions {

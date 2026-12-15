@@ -19,8 +19,8 @@ const automation = defineAutomation({
     'connections:read',
     'messages:write',
   ],
-  // Runs in the receiver, so an email or a call starts no Workflow run at all: only a form submission does.
-  when: (event) => event.after.channel === 'form',
+  // The subscription holds this, so Vibase delivers a form submission only: an email or a call starts no Workflow run at all.
+  where: { channel: 'form' },
 })
 export default automation
 

@@ -36,6 +36,35 @@ export class ProbeRun extends Automation<typeof automation> {
   })
 })
 
+describe('the reader reads where and becomes (DX1035 D9)', () => {
+  it('answers them in the wire form beside on and scopes, from a bundled file', async () => {
+    const f = realFolder({
+      'filtered.ts': `import { Automation, defineAutomation } from '@vibase/automation'
+const automation = defineAutomation({
+  on: ['deal.stage_changed'],
+  scopes: ['events:read', 'deals:read'],
+  where: { amount_minor: { gte: 10_000_000 }, currency: 'EUR' },
+  becomes: { stage_id: { in: ['won-1', 'won-2'] } },
+})
+export default automation
+export class Filtered extends Automation<typeof automation> {}
+`,
+      'plain.ts': VALID,
+    })
+    const got = await makeReader(f.deps).declarations(f.dir, [])
+    const byName = Object.fromEntries(got.declarations.map((d) => [d.name, d]))
+    expect(byName.filtered).toEqual({
+      name: 'filtered',
+      on: ['deal.stage_changed'],
+      scopes: ['events:read', 'deals:read'],
+      where: { amount_minor: ['gte.10000000'], currency: ['eq.EUR'] },
+      becomes: { stage_id: ['in.(won-1,won-2)'] },
+    })
+    // A file without them reads as none: the keys are not there at all.
+    expect(Object.keys(byName.plain!).sort()).toEqual(['name', 'on', 'scopes'])
+  })
+})
+
 describe('the reader names the other files and reads only the named ones', () => {
   it('a broken other file does not block deploy <name>', async () => {
     const f = realFolder({ 'good.ts': VALID, 'broken.ts': 'export default (' })

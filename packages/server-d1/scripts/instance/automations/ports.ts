@@ -3,11 +3,16 @@
 import type { SchemaFileRun } from '../schema-file.js'
 import type { InstanceDeps, RunResult } from '../types.js'
 
-/** One automation file as it declares itself: `name` is the file's base name (D4), `on` its event types, `scopes` what its agent holds. */
+/** [[DX1035]] D9a: a subscription's conditions in the wire form: field name to its condition strings (`gte.100`, `not.in.(a,b)`). */
+export type Conditions = Record<string, string[]>
+
+/** One automation file as it declares itself: `name` is the file's base name (D4), `on` its event types, `scopes` what its agent holds, and ([[DX1035]] D9) the `where` and `becomes` of its subscription when it gives any. */
 export interface AutomationDeclaration {
   name: string
   on: string[]
   scopes: string[]
+  where?: Conditions
+  becomes?: Conditions
 }
 
 /** What the Worker of one automation is built for: the engine owns these names (D4) and the instance's origin (D11). */

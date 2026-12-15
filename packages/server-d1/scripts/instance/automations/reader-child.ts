@@ -57,6 +57,8 @@ try {
     version: isObject ? d.version : undefined,
     on: isObject ? d.on : undefined,
     scopes: isObject ? d.scopes : undefined,
+    where: isObject ? d.where : undefined,
+    becomes: isObject ? d.becomes : undefined,
     classes: Object.keys(mod).filter((k) => k !== 'default' && reaches(mod[k])),
   })
 } catch (e) {

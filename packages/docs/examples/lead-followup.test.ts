@@ -182,9 +182,9 @@ describe('the worked example: the wait and the decision (D12)', () => {
     expect(sends(requests)).toEqual([])
   })
 
-  it('when is true for a form submission and false for anything else', () => {
-    const when = automation.when!
-    expect(when(submission() as never)).toBe(true)
-    expect(when(submission({ channel: 'email' }) as never)).toBe(false)
+  it('declares the form-submission filter as the subscription holds it, in the wire form', () => {
+    expect(automation.where).toEqual({ channel: ['eq.form'] })
+    expect(automation.becomes).toBeUndefined()
+    expect('when' in automation).toBe(false)
   })
 })

@@ -4,11 +4,10 @@ import { defineAutomation } from './index.js'
 
 // DX991 D3, D5 groups 2-4: the receiver, `fetch`. Reference: the receiver and the tests of the
 // webhook example it replaced: same bodies, same codes.
-const declare = (when?: (event: never) => boolean) =>
+const declare = () =>
   defineAutomation({
     on: ['contact.created'],
     scopes: ['events:read', 'contacts:read'],
-    ...(when ? { when: when as never } : {}),
   })
 const NOW = () => Math.floor(Date.now() / 1000)
 
@@ -54,43 +53,26 @@ describe('receiver: refusals, none of which starts a run (D3, group 2)', () => {
   })
 })
 
-describe('receiver: filtering before a run (D3, D5, group 3)', () => {
-  it('a type outside on answers 200 ignored, starts nothing and never calls when', async () => {
-    const seen: unknown[] = []
+describe('receiver: the types of on (D3, D5, group 3; DX1035 D9: no `when`)', () => {
+  it('a type outside on answers 200 ignored and starts nothing', async () => {
     const { env, workflow } = makeEnv()
-    const res = await declare((e) => {
-      seen.push(e)
-      return true
-    }).fetch(signedRequest({ body: JSON.stringify(eventRecord({ type: 'task.created', resource_type: 'task' })) }), env)
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ignored: true })
-    expect(workflow.creates).toEqual([])
-    expect(seen).toEqual([])
-  })
-  it('when returning false answers 200 ignored and starts nothing; when is called once with the event', async () => {
-    const seen: unknown[] = []
-    const { env, workflow } = makeEnv()
-    const res = await declare((e) => {
-      seen.push(e)
-      return false
-    }).fetch(signedRequest(), env)
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ignored: true })
-    expect(workflow.creates).toEqual([])
-    expect(seen).toEqual([eventRecord()])
-  })
-  it('when throwing answers 200 ignored, not 500, and starts nothing', async () => {
-    const { env, workflow } = makeEnv()
-    const res = await declare(() => {
-      throw new Error('boom')
-    }).fetch(signedRequest(), env)
+    const res = await declare().fetch(
+      signedRequest({ body: JSON.stringify(eventRecord({ type: 'task.created', resource_type: 'task' })) }),
+      env,
+    )
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ ignored: true })
     expect(workflow.creates).toEqual([])
   })
-  it('when returning true starts the run', async () => {
+  it('every event of on starts a run, whatever it holds: the subscription filters, the receiver does not', async () => {
     const { env, workflow } = makeEnv()
-    expect((await declare(() => true).fetch(signedRequest(), env)).status).toBe(200)
+    const a = defineAutomation({
+      on: ['contact.created'],
+      scopes: ['events:read', 'contacts:read'],
+      where: { name: 'nobody-has-this-name' },
+      becomes: { do_not_contact: false },
+    })
+    expect((await a.fetch(signedRequest(), env)).status).toBe(200)
     expect(workflow.creates).toHaveLength(1)
   })
 })

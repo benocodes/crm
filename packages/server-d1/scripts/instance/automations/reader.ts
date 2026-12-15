@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { join } from 'node:path'
 import { InstanceRefusal, type InstanceDeps } from '../types.js'
 import { baseCompatibilityDate, cacheDir, requireHelper, serverVersion } from './cache.js'
-import type { AutomationDeclaration, AutomationFiles } from './ports.js'
+import type { AutomationDeclaration, AutomationFiles, Conditions } from './ports.js'
 import { HOOKS, REGISTER, RUN } from './reader-child.js'
 
 /** What the reader found in one file, besides the declaration: the class the Workflow runs ([[DX991]] D9). */
@@ -28,6 +28,10 @@ export function automationNames(folderDir: string): string[] {
 }
 
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === 'string')
+
+/** [[DX1035]] D9: the wire form `defineAutomation` writes (field to a list of condition strings); a hand-written default export may hold anything. */
+const isConditions = (v: unknown): v is Conditions =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every(isStrings)
 
 /** The whole environment of the child, and of the bundling: no credential and no `VIBASE_*` value of the person's. */
 export const readerEnv = (deps: InstanceDeps): Record<string, string> => ({
@@ -69,6 +73,8 @@ interface ChildResult {
   version?: unknown
   on?: unknown
   scopes?: unknown
+  where?: unknown
+  becomes?: unknown
   classes?: string[]
 }
 
@@ -128,6 +134,11 @@ export function readFile(deps: InstanceDeps, folderDir: string, name: string): R
     )
   if (!isStrings(r.on) || !isStrings(r.scopes))
     throw new InstanceRefusal(`${where}: its declaration's on and scopes must be lists of strings`)
+  for (const key of ['where', 'becomes'] as const)
+    if (r[key] !== undefined && !isConditions(r[key]))
+      throw new InstanceRefusal(
+        `${where}: its declaration's ${key} must be an object of string lists (a field to its condition strings): write it with defineAutomation`,
+      )
   const classes = r.classes ?? []
   if (classes.length === 0)
     throw new InstanceRefusal(
@@ -137,7 +148,14 @@ export function readFile(deps: InstanceDeps, folderDir: string, name: string): R
     throw new InstanceRefusal(
       `${where}: it exports several classes that extend WorkflowEntrypoint (${classes.join(', ')}): export one`,
     )
-  return { name, on: r.on, scopes: r.scopes, className: classes[0]! }
+  return {
+    name,
+    on: r.on,
+    scopes: r.scopes,
+    ...(r.where !== undefined ? { where: r.where as Conditions } : {}),
+    ...(r.becomes !== undefined ? { becomes: r.becomes as Conditions } : {}),
+    className: classes[0]!,
+  }
 }
 
 /** The port ([[DX995]] 995.2): only the named files are read (all, with no name); the other files are listed by name. */
@@ -153,7 +171,13 @@ export function makeReader(deps: InstanceDeps) {
       for (const name of wanted) {
         const file = readFile(deps, folderDir, name)
         read.set(name, file)
-        declarations.push({ name: file.name, on: file.on, scopes: file.scopes })
+        declarations.push({
+          name: file.name,
+          on: file.on,
+          scopes: file.scopes,
+          ...(file.where ? { where: file.where } : {}),
+          ...(file.becomes ? { becomes: file.becomes } : {}),
+        })
       }
       return { declarations, files }
     },

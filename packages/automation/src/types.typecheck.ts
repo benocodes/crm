@@ -13,7 +13,9 @@ type LocalEvents = {
     after: { name: string; budget: number | null }
   }
 }
-declare const localEvents: EventTable<LocalEvents>
+// DX1035 D10: the link from each event type to its resource's list operation, and that list's filters, as `vibase gen types` writes them.
+type LocalLists = { 'project__c.created': 'projects.list'; 'project__c.updated': 'projects.list' }
+declare const localEvents: EventTable<LocalEvents, LocalLists>
 
 // `on` takes the built-in types by default, refuses one that is not in the map, and takes a workspace type when `events` is passed.
 export const builtIn = defineAutomation({
@@ -46,17 +48,112 @@ export const builtInTypeWithoutEvents = defineAutomation({
 export const scopes: Equals<typeof builtIn.scopes, readonly ['events:read', 'contacts:read']> = true
 export const onLiterals: Equals<typeof builtIn.on, readonly ['contact.created', 'deal.stage_changed']> = true
 
-// `when` is typed by the events `on` names.
-export const typedWhen = defineAutomation({
+// DX1035 D9, D10: `where` and `becomes` are typed by the column filters of the list of each type in `on`. Each negative has a positive sibling.
+export const specExample = defineAutomation({
   on: ['deal.stage_changed'],
   scopes: ['events:read'],
-  when: (event) => event.after.stage_id !== event.before?.stage_id,
+  becomes: { stage_id: { in: ['a', 'b'] } },
+  where: { amount_minor: { gte: 10_000_000 } },
 })
-export const wrongWhen = defineAutomation({
+export const operators = defineAutomation({
   on: ['deal.stage_changed'],
   scopes: ['events:read'],
-  // @ts-expect-error a contact field is not on a deal event
-  when: (event) => event.after.do_not_contact,
+  where: {
+    name: { not: { like: 'Test*' }, ilike: 'acme*' },
+    owner_id: { is: null },
+    currency: 'EUR',
+    stage_id: { not: { in: ['x'] } },
+  },
+})
+export const refusedField = defineAutomation({
+  on: ['deal.stage_changed'],
+  scopes: ['events:read'],
+  // @ts-expect-error not a column filter of deals.list
+  where: { nope: 1 },
+})
+export const refusedBecomesField = defineAutomation({
+  on: ['deal.stage_changed'],
+  scopes: ['events:read'],
+  // @ts-expect-error a contact field is not a filter of deals.list
+  becomes: { do_not_contact: true },
+})
+export const oneOfTwo = defineAutomation({
+  on: ['deal.created', 'task.created'],
+  scopes: ['events:read'],
+  where: { created_by: 'someone' },
+})
+export const refusedOneOfTwo = defineAutomation({
+  on: ['deal.created', 'task.created'],
+  scopes: ['events:read'],
+  // @ts-expect-error amount_minor filters deals.list and not tasks.list
+  where: { amount_minor: { gte: 1 } },
+})
+export const refusedOperator = defineAutomation({
+  on: ['deal.stage_changed'],
+  scopes: ['events:read'],
+  // @ts-expect-error a uuid has no gte
+  where: { stage_id: { gte: 'a' } },
+})
+export const refusedNotOperator = defineAutomation({
+  on: ['deal.stage_changed'],
+  scopes: ['events:read'],
+  // @ts-expect-error not carries the field's operators too: a uuid has no like
+  where: { stage_id: { not: { like: 'a*' } } },
+})
+export const refusedOperand = defineAutomation({
+  on: ['deal.stage_changed'],
+  scopes: ['events:read'],
+  // @ts-expect-error amount_minor takes a number
+  where: { amount_minor: 'big' },
+})
+export const refusedIs = defineAutomation({
+  on: ['deal.stage_changed'],
+  scopes: ['events:read'],
+  // @ts-expect-error is takes null on a non-boolean field
+  where: { owner_id: { is: true } },
+})
+export const refusedWhen = defineAutomation({
+  on: ['deal.stage_changed'],
+  scopes: ['events:read'],
+  // @ts-expect-error `when` is gone: the conditions are `where` and `becomes`
+  when: (event: { type: string }) => event.type === 'deal.stage_changed',
+})
+export const noList = defineAutomation({
+  on: ['association.created'],
+  scopes: ['events:read'],
+})
+export const refusedWithoutList = defineAutomation({
+  on: ['association.created'],
+  scopes: ['events:read'],
+  // @ts-expect-error association.created has no list: no field is a filter of it
+  where: { name: 'x' },
+})
+export const emptyWhere = defineAutomation({ on: ['association.created'], scopes: ['events:read'], where: {} })
+
+// A workspace map: a `__c` field and a custom object's own filters, from the workspace's tables.
+export const workspaceWhere = defineAutomation({
+  on: ['project__c.created', 'project__c.updated'],
+  scopes: ['events:read'],
+  events: localEvents,
+  operations: localOperations,
+  where: { budget: { gte: 1000 }, name: { in: ['a', 'b'] } },
+  becomes: { budget: { is: null } },
+})
+export const refusedWorkspaceField = defineAutomation({
+  on: ['project__c.created'],
+  scopes: ['events:read'],
+  events: localEvents,
+  operations: localOperations,
+  // @ts-expect-error the built-in deals filters are not the workspace object's
+  where: { amount_minor: 1 },
+})
+export const refusedWorkspaceOperand = defineAutomation({
+  on: ['project__c.created'],
+  scopes: ['events:read'],
+  events: localEvents,
+  operations: localOperations,
+  // @ts-expect-error budget is an integer
+  where: { budget: 'a lot' },
 })
 
 // `AutomationEvent<D>`: the payload narrows on `payload.type` to that type's before/after, and refuses a type outside `on`.
@@ -97,6 +194,15 @@ export function clientIsTyped() {
 }
 declare const localOperations: Parameters<typeof defineAutomation<LocalEvents, LocalOps>>[0]['operations']
 type LocalOps = {
+  'projects.list': {
+    namespace: 'projects'
+    method: 'list'
+    args: { name?: string }
+    result: { data: { name: string }[] }
+    proposable: false
+    paginated: false
+    filters: { name: ['text', 'eq' | 'in' | 'like']; budget: ['integer', 'eq' | 'gte' | 'is'] }
+  }
   'projects.get': {
     namespace: 'projects'
     method: 'get'
