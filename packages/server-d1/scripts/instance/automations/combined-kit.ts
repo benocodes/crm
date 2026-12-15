@@ -36,6 +36,13 @@ export async function makeCombined(
     /** [[DX1016]]: the world's own options (the folder's schema file, the settings record). */
     world?: Pick<WorldOptions, 'folderSchema' | 'settings'>
     answers?: string[]
+    /** [[AGT1045]]: the instance's real databases (the keys are then the real ones), and what applying the migrations does to them (a database from before 0011 gains `agents.reserved` there). */
+    databases?: Parameters<typeof makeAutomations>[1] extends infer T
+      ? T extends { databases?: infer D }
+        ? D
+        : never
+      : never
+    onMigrate?: () => Promise<void> | void
     fake?: Parameters<typeof makeAutomations>[1] extends infer T ? (T extends { fake?: infer F } ? F : never) : never
   } = {},
 ): Promise<Combined> {
@@ -70,6 +77,8 @@ export async function makeCombined(
     if (args[0] === 'd1' && args[1] === 'migrations') {
       trace.push('migrate')
       server.applied = [...w.world.pkg.migrations]
+      w.fake.noReservedColumn = false
+      w.proxy.pending = Promise.resolve(o.onMigrate?.())
       return { status: 0, stdout: 'applied', stderr: '' }
     }
     if (args[0] === 'deploy') {
@@ -95,6 +104,7 @@ export async function makeCombined(
     ...(o.terminal === undefined ? {} : { terminal: o.terminal }),
     ...(o.answers === undefined ? {} : { answers: o.answers }),
     ...(o.fake === undefined ? {} : { fake: o.fake }),
+    ...(o.databases === undefined ? {} : { databases: o.databases }),
     serverRunner: runner,
     fallbackFetch: (url) => {
       const path = new URL(url).pathname

@@ -261,8 +261,24 @@ describe('D8 (2), (3), (4), (9): the server package', () => {
     })
     expect(() => assertServerLayout(dir, s.version)).toThrow(/@vibase\/server-d1/)
   })
+  it('the server layout accepts exactly cross-spawn, validate-npm-package-name, wrangler and @vibase/cli at the release version; @vibase/cli missing or at another version is refused (AGT1045 D8)', () => {
+    const { dir, s } = server()
+    expect(() => assertServerLayout(dir, s.version)).not.toThrow()
+    const deps = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).dependencies
+    expect(Object.keys(deps).sort()).toEqual(['@vibase/cli', 'cross-spawn', 'validate-npm-package-name', 'wrangler'])
+    expect(deps['@vibase/cli']).toBe(s.version)
+    for (const change of [
+      (d: Record<string, string>) => void delete d['@vibase/cli'],
+      (d: Record<string, string>) => void (d['@vibase/cli'] = '0.0.1'),
+      (d: Record<string, string>) => void (d['@vibase/cli'] = `^${s.version}`),
+    ]) {
+      const b = server()
+      editJson(join(b.dir, 'package.json'), (o) => change(o.dependencies))
+      expect(() => assertServerLayout(b.dir, b.s.version)).toThrow(/@vibase\/cli/)
+    }
+  })
   it('dependencies other than wrangler (equal to release.json) and the two runtime dependencies, each exact, are refused (DX961)', () => {
-    const ok = { wrangler: '4.149.0', ...RUNTIME_DEPENDENCIES }
+    const ok = { wrangler: '4.149.0', '@vibase/cli': '0.1.0', ...RUNTIME_DEPENDENCIES }
     for (const deps of [
       { ...ok, wrangler: '^4.149.0' },
       { ...ok, left: '1.0.0' },

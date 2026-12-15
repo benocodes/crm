@@ -1323,6 +1323,8 @@ export interface NewApiKey {
   prefix: string
   expiresAt: string | null
   now: string
+  /** [[AGT1045]] D6: what made the key (the deploy tooling's `cli <short sha>` or `deploy <sha>`), written as `ref` in the `api_key.created` audit detail; `api_keys` has no name column. Absent: no `ref` key in the detail. */
+  ref?: string
 }
 /** A key used more recently than this is not stamped again: one write a minute per key at most (as the CRM stamp, [[CORE15]]). */
 export const API_KEY_STAMP_THROTTLE_MS = 60_000
@@ -1345,6 +1347,8 @@ const apiKeyOf = (r: Record<string, unknown>): ApiKeyRecord => ({
  */
 export async function insertApiKey(c: ControlDb, a: NewApiKey): Promise<'created' | 'duplicate'> {
   const d1 = raw(c)
+  // [[AGT1045]] D6: the ref, when there is one, is one more key of the detail object.
+  const ref = a.ref === undefined ? '' : ", 'ref', ?"
   try {
     await d1.batch([
       d1
@@ -1355,15 +1359,34 @@ export async function insertApiKey(c: ControlDb, a: NewApiKey): Promise<'created
         .bind(a.id, a.now, a.now, a.agentId, a.keyHash, a.prefix, a.expiresAt, a.actorId),
       d1
         .prepare(
-          `${AUDIT_INSERT} select ?, ?, ?, 'api_key.created', 'api_key', id, json_object('agent_id', agent_id, 'prefix', prefix, 'expires_at', expires_at) from api_keys where id = ? and key_hash = ?`,
+          `${AUDIT_INSERT} select ?, ?, ?, 'api_key.created', 'api_key', id, json_object('agent_id', agent_id, 'prefix', prefix, 'expires_at', expires_at${ref}) from api_keys where id = ? and key_hash = ?`,
         )
-        .bind(a.auditId, a.now, a.actorId, a.id, a.keyHash),
+        .bind(a.auditId, a.now, a.actorId, ...(a.ref === undefined ? [] : [a.ref]), a.id, a.keyHash),
     ])
     return 'created'
   } catch (e) {
     if (/UNIQUE|PRIMARY KEY/i.test((e as Error).message)) return 'duplicate'
     throw e
   }
+}
+
+/**
+ * [[AGT1045]] D7: deletes the rows of one agent's keys revoked or expired before `before`, oldest first (by creation), at most `limit` (default 500), and answers how many. No audit row is written or removed: the `api_key.created` and
+ * `api_key.revoked` rows stay as the record of every key.
+ */
+export async function pruneApiKeys(
+  c: ControlDb,
+  a: { agentId: string; before: string; limit?: number },
+): Promise<number> {
+  const res = await raw(c)
+    .prepare(
+      `delete from api_keys where id in (
+         select id from api_keys where agent_id = ? and (revoked_at < ? or expires_at < ?) order by created_at, id limit ?
+       )`,
+    )
+    .bind(a.agentId, a.before, a.before, a.limit ?? 500)
+    .run()
+  return res.meta?.changes ?? 0
 }
 
 /**

@@ -17,8 +17,9 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { Miniflare } from 'miniflare'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'jsonc-parser'
 import { ReleaseRefusal } from '../src/errors.js'
@@ -64,9 +65,10 @@ const empty = (root: string, name: string) => {
   mkdirSync(d)
   return d
 }
-const npmInstall = (dir: string, tarball: string) => {
+/** `beside`: tarballs installed in the same command, which satisfy the package's own dependencies on them (the server's `@vibase/cli`, [[AGT1045]] D8; as the automation tarball installs with the SDK's). */
+const npmInstall = (dir: string, tarball: string, ...beside: string[]) => {
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'vibase-check', private: true }))
-  sh('npm', ['install', '--prefer-offline', '--no-audit', '--no-fund', '--no-progress', tarball], dir)
+  sh('npm', ['install', '--prefer-offline', '--no-audit', '--no-fund', '--no-progress', tarball, ...beside], dir)
 }
 
 export async function checkRelease(
@@ -165,7 +167,7 @@ export async function checkRelease(
 
     // 4. the server, installed alone into another empty directory.
     const install = empty(root, 'install-server')
-    npmInstall(install, serverTarball)
+    npmInstall(install, serverTarball, clientTarball)
     const installed = join(install, 'node_modules', '@vibase', 'server-d1')
     assertNoForbidden(installed, { databaseIds })
     assertServerLayout(installed, version, listSkillNames(join(REPO, 'skills')))
@@ -184,6 +186,18 @@ export async function checkRelease(
     if (wranglerVersion !== manifest.wrangler)
       throw new ReleaseRefusal(`the installed wrangler is ${wranglerVersion}, release.json names ${manifest.wrangler}`)
     log(`${serverVersion}; wrangler ${wranglerVersion}`)
+
+    // 4a. [[AGT1045]] D8: the installed server resolves the `vibase` of the installed `@vibase/cli`, as the deploy tooling does (its package.json's bin, never the PATH), and that program is this release's.
+    const cliPackage = createRequire(join(installed, 'package.json')).resolve('@vibase/cli/package.json')
+    const cliBin = (JSON.parse(readFileSync(cliPackage, 'utf8')) as { bin?: Record<string, string> }).bin?.vibase
+    if (cliBin === undefined)
+      throw new ReleaseRefusal('the @vibase/cli the installed server resolves has no vibase bin')
+    const resolvedVersion = sh(process.execPath, [join(dirname(cliPackage), cliBin), '--version'], install).trim()
+    if (resolvedVersion !== `vibase-cli/${version}`)
+      throw new ReleaseRefusal(
+        `the @vibase/cli the installed server resolves prints ${resolvedVersion}, expected vibase-cli/${version}`,
+      )
+    log(`the installed server resolves the installed @vibase/cli bin: ${resolvedVersion}`)
 
     // 4b. the installed `vibase-server` ([[OPS231]] D12, [[OPS240]] D21, [[DX956]] D1): `--help` lists the commands; `status` outside an instance folder proves the command runs and refuses at the missing `vibase.json`, before any network call.
     const help = sh(serverBin, ['--help'], install)

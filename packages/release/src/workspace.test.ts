@@ -53,8 +53,9 @@ describe('OPS262 workspace package names', () => {
     expect(sdkPackageJson('1.2.3').name).toBe(byDir.sdk)
     expect(automationPackageJson('1.2.3').name).toBe(byDir.automation)
   })
-  it('none of the published package.json files depends on any @vibase/* package, except @vibase/automation on @vibase/sdk at its own version', () => {
-    for (const p of [clientPackageJson('1.2.3'), serverPackageJson('1.2.3', '4.5.6', {}), sdkPackageJson('1.2.3')]) {
+  it('none of the published package.json files depends on any @vibase/* package, except @vibase/automation on @vibase/sdk and @vibase/server-d1 on @vibase/cli, each at its own version (AGT1045 D8)', () => {
+    expect(serverPackageJson('1.2.3', '4.5.6', {}).dependencies).toMatchObject({ '@vibase/cli': '1.2.3' })
+    for (const p of [clientPackageJson('1.2.3'), sdkPackageJson('1.2.3')]) {
       const deps = Object.keys({
         ...(p.dependencies as object),
         ...(p.devDependencies as object),
@@ -63,6 +64,10 @@ describe('OPS262 workspace package names', () => {
       })
       expect(deps.filter((d) => d.startsWith('@vibase/'))).toEqual([])
     }
+    const server = serverPackageJson('1.2.3', '4.5.6', {})
+    expect(Object.keys(server.dependencies as object).filter((d) => d.startsWith('@vibase/'))).toEqual(['@vibase/cli'])
+    for (const field of ['devDependencies', 'peerDependencies', 'optionalDependencies'])
+      expect(Object.keys((server[field] as object) ?? {})).toEqual([])
     const automation = automationPackageJson('1.2.3')
     expect(automation.dependencies).toEqual({ '@vibase/sdk': '1.2.3' })
     for (const field of ['devDependencies', 'optionalDependencies'])

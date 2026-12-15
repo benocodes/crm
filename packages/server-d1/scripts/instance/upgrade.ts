@@ -53,6 +53,7 @@ import { dnsHint, waitLine } from '../setup/verify-better-auth.js'
 import { isRefusal, InstanceRefusal, type InstanceDeps } from './types.js'
 import { CfApiError } from './cf-api.js'
 import { execute, prepare, sectionLines, type Prepared } from './automations/deploy.js'
+import { dryRunKeyLine, readKeyLine } from './automations/session.js'
 import type { AutomationDeps } from './automations/ports.js'
 import { Progress } from './automations/progress.js'
 import { VibaseFailure } from './automations/vibase-cli.js'
@@ -156,6 +157,8 @@ async function runDeploy(
   const heldNotice: string[] = []
   let step: string = mode
   let redact = (t: string): string => t
+  /** [[AGT1045]] D6: the automations' key is revoked when the run ends, whatever its outcome (a refusal, a declined question, a failed step included). */
+  let releaseKey: () => Promise<void> = async () => {}
   try {
     let values: {
       'secrets-file'?: string
@@ -262,10 +265,24 @@ async function runDeploy(
         if (e instanceof VibaseFailure || e instanceof CfApiError) throw new InstanceRefusal(progress.redact(e.message))
         throw e
       }
+      const p = automations as Prepared | null
+      if (p !== null) {
+        const earlier = releaseKey
+        releaseKey = async () => {
+          await earlier()
+          await p.release()
+        }
+      }
     }
     const automationLines = (): string[] => (automations === null ? [] : sectionLines(automations))
     /** After the server: every automation step, and a failure names the automation and the step. */
     const runAutomations = async (): Promise<void> => {
+      // [[AGT1045]] D9: planned before the migrations, the automations could not be read: now the server is deployed, they are read and planned, and the plan is printed after the server's lines (the one question was asked above).
+      if (automations !== null && (automations as Prepared).columnAbsent) {
+        step = 'automations'
+        await reconcileAutomations(false)
+        for (const l of automationLines()) deps.out(l)
+      }
       if (automations === null || automations.idle) return
       step = 'automations'
       try {
@@ -304,6 +321,8 @@ async function runDeploy(
       if (current && dueKeys.length === 0 && !automationsChange) {
         deps.out(`plan: nothing to do, the instance is at ${manifest.version}`)
         for (const l of automationLines()) deps.out(l)
+        // [[AGT1045]] D9: a key was minted to read them, and is revoked as the run ends: said, a dry run or not.
+        if ((automations as Prepared | null)?.keyed) deps.out(values['dry-run'] ? dryRunKeyLine : readKeyLine)
         return EXIT_DONE
       }
       if (serverStays)
@@ -371,6 +390,7 @@ async function runDeploy(
     // [[DX1015]] D10: the automations' section follows every section of the server's plan, under `--dry-run` too.
     for (const l of automationLines()) deps.out(l)
     if (values['dry-run']) {
+      if ((automations as Prepared | null)?.keyed) deps.out(dryRunKeyLine)
       deps.out('dry run: nothing was changed')
       return EXIT_DONE
     }
@@ -566,6 +586,8 @@ async function runDeploy(
     for (const l of committedLines) deps.out(l)
     if (rewritten) deps.out(COMMIT_LINE)
     return EXIT_FAILED
+  } finally {
+    await releaseKey()
   }
 }
 

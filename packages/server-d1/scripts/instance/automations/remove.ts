@@ -11,7 +11,7 @@ import { workflowExists } from './cloudflare.js'
 import { workerName } from './plan.js'
 import type { AutomationDeps } from './ports.js'
 import type { Progress } from './progress.js'
-import { checkAccount, checkLogin, openSession, type Session } from './session.js'
+import { acquireKey, checkAccount, dryRunKeyLine, openSession, type Session } from './session.js'
 import { VibaseFailure, type Agent, type ApiKey, type Webhook } from './vibase-cli.js'
 
 export interface RemoveOptions {
@@ -107,8 +107,17 @@ export async function remove(o: RemoveOptions, deps: AutomationDeps, progress: P
     )
   const s = openSession(o.secretsFile, deps)
   progress.redact = s.redact
-  checkLogin(s)
   await checkAccount(s)
+  // [[AGT1045]] D9: no server is deployed here, so an instance without the deploy agent is refused before any write.
+  try {
+    await acquireKey(s, { deploysServer: false })
+    await removeWith(s, o, deps, progress)
+  } finally {
+    await s.release()
+  }
+}
+
+async function removeWith(s: Session, o: RemoveOptions, deps: AutomationDeps, progress: Progress): Promise<void> {
   const parts = await findParts(s, o.name)
   if (!exists(parts))
     throw new InstanceRefusal(
@@ -118,6 +127,7 @@ export async function remove(o: RemoveOptions, deps: AutomationDeps, progress: P
   deps.out(`remove ${o.name}`)
   for (const line of removeLines(parts)) deps.out(line)
   if (o.dryRun) {
+    deps.out(dryRunKeyLine)
     deps.out('dry run: nothing was changed')
     return
   }

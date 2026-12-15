@@ -126,7 +126,8 @@ export function serverPackageJson(
     bin: { 'vibase-server': 'cli/server.js' },
     engines: ENGINES,
     publishConfig: PUBLISH_CONFIG,
-    dependencies: { ...runtime, wrangler },
+    // [[AGT1045]] D8: the deploy tooling runs the package's own `vibase` with a key it minted, so the CLI is installed with the server, at the release's one version.
+    dependencies: { '@vibase/cli': version, ...runtime, wrangler },
     exports: SERVER_EXPORTS,
   }
 }

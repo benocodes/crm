@@ -1,28 +1,44 @@
-// The Vibase half of an automation ([[DX992]] D2): every call is a `vibase` child process under the folder's own login, with JSON on stdout.
+// The Vibase half of an automation ([[DX992]] D2, [[AGT1043]] D8): every call is a `vibase` child process, the package's own `@vibase/cli`, under a key minted for the run, with JSON on stdout.
 // A key or a webhook secret is read from that stdout and handed back to the caller; no message made here ever carries a child's stdout.
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import crossSpawn from 'cross-spawn'
 import { InstanceRefusal } from '../types.js'
 import type { VibaseRunner } from './ports.js'
 
-/** The real runner: the `vibase` on the PATH. */
-export const spawnVibase: VibaseRunner = (args, opts) => {
-  const r = crossSpawn.sync('vibase', args, {
-    cwd: opts.cwd,
-    env: opts.env,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-  })
-  const missing = (r.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT'
-  return {
-    status: r.status,
-    stdout: String(r.stdout ?? ''),
-    stderr: String(r.stderr ?? ''),
-    ...(missing ? { missing } : {}),
+/**
+ * The `vibase` bin of the `@vibase/cli` the installed server package depends on, resolved from the package's folder through the resolved `package.json`'s `bin` (the workspace's is `dist/vibase.js`, the published one `cli/vibase.js`),
+ * as wrangler's bin is: never the PATH. `null` when it cannot be resolved.
+ */
+export function vibaseBin(packageDir: string): string | null {
+  try {
+    const pkgPath = createRequire(join(packageDir, 'package.json')).resolve('@vibase/cli/package.json')
+    const bin = (JSON.parse(readFileSync(pkgPath, 'utf8')) as { bin?: string | Record<string, string> }).bin
+    const rel = typeof bin === 'string' ? bin : bin?.vibase
+    return rel ? join(dirname(pkgPath), rel) : null
+  } catch {
+    return null
   }
 }
 
-export const NOT_INSTALLED =
-  'the vibase command is not installed: npm i -g @vibase/cli, then run `vibase login` in this folder'
+/** The real runner: the package's own `vibase`, run with this Node (never a global one, never `PATH`). */
+export const vibaseRunner =
+  (packageDir: string): VibaseRunner =>
+  (args, opts) => {
+    const bin = vibaseBin(packageDir)
+    if (bin === null) return { status: null, stdout: '', stderr: '', missing: true }
+    const r = crossSpawn.sync(process.execPath, [bin, ...args], {
+      cwd: opts.cwd,
+      env: opts.env,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    })
+    return { status: r.status, stdout: String(r.stdout ?? ''), stderr: String(r.stderr ?? '') }
+  }
+
+export const NOT_RESOLVED =
+  "the vibase command of this package cannot be found: its @vibase/cli dependency is not installed: reinstall the folder's @vibase/server-d1 (npm install)"
 
 /** A `vibase` call that did not succeed: `code` is the API's or the client's error code, when it gave one. */
 export class VibaseFailure extends Error {
@@ -80,18 +96,16 @@ function errorOf(stderr: string): { code: string; message: string } | null {
 }
 
 export function vibaseClient(run: VibaseRunner, cwd: string, env: Record<string, string>, server: string) {
-  /** The profile the calls are bound to, once one is known to sign in to `server`. */
-  let profile: string | null = null
   /**
-   * Every call that reaches an instance names it: `--server <origin>` overrides the client's own choice (VIBASE_SERVER, the folder's `vibase.json`,
-   * the default profile), and the client only uses a credential that belongs to that server, so a call can never land on another instance ([[DX995]] 995.16).
+   * Every call names the instance (`--server <origin>`) and carries no profile: the child's credential is the key in its environment (`VIBASE_API_KEY`, set by the session after the mint), which also makes
+   * the CLI skip the folder's own `vibase.json` lookup and the machine's profiles ([[AGT1045]] D8).
    */
-  const bound = (args: string[]): string[] =>
-    args[0] === 'config' ? args : [...args, '--server', server, ...(profile === null ? [] : ['--profile', profile])]
+  const bound = (args: string[]): string[] => [...args, '--server', server]
   /** The child's stdout. stderr is read only on failure: the CLI also writes notices there on success. */
   const call = (args: string[]): string => {
-    const r = run(bound(args), { cwd, env })
-    if (r.missing) throw new InstanceRefusal(NOT_INSTALLED)
+    // A copy: the run's key is taken out of `env` when the run ends, and a caller may keep what it was given.
+    const r = run(bound(args), { cwd, env: { ...env } })
+    if (r.missing) throw new InstanceRefusal(NOT_RESOLVED)
     if (r.status === 0) return r.stdout
     const e = errorOf(r.stderr)
     throw new VibaseFailure(
@@ -133,27 +147,11 @@ export function vibaseClient(run: VibaseRunner, cwd: string, env: Record<string,
   const data = (body: unknown) => ['--data', JSON.stringify(body)]
 
   return {
-    /** From now on the calls carry `--profile <name>`: the caller has checked that it signs in to this client's server. */
-    bindProfile(name: string): void {
-      profile = name
-    },
-    /** The scopes the login holds on the instance. */
+    /** The scopes the run's key holds on the instance. */
     scopes(): string[] {
       const me = one<{ active_organization?: { scopes?: unknown } | null }>(['me', 'get'])
       const scopes = me.active_organization?.scopes
       return Array.isArray(scopes) ? scopes.map(String) : []
-    },
-    /** The machine's default profile, `null` when it has none. */
-    defaultProfile(): string | null {
-      const args = ['config', 'get', 'default_profile']
-      const v = parse(args, call(args))
-      return typeof v === 'string' ? v : null
-    },
-    /** The server a profile of this machine signs in to; `null` when there is no such profile. */
-    profileServer(name: string): string | null {
-      const args = ['config', 'get', `profiles.${name}.server`]
-      const v = parse(args, call(args))
-      return typeof v === 'string' ? v : null
     },
     /** [[DX1015]] D4: the agent of an automation, found by the name it carries (0 or 1: the name is unique). */
     agentOf: (automation: string): Agent | null =>

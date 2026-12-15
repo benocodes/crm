@@ -20,19 +20,19 @@ interface Case {
 }
 const CASES: Case[] = [
   {
-    name: 'the vibase program is not installed',
+    name: "the package's own vibase cannot be resolved (AGT1045 D8)",
     make: () => makeAutomations(folder(), { fake: { vibaseMissing: true } }),
-    says: [/npm i -g @vibase\/cli/, /vibase login/],
+    says: [/@vibase\/cli dependency is not installed/, /reinstall/],
   },
   {
-    name: 'vibase has no login for the instance',
-    make: () => makeAutomations(folder(), { fake: { loggedOut: true } }),
-    says: [/no_credential/, /vibase login/],
+    name: "the instance's database has no deploy agent yet (AGT1045 D9)",
+    make: () => makeAutomations(folder(), { fake: { noReservedColumn: true } }),
+    says: [/no deploy agent yet/, /vibase-server upgrade/],
   },
   {
-    name: 'the login lacks scopes',
+    name: 'the deploy key lacks scopes (AGT1045 D8)',
     make: () => makeAutomations(folder(), { fake: { scopes: ['agents:read', 'webhooks:read', 'contacts:read'] } }),
-    says: [/lacks agents:write, webhooks:write\b/],
+    says: [/lacks agents:write, webhooks:write\b/, /vibase-server upgrade/],
   },
   {
     name: 'no Cloudflare credentials',
@@ -92,15 +92,6 @@ const CASES: Case[] = [
     make: () => makeAutomations(folder(), { fake: { subdomain: null } }),
     says: [/workers\.dev subdomain/],
   },
-  {
-    name: 'VIBASE_PROFILE signs in to another instance',
-    make: () =>
-      makeAutomations(folder(), {
-        processEnv: { VIBASE_PROFILE: 'other' },
-        fake: { profiles: { other: 'https://crm.elsewhere.invalid' } },
-      }),
-    says: [/VIBASE_PROFILE/, /crm\.elsewhere\.invalid/, /api\.demo\.invalid/],
-  },
 ]
 
 describe.each(CASES)('preflight refuses: $name', ({ make, says }) => {
@@ -111,30 +102,31 @@ describe.each(CASES)('preflight refuses: $name', ({ make, says }) => {
     for (const s of says) expect(w.err()).toMatch(s)
     expect(w.calls.filter(isWrite)).toEqual([])
     expect(w.automationFiles()).toEqual(before)
+    // [[AGT1045]] D6: a refusal after the mint still revokes the key.
+    expect(w.fake.minted.every((m) => m.revoked)).toBe(true)
   })
 })
 
 describe('what the child vibase runs under', () => {
-  it('runs in the instance folder and never takes VIBASE_SERVER from the shell', async () => {
+  it("runs in the instance folder under the run's minted key, and takes no VIBASE_* variable from the shell (AGT1045 D8)", async () => {
     const w = makeAutomations([lead()], {
-      processEnv: { VIBASE_SERVER: 'https://crm.elsewhere.invalid', VIBASE_API_KEY: 'k-from-the-shell' },
+      processEnv: {
+        VIBASE_SERVER: 'https://crm.elsewhere.invalid',
+        VIBASE_PROFILE: 'elsewhere',
+        VIBASE_API_KEY: 'k-from-the-shell',
+      },
     })
     expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
     const children = w.calls.filter((c) => c.tool === 'vibase')
     expect(children.length).toBeGreaterThan(0)
+    expect(w.fake.minted).toHaveLength(1)
     for (const c of children) {
       expect(c.cwd).toBe(w.world.folder)
       expect(c.env.VIBASE_SERVER).toBeUndefined()
-      expect(c.env.VIBASE_API_KEY).toBe('k-from-the-shell')
+      expect(c.env.VIBASE_PROFILE).toBeUndefined()
+      expect(c.env.VIBASE_API_KEY).toBe(w.fake.minted[0]!.key)
     }
-  })
-
-  it('keeps a VIBASE_PROFILE that signs in to this instance', async () => {
-    const w = makeAutomations([lead()], {
-      processEnv: { VIBASE_PROFILE: 'mine' },
-      fake: { profiles: { mine: 'https://api.demo.invalid' } },
-    })
-    expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
+    expect(w.fake.foreign).toEqual([])
   })
 })
 

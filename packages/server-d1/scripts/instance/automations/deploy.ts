@@ -20,7 +20,7 @@ import {
   type Plan,
 } from './plan.js'
 import type { AutomationDeclaration, AutomationDeps } from './ports.js'
-import { checkAccount, checkLogin, openSession, type Session } from './session.js'
+import { acquireKey, checkAccount, dryRunKeyLine, openSession, readKeyLine, type Session } from './session.js'
 import type { Progress } from './progress.js'
 import { lacksAutomationFilter, type Agent } from './vibase-cli.js'
 
@@ -135,6 +135,10 @@ export interface Prepared {
   columnAbsent: boolean
   /** Nothing to write: every automation is idle and nothing is pruned (1016.2). */
   idle: boolean
+  /** [[AGT1045]] D9: this preparation minted the run's key (so a dry run says so). The caller revokes it, `release`, whatever the outcome. */
+  keyed: boolean
+  /** Revokes the run's key and is safe to call again or with no key. */
+  release(): Promise<void>
 }
 
 /**
@@ -149,9 +153,18 @@ export async function prepare(o: PrepareOptions, deps: AutomationDeps, progress:
     )
   const s = openSession(o.secretsFile, deps)
   progress.redact = s.redact
+  try {
+    return await prepareWith(s, o, deps)
+  } catch (e) {
+    // A refusal or failure after the mint: the key dies with the run.
+    await s.release()
+    throw e
+  }
+}
+
+async function prepareWith(s: Session, o: PrepareOptions, deps: AutomationDeps): Promise<Prepared> {
   const { declarations: read, files } = await deps.declarations(s.folder.dir, o.names)
   const chosen = select(read, files, o.names, s.settings.env)
-  checkLogin(s)
   await checkAccount(s)
   if (chosen.length > 0) await checkCatalog(s, chosen, o.deploysServer, o.schema ?? null)
   const subdomain = chosen.length > 0 ? await accountSubdomain(s) : ''
@@ -167,14 +180,23 @@ export async function prepare(o: PrepareOptions, deps: AutomationDeps, progress:
         vibaseUrl: s.origin,
       }),
     )
-  // D8: every agent that carries an automation name. D11: a run that deploys the server may be reading one that does not know the filter; only its answer says so (the login is proven above by `me get`).
+  // [[AGT1045]] D9: only a run that reconciles automations (a file, or `--prune`) needs the deploy agent's key.
+  const needsKey = files.length > 0 || o.prune
   let marked: Agent[] = []
   let columnAbsent = false
-  try {
-    marked = s.vibase.automationAgents()
-  } catch (e) {
-    if (!(o.deploysServer && lacksAutomationFilter(e))) throw e
-    columnAbsent = true
+  let keyed = false
+  if (needsKey) {
+    keyed = await acquireKey(s, { deploysServer: o.deploysServer })
+    columnAbsent = !keyed
+  }
+  // D8: every agent that carries an automation name. D11: a run that deploys the server may be reading one that does not know the filter; only its answer says so (the key's scopes are proven above by `me get`).
+  if (keyed) {
+    try {
+      marked = s.vibase.automationAgents()
+    } catch (e) {
+      if (!(o.deploysServer && lacksAutomationFilter(e))) throw e
+      columnAbsent = true
+    }
   }
   const plans: Plan[] = []
   const builds = new Map<Plan, string>()
@@ -200,7 +222,9 @@ export async function prepare(o: PrepareOptions, deps: AutomationDeps, progress:
     prune: o.prune,
     builds,
     columnAbsent,
-    idle: !pruning && plans.every(isIdle),
+    idle: !columnAbsent && !pruning && plans.every(isIdle),
+    keyed,
+    release: () => s.release(),
   }
 }
 
@@ -209,7 +233,7 @@ export function sectionLines(p: Prepared): string[] {
   return [
     ...(p.columnAbsent
       ? [
-          `the instance's server does not know automation names yet (this run deploys it): every automation is a first deploy, and nothing is pruned`,
+          `the automations are planned after the migrations: the instance's server has no deploy agent yet (this run deploys it first), so every automation is shown as a first deploy and nothing is pruned`,
         ]
       : []),
     ...p.plans.flatMap(planLines),
@@ -244,17 +268,32 @@ export async function execute(p: Prepared, deps: AutomationDeps, progress: Progr
 
 export async function deploy(o: DeployOptions, deps: AutomationDeps, progress: Progress): Promise<void> {
   const p = await prepare({ ...o, deploysServer: false }, deps, progress)
+  try {
+    await deployPrepared(p, o, deps, progress)
+  } finally {
+    await p.release()
+  }
+}
+
+async function deployPrepared(p: Prepared, o: DeployOptions, deps: AutomationDeps, progress: Progress): Promise<void> {
   for (const line of sectionLines(p)) deps.out(line)
   const pruning = o.prune && p.orphans.length > 0
+  /** [[AGT1045]] D9: a run that minted a key says so on every exit that ends before the writes. */
+  const keyLine = () => {
+    if (p.keyed) deps.out(o.dryRun ? dryRunKeyLine : readKeyLine)
+  }
   if (p.plans.length === 0 && !pruning) {
+    keyLine()
     deps.out('no automations to deploy')
     return
   }
   if (o.dryRun) {
+    if (p.keyed) deps.out(dryRunKeyLine)
     deps.out('dry run: nothing was changed')
     return
   }
   if (p.idle) {
+    keyLine()
     deps.out('nothing to do: every automation is as its file declares it')
     return
   }

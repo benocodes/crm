@@ -76,22 +76,25 @@ describe('group 4: one plan, one question, automations last', () => {
 
 describe('group 5: skip and refuse before any change', () => {
   it.each(modes)(
-    '%s with no automation files and no --prune never opens a vibase session: it succeeds with no login at all',
+    '%s with no automation files and no --prune never opens a vibase session: it succeeds with no key, no agent and no vibase at all (AGT1045 D9)',
     async (mode) => {
-      const c = await makeCombined([], { fake: { loggedOut: true, vibaseMissing: true } })
+      const c = await makeCombined([], { fake: { vibaseMissing: true, noReservedColumn: true } })
       expect(await run(c, mode, '--yes')).toBe(0)
       expect(vibaseCalls(c)).toEqual([])
+      expect(c.keyLog).toEqual([])
       expect(c.trace).toContain('server-deploy')
       expect(c.world.out.join('\n')).not.toContain('orphans')
     },
   )
 
   it.each(modes)(
-    '%s with files and no login is exit 2 naming the login, and nothing was migrated, deployed or put',
+    '%s with files and a deploy key lacking a scope is exit 2, and nothing was migrated, deployed or put; the key is revoked (AGT1045 D8)',
     async (mode) => {
-      const c = await makeCombined([lead()], { fake: { loggedOut: true }, keysDue: true })
+      const c = await makeCombined([lead()], { fake: { scopes: ['agents:read'] }, keysDue: true })
       expect(await run(c, mode, '--yes')).toBe(2)
-      expect(c.err()).toContain('vibase login')
+      expect(c.err()).toContain('lacks agents:write')
+      expect(c.fake.minted).toHaveLength(1)
+      expect(c.fake.minted.every((m) => m.revoked)).toBe(true)
       expect(c.trace.filter((t) => t !== 'health')).toEqual([])
       expect(c.writes()).toEqual([])
       expect(c.world.wrangler.filter((x) => ['deploy', 'secret'].includes(x.args[0]!) && x.args[1] !== 'list')).toEqual(
@@ -109,8 +112,8 @@ describe('group 5: skip and refuse before any change', () => {
     expect(c.writes()).toEqual([])
   })
 
-  it.each(modes)('%s --prune with no files still reads the instance: it needs the login', async (mode) => {
-    const c = await makeCombined([], { fake: { loggedOut: true } })
+  it.each(modes)('%s --prune with no files still reads the instance: it needs the key', async (mode) => {
+    const c = await makeCombined([], { fake: { scopes: [] } })
     expect(await run(c, mode, '--prune', '--yes')).toBe(2)
     expect(c.trace.filter((t) => t !== 'health')).toEqual([])
   })
@@ -151,11 +154,12 @@ describe('group 6: upgrade on a current instance', () => {
     expect(c.world.out.join('\n')).not.toContain('verify:')
   })
 
-  it("no automation files at all: today's nothing to do, with no vibase call", async () => {
-    const c = await makeCombined([], { current: true, fake: { loggedOut: true } })
+  it("no automation files at all: today's nothing to do, with no vibase call and no key", async () => {
+    const c = await makeCombined([], { current: true, fake: { vibaseMissing: true } })
     expect(await c.upgrade()).toBe(0)
     expect(c.world.out.join('\n')).toContain('plan: nothing to do, the instance is at 0.1.0')
     expect(vibaseCalls(c)).toEqual([])
+    expect(c.keyLog).toEqual([])
   })
 
   it('the instance keys are due and an automation changes: both run, the keys first, then the automations; no server deploy', async () => {
@@ -324,7 +328,7 @@ describe('group 9: help and usage', () => {
 
   it('both accept --prune: a run with it parses and reaches the plan', async () => {
     for (const mode of modes) {
-      const c = await makeCombined([], { current: true, fake: { loggedOut: true } })
+      const c = await makeCombined([], { current: true, fake: { scopes: [] } })
       expect(await run(c, mode, '--prune', '--dry-run')).toBe(2)
       expect(c.err()).not.toContain('Unknown option')
     }

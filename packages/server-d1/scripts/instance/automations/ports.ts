@@ -1,7 +1,7 @@
 // What the automation commands are given ([[DX992]]): the folder's own dependencies, the `vibase` child process (D2), and the two ports whose
 // contract is another spec's: each automation file's declaration ([[DX991]]) and the build of its Worker (D11). `wire.ts` builds the real ones.
 import type { SchemaFileRun } from '../schema-file.js'
-import type { InstanceDeps, RunResult } from '../types.js'
+import type { InstanceDeps, InstanceSettings, RunResult } from '../types.js'
 
 /** [[DX1035]] D9a: a subscription's conditions in the wire form: field name to its condition strings (`gte.100`, `not.in.(a,b)`). */
 export type Conditions = Record<string, string[]>
@@ -32,15 +32,44 @@ export interface AutomationFiles {
 }
 
 export interface VibaseResult extends RunResult {
-  /** The `vibase` program was not found. */
+  /** The package's own `vibase` could not be found: its `@vibase/cli` is not installed beside it ([[AGT1043]] D8). */
   missing?: boolean
 }
 
 export type VibaseRunner = (args: string[], opts: { cwd: string; env: Record<string, string> }) => VibaseResult
 
+/** A key the run minted for the deploy agent ([[AGT1043]] D6): `key` is the plaintext, which only the `vibase` child's environment ever holds. */
+export interface MintedKey {
+  id: string
+  key: string
+  prefix: string
+  /** The deploy agent the key belongs to. */
+  agentId: string
+  /** The `system` principal: the actor of the mint and of its revoke. */
+  actorId: string
+  expiresAt: string
+}
+
+/**
+ * The deploy agent and its per-run key ([[AGT1043]] D5 to D7, [[AGT1045]]), over the instance's own databases (the remote platform proxy, as `setup`'s bootstrap). Every method opens the proxy and disposes it on every path, so no handle lives
+ * between the steps of a run.
+ */
+export interface DeployKeys {
+  /** The live CRM database has `agents.reserved`: the migration that makes the deploy agent has run. */
+  hasReserved(): Promise<boolean>
+  /** Creates the deploy agent when the instance has none, prunes its old key rows, and mints one key for it (30 minutes), with `ref` in the `api_key.created` audit detail. */
+  mint(ref: string): Promise<MintedKey>
+  /** Revokes the key (`api_key.revoked`); a key already revoked is not an error. */
+  revoke(key: MintedKey): Promise<void>
+}
+
 export interface AutomationDeps extends InstanceDeps {
-  /** Runs the person's `vibase` (D2). */
+  /** Runs the package's own `vibase` ([[AGT1043]] D8, resolved from its installed `@vibase/cli`, never the PATH). */
   runVibase: VibaseRunner
+  /** The deploy agent and its key over the instance's databases ([[AGT1045]]); `env` is the child environment that holds the Cloudflare credentials. */
+  openDeployKeys(o: { settings: InstanceSettings; env: Record<string, string> }): DeployKeys
+  /** `git rev-parse HEAD` in the folder: the commit, or `null` outside a repository or with no commit ([[AGT1043]] D6's ref). */
+  gitHead(folderDir: string): string | null
   /** The declarations of the named automations (all of them, with no name) and every automation file's name; a named file that cannot be read is an `InstanceRefusal`, an unnamed one is never read. */
   declarations(folderDir: string, names: string[]): Promise<AutomationFiles>
   /**

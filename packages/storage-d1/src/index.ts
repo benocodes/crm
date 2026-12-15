@@ -218,6 +218,7 @@ export {
   getApiKey,
   insertApiKey,
   listApiKeys,
+  pruneApiKeys,
   readApiKeyState,
   revokeApiKey,
   stampApiKeyUsed,

@@ -190,8 +190,8 @@ describe('remove', () => {
   })
 
   it.each([
-    ['vibase is missing', { vibaseMissing: true }, /npm i -g @vibase\/cli/],
-    ['the login lacks a scope', { scopes: ['agents:read'] }, /agents:write/],
+    ['vibase cannot be resolved', { vibaseMissing: true }, /reinstall/],
+    ['the deploy key lacks a scope', { scopes: ['agents:read'] }, /agents:write/],
   ])('runs the preflight first: %s', async (_what, broken, says) => {
     const { w } = await deployed()
     Object.assign(w.fake, broken)
