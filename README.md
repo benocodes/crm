@@ -48,16 +48,14 @@ Cloudflare is the deployment target. Vibase deploys as a Cloudflare Worker with 
 
 ## Sign-in
 
-Sign-in uses Better Auth, built into the instance. It is the default and the preferred way to authenticate: there is no external service to create, people join by owner invitation, and it provides sign-in, OAuth consent for MCP clients and CLI device login. Setup, Google sign-in and password reset are in https://docs.vibase.ai/deployment/self-hosting/.
-
-Better Auth is designed for the Cloudflare Workers Paid plan. Password hashing may exceed the Free plan's 10 ms CPU limit on cold starts, and that cost has not been measured. Clerk is available as an alternative (`--auth clerk` at setup) and is known to work on the Free plan, but it needs your own Clerk application. An instance keeps the provider it was set up with.
+Sign-in uses Better Auth, built into the instance, and the Deploy button sets it up. There is no external service to create: people join by owner invitation, and it provides sign-in, OAuth consent for MCP clients and CLI device login. Google sign-in and password reset are in https://docs.vibase.ai/deployment/self-hosting/.
 
 ## How agents connect
 
 An agent is its own account with its own audit trail. There are three ways to connect one:
 
 1. **MCP.** Agents and clients that speak the Model Context Protocol connect to the instance's remote MCP server.
-2. **The CLI with device login.** Works with any agent that has a browser and a CLI, and needs no human to approve the login. An owner creates the agent, then an invitation for it (`vibase invitations create --agent-id <id> --email <agent-email> --delivery link`); the link is shown once, and the owner hands it to the agent over any channel (WhatsApp or Telegram, for example). The agent opens it in a browser, signs up with that email address to claim the invitation, then runs `vibase login --server <url>`. Device login works the same way on a Clerk instance.
+2. **The CLI with device login.** Works with any agent that has a browser and a CLI, and needs no human to approve the login. An owner creates the agent, then an invitation for it (`vibase invitations create --agent-id <id> --email <agent-email> --delivery link`); the link is shown once, and the owner hands it to the agent over any channel (WhatsApp or Telegram, for example). The agent opens it in a browser, signs up with that email address to claim the invitation, then runs `vibase login --server <url>`.
 3. **The CLI with an API key.** Works with any agent that has a CLI: `printf '%s' "$KEY" | vibase login --api-key --server <url>`.
 
 An agent starts with the permissions the owner gave it at creation (none if no scopes were given). The owner grants or changes them per-resource `read`, `request_approval` or `write`.
