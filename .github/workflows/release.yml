@@ -1,5 +1,5 @@
 # [[OPS210]] D19, D24 / [[OPS237]]: build and check the release tarballs from a fresh checkout. Dispatch: upload them as a workflow artifact.
-# The version is the fixed group of packages/cli, packages/server-d1, packages/sdk and packages/automation (changesets, version.yml); a tag must be v<version>. A `v*` tag: the same, then a DRAFT GitHub Release carrying exactly the five tarballs (CLI, server, SDK, automation, and the Deploy button's template) and SHA256SUMS. Nothing is published to npm; a person does that.
+# The version is the fixed group of packages/cli, packages/server-d1, packages/sdk and packages/automation (changesets, version.yml); a tag must be v<version>. A `v*` tag: the tag check, the build and the release check only (lint, typecheck and tests ran on the Version Packages branch dispatch and on main's CI, for the same tree), then a DRAFT GitHub Release carrying exactly the five tarballs (CLI, server, SDK, automation, and the Deploy button's template) and SHA256SUMS. Nothing is published to npm; a person does that.
 name: release
 
 on:
@@ -29,12 +29,16 @@ jobs:
       - name: Check the tag against the release version
         run: pnpm release:ci tag
       - name: Lint and format (Biome)
+        if: github.ref_type != 'tag'
         run: pnpm lint
       - name: Typecheck
+        if: github.ref_type != 'tag'
         run: pnpm -r typecheck
       - name: Test (every package but api, one at a time)
+        if: github.ref_type != 'tag'
         run: pnpm -r --workspace-concurrency=1 --filter '!@vibase/api' test
       - name: Test (api)
+        if: github.ref_type != 'tag'
         run: pnpm -C packages/api test --reporter=dot
       - name: Build
         run: pnpm -r build
