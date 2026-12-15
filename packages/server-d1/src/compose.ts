@@ -221,6 +221,8 @@ export interface D1WorkerEnv {
   GMAIL_SYNC?: GmailSyncInstances
   /** The `JobWorkflow` binding ([[CORE919]] D1, [[CORE941]]): one instance per purge or erasure under a lease. The tick's job stage and the requests only dispatch to it; absent, no job runs and the tick says so. */
   JOBS?: JobInstances
+  /** [[API1050]] D6: the service binding to the shared automations Worker ([[DX1051]] binds it in the generated config). The sender delivers `automation:<name>` subscriptions through its `fetch`; absent, those rows fail `no_binding`. */
+  AUTOMATIONS?: { fetch(input: string, init?: RequestInit): Promise<Response> }
 }
 
 /**
@@ -1254,6 +1256,10 @@ export function composeD1Worker(
           clock,
           newId,
           fetch: outbound,
+          // [[API1050]] D6, D7: the binding's calls are fetches of the tick's budget, like the public ones; called as a method (a detached `fetch` of a binding is an illegal invocation).
+          ...(env.AUTOMATIONS
+            ? { automations: countFetch((url: string, init: RequestInit) => env.AUTOMATIONS!.fetch(url, init), budget) }
+            : {}),
           key: webhooks.runtime.key?.bytes ?? null,
           budget,
           startedAt: tickStart,
