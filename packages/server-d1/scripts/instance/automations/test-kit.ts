@@ -54,6 +54,8 @@ export interface FakeWebhook {
 export interface FakeWorker {
   secrets: Map<string, string>
   vars: Record<string, string>
+  /** The Worker's own workers.dev route (`workers/scripts/<name>/subdomain`): off when the deploy stopped before enabling it. */
+  subdomain?: boolean
 }
 
 /** What a `wrangler deploy` received: the config it was given, the bytes of the module that config's `main` names (when the file exists), and every `--var`. */
@@ -87,6 +89,12 @@ export interface Fake {
   loggedOut: boolean
   /** The account's workers.dev subdomain; `null`: it has none. */
   subdomain: string | null
+  /** [[CORE1039]]: the next `wrangler deploy` uploads the Worker, then fails at its workers.dev route step (once). */
+  deployFailsAtSubdomain: boolean
+  /** [[CORE1039]]: how many enabling calls Cloudflare answers with 10007 ("the Worker does not exist yet") before it accepts one. */
+  subdomainNotYet: number
+  /** Every enabling call the fake saw, by Worker. */
+  subdomainPuts: string[]
   catalog: string[]
   /** Every secret value the fake `vibase` ever answered. */
   issued: string[]
@@ -232,6 +240,9 @@ export function makeAutomations(
     vibaseMissing: false,
     loggedOut: false,
     subdomain: SUBDOMAIN,
+    deployFailsAtSubdomain: false,
+    subdomainNotYet: 0,
+    subdomainPuts: [],
     catalog: [...CATALOG],
     issued: [],
     profiles: {},
@@ -491,6 +502,12 @@ export function makeAutomations(
       fake.uploads.push({ worker: name, args, vars: { ...w.vars }, config, bundle })
       fake.workers.set(name, w)
       fake.workflows.add(name)
+      if (fake.deployFailsAtSubdomain) {
+        fake.deployFailsAtSubdomain = false
+        w.subdomain = false
+        return { status: 1, stdout: '', stderr: 'workers.api.error.script_not_found [code: 10007] on /subdomain' }
+      }
+      w.subdomain = true
       return done
     }
     if (args[0] === 'secret') {
@@ -524,6 +541,20 @@ export function makeAutomations(
           return fake.subdomain === null
             ? json(404, { success: false, errors: [] })
             : json(200, { success: true, result: { subdomain: fake.subdomain } })
+        const route = /^workers\/scripts\/([^/]+)\/subdomain$/.exec(path)?.[1]
+        if (route !== undefined) {
+          const w = fake.workers.get(route)
+          if (!w) return json(404, { success: false, errors: [{ code: 10007 }] })
+          if (init?.method === 'POST') {
+            fake.subdomainPuts.push(route)
+            if (fake.subdomainNotYet > 0) {
+              fake.subdomainNotYet--
+              return json(404, { success: false, errors: [{ code: 10007 }] })
+            }
+            w.subdomain = (JSON.parse(String(init.body)) as { enabled: boolean }).enabled
+          }
+          return json(200, { success: true, result: { enabled: w.subdomain !== false } })
+        }
         const script = /^workers\/scripts\/([^/]+)\/settings$/.exec(path)?.[1]
         if (script !== undefined && script === validSettings().worker && fake.instanceInAccount)
           return json(200, { success: true, result: { bindings: [] } })
