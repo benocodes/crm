@@ -5,7 +5,11 @@ description: Install the Vibase client, sign in to an existing instance, read an
 
 Use a Vibase instance that someone has already set up: install the command line client, sign in, make your first records, and connect an agent. 
 :::note[Don't have an instance yet?]
-Start by [deploying one to your Cloudflare account](/deployment/self-hosting/). It takes a few minutes with the interactive CLI, then come back here.
+Deploy one to your Cloudflare account with the button, then [claim it](/deployment/claim/) and come back here. It needs no terminal; see [Install with the Deploy to Cloudflare button](/deployment/deploy-button/).
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/benocodes/deploy-vibase-to-cloudflare)
+
+To install from the command line instead, see [Deploy Vibase](/deployment/self-hosting/).
 :::
 
 You need Node.js 22.12 or later, the URL of your instance (for example `https://crm.mycompany.com`), and an invitation from the instance's owner.
