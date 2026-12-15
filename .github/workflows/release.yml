@@ -1,5 +1,5 @@
 # [[OPS210]] D19, D24 / [[OPS237]]: build and check the release tarballs from a fresh checkout. Dispatch: upload them as a workflow artifact.
-# The version is the fixed group of packages/cli, packages/server-d1, packages/sdk and packages/automation (changesets, version.yml); a tag must be v<version>. A `v*` tag: the tag check, the build and the release check only (lint, typecheck and tests ran on the Version Packages branch dispatch and on main's CI, for the same tree), then a DRAFT GitHub Release carrying exactly the five tarballs (CLI, server, SDK, automation, and the Deploy button's template) and SHA256SUMS. Nothing is published to npm; a person does that.
+# The version is the fixed group of packages/cli, packages/server-d1, packages/sdk and packages/automation (changesets, version.yml); a tag must be v<version>. A `v*` tag: the tag check, the build and the release check only (lint, typecheck and tests are skipped only when a green dispatch run passed them on the same tree), then a DRAFT GitHub Release carrying exactly the five tarballs (CLI, server, SDK, automation, and the Deploy button's template) and SHA256SUMS. Nothing is published to npm; a person does that.
 name: release
 
 on:
@@ -15,6 +15,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,17 +31,32 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Check the tag against the release version
         run: pnpm release:ci tag
+      - name: Skip the gate when this tree already passed it
+        id: gated
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          skip=false
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tree="$(git rev-parse 'HEAD^{tree}')"
+            for sha in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?event=workflow_dispatch&status=success&per_page=50" --jq '.workflow_runs[].head_sha'); do
+              t="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq .commit.tree.sha || true)"
+              if [ "$t" = "$tree" ]; then skip=true; echo "tree $tree passed the full gate on $sha: skipping lint, typecheck and tests"; break; fi
+            done
+            [ "$skip" = true ] || echo "no green dispatch run for tree $tree: running the full gate"
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
       - name: Lint and format (Biome)
-        if: github.ref_type != 'tag'
+        if: steps.gated.outputs.skip != 'true'
         run: pnpm lint
       - name: Typecheck
-        if: github.ref_type != 'tag'
+        if: steps.gated.outputs.skip != 'true'
         run: pnpm -r typecheck
       - name: Test (every package but api, one at a time)
-        if: github.ref_type != 'tag'
+        if: steps.gated.outputs.skip != 'true'
         run: pnpm -r --workspace-concurrency=1 --filter '!@vibase/api' test
       - name: Test (api)
-        if: github.ref_type != 'tag'
+        if: steps.gated.outputs.skip != 'true'
         run: pnpm -C packages/api test --reporter=dot
       - name: Build
         run: pnpm -r build

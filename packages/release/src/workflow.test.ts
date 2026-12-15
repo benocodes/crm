@@ -43,7 +43,10 @@ export function workflowProblems(src: string): string[] {
     const w = job.permissions?.contents === 'write'
     if (w && name !== 'release') out.push(`job ${name} has write permission`)
     for (const [k, v] of Object.entries(job.permissions ?? {}))
-      if (!(k === 'contents' && (v === 'read' || (v === 'write' && name === 'release'))))
+      if (
+        !(k === 'contents' && (v === 'read' || (v === 'write' && name === 'release'))) &&
+        !(k === 'actions' && v === 'read' && name === 'build')
+      )
         out.push(`job ${name} permission ${k}: ${v} is not allowed`)
   }
   if (release?.permissions?.contents !== 'write') out.push('the release job must have contents: write')
@@ -303,7 +306,11 @@ describe('release.yml (D19, D24, P3)', () => {
   )
   mutate(
     'write permission on the build job',
-    (t) => t.replace(/^( +)build:\n/m, '$1build:\n$1  permissions:\n$1    contents: write\n'),
+    (t) =>
+      t.replace(
+        /^( +)permissions:\n( +)contents: read\n( +)actions: read/m,
+        '$1permissions:\n$2contents: write\n$3actions: read',
+      ),
     /build has write permission/,
   )
   mutate(
