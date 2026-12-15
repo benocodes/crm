@@ -1,9 +1,11 @@
-// [[DX992]] D6, [[DX1015]] D6: a plan per automation before any change, one question for all, `--dry-run` prints and stops, and afterwards only what changed.
+// [[DX992]] D6, [[DX1015]] D6, [[DX1052]] D8 (group 2): one Worker line, then a plan per automation before any change, one question for all, `--dry-run` prints and stops, and afterwards only what changed.
 import { afterEach, describe, expect, it } from 'vitest'
+import { keySecretName } from '../../../../automation/src/registry.js'
 import { ABORT_LINE, PROCEED_PROMPT } from '../prompt.js'
 import { cleanup } from '../test-kit.js'
 import { runAutomations } from './command.js'
-import { type AutomationWorld, isWrite, lead, makeAutomations, urlOf, workerOf } from './test-kit.js'
+import { keySecretOf } from './plan.js'
+import { type AutomationWorld, isWrite, lead, makeAutomations, SHARED, secretOf, urlOf } from './test-kit.js'
 
 afterEach(cleanup)
 
@@ -48,23 +50,26 @@ describe('the plan', () => {
     expect(Object.keys(b).sort()).toEqual(['nurture', 'welcome'])
     // [[DX1016]] D6: the automation with nothing to do is one line.
     expect(w.out().split('\n')).toContain('digest: no change')
+    // D8: the Worker is one line before the blocks (the digest of the folder is the same, and `welcome` is a new file: the build changes).
+    expect(w.out().split('\n')).toContain(`automations Worker ${SHARED}: upload`)
 
     expect(b.welcome).toContain('agent: create welcome')
     expect(b.welcome).toContain(
       'scopes: contacts:read, events:read, interactions:read, messages:write (write includes request_approval)',
     )
     expect(b.welcome).toContain('key: issue')
-    expect(b.welcome).toContain(`worker: deploy ${workerOf('welcome')} at ${urlOf('welcome')}`)
-    expect(b.welcome).toContain('secrets: VIBASE_API_KEY put, WEBHOOK_SECRET put')
+    expect(b.welcome).toContain(`secret: ${secretOf('welcome')} put`)
     expect(b.welcome).toContain('subscription: create for interaction.created')
 
     expect(b.nurture).toContain(`agent: update ${nurtureAgent}: -messages:write`)
     expect(b.nurture).toContain('scopes: events:read, interactions:read (write includes request_approval)')
     expect(b.nurture).toContain('key: keep')
-    expect(b.nurture).toContain('secrets: VIBASE_API_KEY keep, WEBHOOK_SECRET keep')
+    expect(b.nurture).toContain(`secret: ${secretOf('nurture')} keep`)
     expect(b.nurture).toContain(`subscription: update ${nurtureHook}: +interaction.updated`)
-
-    expect(b.nurture).toContain(`worker: keep ${workerOf('nurture')} (it runs this build)`)
+    // D8, D4: no worker line inside a block, no webhook secret anywhere, not under --dry-run either, and the address is automation:<name>.
+    expect(w.out()).not.toMatch(/WEBHOOK_SECRET|\n {2}worker:/)
+    expect(w.out()).not.toContain('workers.dev')
+    expect(urlOf('welcome')).toBe('automation:welcome')
 
     expect(w.out()).toContain('dry run: nothing was changed')
     expect(w.calls.filter(isWrite)).toEqual([])
@@ -88,7 +93,8 @@ describe('the plan', () => {
     const summary = w.out().split('\nchanged:\n')[1]!
     const lines = summary.split('\n').filter((l) => l.startsWith('  '))
     expect(lines).toEqual([
-      '  welcome: agent created, key issued, Worker created, VIBASE_API_KEY put, subscription created, WEBHOOK_SECRET put',
+      `  ${SHARED}: Worker uploaded`,
+      `  welcome: agent created, key issued, ${secretOf('welcome')} put, subscription created`,
       '  nurture: agent updated (-messages:write), subscription updated (+interaction.updated)',
     ])
   })
@@ -97,10 +103,18 @@ describe('the plan', () => {
     const w = makeAutomations([digest])
     await runAutomations(['deploy', '--yes'], w.deps)
     w.reset()
-    w.digests.digest = 'digest-two'
+    w.digests.digest = 'two'
     expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
-    expect(w.out()).toContain('changed:\n  digest: Worker uploaded')
-    expect(w.out()).toContain('worker: deploy')
+    expect(w.out()).toContain(`changed:\n  ${SHARED}: Worker uploaded`)
+    expect(w.out()).toContain(`automations Worker ${SHARED}: upload`)
+  })
+
+  it('a name after `deploy` is refused as usage (exit 2) before anything is read or called', async () => {
+    const w = await threeAutomations()
+    expect(await runAutomations(['deploy', 'digest', '--yes'], w.deps)).toBe(2)
+    expect(w.err()).toMatch(/takes no name/)
+    expect(w.calls).toEqual([])
+    expect(w.builds).toEqual([])
   })
 
   it('lists an agent that carries a name no file has as an orphan, and leaves it', async () => {
@@ -112,6 +126,16 @@ describe('the plan', () => {
       new RegExp(`orphans:\\n  nurture: agent ${nurtureAgent}, no automation file: left as it is \\(add --prune`),
     )
     expect(w.fake.agents.get(nurtureAgent)!.automation_name).toBe('nurture')
-    expect(w.writes()).toEqual([])
+    // The folder's build changed (a file is gone), so the one Worker is uploaded again; nothing is called against the orphan.
+    expect(w.writes()).toEqual([`deploy ${SHARED}`])
   })
+})
+
+describe('the key secret of an automation', () => {
+  it.each(['lead-followup', 'deal-stage', 'a', 'x-1-y'])(
+    '%s is the secret the Worker reads (@vibase/automation keySecretName)',
+    (name) => {
+      expect(keySecretOf(name)).toBe(keySecretName(name))
+    },
+  )
 })

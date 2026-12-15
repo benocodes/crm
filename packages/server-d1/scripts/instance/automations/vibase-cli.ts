@@ -192,7 +192,6 @@ export function vibaseClient(run: VibaseRunner, cwd: string, env: Record<string,
     ) => void one<Webhook>(['webhooks', 'update', id, ...data(body)], 'id'),
     /** `false` when it was already gone. A delete answers nothing. */
     deleteWebhook: (id: string): boolean => orGone(() => call(['webhooks', 'delete', id])) !== null,
-    rotateSecret: (id: string) => one<{ secret: string }>(['webhooks', 'rotate-secret', id], 'secret').secret,
   }
 }
 export type VibaseClient = ReturnType<typeof vibaseClient>

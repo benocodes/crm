@@ -1,6 +1,5 @@
-// `vibase-server automations deploy [<name>...]` and `automations remove <name>` ([[DX992]] D1): the arguments and the exit codes of the folder's
+// `vibase-server automations deploy` and `automations remove <name>` ([[DX992]] D1): the arguments and the exit codes of the folder's
 // other commands: 0 done (or a dry run, or declined), 2 refused before any change, 3 failed after a change began.
-// Dormant: no command dispatches here until the declaration reader and the Worker build exist (#995).
 import { parseArgs } from 'node:util'
 import { CfApiError } from '../cf-api.js'
 import { isRefusal, InstanceRefusal } from '../types.js'
@@ -11,7 +10,7 @@ import { Progress } from './progress.js'
 import { remove } from './remove.js'
 import { VibaseFailure } from './vibase-cli.js'
 
-const USAGE = `usage: vibase-server automations deploy [<name>...] [--prune] [--dry-run] [--yes] [--allow-dirty] [--secrets-file <path>]
+const USAGE = `usage: vibase-server automations deploy [--prune] [--dry-run] [--yes] [--allow-dirty] [--secrets-file <path>]
        vibase-server automations remove <name> [--dry-run] [--yes] [--allow-dirty] [--secrets-file <path>]`
 
 function parse(argv: string[]) {
@@ -33,6 +32,9 @@ function parse(argv: string[]) {
   } catch (e) {
     throw new InstanceRefusal(`${e instanceof Error ? e.message : 'bad arguments'}\n${USAGE}`)
   }
+  // [[DX1052]] D6: one bundle, one digest: a name has nothing to select.
+  if (verb === 'deploy' && parsed.positionals.length > 0)
+    throw new InstanceRefusal(`automations deploy takes no name (all of automations/ is one Worker): ${USAGE}`)
   const values = parsed.values as { 'dry-run'?: boolean; yes?: boolean; 'secrets-file'?: string; prune?: boolean }
   if (verb === 'remove' && parsed.positionals.length !== 1) throw new InstanceRefusal(USAGE)
   return {

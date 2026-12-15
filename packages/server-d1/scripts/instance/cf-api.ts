@@ -106,7 +106,15 @@ export async function readWorkerSettings(
   if (hasCode(body, 10007)) return null
   if (status !== 200 || body?.success === false) throw new CfApiError('Worker settings', status)
   const bindings: Record<string, unknown>[] = body?.result?.bindings ?? []
-  const out: WorkerSettings = { plain: {}, secrets: [], d1: {}, r2: {}, workflows: {}, sendEmail: [], config: {} }
+  const out: WorkerSettings = {
+    plain: {},
+    secrets: [],
+    d1: {},
+    r2: {},
+    workflows: {},
+    sendEmail: [],
+    config: {},
+  }
   const result = (body?.result ?? {}) as Record<string, unknown>
   for (const k of LIVE_CONFIG_KEYS) {
     const v = normaliseSetting(k, result[k])

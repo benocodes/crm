@@ -2,7 +2,7 @@
 import { createVibaseRegistry, defineCustomObject, eventTypeNames } from '@vibase/api'
 import type { SchemaFileRun } from '../schema-file.js'
 import type { InstanceDeps } from '../types.js'
-import { makeBuilder } from './build.js'
+import { makeSharedBuilder } from './build-shared.js'
 import type { AutomationDeps } from './ports.js'
 import { automationNames, makeReader } from './reader.js'
 import crossSpawn from 'cross-spawn'
@@ -35,7 +35,7 @@ export function automationDeps(deps: InstanceDeps): AutomationDeps {
     openDeployKeys: (o) => deployKeys(deps, o),
     gitHead,
     declarations: reader.declarations,
-    buildWorker: makeBuilder(deps, reader.read),
+    buildShared: makeSharedBuilder(deps, reader.read),
     fileNames: automationNames,
     packageEventTypes: packageEventTypesOf,
     ...deps,

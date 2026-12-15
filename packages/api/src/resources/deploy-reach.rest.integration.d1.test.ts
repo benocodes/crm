@@ -148,6 +148,29 @@ describe('6b. reach, webhook operations (matrix: create, get, list, update, rota
     expect((await k.owner('GET', `${HOOKS}/${theirs.id}`)).body.status).toBe('active')
   })
 
+  // [[DX1052]] D12: the reconciler's own calls. The agent's reach is by the target agent; the address is judged against that agent's name ([[API1050]] D2), not the caller's.
+  it('creates and updates an automation:<name> subscription for the automation agent, and a different name is still refused', async () => {
+    const { d, auto, plain } = await world()
+    const made = await k.withKey(d.key, 'POST', HOOKS, { ...body(auto), url: 'automation:lead-followup' })
+    expect(made.status, made.text).toBe(201)
+    expect(made.body.url).toBe('automation:lead-followup')
+    const https = await k.withKey(d.key, 'POST', HOOKS, body(auto))
+    const moved = await k.withKey(d.key, 'PATCH', `${HOOKS}/${https.body.id}`, { url: 'automation:lead-followup' })
+    expect(moved.status, moved.text).toBe(200)
+    expect(moved.body.url).toBe('automation:lead-followup')
+    const other = await k.withKey(d.key, 'PATCH', `${HOOKS}/${https.body.id}`, { url: 'automation:other-one' })
+    expect(code(other)).toEqual([400, 'invalid_url'])
+    expect(String(other.body.error.message)).toContain('lead-followup')
+    expect(code(await k.withKey(d.key, 'POST', HOOKS, { ...body(auto), url: 'automation:other-one' }))).toEqual([
+      400,
+      'invalid_url',
+    ])
+    // The plain agent is out of reach whatever the address.
+    expect(code(await k.withKey(d.key, 'POST', HOOKS, { ...body(plain), url: 'automation:lead-followup' }))).toEqual(
+      UNKNOWN_AGENT,
+    )
+  })
+
   it("the deploy agent's own subscription (made by the owner) is outside its reach too", async () => {
     const { d } = await world()
     const own = (await k.owner('POST', HOOKS, { ...body(d.id), event_types: ['agent.created'] })).body

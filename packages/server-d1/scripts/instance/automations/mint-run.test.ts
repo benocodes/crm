@@ -282,6 +282,8 @@ describe('group 7: when a run mints (D9)', () => {
 
   it('automations deploy: the early exits that minted a key say so ("no automations to deploy" with --prune, and "nothing to do")', async () => {
     const w = makeAutomations([], { databases: databases() })
+    // The empty Worker is put by the first run ([[DX1052]] 1052.5); after it nothing is left to upload.
+    expect(await runAutomations(['deploy', '--prune', '--yes'], w.deps)).toBe(0)
     for (const [argv, line] of [
       [['--prune', '--dry-run'], 'dry run: a deploy key was minted'],
       [['--prune', '--yes'], 'a deploy key was minted to read the automations and is revoked'],
@@ -298,7 +300,7 @@ describe('group 7: when a run mints (D9)', () => {
     expect(f.out()).toContain('nothing to do: every automation is as its file declares it')
     expect(f.out()).toContain('a deploy key was minted to read the automations and is revoked')
     const keys = (await keyState()).keys
-    expect(keys.length).toBe(4)
+    expect(keys.length).toBe(5)
     expect(keys.every((k) => k.revoked_at !== null)).toBe(true)
   })
 

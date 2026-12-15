@@ -1,8 +1,8 @@
-// [[DX1015]] D8: an agent that carries an automation name no file has is an orphan: every plan lists it, and only --prune removes it, after every create and update.
+// [[DX1015]] D8, [[DX1052]] 1052.3: an agent that carries an automation name no file has is an orphan: every plan lists it, and only --prune removes it (its Vibase half), after every create and update.
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup } from '../test-kit.js'
 import { runAutomations } from './command.js'
-import { type AutomationWorld, type Call, isWrite, lead, makeAutomations, workerOf } from './test-kit.js'
+import { type AutomationWorld, type Call, isWrite, lead, makeAutomations, secretOf } from './test-kit.js'
 
 afterEach(cleanup)
 
@@ -31,7 +31,7 @@ const removalOf = (w: AutomationWorld, old: { agent_id: string; api_key_id: stri
         l.includes(old.agent_id) ||
         l.includes(old.api_key_id) ||
         l.includes(old.webhook_id) ||
-        l.includes(workerOf('nurture')),
+        l.includes(secretOf('nurture')),
     )
 
 describe('orphans are listed in every plan and acted on only with --prune', () => {
@@ -45,7 +45,7 @@ describe('orphans are listed in every plan and acted on only with --prune', () =
     w.reset()
     expect(await run(w, '--dry-run', '--prune')).toBe(0)
     expect(w.out()).toMatch(
-      /nurture: agent \S+, no automation file: remove \(its subscriptions, keys, Workflow and Worker go/,
+      /nurture: agent \S+, no automation file: remove \(its subscriptions and keys go; the agent is disabled/,
     )
     expect(w.calls.filter(isWrite)).toEqual([])
   })
@@ -55,7 +55,6 @@ describe('orphans are listed in every plan and acted on only with --prune', () =
     expect(await run(w, '--yes')).toBe(0)
     expect(removalOf(w, old)).toEqual([])
     expect(w.fake.agents.get(old.agent_id)).toMatchObject({ automation_name: 'nurture', disabled_at: null })
-    expect(w.fake.workers.has(workerOf('nurture'))).toBe(true)
     expect(w.out()).toContain('orphans:')
   })
 
@@ -72,13 +71,14 @@ describe('orphans are listed in every plan and acted on only with --prune', () =
     expect(removalOf(w, old)).toEqual([
       `webhooks delete ${old.webhook_id}`,
       `api-keys revoke ${old.api_key_id}`,
-      `workflows delete ${workerOf('nurture')}`,
-      `delete ${workerOf('nurture')}`,
       `agents update ${old.agent_id}`,
     ])
     expect(w.fake.agents.get(old.agent_id)).toMatchObject({ automation_name: null })
     expect(w.fake.agents.get(old.agent_id)!.disabled_at).not.toBeNull()
-    expect(w.fake.workers.has(workerOf('nurture'))).toBe(false)
+    // 1052.3: no Worker, Workflow or secret step is taken until DX1054.
+    expect(
+      w.calls.filter((c) => c.tool === 'wrangler' && (c.args[0] === 'delete' || c.args[0] === 'workflows')),
+    ).toEqual([])
     // The removal never touches a file.
     expect(w.automationFiles()).toEqual([])
   })
@@ -89,7 +89,7 @@ describe('orphans are listed in every plan and acted on only with --prune', () =
     const writes = w.writes()
     const firstRemoval = writes.findIndex((l) => l === `webhooks delete ${old.webhook_id}`)
     const lastApply = Math.max(
-      writes.lastIndexOf(`secret put WEBHOOK_SECRET ${workerOf('welcome')}`),
+      writes.lastIndexOf(`secret put ${secretOf('welcome')} vb-automations-demo`),
       writes.findIndex((l) => l.startsWith('webhooks update')),
     )
     expect(lastApply).toBeGreaterThan(-1)
@@ -104,7 +104,6 @@ describe('orphans are listed in every plan and acted on only with --prune', () =
     expect(w.err()).toContain('run vibase-server automations deploy --prune again')
     expect(removalOf(w, old)).toEqual([])
     expect(w.fake.agents.get(old.agent_id)!.automation_name).toBe('nurture')
-    expect(w.fake.workers.has(workerOf('nurture'))).toBe(true)
   })
 
   it('a disabled orphan is still an orphan, listed as disabled and pruned', async () => {
@@ -114,21 +113,14 @@ describe('orphans are listed in every plan and acted on only with --prune', () =
     expect(w.out()).toContain(`nurture: agent ${old.agent_id} (disabled), no automation file`)
     expect(await run(w, '--yes', '--prune')).toBe(0)
     expect(w.fake.agents.get(old.agent_id)!.automation_name).toBeNull()
-    expect(w.fake.workers.has(workerOf('nurture'))).toBe(false)
   })
 
-  it('deploy <name> --prune is refused before any call', async () => {
+  it('deploy <name> is refused as usage before any call, --prune or not (the folder is one build)', async () => {
     const { w } = await renamed()
     expect(await run(w, 'digest', '--prune', '--yes')).toBe(2)
-    expect(w.err()).toMatch(/--prune removes what has no automation file/)
+    expect(await run(w, 'digest', '--yes')).toBe(2)
+    expect(w.err()).toMatch(/takes no name/)
     expect(w.calls).toEqual([])
-  })
-
-  it('deploy <name> still lists the orphans and leaves them', async () => {
-    const { w, old } = await renamed()
-    expect(await run(w, 'digest', '--yes')).toBe(0)
-    expect(w.out()).toContain(`nurture: agent ${old.agent_id}`)
-    expect(w.fake.agents.get(old.agent_id)!.automation_name).toBe('nurture')
   })
 
   it('with no automation files the orphans are listed, and pruned with the flag', async () => {
@@ -136,10 +128,14 @@ describe('orphans are listed in every plan and acted on only with --prune', () =
     expect(await run(w, '--yes')).toBe(0)
     w.declarations = []
     w.reset()
-    // [[AGT1045]] D9: no automation file and no --prune reads nothing: no key is minted, so no orphan is listed either.
+    // [[AGT1045]] D9: no automation file and no --prune reads no agent: no key is minted, so no orphan is listed either. The one Worker is still put, now empty ([[DX1052]] 1052.5).
+    expect(await run(w, '--yes')).toBe(0)
+    expect(w.keyLog).toEqual([])
+    expect(w.calls.filter((c) => c.tool === 'vibase')).toEqual([])
+    expect(w.writes()).toEqual([`deploy vb-automations-demo`])
+    w.reset()
     expect(await run(w, '--yes')).toBe(0)
     expect(w.out()).toContain('no automations to deploy')
-    expect(w.keyLog).toEqual([])
     expect(w.calls).toEqual([])
     w.reset()
     expect(await run(w, '--yes', '--prune', '--dry-run')).toBe(0)
@@ -148,7 +144,6 @@ describe('orphans are listed in every plan and acted on only with --prune', () =
     w.reset()
     expect(await run(w, '--yes', '--prune')).toBe(0)
     expect([...w.fake.agents.values()].map((a) => a.automation_name)).toEqual([null, null])
-    expect(w.fake.workers.size).toBe(0)
   })
 })
 
@@ -176,8 +171,12 @@ describe('with no agent carrying a marker', () => {
     ).toEqual([])
   })
 
-  it('--prune with no files and no orphans says there is nothing to deploy and asks nothing', async () => {
-    const w = makeAutomations([], { terminal: true })
+  it('--prune with no files and no orphans puts the empty Worker once, then says there is nothing to deploy and asks nothing', async () => {
+    const w = makeAutomations([], { terminal: true, answers: ['y'] })
+    expect(await run(w, '--prune')).toBe(0)
+    expect(w.out()).toContain('automations Worker vb-automations-demo: upload (new)')
+    expect(w.world.asked).toHaveLength(1)
+    w.reset()
     expect(await run(w, '--prune')).toBe(0)
     expect(w.out()).toContain('no automations to deploy')
     expect(w.world.asked).toEqual([])

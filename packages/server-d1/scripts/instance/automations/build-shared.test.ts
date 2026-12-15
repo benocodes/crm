@@ -2,12 +2,15 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'jsonc-parser'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import { InstanceRefusal } from '../types.js'
 import { sharedCacheDir } from './cache.js'
 import { assertWithinCap, MAX_AUTOMATIONS, makeSharedBuilder } from './build-shared.js'
 import { cleanupFolders, realFolder, SERVER_PACKAGE, VALID } from './real-kit.js'
 import { makeReader } from './reader.js'
+
+// The real bundler runs here; a loaded machine needs more than 5 s ([[DX1052]]).
+vi.setConfig({ testTimeout: 60_000 })
 
 afterAll(cleanupFolders)
 
@@ -151,5 +154,44 @@ describe('group 7: one digest for the folder', () => {
   it('no stray file is left in the cache output beyond the build', async () => {
     const { dir } = await build(TWO)
     expect(readdirSync(join(dir, 'out')).some((n) => n.endsWith('.js'))).toBe(true)
+  })
+})
+
+// [[DX1052]] 1052.5, 1052.7 (group 2): the Worker exists with no automation file too, from an entry that imports nothing.
+describe('the empty build', () => {
+  const emptyBuild = async (vibaseUrl?: string) => {
+    const f = realFolder({}, { helper: false })
+    const result = await makeSharedBuilder(f.deps, new Map())(request(f.dir, vibaseUrl))
+    return { f, result, dir: sharedCacheDir(f.dir) }
+  }
+
+  it('builds with no automations/ and no @vibase/automation: an entry that imports nothing, no Workflow, a stable digest', async () => {
+    const { result, dir, f } = await emptyBuild()
+    const entry = readFileSync(join(dir, 'index.ts'), 'utf8')
+    expect(entry).not.toMatch(/\bimport\b|@vibase\/automation/)
+    const config = parse(readFileSync(join(dir, 'wrangler.jsonc'), 'utf8')) as Record<string, unknown>
+    expect(config.name).toBe('vb-automations-demo')
+    expect(config.workflows).toEqual([])
+    expect(result.digest).toMatch(/^[0-9a-f]{64}$/)
+    const again = await makeSharedBuilder(f.deps, new Map())(request(f.dir))
+    expect(again.digest).toBe(result.digest)
+    expect((await emptyBuild('https://api.other.invalid')).result.digest).not.toBe(result.digest)
+  })
+
+  it('the bundle, loaded in Miniflare, answers POST /anything with 404 not_found, as the router does for an unknown name', async () => {
+    const { dir } = await emptyBuild()
+    const { Miniflare } = await import('miniflare')
+    const mf = new Miniflare({
+      modules: true,
+      script: readFileSync(join(dir, 'out', 'index.js'), 'utf8'),
+      compatibilityDate: '2026-01-01',
+    })
+    try {
+      const res = await mf.dispatchFetch('http://automations.invalid/anything', { method: 'POST', body: '{}' })
+      expect(res.status).toBe(404)
+      expect(await res.json()).toEqual({ error: 'not_found' })
+    } finally {
+      await mf.dispose()
+    }
   })
 })

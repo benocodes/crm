@@ -71,7 +71,9 @@ const OBS_OFF = {
 const answer = (over: Record<string, unknown>) => (vars: Record<string, string>) => workerSettingsAnswer(vars, over)
 const none = () =>
   json(404, { success: false, errors: [{ code: 10007, message: 'This Worker does not exist on your account.' }] })
-const settingsReads = (w: World) => w.fetchUrls.filter((u) => /\/workers\/scripts\/[^/]+\/settings$/.test(u))
+/** The instance Worker's reads: the automations Worker's own settings read ([[DX1052]]) is the reconciler's, not the drift check's. */
+const settingsReads = (w: World) =>
+  w.fetchUrls.filter((u) => /\/workers\/scripts\/(?!vb-automations-)[^/]+\/settings$/.test(u))
 const mutating = (w: World) =>
   w.wrangler.filter(
     (c) =>
