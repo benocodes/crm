@@ -264,7 +264,7 @@ pnpm -r test          # all packages (D1 and engine-neutral; the postgres projec
 pnpm test:postgres    # the parked Postgres suites alone (the `postgres` vitest project; needs a Postgres test database)
 pnpm -r typecheck
 pnpm lint             # Biome (biome.json): format + lint check, exit 1 on any format diff or lint error; part of the gate
-pnpm format           # Biome: apply formatting and safe lint fixes in place (run before committing)
+pnpm format           # Biome: apply formatting and safe lint fixes in place (run before every commit, a direct push to main included: CI lints only after it)
 pnpm -C packages/<pkg> test [file]
 pnpm db:migrate       # dev database
 pnpm db:test:reset    # rebuild the test database (refuses names without "test")
@@ -365,7 +365,8 @@ Carried over from the predecessor product, where each cost real time. Add new on
    `write` includes `request_approval`; `read` is independent. Agents with write permission may send
    directly through Vibase, or propose the same registered operation for approval by a user or agent
    with the target write authority. Proposal-only permission never authorises execution. Both paths use the same validation, audit and execution rail;
-   provider credentials stay in Vibase. This replaces the former "agents never send" rule.
+   provider credentials stay in Vibase. One exception, by user ruling: the reserved deploy agent's fixed authority
+   follows from control of the Cloudflare account and the repository, not an owner grant ([[AGT1043]] D11).
 5. **Every write emits an event** to the outbox in the same unit. Nothing else inserts into a
    resource's table except its prepared programs, and nothing but `eventStatement`/`eventSetStatement`
    inserts into `events`. The rule covers *resources* (anything tenant-visible).
