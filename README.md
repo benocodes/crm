@@ -8,7 +8,7 @@
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/benocodes/deploy-vibase-to-cloudflare)
 
-Deploy an instance into your own Cloudflare account. Creates two D1 databases and an R2 bucket and deploys the Worker. When it finishes, open `https://<your-worker>.<your-subdomain>.workers.dev/app/setup` to claim your instance. To install from the command line, see [Quickstart](#quickstart).
+Deploy an instance into your own Cloudflare account. This will create a Worker, two D1 databases (CRM and control), and an R2 bucket in your Cloudflare account. When it finishes, open `https://<your-worker>.<your-subdomain>.workers.dev/app/setup` to claim your instance. To install from the command line, read [Deploy Vibase](https://docs.vibase.ai/deployment/self-hosting/) in the docs.
 
 ## What's a headless CRM?
 
@@ -16,7 +16,7 @@ A headless CRM is a CRM without an app of its own. It keeps the data and the rul
 
 Vibase is that backend for teams working with AI agents. Every interaction (email today, more channels over time) lands in one database alongside your contacts, companies, notes, tasks and deals. The agents you bring read it and act on it through a command line, a remote MCP server or a REST API, and you decide what each agent may do.
 
-It is for GTM engineers and builders (solo founders running their own go-to-market, and the consultants and IT services firms who build for others) who want one shared record of every customer interaction that their own agents can work from, safely.
+This is a complete GTM stack for builders (solo founders running their own go-to-market, and the consultants and IT services firms who build for others) who want one shared record of every customer interaction that their own agents can work from, safely.
 
 - **One place for every interaction.** Email and your CRM records sit together, so every agent and person works from the same history. Email is supported today; more channels are on the roadmap below.
 - **Agents act within the authority you grant.** For each resource an owner grants an agent `read`, `request_approval` or `write`. An agent can act directly or propose for approval, and every write is attributed to the agent or person who made it.
@@ -38,22 +38,11 @@ vibase --version
 
 ## Runs on Cloudflare
 
-Cloudflare is the deployment target. Vibase deploys as a Cloudflare Worker with two D1 databases (one for CRM data, one for sign-in and access data), one instance per organisation, and also uses R2 (message bodies), Workflows (mail sync) and scheduled triggers. You run your own instance. The quickstart needs a Cloudflare account and a wrangler login; account details are handled during setup.
+Cloudflare is the deployment target. Vibase deploys as a Cloudflare Worker with two D1 databases (one for CRM data, one for sign-in and access data), one instance per organisation, and also uses R2 (message bodies), Workflows (mail sync) and scheduled triggers. You run your own instance in your own Cloudflare account.
 
 ## Quickstart
 
-Stand up an instance. The `init` command belongs to `vibase-server`, the program `@vibase/server-d1` installs, not to `vibase`. With no flags it asks for the instance name, API host, owner email and the sign-in and email providers, writes `vibase.json` into the current folder (run it in an empty one) and a secrets file outside the package, and prints the command to run next:
-
-```bash
-mkdir my-crm && cd my-crm
-npx @vibase/server-d1 init
-npx vibase-server setup     # the command init prints for you, in the same folder
-npx vibase-server status
-```
-
-The folder pins `@vibase/server-d1` in its `package.json`: that pinned copy is what runs every later command, so nothing is installed globally.
-
-Then sign in and use it from the command line:
+With an instance deployed and claimed, sign in and use it from the command line:
 
 ```bash
 vibase login --server https://<your-api-host>   # prints a URL and a code; approve in a browser

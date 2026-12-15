@@ -19,6 +19,7 @@ import { Automation, type AutomationEvent, defineAutomation, type WorkflowStep }
 const automation = defineAutomation({
   on: ['contact.created'],
   scopes: ['events:read', 'contacts:read', 'tasks:request_approval'],
+  where: { do_not_contact: false }, // optional: Vibase delivers only the events whose record meets it
 })
 export default automation
 
@@ -38,6 +39,7 @@ export class WelcomeNewContact extends Automation<typeof automation> {
 ```
 
 - The **default export** is the declaration and the Worker's request handler: it checks the webhook signature, starts one Workflow run per event (the event id is the instance id, so a re-delivery cannot run twice) and answers at once.
+- **`where` and `becomes`** (optional) say which events matter, with the typed filters of the list operation of each type in `on`: `where` is a condition on the record, `becomes` one it must newly meet (`becomes: { stage_id: { in: wonStageIds } }`). The deploy writes them to the automation's webhook subscription, so an event that does not meet them is never delivered and starts no run. A condition they cannot say is an `if` in `run`.
 - The **class** holds the steps. `event.payload` is the Vibase event, typed from the types in `on`.
 - `automation.client(this.env)` is the typed `@vibase/sdk` client with the automation's agent key; a refusal that a retry cannot change ends the step at once.
 
