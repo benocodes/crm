@@ -55,7 +55,8 @@ export async function resolve(specifier, context, next) {
 const REGISTER = `import { register } from 'node:module'
 register('./hooks.mjs', import.meta.url)
 `
-const RUNTIME_CONSUMER = `import { Automation, defineAutomation } from '@vibase/automation'
+const RUNTIME_CONSUMER = `import * as pkg from '@vibase/automation'
+import { Automation, defineAutomation } from '@vibase/automation'
 import { WorkflowEntrypoint } from 'cloudflare:workers'
 const automation = defineAutomation({ on: ['contact.created'], scopes: ['events:read', 'contacts:read'] })
 const out = {
@@ -63,8 +64,9 @@ const out = {
   version: automation.version,
   on: automation.on,
   scopes: automation.scopes,
-  fetch: typeof automation.fetch,
   client: typeof automation.client,
+  router: typeof pkg.createRouter,
+  register: typeof pkg.register,
   base: Object.getPrototypeOf(Automation.prototype) === WorkflowEntrypoint.prototype,
 }
 console.log(JSON.stringify(out))
@@ -195,8 +197,9 @@ export function checkAutomationTarball(o: {
     version: number
     on: string[]
     scopes: string[]
-    fetch: string
     client: string
+    router: string
+    register: string
     base: boolean
   }
   try {
@@ -212,15 +215,18 @@ export function checkAutomationTarball(o: {
     ran.version !== 1 ||
     ran.on.join() !== 'contact.created' ||
     ran.scopes.join() !== 'events:read,contacts:read' ||
-    ran.fetch !== 'function' ||
     ran.client !== 'function' ||
     !ran.base
   )
     throw new ReleaseRefusal(
       `the installed defineAutomation did not return the declaration marker: ${JSON.stringify(ran)}`,
     )
+  if (ran.router !== 'function' || ran.register !== 'function')
+    throw new ReleaseRefusal(
+      `the installed @vibase/automation did not export createRouter and register (the shared automations Worker's entry imports both): ${JSON.stringify(ran)}`,
+    )
   log(
-    'automation runtime: defineAutomation returns kind vibase.automation, version 1, the on and scopes it was given, a fetch and a client; Automation extends WorkflowEntrypoint',
+    'automation runtime: defineAutomation returns kind vibase.automation, version 1, the on and scopes it was given and a client; createRouter and register are exported; Automation extends WorkflowEntrypoint',
   )
 
   // 4. types: `@cloudflare/workers-types` is the author's own dependency, so it is installed now (not part of the alone check above), then a consumer typechecked in two modes.

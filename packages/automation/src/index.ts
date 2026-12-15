@@ -1,6 +1,8 @@
 // @vibase/automation (DX991): write one automation file, a `defineAutomation` default export and one class that extends `Automation` and holds the steps.
 export { Automation } from './automation.js'
 export { defineAutomation } from './define.js'
+export { register } from './registry.js'
+export { createRouter } from './router.js'
 export type {
   AutomationConfig,
   AutomationDeclaration,

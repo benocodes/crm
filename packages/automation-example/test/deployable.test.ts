@@ -41,14 +41,16 @@ describe.each([
 })
 
 describe('the example Worker entry', () => {
-  it('re-exports exactly the declaration and the one class of the reply file', () => {
-    expect(Object.keys(worker).sort()).toEqual(['ReplyToInbound', 'default'])
-    expect(worker.default).toBe(replyToInbound.default)
+  it('exports the router as the handler and each automation class, and nothing else', () => {
+    expect(Object.keys(worker).sort()).toEqual(['FollowUpStrategicDeal', 'ReplyToInbound', 'default'])
+    expect(typeof worker.default.fetch).toBe('function')
     expect(worker.ReplyToInbound).toBe(replyToInbound.ReplyToInbound)
+    expect(worker.FollowUpStrategicDeal).toBe(dealStage.FollowUpStrategicDeal)
   })
-  it('wrangler.jsonc binds AUTOMATION to that class', () => {
+  it('wrangler.jsonc binds WORKFLOW_<NAME> to each class', () => {
     const wrangler = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8')
-    expect(wrangler).toMatch(/"binding":\s*"AUTOMATION"[^}]*"class_name":\s*"ReplyToInbound"/)
+    expect(wrangler).toMatch(/"binding":\s*"WORKFLOW_REPLY_TO_INBOUND"[^}]*"class_name":\s*"ReplyToInbound"/)
+    expect(wrangler).toMatch(/"binding":\s*"WORKFLOW_DEAL_STAGE"[^}]*"class_name":\s*"FollowUpStrategicDeal"/)
     expect(wrangler).toMatch(/"main":\s*"src\/worker\.ts"/)
   })
 })

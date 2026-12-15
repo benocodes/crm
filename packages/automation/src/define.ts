@@ -11,8 +11,8 @@ import {
   serialiseFilter,
 } from '@vibase/sdk'
 import { makeClient } from './client.js'
-import { createReceiver } from './receiver.js'
-import type { AutomationConfig, AutomationDeclaration, RequireEventsRead, ScopeOf } from './types.js'
+import { registeredName } from './registry.js'
+import type { AutomationConfig, AutomationDeclaration, ClientEnv, RequireEventsRead, ScopeOf } from './types.js'
 
 const fail = (field: string, problem: string): never => {
   throw new Error(`defineAutomation: ${field} ${problem}`)
@@ -99,10 +99,11 @@ export function defineAutomation<
     scopes: frozenScopes,
     ...(wire ? { where: deepFreeze(wire) } : {}),
     ...(becomesWire ? { becomes: deepFreeze(becomesWire) } : {}),
-    fetch: createReceiver({ on: frozenOn }),
-    client: (env: { VIBASE_URL: string; VIBASE_API_KEY: string }) => makeClient<Ops>(env, operations as never),
+    // The name is read at the call, not at definition: the entry registers the declaration after `defineAutomation` returned it.
+    client: (env: ClientEnv) => makeClient<Ops>(env, operations as never, registeredName(frozen)),
   }
-  return Object.freeze(declaration) as unknown as AutomationDeclaration<M, Ops, On, Scopes>
+  const frozen = Object.freeze(declaration)
+  return frozen as unknown as AutomationDeclaration<M, Ops, On, Scopes>
 }
 
 function deepFreeze(record: Record<string, string[]>): Record<string, readonly string[]> {

@@ -4,7 +4,10 @@ import { createVibaseRegistry, WEBHOOK_DELIVERY_SCOPE_STRING } from '@vibase/api
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { builtInOperations } from '../../sdk/src/generated/operations.js'
 import { eventRecord, makeEnv } from '../../automation/test/helpers.js'
+import { register } from '@vibase/automation'
 import automation, { LeadFollowup } from './lead-followup.js'
+
+register('lead-followup', automation)
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -95,7 +98,7 @@ async function run(o: { bookings?: number; connections?: number } = {}, payload:
   const vibase = fakeVibase(o)
   vi.stubGlobal('fetch', vibase.fetch)
   const { step, names, sleeps } = fakeStep()
-  const { env } = makeEnv()
+  const { env } = makeEnv('lead-followup')
   const result = await new LeadFollowup({} as never, { ...env, VIBASE_URL: 'http://vibase.test' } as never).run(
     { payload } as never,
     step as never,
