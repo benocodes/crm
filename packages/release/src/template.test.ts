@@ -142,7 +142,13 @@ describe('group 1: the source holds D10, P1, P2', () => {
       ),
     ).toMatch(/compatibility_date/)
     expect(
-      problemsOf(SOURCE, rules(TEMPLATE_SOURCE_PIN, BASE.replace('["nodejs_compat"]', '["nodejs_compat", "x"]'))),
+      problemsOf(
+        SOURCE,
+        rules(
+          TEMPLATE_SOURCE_PIN,
+          BASE.replace('"global_fetch_strictly_public"]', '"global_fetch_strictly_public", "x"]'),
+        ),
+      ),
     ).toMatch(/compatibility_flags/)
   })
   it('binding names equal the base config: a base binding the template lacks is named', () => {

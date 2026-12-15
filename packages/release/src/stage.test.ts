@@ -289,6 +289,10 @@ describe('D5 wrangler.base.jsonc', () => {
     const base = deriveBaseConfig(readFileSync(WRANGLER_JSONC, 'utf8'), paths) as Record<string, any>
     expect(base.compatibility_flags).toContain('nodejs_compat')
   })
+  it('carries global_fetch_strictly_public (#1036): without it a webhook delivery to a same-account workers.dev URL answers Cloudflare error 1042 (404)', () => {
+    const base = deriveBaseConfig(readFileSync(WRANGLER_JSONC, 'utf8'), paths) as Record<string, any>
+    expect(base.compatibility_flags).toContain('global_fetch_strictly_public')
+  })
   it('the staged wrangler.base.jsonc parses and holds no env key', () => {
     const s = sources()
     const outDir = mkdtempSync(join(tmpdir(), 'ops210-out-'))

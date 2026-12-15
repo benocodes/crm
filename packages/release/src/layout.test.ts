@@ -209,7 +209,7 @@ describe('D8 (2), (3), (4), (9): the server package', () => {
     for (const flags of [undefined, [], ['some_other_flag']]) {
       const { dir, s } = server()
       const base = parse(readFileSync(join(dir, 'wrangler.base.jsonc'), 'utf8')) as Record<string, unknown>
-      expect(base.compatibility_flags).toEqual(['nodejs_compat'])
+      expect(base.compatibility_flags).toEqual(['nodejs_compat', 'global_fetch_strictly_public'])
       if (flags === undefined) delete base.compatibility_flags
       else base.compatibility_flags = flags
       writeFileSync(join(dir, 'wrangler.base.jsonc'), JSON.stringify(base))
