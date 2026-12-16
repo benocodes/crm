@@ -93,8 +93,8 @@ export const readerEnv = (deps: InstanceDeps): Record<string, string> => ({
 })
 
 /**
- * [[DX1059]] D4, D5: what the automation's own bundle pulled in, from esbuild's metafile, must not hold another automation's file: its own file or folder, the `_` folders, packages and files outside
- * `automations/` are allowed. A violation names the importing entry and the imported path.
+ * [[DX1059]] D4, D5: what the automation's own bundle pulled in, from esbuild's metafile, must not hold another automation's file (a file under a name
+ * `automationNames` returns, other than its own); everything else is allowed. A violation names the importing entry and the imported path.
  */
 function assertNoCrossImports(folderDir: string, root: string, name: string, entry: string, metafile: string): void {
   const automationsOf = new Set(automationNames(folderDir))
