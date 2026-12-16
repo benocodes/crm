@@ -6,6 +6,7 @@ import { makeSharedBuilder } from './build-shared.js'
 import type { AutomationDeps } from './ports.js'
 import { automationNames, makeReader } from './reader.js'
 import crossSpawn from 'cross-spawn'
+import { placeAutomations } from './placement.js'
 import { deployKeys } from './deploy-key.js'
 import { vibaseRunner } from './vibase-cli.js'
 
@@ -36,6 +37,7 @@ export function automationDeps(deps: InstanceDeps): AutomationDeps {
     gitHead,
     declarations: reader.declarations,
     buildShared: makeSharedBuilder(deps, reader.read),
+    place: placeAutomations,
     fileNames: automationNames,
     packageEventTypes: packageEventTypesOf,
     ...deps,

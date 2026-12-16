@@ -30,6 +30,7 @@ describe('upload only on a changed build', () => {
     expect(w.fake.workers.get(W)!.vars).toEqual({
       VIBASE_URL: 'https://api.demo.invalid',
       [DIGEST]: 'digest-of-lead-followup',
+      VIBASE_AUTOMATION_DIGESTS: 'lead-followup=dlead-followup',
     })
   })
 

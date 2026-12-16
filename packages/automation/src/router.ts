@@ -30,28 +30,57 @@ export function createRouter(entries: readonly RouterEntry[]) {
   const byName = new Map(entries.map((entry) => [entry.name, entry]))
   return {
     async fetch(request: Request, env: Record<string, unknown>): Promise<Response> {
-      const entry = byName.get(new URL(request.url).pathname.slice(1))
-      if (!entry) return answer(404, { error: 'not_found' })
-      if (request.method !== 'POST') return answer(405, { error: 'method_not_allowed' })
+      const path = new URL(request.url).pathname
+      const entry = byName.get(path.slice(1))
+      if (!entry) {
+        // [[DX1059]] D10: an unknown name is tagged for the Worker, not for an automation.
+        console.log(`[automations] ${request.method} ${path}: no automation of that name (not_found)`)
+        return answer(404, { error: 'not_found' })
+      }
+      const tag = `[automation:${entry.name}]`
+      const id = request.headers.get('webhook-id')
+      const seen = id ? ` webhook-id ${id}` : ''
+      if (request.method !== 'POST') {
+        console.log(`${tag} method_not_allowed ${request.method}${seen}`)
+        return answer(405, { error: 'method_not_allowed' })
+      }
       let event: Record<string, unknown>
       try {
         const parsed: unknown = JSON.parse(await request.text())
         if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('not an object')
         event = parsed as Record<string, unknown>
       } catch {
+        console.log(`${tag} invalid_body${seen}`)
         return answer(400, { error: 'invalid_body' })
       }
-      if (typeof event.type !== 'string' || !entry.declaration.on.includes(event.type))
+      if (typeof event.type !== 'string' || !entry.declaration.on.includes(event.type)) {
+        console.log(`${tag} ignored ${typeof event.type === 'string' ? event.type : 'an event with no type'}${seen}`)
         return answer(200, { ignored: true })
-      const id = request.headers.get('webhook-id')
-      if (!id) return answer(400, { error: 'missing_webhook_id' })
+      }
+      if (!id) {
+        console.log(`${tag} missing_webhook_id`)
+        return answer(400, { error: 'missing_webhook_id' })
+      }
       const workflow = env[entry.binding] as WorkflowBinding | undefined
-      if (!workflow) return answer(500, { error: 'workflow_unavailable' })
+      if (!workflow) {
+        console.error(
+          `${tag} workflow_unavailable webhook-id ${id}: the Workflow binding ${entry.binding} is not on this Worker`,
+        )
+        return answer(500, { error: 'workflow_unavailable' })
+      }
       try {
         await workflow.create({ id, params: event })
       } catch (error) {
-        if (!(await alreadyStarted(workflow, id, error))) return answer(500, { error: 'workflow_unavailable' })
+        if (!(await alreadyStarted(workflow, id, error))) {
+          console.error(
+            `${tag} workflow_unavailable webhook-id ${id}: ${error instanceof Error ? error.message : String(error)}`,
+          )
+          return answer(500, { error: 'workflow_unavailable' })
+        }
+        console.log(`${tag} already started ${event.type} webhook-id ${id}`)
+        return answer(200, { received: true })
       }
+      console.log(`${tag} started ${event.type} webhook-id ${id}`)
       return answer(200, { received: true })
     },
   }

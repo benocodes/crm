@@ -42,10 +42,10 @@ export interface SenderDeps {
   newId: () => string
   fetch: (url: string, init: RequestInit) => Promise<Response>
   /**
-   * [[API1050]] D4: the instance Worker's `AUTOMATIONS` service binding (its `fetch`) that carries `automation:<name>` rows; absent when the Worker has none (the row then fails `no_binding`).
-   * Only those rows use it, and only they: an HTTP row never does. The caller counts it against the tick's budget like `fetch`.
+   * [[API1050]] D4, [[DX1059]] D6: the lookup from an automation's name to the `fetch` of the service binding that carries its `automation:<name>` rows; it answers nothing when the Worker has no binding for that name (the row then fails `no_binding`).
+   * Only those rows use it, and only they: an HTTP row never does. The caller counts each fetch against the tick's budget like `fetch`.
    */
-  automations?: ((url: string, init: RequestInit) => Promise<Response>) | undefined
+  automations?: ((name: string) => ((url: string, init: RequestInit) => Promise<Response>) | undefined) | undefined
   /** The 32 bytes of `CREDENTIALS_KEY`; null (absent or invalid) means the sender claims nothing and logs the variable's name (D12). */
   key: Uint8Array | null
   /** `[0, 1)`; jitters the retry delay by plus or minus 20 percent. Default `Math.random`. */
@@ -377,7 +377,8 @@ async function sendWave(
           const automation = automationOf(row.url)
           if (automation !== null && row.automationName !== automation)
             return void recorded.set(row.id, fail(row, 'automation_mismatch', null))
-          if (automation !== null && d.automations === undefined)
+          const through = automation === null ? undefined : d.automations?.(automation)
+          if (automation !== null && through === undefined)
             return void recorded.set(row.id, fail(row, 'no_binding', null))
           const rotation = secretsInForce(ctx.secrets.get(row.subscriptionId) ?? [], d.clock())
           const opened = await Promise.all(rotation.map((s) => openSecret(key, s.sealed)))
@@ -400,7 +401,7 @@ async function sendWave(
           }
           const outcome =
             automation !== null
-              ? await post(d, d.automations!, `${AUTOMATIONS_ORIGIN}/${automation}`, headers, body)
+              ? await post(d, through!, `${AUTOMATIONS_ORIGIN}/${automation}`, headers, body)
               : await post(d, d.fetch, row.url, headers, body)
           recorded.set(
             row.id,

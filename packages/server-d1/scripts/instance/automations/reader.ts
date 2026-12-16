@@ -2,8 +2,9 @@
 // deploy), import the bundle in a child Node process where `cloudflare:*` are stubs, and read the default export and the one class that
 // reaches `WorkflowEntrypoint`. Top-level code runs; no step does. Every refusal is a preflight refusal (exit 2, nothing changed).
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { InstanceRefusal, type InstanceDeps } from '../types.js'
 import { baseCompatibilityDate, cacheDir, requireHelper, serverVersion } from './cache.js'
 import type { AutomationDeclaration, AutomationFiles, Conditions } from './ports.js'
@@ -12,19 +13,68 @@ import { HOOKS, REGISTER, RUN } from './reader-child.js'
 /** What the reader found in one file, besides the declaration: the class the Workflow runs ([[DX991]] D9). */
 export interface ReadFile extends AutomationDeclaration {
   className: string
+  /** [[DX1059]] D8: the automation's own digest: a hash of its own bundle and its class name, cut to 16 hex characters. */
+  digest: string
 }
 
 const CHILD_TIMEOUT_MS = 30_000
 
-/** D4: the `*.ts` files directly in `automations/` (not `*.d.ts`, not `*.test.ts`); subfolders hold shared code. */
-export function automationNames(folderDir: string): string[] {
+/** An automation of the folder: its name, and its entry (the file that holds the declaration and the class) relative to the folder. */
+export interface AutomationEntry {
+  name: string
+  entry: string
+}
+
+const isSourceFile = (f: string) => f.endsWith('.ts') && !f.endsWith('.d.ts') && !f.endsWith('.test.ts')
+
+/**
+ * [[DX1059]] D1, D2: the automations of the folder. `automations/<name>.ts` and `automations/<name>/index.ts` are automations; a `_` folder is shared code whatever it holds; hidden entries,
+ * `*.d.ts` and `*.test.ts` are skipped. A folder with neither `index.ts` nor a leading `_`, `<name>.ts` beside `<name>/`, and a `_x.ts` directly in `automations/` are refusals, found here, before any file is bundled.
+ */
+export function automationEntries(folderDir: string): AutomationEntry[] {
   const dir = join(folderDir, 'automations')
   if (!existsSync(dir)) return []
-  return readdirSync(dir)
-    .filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts') && !f.endsWith('.test.ts'))
-    .filter((f) => statSync(join(dir, f)).isFile())
-    .map((f) => f.slice(0, -3))
-    .sort()
+  const found = new Map<string, AutomationEntry>()
+  const folders = new Set<string>()
+  for (const f of readdirSync(dir)
+    .filter((f) => !f.startsWith('.'))
+    .sort()) {
+    const full = join(dir, f)
+    if (statSync(full).isDirectory()) {
+      if (f.startsWith('_')) continue
+      if (!existsSync(join(full, 'index.ts')))
+        throw new InstanceRefusal(
+          `automations/${f}/ is a folder with no index.ts and no leading _: add automations/${f}/index.ts to make it an automation, or rename it _${f} to make it shared code`,
+        )
+      folders.add(f)
+      found.set(f, { name: f, entry: `automations/${f}/index.ts` })
+    } else if (isSourceFile(f)) {
+      const name = f.slice(0, -3)
+      if (name.startsWith('_'))
+        throw new InstanceRefusal(
+          `automations/${f}: shared code lives in a _ folder, not in a file directly in automations/: move it to automations/_shared/${f.slice(1)} (a file here is an automation, and a name does not start with _)`,
+        )
+      found.set(name, { name, entry: `automations/${f}` })
+    }
+  }
+  // `<name>.ts` and `<name>/` can be met in either order, so the collision is checked once both are known.
+  for (const f of folders)
+    if (existsSync(join(dir, `${f}.ts`)))
+      throw new InstanceRefusal(
+        `automations/${f}.ts and automations/${f}/index.ts are both the automation ${f}: keep one`,
+      )
+  return [...found.values()].sort((a, b) => (a.name < b.name ? -1 : 1))
+}
+
+/** D4 of [[DX992]], as amended: the names of the folder's automations. */
+export const automationNames = (folderDir: string): string[] => automationEntries(folderDir).map((e) => e.name)
+
+/** D1, D3: the real entry of an automation, relative to the folder, for every message and for the build; a name with no file (a removed one) shows the one-file form. */
+export function entryPath(folderDir: string, name: string): string {
+  const file = `automations/${name}.ts`
+  if (existsSync(join(folderDir, file))) return file
+  const index = `automations/${name}/index.ts`
+  return existsSync(join(folderDir, index)) ? index : file
 }
 
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === 'string')
@@ -42,7 +92,30 @@ export const readerEnv = (deps: InstanceDeps): Record<string, string> => ({
   ...(deps.env.HOME ? { HOME: deps.env.HOME } : {}),
 })
 
-function bundle(deps: InstanceDeps, folderDir: string, name: string, file: string): string {
+/**
+ * [[DX1059]] D4, D5: what the automation's own bundle pulled in, from esbuild's metafile, must not hold another automation's file: its own file or folder, the `_` folders, packages and files outside
+ * `automations/` are allowed. A violation names the importing entry and the imported path.
+ */
+function assertNoCrossImports(folderDir: string, root: string, name: string, entry: string, metafile: string): void {
+  const automationsOf = new Set(automationNames(folderDir))
+  const inputs = Object.keys((JSON.parse(readFileSync(metafile, 'utf8')) as { inputs: Record<string, unknown> }).inputs)
+  const automations = join(folderDir, 'automations')
+  for (const input of inputs) {
+    const abs = resolve(root, input)
+    const inside = relative(automations, abs)
+    if (inside.startsWith('..') || isAbsolute(inside)) continue
+    const [top = ''] = inside.split(sep)
+    const owner = top.endsWith('.ts') ? top.slice(0, -3) : top
+    // Only a file of another automation of the layout counts; a loose data file, a `_` folder or a hidden entry is nobody's.
+    if (owner === name || !automationsOf.has(owner)) continue
+    throw new InstanceRefusal(
+      `${entry} imports automations/${inside.split(sep).join('/')}, which is automation ${owner}'s: an automation may not import another; move shared code into a _ folder (automations/_shared/)`,
+    )
+  }
+}
+
+function bundle(deps: InstanceDeps, folderDir: string, name: string, entry: string): string {
+  const file = join(folderDir, entry)
   const root = join(cacheDir(folderDir, name), 'read')
   rmSync(root, { recursive: true, force: true })
   mkdirSync(root, { recursive: true })
@@ -51,17 +124,22 @@ function bundle(deps: InstanceDeps, folderDir: string, name: string, file: strin
     `${JSON.stringify({ name: `read-${name}`, main: file, compatibility_date: baseCompatibilityDate(deps.packageDir) }, null, 2)}\n`,
   )
   const out = join(root, 'out')
-  const r = deps.runWrangler(['deploy', '--dry-run', '--outdir', out, '-c', join(root, 'wrangler.jsonc')], {
-    cwd: root,
-    env: readerEnv(deps),
-  })
+  const metafile = join(root, 'meta.json')
+  const r = deps.runWrangler(
+    ['deploy', '--dry-run', '--outdir', out, '--metafile', metafile, '-c', join(root, 'wrangler.jsonc')],
+    { cwd: root, env: readerEnv(deps) },
+  )
   if (r.status !== 0)
+    throw new InstanceRefusal(`${entry}: it does not bundle: ${(r.stderr.trim() || r.stdout.trim()).slice(-600)}`)
+  // Fail closed: a bundle that exits 0 and wrote no metafile leaves the import rule unchecked, which is a refusal, not a pass.
+  if (!existsSync(metafile))
     throw new InstanceRefusal(
-      `automations/${name}.ts: it does not bundle: ${(r.stderr.trim() || r.stdout.trim()).slice(-600)}`,
+      `${entry}: the bundler wrote no metafile, so imports across automations cannot be checked`,
     )
+  assertNoCrossImports(folderDir, root, name, entry, metafile)
   const js = readdirSync(out).filter((f) => f.endsWith('.js'))
   const built = js.find((f) => f === `${name}.js`) ?? js[0]
-  if (!built) throw new InstanceRefusal(`automations/${name}.ts: the bundler produced no output`)
+  if (!built) throw new InstanceRefusal(`${entry}: the bundler produced no output`)
   return join(out, built)
 }
 
@@ -78,7 +156,7 @@ interface ChildResult {
   classes?: string[]
 }
 
-function runChild(deps: InstanceDeps, folderDir: string, name: string, bundlePath: string): ChildResult {
+function runChild(deps: InstanceDeps, folderDir: string, name: string, entry: string, bundlePath: string): ChildResult {
   const root = join(cacheDir(folderDir, name), 'read')
   writeFileSync(join(root, 'hooks.mjs'), HOOKS)
   writeFileSync(join(root, 'register.mjs'), REGISTER)
@@ -91,14 +169,13 @@ function runChild(deps: InstanceDeps, folderDir: string, name: string, bundlePat
   )
   if (!existsSync(resultPath)) {
     const why = r.error ? r.error.message : (r.stderr || '').trim().split('\n').slice(-3).join(' ')
-    throw new InstanceRefusal(`automations/${name}.ts: loading it in Node failed${why ? `: ${why}` : ''}`)
+    throw new InstanceRefusal(`${entry}: loading it in Node failed${why ? `: ${why}` : ''}`)
   }
   return JSON.parse(readFileSync(resultPath, 'utf8')) as ChildResult
 }
 
 /** The refusal for a failed import: an unknown Cloudflare name or module is named; any other throw is the author's top-level code. */
-function loadFailure(name: string, message: string): InstanceRefusal {
-  const where = `automations/${name}.ts`
+function loadFailure(where: string, message: string): InstanceRefusal {
   const missing = /does not provide an export named '([^']+)'/.exec(message)
   if (missing)
     return new InstanceRefusal(
@@ -116,10 +193,10 @@ function loadFailure(name: string, message: string): InstanceRefusal {
 
 /** Reads one automation file. */
 export function readFile(deps: InstanceDeps, folderDir: string, name: string): ReadFile {
-  const where = `automations/${name}.ts`
-  const bundlePath = bundle(deps, folderDir, name, join(folderDir, 'automations', `${name}.ts`))
-  const r = runChild(deps, folderDir, name, bundlePath)
-  if (!r.ok) throw loadFailure(name, r.message ?? 'failed')
+  const where = entryPath(folderDir, name)
+  const bundlePath = bundle(deps, folderDir, name, where)
+  const r = runChild(deps, folderDir, name, where, bundlePath)
+  if (!r.ok) throw loadFailure(where, r.message ?? 'failed')
   if (!r.hasDefault)
     throw new InstanceRefusal(
       `${where}: it has no default export: export defineAutomation({ on, scopes }) as the default`,
@@ -155,6 +232,12 @@ export function readFile(deps: InstanceDeps, folderDir: string, name: string): R
     ...(r.where !== undefined ? { where: r.where as Conditions } : {}),
     ...(r.becomes !== undefined ? { becomes: r.becomes as Conditions } : {}),
     className: classes[0]!,
+    digest: createHash('sha256')
+      .update(readFileSync(bundlePath))
+      .update('\0')
+      .update(classes[0]!)
+      .digest('hex')
+      .slice(0, 16),
   }
 }
 

@@ -73,9 +73,17 @@ describe('first deploy', () => {
     expect(w.fake.workers.get(W)!.vars).toEqual({
       VIBASE_URL: API_ORIGIN,
       VIBASE_AUTOMATION_DIGEST: 'digest-of-lead-followup',
+      VIBASE_AUTOMATION_DIGESTS: 'lead-followup=dlead-followup',
     })
     const upload = w.calls.find((c) => c.args[0] === 'deploy')!
-    expect(w.builds).toEqual([{ folderDir: w.world.folder, env: 'demo', vibaseUrl: API_ORIGIN }])
+    expect(w.builds).toEqual([
+      {
+        folderDir: w.world.folder,
+        env: 'demo',
+        vibaseUrl: API_ORIGIN,
+        placement: { worker: W, binding: 'AUTOMATIONS', names: ['lead-followup'] },
+      },
+    ])
     expect(upload.args[upload.args.indexOf('-c') + 1]).toMatch(/upload\.jsonc$/)
     expect(upload.args).toContain('--no-bundle')
     expect(upload.env.CLOUDFLARE_API_TOKEN).toBeDefined()

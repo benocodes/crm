@@ -10,10 +10,10 @@ afterAll(cleanupFolders)
 describe('the reader reads a real file', () => {
   it('answers on, scopes and the class name; a top-level marker runs and a step never does', async () => {
     const f = realFolder({
-      'lib/events.ts': `export const TYPES = ['contact.created', 'contact.updated']\n`,
+      '_lib/events.ts': `export const TYPES = ['contact.created', 'contact.updated']\n`,
       'probe.ts': `import { Automation, defineAutomation } from '@vibase/automation'
 import { writeFileSync } from 'node:fs'
-import { TYPES } from './lib/events.js'
+import { TYPES } from './_lib/events.js'
 writeFileSync(${JSON.stringify('TOP')}, 'top')
 const automation = defineAutomation({ on: TYPES, scopes: ['contacts:read', 'tasks:write'] })
 export default automation
@@ -80,9 +80,9 @@ describe('the reader names the other files and reads only the named ones', () =>
     )
   })
 
-  it('skips *.d.ts, *.test.ts and subfolders', async () => {
-    const f = realFolder({ 'a.ts': VALID, 'a.test.ts': 'x', 'types.d.ts': 'x', 'lib/b.ts': 'x' })
-    expect((await makeReader(f.deps).declarations(f.dir, ['a'])).files).toEqual(['a'])
+  it('skips *.d.ts, *.test.ts and _ folders; a folder with an index.ts is an automation ([[DX1059]] D1)', async () => {
+    const f = realFolder({ 'a.ts': VALID, 'a.test.ts': 'x', 'types.d.ts': 'x', '_lib/b.ts': 'x', 'c/index.ts': VALID })
+    expect((await makeReader(f.deps).declarations(f.dir, ['a'])).files).toEqual(['a', 'c'])
   })
 })
 

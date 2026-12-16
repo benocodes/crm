@@ -34,7 +34,7 @@ export class FollowUpInbound extends Automation<typeof automation> {
 }
 ```
 
-The deploy builds one Worker from every file in `automations/`, and its router sends each delivery to the right automation: it answers `200` without starting a run for an event outside that automation's `on`, and otherwise starts one Workflow run with the event's `webhook-id` as the instance id, so a re-delivery finds the run already started. `event.payload` is the Vibase event, typed by the types in `on`; `step` is Cloudflare's `WorkflowStep`.
+The deploy builds one Worker from every automation in `automations/` (a file or a folder, see [Where it lives](#where-it-lives)), and its router sends each delivery to the right automation: it answers `200` without starting a run for an event outside that automation's `on`, and otherwise starts one Workflow run with the event's `webhook-id` as the instance id, so a re-delivery finds the run already started. `event.payload` is the Vibase event, typed by the types in `on`; `step` is Cloudflare's `WorkflowStep`.
 
 **One Worker for all.** Your instance has one automations Worker, `vb-automations-<env>`, with no route and no workers.dev address, that holds every automation of the folder (with none, it is an empty Worker that answers `404`). Each automation has its own Workflow and its own agent, scopes and key. This is one trust domain: every automation's code runs in the same Worker and can read every automation's key from its environment. An agent's scopes are what that automation is allowed to do and what the owner reads and the server enforces; they are not a wall between automations' code, which already shares a repository and an author. Keep automations of different authors or trust levels in different instances.
 
@@ -168,13 +168,13 @@ export class ReplyToInbound extends Automation<typeof automation> {
 
 ## Example: a deal's stage changed
 
-A workspace can add its own `__c` fields to deals. `vibase gen types --out <dir>` writes the typed map of your instance's operations, custom objects and `__c` fields (the `<dir>` is a subfolder, so it is not read as an automation), and `defineAutomation` takes it as `events` and `operations`. Then `event.payload.after.renewal_tier__c` is a typed field, a misspelling is a compile error, and an event type that is not in `on` cannot be compared against.
+A workspace can add its own `__c` fields to deals. `vibase gen types --out <dir>` writes the typed map of your instance's operations, custom objects and `__c` fields (name the `<dir>` with a leading `_`, such as `automations/_generated`: a `_` folder is shared code, never an automation), and `defineAutomation` takes it as `events` and `operations`. Then `event.payload.after.renewal_tier__c` is a typed field, a misspelling is a compile error, and an event type that is not in `on` cannot be compared against.
 
 ```ts
 // A deal moves stage in a workspace that has its own field on deals: the types come from `vibase gen types` for the workspace's schema file
-// (`vibase gen types --out automations/generated`), so `renewal_tier__c` is a typed field of the event, not an `unknown`.
+// (`vibase gen types --out automations/_generated`), so `renewal_tier__c` is a typed field of the event, not an `unknown`.
 import { Automation, type AutomationEvent, defineAutomation, type WorkflowStep } from '@vibase/automation'
-import { workspaceEvents, workspaceOperations } from './generated/operations.js'
+import { workspaceEvents, workspaceOperations } from './_generated/operations.js'
 
 const automation = defineAutomation({
   on: ['deal.stage_changed'],
@@ -235,13 +235,30 @@ TypeScript checks `scopes` and the calls in `run` against the types `vibase gen 
 
 Rerun `vibase gen types --out <dir>` after you update `@vibase/sdk` or change your schema file: a map written by an older version carries no scopes, and then any string is accepted and no call is checked.
 
+## Where it lives
+
+An automation is a file or a folder in `automations/`; shared code lives in folders whose name starts with `_`.
+
+| In `automations/` | Is |
+|---|---|
+| `lead-followup.ts` | the automation `lead-followup`: the declaration and the class in one file |
+| `renewals/index.ts` | the automation `renewals`: `index.ts` holds the declaration and the class, and the folder's other files are its own modules |
+| `_shared/` (any folder starting with `_`) | shared code, whatever it holds: never an automation |
+| `*.test.ts`, `*.d.ts`, names starting with `.` | skipped |
+
+Three layouts are refused before anything is built or changed: a folder with neither an `index.ts` nor a leading `_` (add the `index.ts`, or rename it `_<name>`), `<name>.ts` beside `<name>/`, and a `_x.ts` file directly in `automations/` (move it into a `_` folder).
+
+An automation imports its own file or folder, the `_` folders, packages, and files outside `automations/`. It never imports another automation: the deploy refuses it, naming the importing file and the file it reached, because each automation has to stay movable on its own.
+
+The log of the shared Worker mixes every automation. The lines the router and `@vibase/automation` write start with `[automation:<name>]`; the lines your own code writes with `console` are not tagged (one Worker serves several automations at once), and each Workflow's runs show under `vb-auto-<name>-<env>`.
+
 ## Deploy it
 
-Save the file as `automations/<name>.ts` in your instance folder (the file name is the automation's name: lower-case letters, digits and dashes, starting with a letter) and deploy it like any other change to the instance:
+Save the automation as `automations/<name>.ts` (or `automations/<name>/index.ts`) in your instance folder (the name is the automation's name: lower-case letters, digits and dashes, starting with a letter) and deploy it like any other change to the instance:
 
 ```bash
 npx vibase-server redeploy --dry-run
 npx vibase-server redeploy
 ```
 
-`redeploy` and `upgrade` upload the one automations Worker before the instance Worker (which is bound to it), then, after the server, deploy each file in `automations/`: the agent with those scopes, its key (the Worker's secret `VIBASE_API_KEY_<NAME>`), and the webhook subscription at `automation:<name>`. The Worker is uploaded only when its build changed, and an automation that did not change prints `<name>: no change`. To turn one off, run `npx vibase-server automations remove <name>` (and delete its file, or the next run deploys it again) or delete its file and run with `--prune`: the Worker is uploaded without it, and its key secret and Workflow are deleted; the other automations keep running. You need no `vibase login`: the deploy mints a short-lived key for the instance's deploy agent and revokes it at the end of the run. How the step works, what `--prune` removes and how to adopt an agent by hand are in [upgrade, redeploy and roll back](/deployment/upgrade/#automations).
+`redeploy` and `upgrade` upload the one automations Worker before the instance Worker (which is bound to it), then, after the server, deploy each automation in `automations/`: the agent with those scopes, its key (the Worker's secret `VIBASE_API_KEY_<NAME>`), and the webhook subscription at `automation:<name>`. The Worker is uploaded only when its build changed, and an automation that did not change prints `<name>: no change`. To turn one off, run `npx vibase-server automations remove <name>` (and delete its file or folder, or the next run deploys it again) or delete it and run with `--prune`: the Worker is uploaded without it, and its key secret and Workflow are deleted; the other automations keep running. You need no `vibase login`: the deploy mints a short-lived key for the instance's deploy agent and revokes it at the end of the run. How the step works, what `--prune` removes and how to adopt an agent by hand are in [upgrade, redeploy and roll back](/deployment/upgrade/#automations).

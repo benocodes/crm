@@ -37,7 +37,7 @@ describe('the no change line', () => {
     const w = await deployed(makeAutomations([lead(), lead({ name: 'nurture' })]))
     w.digests.nurture = 'digest-two'
     const lines = await dryLines(w)
-    expect(lines).toContain(`automations Worker ${W}: upload`)
+    expect(lines).toContain(`automations Worker ${W}: upload (changed nurture)`)
     expect(lines).toContain('lead-followup: no change')
     expect(lines).toContain('nurture: no change')
   })

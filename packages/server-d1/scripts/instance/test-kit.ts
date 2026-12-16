@@ -308,7 +308,7 @@ export function makeWorld(o: WorldOptions = {}): World {
     }),
     gitHead: () => null,
     declarations: async () => ({ declarations: [], files: [] }),
-    buildShared: async () => ({ configPath: join(tmpRoot, 'quiet-upload.jsonc'), digest: QUIET_DIGEST }),
+    buildShared: async () => ({ configPath: join(tmpRoot, 'quiet-upload.jsonc'), digest: QUIET_DIGEST, digests: {} }),
     fileNames: () => [],
     packageEventTypes: () => [],
     packageDir: pkg.dir,

@@ -42,5 +42,11 @@ export function serverVersion(packageDir: string): string {
 }
 
 /** DX1051 D6: the shared automations Worker's build folder, beside the per-automation ones, never committed. */
-export const sharedCacheDir = (folderDir: string): string =>
-  join(folderDir, 'node_modules', '.cache', 'vibase', 'automations-worker')
+export const sharedCacheDir = (folderDir: string, worker?: string): string =>
+  join(
+    folderDir,
+    'node_modules',
+    '.cache',
+    'vibase',
+    worker === undefined ? 'automations-worker' : `automations-worker-${worker}`,
+  )
