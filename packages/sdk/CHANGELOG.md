@@ -1,5 +1,12 @@
 # @vibase/sdk
 
+## 0.9.0
+
+### Minor Changes
+
+- e975aed: An instance can hold one reserved deploy agent. Migration `0011_agent_reserved` adds the nullable `agents.reserved` (`'deploy'` marks the deploy agent, unique among agents); it is on the agent record (read-only: `agents.create` refuses it, `agents.update` has no such field), in `agent.created` and `agent.updated`, and `agents.update` of the reserved agent is `409 agent_reserved` for every caller. Its API-key principal holds exactly `agents:read`, `agents:write`, `webhooks:read` and `webhooks:write` from a constant in code, whatever its stored scopes say (no other agent can hold or be granted `agents:*`), and reaches only automation agents (those with an `automation_name`), their keys and their subscriptions: elsewhere it gets not found on reads and the unknown-agent refusal on writes, and `agents.create` without `automation_name` is `403 out_of_reach`. Nothing creates the agent yet.
+- aef5c65: A webhook subscription can be addressed `automation:<name>`: the sender delivers it through the instance Worker's `AUTOMATIONS` service binding (a signed `POST https://automations.vibase.invalid/<name>` with the HTTP path's headers, 10 s timeout and outcome rules) instead of a public URL. The address is accepted on `webhooks.create`, and on `webhooks.update` when it sets `url`, only for the agent whose `automation_name` equals `<name>` (otherwise `400 invalid_url`), and is checked again at send time. Two new `last_error` codes: `no_binding` (the Worker has no `AUTOMATIONS` binding) and `automation_mismatch` (the agent no longer carries that name). Nothing binds the Worker yet, so existing subscriptions are unchanged.
+
 ## 0.8.0
 
 ### Minor Changes

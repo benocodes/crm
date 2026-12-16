@@ -1,5 +1,18 @@
 # @vibase/automation
 
+## 0.9.0
+
+### Minor Changes
+
+- 37b3b1a: Breaking: `@vibase/automation` is the runtime of the shared automations Worker (one Worker for every automation of a folder). It gains `createRouter` and `register`: the router starts the Workflow of `POST /<name>`, and `automation.client(env)` reads the agent key from the secret `VIBASE_API_KEY_<NAME>` named after the automation's file, and throws a `NonRetryableError` naming the secret when it is absent or the declaration is not registered. A declaration no longer has `fetch`, and `AutomationEnv` and `ClientEnv` hold `VIBASE_URL` only: `WEBHOOK_SECRET`, `VIBASE_API_KEY` and the single `AUTOMATION` binding are gone, with no fallback.
+
+### Patch Changes
+
+- 0d54552: The shared automations Worker's router writes one line per request that starts with `[automation:<name>]` (an unknown name is tagged `[automations]`; failures go to `console.error`; no line carries the body), and the errors the client raises (an unregistered declaration, a missing key secret, a mapped 4xx answer) start with the same tag.
+- Updated dependencies [e975aed]
+- Updated dependencies [aef5c65]
+  - @vibase/sdk@0.9.0
+
 ## 0.8.0
 
 ### Minor Changes

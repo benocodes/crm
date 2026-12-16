@@ -1,5 +1,0 @@
----
-'@vibase/server-d1': minor
----
-
-`setup` and `button-install` (and so `vibase-server deploy` from a Deploy-button clone where nothing is live) create the empty automations Worker `vb-automations-<env>` before the instance Worker that is bound to it, when Cloudflare says it is absent; an existing one is never uploaded over and its secrets are never touched. `automations remove <name>` and `--prune` now take the automation off the shared Worker: the Worker is uploaded without it, its key secret `VIBASE_API_KEY_<NAME>` and its Workflow are deleted, then the agent is disabled; the other automations keep running, and a rerun after a failure finishes. An orphan without `--prune` is listed as no longer running. `change-host` creates the empty automations Worker first when it is absent (Cloudflare refuses an instance Worker bound to a missing one), and otherwise says the Worker still calls the old host until the next `redeploy` or `upgrade`. The standalone webhook-receiver end-to-end script is removed.

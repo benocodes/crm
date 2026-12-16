@@ -1,5 +1,0 @@
----
-'@vibase/server-d1': minor
----
-
-`vibase-server deploy` is the one command that makes an instance match its folder. In a button clone with nothing live it installs the instance (the steps of `button-install`); in an installed instance it runs `upgrade`'s steps (a moved pin migrates and deploys, a newer live version or the same version of another build is still refused) and, on a current build, still applies a changed `vibase.schema.json` and deploys when a Worker setting this folder sets differs from the live one. It reconciles `automations/` with the run's own deploy key, and puts the instance keys the Worker lacks on the Worker when there is no secrets file. A button clone is never written to: its record is built in memory from `wrangler.jsonc` and the account. In a Workers Build (`WORKERS_CI`) it reads the credentials from the environment, never asks a question, and on a branch other than `VIBASE_PRODUCTION_BRANCH` (else the repository's default branch) prints the plan, deploys nothing and exits 2. A folder whose `vibase.json` is not the full record is refused, naming `setup`. `upgrade`, `redeploy` and `button-install` behave as before.
