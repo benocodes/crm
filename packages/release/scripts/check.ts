@@ -410,6 +410,9 @@ export async function checkRelease(
         '--no-fund',
         '--package',
         serverTarball,
+        // [[AGT1045]] D8: beside the server, as in the installs above; this build's @vibase/cli is not on the registry.
+        '--package',
+        clientTarball,
         '--',
         'vibase-server',
         '--version',
@@ -430,7 +433,7 @@ export async function checkRelease(
     cpSync(templateDir, templateInstall, { recursive: true })
     sh(
       'npm',
-      ['install', '--prefer-offline', '--no-audit', '--no-fund', '--no-progress', serverTarball],
+      ['install', '--prefer-offline', '--no-audit', '--no-fund', '--no-progress', serverTarball, clientTarball],
       templateInstall,
     )
     const templateMain = join(templateInstall, 'node_modules', '@vibase', 'server-d1', 'worker', 'worker.js')
