@@ -5,6 +5,7 @@
 // wrangler, and runs the installed Worker and assets in workerd (Miniflare 4, the repo's test harness). Nothing is published; no Cloudflare call or credential is involved.
 import { spawnSync } from 'node:child_process'
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -238,10 +239,19 @@ export async function checkRelease(
       'none',
       '--yes',
     ]
+    // [[AGT1045]] D8: the server depends on `@vibase/cli` at its own exact version, and this build is not on the registry. `init` installs with a bare `npm install`, so an `npm` first on its PATH adds the built cli tarball to that one command (as `beside` does above); everything else passes through to the real npm.
+    const shimDir = empty(root, 'npm-shim')
+    const realNpm = sh('which', ['npm'], root).trim()
+    const shim = join(shimDir, 'npm')
+    writeFileSync(
+      shim,
+      `#!/bin/sh\nif [ "$1" = install ] && [ $# -eq 1 ]; then exec '${realNpm}' install '${clientTarball}'; fi\nexec '${realNpm}' "$@"\n`,
+    )
+    chmodSync(shim, 0o755)
     const initRun = () =>
       spawnSync(serverBin, initArgs, {
         cwd: initFolder,
-        env: { ...cleanEnv(), XDG_CONFIG_HOME: initConfig },
+        env: { ...cleanEnv(), PATH: `${shimDir}:${cleanEnv().PATH ?? process.env.PATH}`, XDG_CONFIG_HOME: initConfig },
         encoding: 'utf8',
       })
     const secretsFile = join(initConfig, 'vibase', 'instances', 'check.env')
@@ -400,6 +410,9 @@ export async function checkRelease(
         '--no-fund',
         '--package',
         serverTarball,
+        // [[AGT1045]] D8: beside the server, as in the installs above; this build's @vibase/cli is not on the registry.
+        '--package',
+        clientTarball,
         '--',
         'vibase-server',
         '--version',
@@ -420,7 +433,7 @@ export async function checkRelease(
     cpSync(templateDir, templateInstall, { recursive: true })
     sh(
       'npm',
-      ['install', '--prefer-offline', '--no-audit', '--no-fund', '--no-progress', serverTarball],
+      ['install', '--prefer-offline', '--no-audit', '--no-fund', '--no-progress', serverTarball, clientTarball],
       templateInstall,
     )
     const templateMain = join(templateInstall, 'node_modules', '@vibase', 'server-d1', 'worker', 'worker.js')
