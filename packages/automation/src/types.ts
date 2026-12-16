@@ -12,24 +12,22 @@ import type {
 } from '@vibase/sdk'
 import type { WorkflowEvent } from 'cloudflare:workers'
 
-/** The slice of a Cloudflare Workflow binding the receiver uses (`Workflow<unknown>` satisfies it). */
+/** The slice of a Cloudflare Workflow binding the router uses (`Workflow<unknown>` satisfies it). */
 export interface WorkflowBinding {
   create(options: { id: string; params: unknown }): Promise<unknown>
   get(id: string): Promise<unknown>
 }
 
-/** The bindings of an automation's Worker: the three the deploy sets (DX992 D11) and the Workflow binding it declares. */
+/**
+ * What an automation's Worker holds that the types know (DX1051 D4): the instance's origin. Each automation's key is the secret `VIBASE_API_KEY_<NAME>`,
+ * read by `client(env)` by the name the entry registered, so it is no field here; the Workflow bindings belong to the router.
+ */
 export interface AutomationEnv {
   VIBASE_URL: string
-  /** The automation's agent key. It is only ever sent as a bearer token by `automation.client(env)`. */
-  VIBASE_API_KEY: string
-  /** The `whsec_...` secret of the automation's webhook subscription. */
-  WEBHOOK_SECRET: string
-  AUTOMATION: WorkflowBinding
 }
 
 /** What `client(env)` reads. */
-export type ClientEnv = Pick<AutomationEnv, 'VIBASE_URL' | 'VIBASE_API_KEY'>
+export type ClientEnv = Pick<AutomationEnv, 'VIBASE_URL'>
 
 /** The events of the types `on` names: a union told apart by `type`. */
 export type EventsOn<M, On extends readonly string[]> = M[Extract<On[number], keyof M>]
@@ -157,7 +155,7 @@ export type ScopedClient<Ops extends OperationMap, G extends string> = {
 
 declare const eventsBrand: unique symbol
 
-/** What `defineAutomation` returns: the declaration, and the Worker's request handler too. */
+/** What `defineAutomation` returns: the declaration. The Worker's request handler is the router (DX1051 D5). */
 export interface AutomationDeclaration<
   M,
   Ops extends OperationMap,
@@ -172,7 +170,6 @@ export interface AutomationDeclaration<
   readonly where?: Readonly<Record<string, readonly string[]>>
   /** DX1035 D9a: the subscription's `becomes`, in the wire form; absent when the file declares none. */
   readonly becomes?: Readonly<Record<string, readonly string[]>>
-  fetch(request: Request, env: AutomationEnv): Promise<Response>
   client(env: ClientEnv): ScopedClient<Ops, Granted<Scopes[number]>>
   /** Type only, never present at run time: carries the events of `on` to `AutomationEvent`. */
   readonly [eventsBrand]?: EventsOn<M, On>

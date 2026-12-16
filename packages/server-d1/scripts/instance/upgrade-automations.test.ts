@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { makeCombined, type Combined } from './automations/combined-kit.js'
-import { type Call, lead, workerOf, CATALOG } from './automations/test-kit.js'
+import { type Call, lead, SHARED, secretOf, CATALOG } from './automations/test-kit.js'
 import { COMMIT_LINE } from './settings.js'
 import { cleanup, validSettings } from './test-kit.js'
 import { INSTANCE_HELP } from './main.js'
@@ -14,7 +14,7 @@ import { runRedeploy, runUpgrade } from './upgrade.js'
 afterEach(cleanup)
 beforeAll(async () => void (await makeCombined([])), 60_000)
 
-const W = workerOf('lead-followup')
+const W = SHARED
 const modes = ['upgrade', 'redeploy'] as const
 const run = (c: Combined, mode: (typeof modes)[number], ...argv: string[]) => c[mode](...argv)
 const vibaseCalls = (c: Combined) => c.calls.filter((x) => x.tool === 'vibase')
@@ -63,9 +63,12 @@ describe('group 4: one plan, one question, automations last', () => {
       const lastHealth = c.trace.lastIndexOf('health')
       expect(lastHealth).toBeGreaterThan(at('keys-put'))
       expect(at('smoke')).toBeGreaterThan(lastHealth)
-      const first = c.trace.findIndex((t) => t.startsWith('auto '))
+      // [[DX1052]] D7: the one Worker is uploaded after the migrations and before the instance Worker; the Vibase half (agent, key, its secret, subscription) follows smoke.
+      expect(at(`auto deploy ${W}`)).toBeGreaterThan(at('migrate'))
+      expect(at(`auto deploy ${W}`)).toBeLessThan(at('server-deploy'))
+      const first = c.trace.findIndex((t) => t.startsWith('auto ') && t !== `auto deploy ${W}`)
       expect(first).toBeGreaterThan(at('smoke'))
-      expect(autoTrace(c).at(-1)).toBe(`auto secret put WEBHOOK_SECRET ${W}`)
+      expect(autoTrace(c).at(-1)).toBe('auto webhooks create')
       // The closing line follows the automations.
       expect(indexOfLine(c, `${mode === 'upgrade' ? 'upgraded' : 'redeployed'} demo`)).toBeGreaterThan(
         indexOfLine(c, 'deployed lead-followup'),
@@ -128,6 +131,8 @@ describe('group 6: upgrade on a current instance', () => {
     })
     expect(await c.upgrade()).toBe(0)
     c.declarations = [lead()]
+    // The folder's build changed with the file's removal; the one Worker is taken as already running it, so only the orphan is left to say.
+    c.fake.workers.get(W)!.vars.VIBASE_AUTOMATION_DIGEST = c.digest()
     c.reset()
     c.trace.length = 0
     expect(await c.upgrade()).toBe(0)
@@ -201,7 +206,7 @@ describe('group 7: --prune and failure in the combined run', () => {
     const { c } = await withOrphan(mode)
     expect(await run(c, mode, '--yes')).toBe(0)
     expect(c.world.out.join('\n')).toContain('orphans:')
-    expect(c.world.out.join('\n')).toContain('add --prune to remove it')
+    expect(c.world.out.join('\n')).toContain('it no longer runs')
     const old = [...c.fake.agents.values()].find((a) => a.name === 'old')!
     expect(old.automation_name).toBe('old')
     expect(old.disabled_at).toBeNull()
@@ -211,9 +216,9 @@ describe('group 7: --prune and failure in the combined run', () => {
     'a failing automation step in %s is exit 3 naming automations: <name>: <step>, and upgrade then resumes the automations alone',
     async (mode) => {
       const c = await makeCombined([lead(), lead({ name: 'nurture' })])
-      c.inject.fail = failWhen((x) => x.args[0] === 'deploy' && x.args.includes(workerOf('nurture')))
+      c.inject.fail = failWhen((x) => x.args[0] === 'secret' && x.args[2] === secretOf('nurture'))
       expect(await run(c, mode, '--yes')).toBe(3)
-      expect(c.err()).toContain('automations: nurture: deploy the Worker failed')
+      expect(c.err()).toContain(`automations: nurture: put ${secretOf('nurture')} failed`)
       expect(c.err()).toContain('upstream said no')
       expect(c.err()).toContain('vibase-server upgrade')
       expect(c.trace.filter((t) => t === 'server-deploy')).toHaveLength(1)
@@ -230,10 +235,55 @@ describe('group 7: --prune and failure in the combined run', () => {
 
   it('a failed run of --prune names --prune in the command to run again', async () => {
     const c = await makeCombined([lead()], { current: true })
-    c.inject.fail = failWhen((x) => x.args[0] === 'deploy')
+    c.inject.fail = failWhen((x) => x.args[0] === 'secret' && x.args[1] === 'put')
     expect(await c.upgrade('--prune', '--yes')).toBe(3)
     expect(c.err()).toContain('vibase-server upgrade --prune')
   })
+})
+
+// [[DX1052]] D7 (group 7 of the charter): the order of the one Worker's upload against the instance Worker, and a failed upload.
+describe('the automations Worker is uploaded before the instance Worker', () => {
+  it.each(modes)(
+    '%s with an empty folder uploads the empty Worker first, and a second run uploads nothing',
+    async (mode) => {
+      const c = await makeCombined([])
+      expect(await run(c, mode, '--yes')).toBe(0)
+      const at = (t: string) => c.trace.indexOf(t)
+      expect(at(`auto deploy ${W}`)).toBeGreaterThanOrEqual(0)
+      expect(at(`auto deploy ${W}`)).toBeLessThan(at('server-deploy'))
+      expect(c.fake.workflows.size).toBe(0)
+      c.reset()
+      c.trace.length = 0
+      expect(await run(c, mode, '--yes')).toBe(0)
+      expect(autoTrace(c)).toEqual([])
+    },
+  )
+
+  it.each(modes)(
+    '%s: a failed upload stops the run before the instance Worker is deployed, and the run key is revoked',
+    async (mode) => {
+      const c = await makeCombined([lead()])
+      c.inject.fail = failWhen((x) => x.args[0] === 'deploy')
+      expect(await run(c, mode, '--yes')).toBe(3)
+      expect(c.err()).toContain('automations: vb-automations-demo: deploy the Worker failed')
+      expect(c.trace).not.toContain('server-deploy')
+      expect(c.trace).not.toContain('smoke')
+      expect(c.fake.minted.length).toBeGreaterThan(0)
+      expect(c.fake.minted.every((m) => m.revoked)).toBe(true)
+    },
+  )
+
+  it.each(modes)(
+    '%s onto a server without the column (AGT1045 D9) still uploads the Worker before the instance Worker',
+    async (mode) => {
+      const c = await makeCombined([lead()], { fake: { noAutomationColumn: true, noReservedColumn: true } })
+      expect(await run(c, mode, '--yes')).toBe(0)
+      const at = (t: string) => c.trace.indexOf(t)
+      expect(at(`auto deploy ${W}`)).toBeGreaterThanOrEqual(0)
+      expect(at(`auto deploy ${W}`)).toBeLessThan(at('server-deploy'))
+      expect(at('auto agents create')).toBeGreaterThan(at('server-deploy'))
+    },
+  )
 })
 
 describe('group 8: the first run onto a server without the column (D11)', () => {
@@ -378,7 +428,7 @@ describe('bookkeeping before the automations (1016.18)', () => {
     async (mode) => {
       const { jobs_workflow: _drop, ...bare } = validSettings()
       const c = await makeCombined([lead()], { world: { settings: bare } })
-      c.inject.fail = failWhen((x) => x.args[0] === 'deploy' && x.args.includes(workerOf('lead-followup')))
+      c.inject.fail = failWhen((x) => x.args[0] === 'secret' && x.args[2] === secretOf('lead-followup'))
       expect(await run(c, mode, '--yes')).toBe(3)
       expect(JSON.parse(readFileSync(c.world.settingsPath, 'utf8')).jobs_workflow).toBeDefined()
       expect(c.world.out).toContain(COMMIT_LINE)

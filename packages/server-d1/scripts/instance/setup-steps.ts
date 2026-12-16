@@ -52,6 +52,7 @@ import { preflight } from '../setup/steps.js'
 import type { Credentials, SetupOptions, StepName, StepResult } from '../setup/types.js'
 import type { ReleaseManifest } from '../../../release/src/manifest.js'
 import { syncCommitted } from './committed-config.js'
+import { ensureSharedWorker } from './automations/install-worker.js'
 import { withGeneratedConfig, withGeneratedConfigAsync } from './config.js'
 import { checkedRead, findInstalled, remoteRowsOf, type Installed } from './install-guard.js'
 import { childEnv, sameCommit } from './gate.js'
@@ -845,10 +846,37 @@ export function deployWanted(ctx: SetupCtx, live: WorkerSettings): boolean {
   return !(j.sameBuild && j.differing.length === 0)
 }
 
+/** [[DX1054]] D7 (1052.8): the instance Worker is bound to the automations Worker, so a missing one is created (empty) before the instance deploy, and an existing one is never touched. */
+async function ensureAutomations(ctx: SetupCtx) {
+  const settings = effective(ctx)
+  const found = await ensureSharedWorker({
+    deps: ctx.deps,
+    creds: ctx.creds,
+    env: settings.env,
+    origin: `https://${settings.api_host}`,
+    dryRun: ctx.opts.dryRun,
+    run: (args, cwd) => {
+      ctx.wrote = true
+      return ctx.deps.runWrangler(args, { cwd, env: childEnv(ctx.deps, ctx.secrets) })
+    },
+    tail: (r) => tail(ctx, r),
+  })
+  return found
+}
+
 const deploy: Step = async (ctx) => {
   const b = blocked(ctx, 'deploy')
   if (b) return b
   const { version, commit } = ctx.manifest
+  const automations = await ensureAutomations(ctx)
+  if (automations.kind === 'failed') return result('deploy', 'fail', automations.detail)
+  const said =
+    automations.kind === 'created'
+      ? `created the empty automations Worker ${automations.worker}; `
+      : automations.kind === 'would-create'
+        ? `would create the empty automations Worker ${automations.worker}; `
+        : ''
+  if (automations.kind === 'would-create') ctx.pending = true
   let live: WorkerSettings | null = null
   let unreadable: string | undefined
   try {
@@ -858,7 +886,11 @@ const deploy: Step = async (ctx) => {
   }
   const { sameBuild, differing } = deployJudgement(ctx, live)
   if (sameBuild && differing.length === 0)
-    return result('deploy', 'ok', `the Worker already shows ${version} @ ${commit} with the recorded variables`)
+    return result(
+      'deploy',
+      automations.kind === 'present' ? 'ok' : 'update',
+      `${said}the Worker already shows ${version} @ ${commit} with the recorded variables`,
+    )
   const seen =
     unreadable ??
     (live === null
@@ -866,12 +898,12 @@ const deploy: Step = async (ctx) => {
       : `${live.plain.VERSION ? live.plain.VERSION.slice(0, 12) : 'no version'}${sameBuild && differing.length ? `, variables differ: ${differing.join(', ')}` : ''}`)
   if (ctx.opts.dryRun) {
     ctx.pending = true
-    return result('deploy', 'update', `would deploy ${version} @ ${commit} (Worker: ${seen})`)
+    return result('deploy', 'update', `${said}would deploy ${version} @ ${commit} (Worker: ${seen})`)
   }
   const r = wr(ctx, (cfg) => deployArgs(version, commit, cfg))
   if (r.status !== 0)
-    return result('deploy', 'fail', `wrangler deploy failed (exit ${r.status ?? 'none'}): ${tail(ctx, r)}`)
-  return result('deploy', 'update', `deployed ${version} @ ${commit} (was ${seen})`)
+    return result('deploy', 'fail', `${said}wrangler deploy failed (exit ${r.status ?? 'none'}): ${tail(ctx, r)}`)
+  return result('deploy', 'update', `${said}deployed ${version} @ ${commit} (was ${seen})`)
 }
 
 const CLERK_SECRET_NAMES = ['CLERK_SECRET_KEY', 'CLERK_JWT_KEY'] as const

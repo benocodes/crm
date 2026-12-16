@@ -196,7 +196,8 @@ scripts.
   remote commands against it (`db:status:remote`, `setup:remote`, `owner-reset`, `vibase-server status`), including the
   release commands `vibase-server upgrade` and `setup` with the same guards;
 - create its resources under the `vb-` naming (databases `vb-crm-smoked1` and `vb-control-smoked1`, the Worker
-  `vb-smoked1`, and its queues, workflows and buckets named `vb-<kind>-smoked1`), apply the control-plane
+  `vb-smoked1`, the shared automations Worker `vb-automations-smoked1` (create, deploy, delete; `vb-smoked1` is bound
+  to it), and its queues, workflows and buckets named `vb-<kind>-smoked1`), apply the control-plane
   migrations to them, and move `smoked1` onto them (the rename and the Better Auth cutover, [[OPS250]]);
 - drop and recreate its own `vb-` databases to reinstall it from scratch;
 - set Worker secrets on whichever Worker serves it (`wrangler secret put --env smoked1`, or the guarded setup

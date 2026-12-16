@@ -2,11 +2,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup } from '../test-kit.js'
 import { runAutomations } from './command.js'
-import { type AutomationWorld, lead, makeAutomations, workerOf } from './test-kit.js'
+import { type AutomationWorld, lead, makeAutomations, SHARED, secretOf } from './test-kit.js'
 
 afterEach(cleanup)
 
-const W = workerOf('lead-followup')
+const W = SHARED
 const run = (w: AutomationWorld, ...argv: string[]) => runAutomations(['deploy', ...argv], w.deps)
 
 /** The folder deployed once and then read again: the lines of a dry run. */
@@ -28,27 +28,39 @@ describe('the no change line', () => {
     const lines = await dryLines(w)
     expect(lines).toContain('lead-followup: no change')
     expect(lines.filter((l) => l.startsWith('  agent:'))).toEqual([])
+    // [[DX1052]] D8: the Worker is one line of its own, and no automation's block carries one.
+    expect(lines).toContain(`automations Worker ${W}: no change`)
     expect(lines.filter((l) => l.startsWith('  worker:'))).toEqual([])
   })
 
+  it('a new build changes the Worker line only: `upload`, and every automation stays `no change`', async () => {
+    const w = await deployed(makeAutomations([lead(), lead({ name: 'nurture' })]))
+    w.digests.nurture = 'digest-two'
+    const lines = await dryLines(w)
+    expect(lines).toContain(`automations Worker ${W}: upload`)
+    expect(lines).toContain('lead-followup: no change')
+    expect(lines).toContain('nurture: no change')
+  })
+
   const parts: [string, (w: AutomationWorld) => void | Promise<void>][] = [
-    ['the build digest', (w) => void (w.digests['lead-followup'] = 'digest-two')],
     ['the agent scopes', (w) => void (w.declarations = [lead({ scopes: [...lead().scopes, 'tasks:read'] })])],
-    ['the key (the Worker lost its secret)', (w) => void w.fake.workers.get(W)!.secrets.delete('VIBASE_API_KEY')],
+    [
+      'the key (the Worker lost its secret)',
+      (w) => void w.fake.workers.get(W)!.secrets.delete(secretOf('lead-followup')),
+    ],
     [
       'the subscription event types',
       (w) => void (w.declarations = [lead({ on: ['interaction.created', 'interaction.updated'] })]),
     ],
     [
-      'the subscription URL',
+      'the subscription address',
       (w) => {
         const hook = [...w.fake.webhooks.values()][0]!
         hook.url = 'https://elsewhere.invalid/'
       },
     ],
-    ['the webhook secret (the Worker lost it)', (w) => void w.fake.workers.get(W)!.secrets.delete('WEBHOOK_SECRET')],
     [
-      'the Worker itself (it is gone)',
+      'the Worker itself (it is gone: the key secret goes with it)',
       (w) => {
         w.fake.workers.delete(W)
       },
@@ -61,8 +73,9 @@ describe('the no change line', () => {
     expect(lines).not.toContain('lead-followup: no change')
     expect(lines).toContain('lead-followup')
     expect(lines.some((l) => l.startsWith('  agent:'))).toBe(true)
-    expect(lines.some((l) => l.startsWith('  worker:'))).toBe(true)
+    expect(lines.some((l) => l.startsWith('  secret:'))).toBe(true)
     expect(lines.some((l) => l.startsWith('  subscription:'))).toBe(true)
+    expect(lines.filter((l) => l.startsWith('  worker:'))).toEqual([])
   })
 
   it('with two automations, the one with nothing to do is one line and the other is a block', async () => {
@@ -90,7 +103,7 @@ describe('the no change line', () => {
     const w = makeAutomations([lead()], { terminal: true, answers: ['y'] })
     await deployed(w)
     w.world.asked.length = 0
-    w.digests['lead-followup'] = 'digest-two'
+    w.digests['lead-followup'] = 'two'
     expect(await run(w)).toBe(0)
     expect(w.world.asked).toHaveLength(1)
     expect(w.writes()).toEqual([`deploy ${W}`])

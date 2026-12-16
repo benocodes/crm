@@ -81,10 +81,10 @@ export function withRealPorts(
   o: { helper?: boolean } = {},
 ): void {
   populate(w.world.folder, files, o.helper !== false)
-  const { declarations: _d, buildWorker: _b, runVibase: _v, ...instance } = w.deps
+  const { declarations: _d, buildShared: _b, runVibase: _v, ...instance } = w.deps
   const ports = automationDeps({ ...instance, runWrangler: realWrangler(), packageDir: SERVER_PACKAGE })
   w.deps.declarations = ports.declarations
-  w.deps.buildWorker = ports.buildWorker
+  w.deps.buildShared = ports.buildShared
 }
 
 /** Every file under `dir` outside `node_modules/.cache/vibase`, relative: the folder's file list. */

@@ -153,8 +153,8 @@ export function checkScopes(s: Session): void {
 }
 
 /**
- * The Cloudflare account the credentials name is the instance's: it holds the instance's own Worker (a read, before any write). Credentials of another
- * account would put the automation's Worker and Workflow somewhere the instance's webhooks and owner do not reach ([[DX995]] 995.17).
+ * The Cloudflare account the credentials name is the instance's: it holds the instance's own Worker (a read, before any write; ). Credentials of another
+ * account would put the automations' Worker and Workflows somewhere the instance's webhooks and owner do not reach ([[DX995]] 995.17).
  */
 export async function checkAccount(s: Session): Promise<void> {
   const worker = await readWorkerSettings(s.creds, s.settings.worker, s.deps.fetch)

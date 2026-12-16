@@ -1,6 +1,6 @@
 # @vibase/automation
 
-Write a Vibase automation as one file: which events start it, which scopes its agent holds, and the steps. It runs on Cloudflare Workflows in your own Cloudflare account; Vibase delivers a signed webhook and your Workflow does the work with its own agent key.
+Write a Vibase automation as one file: which events start it, which scopes its agent holds, and the steps. It runs on Cloudflare Workflows in your own Cloudflare account; Vibase delivers each event to your instance's automations Worker and your Workflow does the work with its own agent key.
 
 ## Install
 
@@ -37,7 +37,7 @@ export class WelcomeNewContact extends Automation<typeof automation> {
 }
 ```
 
-- The **default export** is the declaration and the Worker's request handler: it checks the webhook signature, starts one Workflow run per event (the event id is the instance id, so a re-delivery cannot run twice) and answers at once.
+- The **default export** is the declaration (`kind`, `version`, `on`, `scopes`, `where`, `becomes`) and its `client(env)`. The request handler is the router `vibase-server` generates for the folder: `POST /<name>` starts one Workflow run per event (the event id is the instance id, so a re-delivery cannot run twice) and answers at once. `client(env)` reads the agent key from the secret `VIBASE_API_KEY_<NAME>`, named after the file.
 - The **class** holds the steps. `event.payload` is the Vibase event, typed from the types in `on`.
 - `automation.client(this.env)` is the typed `@vibase/sdk` client with the automation's agent key; a refusal that a retry cannot change ends the step at once.
 

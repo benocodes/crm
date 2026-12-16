@@ -1,11 +1,14 @@
 // [[DX995]] group 6: `vibase-server automations deploy|remove` are reachable through `runInstance` with the real ports (the reader, the build), their exit
 // codes come from `runAutomations`, and the help lists both so `serverHelpProblems` accepts it.
-import { afterAll, afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { serverHelpProblems } from '../../../../release/src/help-assertions.js'
 import { INSTANCE_HELP, runInstance } from '../main.js'
 import { cleanup } from '../test-kit.js'
 import { cleanupFolders, populate, realWrangler, VALID } from './real-kit.js'
 import { makeAutomations } from './test-kit.js'
+
+// The real bundler runs here; a loaded machine needs more than 5 s ([[DX1052]]).
+vi.setConfig({ testTimeout: 60_000 })
 
 afterEach(cleanup)
 afterAll(cleanupFolders)
@@ -13,7 +16,7 @@ afterAll(cleanupFolders)
 /** The world's `vibase` and deploy wrangler stay fake; the bundling goes to the package's own wrangler; the reader and the build are `runInstance`'s own. */
 function entry(w: ReturnType<typeof makeAutomations>, files: Record<string, string>, helper = true) {
   populate(w.world.folder, files, helper)
-  const { declarations: _d, buildWorker: _b, ...rest } = w.deps
+  const { declarations: _d, buildShared: _b, ...rest } = w.deps
   const real = realWrangler()
   const out: string[] = []
   const err: string[] = []
@@ -32,14 +35,14 @@ describe('the command surface', () => {
     const w = makeAutomations([])
     const e = entry(w, { 'lead-followup.ts': VALID })
     expect(await e.run(['automations', 'deploy', '--yes'])).toBe(0)
-    expect(w.writes()).toContain('deploy vb-auto-lead-followup-demo')
+    expect(w.writes()).toContain('deploy vb-automations-demo')
     expect([...w.fake.agents.values()].map((a) => a.automation_name)).toEqual(['lead-followup'])
     const deployed = w.calls.find(
       (c) => c.tool === 'wrangler' && c.args[0] === 'deploy' && !c.args.includes('--dry-run'),
     )
     expect(deployed?.args).toContain('-c')
     expect(deployed?.args[deployed.args.indexOf('-c') + 1]).toMatch(
-      /node_modules\/\.cache\/vibase\/automations\/lead-followup\/upload\.jsonc$/,
+      /node_modules\/\.cache\/vibase\/automations-worker\/upload\.jsonc$/,
     )
   })
 
@@ -80,7 +83,7 @@ describe('the command surface', () => {
 describe('the help', () => {
   it('lists both commands with their flags, and the release check accepts it', () => {
     expect(INSTANCE_HELP).toContain(
-      'vibase-server automations deploy [<name>...] [--prune] [--dry-run] [--yes] [--allow-dirty] [--secrets-file <path>]',
+      'vibase-server automations deploy [--prune] [--dry-run] [--yes] [--allow-dirty] [--secrets-file <path>]',
     )
     expect(INSTANCE_HELP).toContain(
       'vibase-server automations remove <name> [--dry-run] [--yes] [--allow-dirty] [--secrets-file <path>]',
@@ -92,16 +95,16 @@ describe('the help', () => {
 
   it('the old --adopt usage line no longer satisfies the release needle', () => {
     const old = INSTANCE_HELP.replace(
-      'automations deploy [<name>...] [--prune]',
+      'automations deploy [--prune]',
       'automations deploy [<name>...] [--adopt <agent-id>]',
     )
-    expect(serverHelpProblems(old)).toContain('automations deploy [<name>...] [--prune] [--dry-run] [--yes]')
+    expect(serverHelpProblems(old)).toContain('automations deploy [--prune] [--dry-run] [--yes]')
   })
 
   it('serverHelpProblems names a help that lacks them', () => {
     const without = INSTANCE_HELP.replace(/vibase-server automations (deploy|remove)/g, 'vibase-server gone')
     expect(serverHelpProblems(without)).toEqual([
-      'automations deploy [<name>...] [--prune] [--dry-run] [--yes]',
+      'automations deploy [--prune] [--dry-run] [--yes]',
       'automations remove <name> [--dry-run] [--yes]',
     ])
   })

@@ -1,20 +1,25 @@
-// [[DX1016]] group 2 ([[DX1015]] D7): a Worker is uploaded only when it is missing, its digest var is missing, or the digest differs; and the upload carries exactly the bytes the digest covers.
+// [[DX1016]] group 2 ([[DX1015]] D7), [[DX1052]] D1 (group 1): the one Worker is uploaded only when it is missing, its digest var is missing, or the digest differs, once per run whatever the number of automations; and the upload carries exactly the bytes the digest covers.
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterAll, afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup } from '../test-kit.js'
-import { workerDigest } from './build.js'
+import { workerDigest } from './build-shared.js'
 import { runAutomations } from './command.js'
 import { cleanupFolders, VALID, withRealPorts } from './real-kit.js'
-import { type AutomationWorld, lead, makeAutomations, workerOf } from './test-kit.js'
+import { type AutomationWorld, lead, makeAutomations, SHARED, secretOf } from './test-kit.js'
+
+// The real bundler runs here; a loaded machine needs more than 5 s ([[DX1052]]).
+vi.setConfig({ testTimeout: 60_000 })
 
 afterEach(cleanup)
 afterAll(cleanupFolders)
 
-const W = workerOf('lead-followup')
+const W = SHARED
 const DIGEST = 'VIBASE_AUTOMATION_DIGEST'
 const deploy = (w: AutomationWorld, ...more: string[]) => runAutomations(['deploy', '--yes', ...more], w.deps)
 const uploads = (w: AutomationWorld) => w.calls.filter((c) => c.tool === 'wrangler' && c.args[0] === 'deploy')
+
+const two = () => makeAutomations([lead(), lead({ name: 'nurture' })])
 
 describe('upload only on a changed build', () => {
   it('a Worker that is not there is uploaded, with its digest as a plain var, --no-bundle and the build config', async () => {
@@ -26,6 +31,31 @@ describe('upload only on a changed build', () => {
       VIBASE_URL: 'https://api.demo.invalid',
       [DIGEST]: 'digest-of-lead-followup',
     })
+  })
+
+  it('two automations: the Worker is uploaded exactly once, from the shared build, and no per-automation Worker or route exists', async () => {
+    const w = two()
+    expect(await deploy(w)).toBe(0)
+    expect(uploads(w)).toHaveLength(1)
+    expect(w.builds).toHaveLength(1)
+    expect([...w.fake.workers.keys()]).toEqual([W])
+    expect(w.calls.filter((c) => c.tool === 'wrangler' && c.args.some((a) => a.startsWith('vb-auto-')))).toEqual([])
+    expect(w.calls.some((c) => c.args.some((a) => /subdomain|workers\.dev/.test(a)))).toBe(false)
+    expect([...w.fake.workflows].sort()).toEqual(['vb-auto-lead-followup-demo', 'vb-auto-nurture-demo'])
+    // Each key is put on that one Worker, under its own name.
+    expect([...w.fake.workers.get(W)!.secrets.keys()].sort()).toEqual([secretOf('lead-followup'), secretOf('nurture')])
+  })
+
+  it('a rerun with nothing changed uploads nothing; changing one file uploads once', async () => {
+    const w = two()
+    expect(await deploy(w)).toBe(0)
+    w.reset()
+    expect(await deploy(w)).toBe(0)
+    expect(uploads(w)).toEqual([])
+    w.digests.nurture = 'v2'
+    w.reset()
+    expect(await deploy(w)).toBe(0)
+    expect(w.writes()).toEqual([`deploy ${W}`])
   })
 
   it('an equal digest: no upload, no write at all', async () => {
@@ -50,12 +80,12 @@ describe('upload only on a changed build', () => {
   it('a different digest is uploaded, and the Worker then carries the new one; the secrets are untouched', async () => {
     const w = makeAutomations([lead()])
     expect(await deploy(w)).toBe(0)
-    w.digests['lead-followup'] = 'digest-two'
+    w.digests['lead-followup'] = 'two'
     w.reset()
     expect(await deploy(w)).toBe(0)
     expect(w.writes()).toEqual([`deploy ${W}`])
-    expect(w.fake.workers.get(W)!.vars[DIGEST]).toBe('digest-two')
-    expect([...w.fake.workers.get(W)!.secrets.keys()].sort()).toEqual(['VIBASE_API_KEY', 'WEBHOOK_SECRET'])
+    expect(w.fake.workers.get(W)!.vars[DIGEST]).toBe('digest-of-two')
+    expect([...w.fake.workers.get(W)!.secrets.keys()]).toEqual([secretOf('lead-followup')])
   })
 
   it('the Worker carries the hash of the bytes the wrangler received, not of what the build says it built', async () => {

@@ -5,7 +5,7 @@ description: Have your instance call your workflow engine when something happens
 
 A webhook is how your instance tells your own workflow engine that something happened. Vibase does not run automations: it delivers a signed event to a URL you choose, and your engine (a Cloudflare Workflow, n8n, Windmill, or any HTTP endpoint) does the work with its own agent credentials.
 
-To receive events in a Cloudflare Worker, write the receiver and the Workflow as one file on `@vibase/automation`: it verifies the request, starts a Workflow run per event, answers at once, and the Workflow reads the new email and proposes a reply for approval. [Write an automation](/guides/write-an-automation/) shows the file and how to deploy it.
+To receive events in a Cloudflare Worker, write the receiver and the Workflow as one file on `@vibase/automation`: your instance's automations Worker starts a Workflow run per event, answers at once, and the Workflow reads the new email and proposes a reply for approval. [Write an automation](/guides/write-an-automation/) shows the file and how to deploy it.
 
 ## Subscribe
 
@@ -92,7 +92,7 @@ const event = wh.verify(rawBody, {
 }) // throws when the signature or the timestamp is wrong
 ```
 
-In a Worker, `@vibase/automation` does this check with Web Crypto and no extra dependency, so an automation file never writes it.
+An automation file never writes this check: its events arrive through the instance's service binding, not over the internet, so its router verifies no signature.
 
 ## Answer fast, then work
 
@@ -126,10 +126,16 @@ Vibase sends from its per-minute schedule. A failed attempt is retried after 30 
 - `http_status`: the answer was not a `2xx`; see `last_status_code`.
 - `redirect`: the answer was a `3xx`.
 - `sender_failed`: Vibase could not sign or send, or the delivery used up its attempts.
+- `no_binding`: the subscription's address is `automation:<name>` and this instance has no automations service binding (see below).
+- `automation_mismatch`: the address is `automation:<name>` but the subscribing agent no longer carries that automation name.
 - `cancelled_subscription`: the subscription was deleted before the delivery was sent.
 - `cancelled_scope`: the subscribing agent lost `events:read` or the right to see that event, or was disabled.
 
 Response bodies are never stored. At this release Vibase does not disable a subscription or delete old deliveries on its own, whatever the receiver answers.
+
+## Automation addresses
+
+A subscription's `url` can also be `automation:<name>`, the internal address of an automation. Events then reach the automation's code through the instance's `AUTOMATIONS` service binding, not over the public internet: the request is the same `POST` (same headers, body, 10-second timeout, no redirects followed; the router does not check the signature, because only your instance can reach it) and the answer is judged by the same rules, so `last_status_code`, retries and `dead` read as they do for any URL. The address is accepted only for the agent that carries that automation name (otherwise `400 invalid_url`) and is checked again at each send. The automations deploy sets these addresses; it is not something a person types.
 
 ## Catch up after downtime
 

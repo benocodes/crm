@@ -13133,7 +13133,7 @@ export interface operations {
                              * @description The agent that owns the subscription: it receives only event types it could read itself.
                              */
                             agent_id: string;
-                            /** @description Where events are POSTed: https, a public host. */
+                            /** @description Where events are POSTed: https, a public host; or automation:<name>, an automation's internal address (delivered through the instance's service binding, accepted only for the agent that carries that automation name). */
                             url: string;
                             /** @description The exact event types delivered, for example task.created. */
                             event_types: string[];
@@ -13172,7 +13172,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description The target URL: https, a public host, at most 2048 characters. */
+                    /** @description The target URL: https, a public host, at most 2048 characters; or automation:<name> for the agent that carries that automation name. */
                     url: string;
                     /** @description Exact event types, 1 to 20. Omitted: ["interaction.created"]. Each must be a type the owning agent could read through the feed. */
                     event_types?: string[];
@@ -13207,7 +13207,7 @@ export interface operations {
                          * @description The agent that owns the subscription: it receives only event types it could read itself.
                          */
                         agent_id: string;
-                        /** @description Where events are POSTed: https, a public host. */
+                        /** @description Where events are POSTed: https, a public host; or automation:<name>, an automation's internal address (delivered through the instance's service binding, accepted only for the agent that carries that automation name). */
                         url: string;
                         /** @description The exact event types delivered, for example task.created. */
                         event_types: string[];
@@ -13260,7 +13260,7 @@ export interface operations {
                          * @description The agent that owns the subscription: it receives only event types it could read itself.
                          */
                         agent_id: string;
-                        /** @description Where events are POSTed: https, a public host. */
+                        /** @description Where events are POSTed: https, a public host; or automation:<name>, an automation's internal address (delivered through the instance's service binding, accepted only for the agent that carries that automation name). */
                         url: string;
                         /** @description The exact event types delivered, for example task.created. */
                         event_types: string[];
@@ -13318,6 +13318,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The new target: https, a public host; or automation:<name> for the agent that carries that name. */
                     url?: string;
                     /** @description Replaces the list; omitted leaves it as it is. Takes effect from the current position, with no rewind. */
                     event_types?: string[];
@@ -13352,7 +13353,7 @@ export interface operations {
                          * @description The agent that owns the subscription: it receives only event types it could read itself.
                          */
                         agent_id: string;
-                        /** @description Where events are POSTed: https, a public host. */
+                        /** @description Where events are POSTed: https, a public host; or automation:<name>, an automation's internal address (delivered through the instance's service binding, accepted only for the agent that carries that automation name). */
                         url: string;
                         /** @description The exact event types delivered, for example task.created. */
                         event_types: string[];
@@ -13422,7 +13423,7 @@ export interface operations {
                             next_attempt_at: string;
                             last_attempt_at: string | null;
                             last_status_code: number | null;
-                            /** @description timeout, connection_failed, http_status, redirect, sender_failed, cancelled_subscription or cancelled_scope. A response body is never kept. */
+                            /** @description timeout, connection_failed, http_status, redirect, sender_failed, no_binding, automation_mismatch, cancelled_subscription or cancelled_scope. A response body is never kept. */
                             last_error: string | null;
                             delivered_at: string | null;
                             created_at: string;

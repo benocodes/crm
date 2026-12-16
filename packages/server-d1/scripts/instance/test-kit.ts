@@ -18,6 +18,7 @@ import { basename, dirname, join } from 'node:path'
 import { sources } from '../../../release/src/fixtures.js'
 import { stageServer } from '../../../release/src/stage.js'
 import { composeD1Worker, openWorkerD1 } from '../../src/test/kit.js'
+import type { AutomationDeps } from './automations/ports.js'
 import type { InstanceDeps, OpenD1Options, RunResult } from './types.js'
 
 export const UUID = '0f5a1c2e-3b4d-4e6f-8a9b-1c2d3e4f5a6b'
@@ -66,6 +67,9 @@ export function workerSettingsAnswer(
   })
 }
 const SETTINGS_PATH = /\/workers\/scripts\/[^/]+\/settings$/
+/** [[DX1052]] 1052.5: every run reconciles the one automations Worker; a generic world has no automation file, so its Worker is the empty build, already uploaded with this digest. */
+export const QUIET_DIGEST = 'quiet-empty-build'
+const AUTOMATIONS_SETTINGS_PATH = /\/workers\/scripts\/vb-automations-[^/]+\/settings$/
 
 const dirs: string[] = []
 export const cleanup = () => {
@@ -234,6 +238,8 @@ export interface WorldOptions {
   health?: () => Response | Promise<Response>
   /** [[OPS960]]: a Worker settings read is answered by this (default: a no-drift Worker carrying the settings file's vars). */
   settingsAnswer?: (vars: Record<string, string>) => Response
+  /** [[DX1052]]: the suite answers the automations Worker's own reads and builds (the automation suites' fake account); the kit's quiet empty one is not used. */
+  ownAutomations?: boolean
   /** [[OPS960]]: the suite's own `fetch` answers the Worker settings read too (setup's and link's simulated accounts do). */
   ownSettings?: boolean
   /** Answers every request instead (a router by URL); `health` is ignored when set. */
@@ -289,12 +295,35 @@ export function makeWorld(o: WorldOptions = {}): World {
   const openD1Calls: OpenD1Options[] = []
   const asked: { prompt: string; out: number; err: number; wrangler: number; fetch: number; openD1: number }[] = []
   const answers = [...(o.answers ?? [])]
-  const deps: InstanceDeps = {
+  const never = (what: string) => () => {
+    throw new Error(`the generic world has no ${what}: use makeAutomations`)
+  }
+  const deps: InstanceDeps & Pick<AutomationDeps, keyof Omit<AutomationDeps, keyof InstanceDeps>> = {
+    // [[DX1052]]: the automation ports of a world with no automation file: nothing to read, an empty build that the account already runs.
+    runVibase: never('vibase') as AutomationDeps['runVibase'],
+    openDeployKeys: () => ({
+      hasReserved: never('deploy keys') as never,
+      mint: never('deploy keys') as never,
+      revoke: never('deploy keys') as never,
+    }),
+    gitHead: () => null,
+    declarations: async () => ({ declarations: [], files: [] }),
+    buildShared: async () => ({ configPath: join(tmpRoot, 'quiet-upload.jsonc'), digest: QUIET_DIGEST }),
+    fileNames: () => [],
+    packageEventTypes: () => [],
     packageDir: pkg.dir,
     cwd: folder,
     fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
       fetchUrls.push(String(input))
       fetchCalls.push({ url: String(input), init })
+      if (o.ownAutomations !== true && AUTOMATIONS_SETTINGS_PATH.test(new URL(String(input)).pathname))
+        return new Response(
+          JSON.stringify({
+            success: true,
+            result: { bindings: [{ type: 'plain_text', name: 'VIBASE_AUTOMATION_DIGEST', text: QUIET_DIGEST }] },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
       // [[OPS960]] D8: the kit's Cloudflare answers a Worker settings read with a no-drift Worker unless the suite routes it (`fetch`) or says it answers itself (`ownSettings`).
       if (o.ownSettings !== true && SETTINGS_PATH.test(new URL(String(input)).pathname)) {
         const vars = existsSync(settingsPath) ? (JSON.parse(readFileSync(settingsPath, 'utf8')).vars ?? {}) : {}

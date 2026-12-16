@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { EMPTY_SCHEMA_FILE, loadSchemaFile, sha256Hex } from '../schema-file.js'
 import { instanceKeysListed, bindingOf, captureHealthBody, CONTROL_ALL, PKG_COMMIT, trackerJson } from '../test-kit.js'
 import { runRedeploy, runUpgrade } from '../upgrade.js'
-import { describeCall, isWrite, makeAutomations, type AutomationWorld } from './test-kit.js'
+import { API_ORIGIN, describeCall, isWrite, makeAutomations, SHARED, type AutomationWorld } from './test-kit.js'
 import { packageEventTypesOf } from './wire.js'
 import type { AutomationDeclaration } from './ports.js'
 
@@ -128,6 +128,12 @@ export async function makeCombined(
       return json(401, { error: { code: 'unauthorized', message: 'unauthorized' } })
     },
   })
+  // [[DX1052]] 1052.5: an instance already on this release with no automation file runs the empty automations Worker.
+  if (o.current && w.declarations.length === 0)
+    w.fake.workers.set(SHARED, {
+      secrets: new Map(),
+      vars: { VIBASE_URL: API_ORIGIN, VIBASE_AUTOMATION_DIGEST: w.digest() },
+    })
   server.applied = o.current ? [...w.world.pkg.migrations] : w.world.pkg.migrations.slice(0, -1)
   // The automation calls join the trace as they are made.
   const vibase = w.deps.runVibase

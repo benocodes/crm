@@ -98,16 +98,17 @@ export const INSTANCE_HELP = `vibase-server: manage the Vibase instance this ser
       when there are several. With no owner at all it issues an owner invitation for --email instead. Needs only this instance's Cloudflare credentials.
       Better Auth instances only. --dry-run reads only and prints no link. Exit 0: done; 2: refused before any write; 3: failed after a write began (nothing was printed; run it again).
 
-  vibase-server automations deploy [<name>...] [--prune] [--dry-run] [--yes] [--allow-dirty] [--secrets-file <path>]
-      Deploys the automations of the folder's automations/ (every *.ts file directly in it; no name: all of them; with names, only those files are read): for each, an agent that carries the file's name
-      (agents.automation_name) with exactly the scopes its declaration lists, one key, a Worker and Workflow named vb-auto-<name>-<env> on workers.dev, and a subscription to its event types. It finds all of it by that name
-      and records nothing in the folder: it prints the plan, asks \`proceed? [Y/n]\` once, and run again it changes only what differs, repairs a missing Worker, secret or key and keeps one key and one subscription. A disabled agent
-      and a paused subscription are left off (it says how to turn them on). An agent that carries a name no file has is an orphan: every plan lists it, and only --prune (the whole folder, never with names) removes it, last, as remove does.
+  vibase-server automations deploy [--prune] [--dry-run] [--yes] [--allow-dirty] [--secrets-file <path>]
+      Deploys the automations of the folder's automations/ (every *.ts file directly in it, at most 60; it takes no name: the folder is one build): one Worker vb-automations-<env> with every automation's Workflow
+      (vb-auto-<name>-<env>), uploaded once and only when the build changed, and for each automation an agent that carries the file's name (agents.automation_name) with exactly the scopes its declaration lists, one key
+      (the secret VIBASE_API_KEY_<NAME> on that Worker) and a subscription to its event types, addressed automation:<name>. It finds all of it by that name and records nothing in the folder: it prints the plan, asks \`proceed? [Y/n]\`
+      once, and run again it changes only what differs, repairs a missing Worker, secret or key and keeps one key and one subscription. A disabled agent and a paused subscription are left off (it says how to turn them on).
+      An agent that carries a name no file has is an orphan: every plan lists it and says it no longer runs, and only --prune removes it, last, as remove does (its secret and Workflow too).
       Needs @vibase/automation in the folder and the Cloudflare credentials, and no login: it mints a 30-minute key for the deploy agent (which holds agents:read, agents:write, webhooks:read and webhooks:write) and revokes it when it ends; an instance not yet upgraded to the release that has the deploy agent is refused (run upgrade). Exit 0: done, dry run or declined; 2: refused before any change; 3: failed after a change began (run it again).
 
   vibase-server automations remove <name> [--dry-run] [--yes] [--allow-dirty] [--secrets-file <path>]
-      Takes one automation down, found by its name: deletes its subscriptions, revokes its keys, deletes its Workflow and Worker, then disables its agent and clears its name (never deletes it). Each step treats what is already gone as done.
-      The file in automations/ stays: delete it, or the next deploy creates it again with a new agent. Exit codes as deploy.
+      Takes one automation down, found by its name: deletes its subscriptions and revokes its keys, uploads the automations Worker without it, deletes its secret and its Workflow, then disables its agent and clears its name (never deletes it).
+      The other automations keep running. Each step treats what is already gone as done. The file in automations/ stays: delete it, or the next deploy creates it again with a new agent. Needs the Cloudflare credentials. Exit codes as deploy.
 
   deploy, upgrade, redeploy, setup, change-host, button-install and automations deploy and remove refuse a folder with uncommitted changes in a git work tree unless --allow-dirty (commit and push is the way).
 

@@ -272,3 +272,50 @@ describe('one budget for the whole tick (D24)', () => {
     expect(fetches).toHaveLength(SUBS * 3)
   })
 })
+
+// [[API1050]] D6, D7: `env.AUTOMATIONS` is the sender's `automations` dependency and its calls spend the tick's budget like the public fetches do; an HTTP row never uses it.
+describe('the automations binding in the tick (API1050 D6, D7)', () => {
+  it('automation: rows go through env.AUTOMATIONS, each call counted against the one budget of 50: queries plus fetches stay within it and the rest is deferred', async () => {
+    await createMigrationTracker(w.d1)
+    await recordMigrations(w.d1, NAMES)
+    const bound: { url: string; init: RequestInit | undefined }[] = []
+    const AUTOMATIONS = {
+      fetch(url: string, init?: RequestInit) {
+        if (this !== AUTOMATIONS) throw new TypeError('Illegal invocation')
+        bound.push({ url, init })
+        return Promise.resolve(new Response(null, { status: 200 }))
+      },
+    }
+    const wk = worker()
+    await w.d1.prepare("update agents set automation_name = 'bot-auto'").run()
+    const meter = meterD1(w.d1)
+    const controlMeter = meterD1(w.control)
+    const metered = worker({ CONTROL_DB: controlMeter.d1, AUTOMATIONS }, meter.d1)
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    await metered.scheduled({ cron: '* * * * *' }) // warm isolate: the marker read
+    for (let i = 0; i < 10; i++) {
+      const r = await call(wk, 'POST', '/meta/v1/webhooks', {
+        url: 'automation:bot-auto',
+        event_types: ['task.created'],
+      })
+      expect(r.status, JSON.stringify(r.body)).toBe(201)
+    }
+    for (let i = 0; i < 3; i++) await task(wk, `backlog ${i}`)
+    meter.start()
+    controlMeter.start()
+    now = new Date(now.getTime() + 200_000)
+    const wallClock = vi.spyOn(Date, 'now').mockReturnValue(now.getTime())
+    await metered.scheduled({ cron: '* * * * *' })
+    wallClock.mockRestore()
+    const queries = meter.take().queries + controlMeter.take().queries
+    expect(bound.length).toBeGreaterThan(0)
+    expect(bound.every((c) => c.url.startsWith('https://automations.vibase.invalid/bot-auto'))).toBe(true)
+    expect(fetches).toEqual([])
+    expect(queries + bound.length).toBeLessThanOrEqual(50)
+    expect(
+      logs(log)
+        .filter((l) => l.includes('webhooks sent'))
+        .join('\n'),
+    ).toMatch(/deferred [1-9]/)
+  })
+})

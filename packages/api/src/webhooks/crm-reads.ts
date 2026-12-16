@@ -26,12 +26,15 @@ export interface AgentFacts {
   id: string
   disabledAt: string | null
   delegatedBy: string | null
+  /** [[API1050]] D3: the automation name the agent carries ([[DX1015]] D2), or null. The `automation:<name>` address is judged against it. */
+  automationName: string | null
   scopes: string[]
 }
 const agentOf = (r: Record<string, unknown>): AgentFacts => ({
   id: String(r.id),
   disabledAt: (r.disabled_at as string | null) ?? null,
   delegatedBy: (r.delegated_by as string | null) ?? null,
+  automationName: (r.automation_name as string | null) ?? null,
   scopes: codecs.stringArray.read(r.scopes).filter((s) => SCOPE_STRING.test(s)),
 })
 export const agentLive = (a: AgentFacts): boolean => a.disabledAt === null && a.delegatedBy === null
@@ -45,7 +48,7 @@ export function readAgent(agentId: string): PreparedOperation<AgentFacts | null>
       agent: readMaybe(
         qc.db
           .selectFrom('agents')
-          .select(['agents.id', 'agents.scopes', 'agents.disabled_at', 'agents.delegated_by'])
+          .select(['agents.id', 'agents.scopes', 'agents.disabled_at', 'agents.delegated_by', 'agents.automation_name'])
           .where('agents.id', '=', agentId),
       ),
     }),
@@ -76,7 +79,7 @@ export function readEligibleAgents(): PreparedOperation<AgentFacts[]> {
       rows: readAll(
         qc.db
           .selectFrom('agents')
-          .select(['agents.id', 'agents.scopes', 'agents.disabled_at', 'agents.delegated_by'])
+          .select(['agents.id', 'agents.scopes', 'agents.disabled_at', 'agents.delegated_by', 'agents.automation_name'])
           .where('agents.disabled_at', 'is', null)
           .where('agents.delegated_by', 'is', null)
           .orderBy('agents.id'),
@@ -98,7 +101,7 @@ export function readAgentsAndEvents(a: {
       agents: readAll(
         qc.db
           .selectFrom('agents')
-          .select(['agents.id', 'agents.scopes', 'agents.disabled_at', 'agents.delegated_by'])
+          .select(['agents.id', 'agents.scopes', 'agents.disabled_at', 'agents.delegated_by', 'agents.automation_name'])
           .where(memberOf(qc, 'agents', 'id', a.agentIds)),
       ),
       events: readAll(

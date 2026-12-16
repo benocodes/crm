@@ -6,6 +6,7 @@ import { parse } from 'jsonc-parser'
 import { RemoteRefusal, resolveTarget } from '../remote.js'
 import { isWorkersDevHost } from '../setup/host.js'
 import { jobsWorkflowName } from '../setup/names.js'
+import { BINDING as AUTOMATIONS_BINDING, sharedWorkerName } from './automations/build-shared.js'
 import { type Overrides, checkOverrides } from './overrides.js'
 import { EMPTY_SCHEMA_FILE, SCHEMA_FILE_MODULE } from './schema-file.js'
 import type { InstanceSettings } from './types.js'
@@ -77,6 +78,8 @@ export function generateConfig(
         class_name: jobs.class_name,
       },
     ],
+    // [[DX1052]] D7 (1052.6): delivery of an `automation:<name>` subscription goes through this binding ([[API1050]]); always present, the Worker it names always exists (1052.5).
+    services: [{ binding: AUTOMATIONS_BINDING, service: sharedWorkerName(settings.env) }],
     triggers: { crons: settings.crons ?? top.triggers?.crons ?? [] },
     ...(email ? { send_email: [{ name: 'EMAIL' }] } : {}),
     vars: email ? { ...settings.vars, AUTH_EMAIL_FROM: email.from } : settings.vars,

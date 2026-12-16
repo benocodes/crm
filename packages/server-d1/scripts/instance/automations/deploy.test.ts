@@ -1,12 +1,23 @@
-// [[DX992]] D8, [[DX1015]] D4: the first deploy's order, and a run that stopped part way is resumed by running it again: everything is found by the automation's name, and no file is written.
+// [[DX992]] D8, [[DX1015]] D4, [[DX1052]] D1, D4, D8: the first deploy's order (the one Worker, then each automation's agent, key, key secret and subscription), and a run that stopped part way is resumed
+// by running it again: everything is found by the automation's name, and no file is written.
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup } from '../test-kit.js'
 import { runAutomations } from './command.js'
-import { API_ORIGIN, type AutomationWorld, type Call, lead, makeAutomations, urlOf, workerOf } from './test-kit.js'
+import {
+  API_ORIGIN,
+  type AutomationWorld,
+  type Call,
+  lead,
+  makeAutomations,
+  SHARED,
+  secretOf,
+  urlOf,
+} from './test-kit.js'
 
 afterEach(cleanup)
 
-const W = workerOf('lead-followup')
+const W = SHARED
+const K = secretOf('lead-followup')
 const deploy = (w: AutomationWorld) => runAutomations(['deploy', '--yes'], w.deps)
 const only = <T>(map: Map<string, T>): T => {
   expect(map.size).toBe(1)
@@ -27,23 +38,24 @@ function expectComplete(w: AutomationWorld) {
   expect(hook.agent_id).toBe(agent.id)
   expect(live[0]!.agent_id).toBe(agent.id)
   const secrets = w.fake.workers.get(W)!.secrets
-  expect(secrets.get('VIBASE_API_KEY')).toBe(live[0]!.value)
-  expect(secrets.get('WEBHOOK_SECRET')).toBe(hook.secret)
+  expect(secrets.get(K)).toBe(live[0]!.value)
+  // [[DX1052]] D8: no webhook secret is put anywhere.
+  expect([...secrets.keys()]).toEqual([K])
+  expect(w.fake.workers.size).toBe(1)
   expect(w.automationFiles()).toEqual([])
   expect(w.fake.foreign).toEqual([])
 }
 
 describe('first deploy', () => {
-  it('makes the agent, the key, the Worker, the key secret, the subscription and its secret, in that order', async () => {
+  it('uploads the one Worker, then makes the agent, the key, the key secret and the subscription, in that order', async () => {
     const w = makeAutomations([lead()])
     expect(await deploy(w)).toBe(0)
     expect(w.writes()).toEqual([
+      `deploy ${W}`,
       'agents create',
       'api-keys create',
-      `deploy ${W}`,
-      `secret put VIBASE_API_KEY ${W}`,
+      `secret put ${K} ${W}`,
       'webhooks create',
-      `secret put WEBHOOK_SECRET ${W}`,
     ])
     const agent = only(w.fake.agents)
     const by = (a: string, b: string) => w.calls.find((c) => c.args[0] === a && c.args[1] === b)!
@@ -63,25 +75,24 @@ describe('first deploy', () => {
       VIBASE_AUTOMATION_DIGEST: 'digest-of-lead-followup',
     })
     const upload = w.calls.find((c) => c.args[0] === 'deploy')!
-    expect(w.builds).toEqual([{ folderDir: w.world.folder, name: 'lead-followup', worker: W, vibaseUrl: API_ORIGIN }])
-    expect(upload.args[upload.args.indexOf('-c') + 1]).toMatch(/lead-followup.*upload\.jsonc$/)
+    expect(w.builds).toEqual([{ folderDir: w.world.folder, env: 'demo', vibaseUrl: API_ORIGIN }])
+    expect(upload.args[upload.args.indexOf('-c') + 1]).toMatch(/upload\.jsonc$/)
     expect(upload.args).toContain('--no-bundle')
     expect(upload.env.CLOUDFLARE_API_TOKEN).toBeDefined()
     expectComplete(w)
   })
 
   it.each([
-    ['create the agent', (c: Call) => c.args[0] === 'agents' && c.args[1] === 'create'],
-    ['issue the key', (c: Call) => c.args[0] === 'api-keys' && c.args[1] === 'create'],
-    ['deploy the Worker', (c: Call) => c.args[0] === 'deploy'],
-    ['put VIBASE_API_KEY', isPut('VIBASE_API_KEY')],
-    ['create the subscription', (c: Call) => c.args[0] === 'webhooks' && c.args[1] === 'create'],
-    ['put WEBHOOK_SECRET', isPut('WEBHOOK_SECRET')],
-  ])('a failure at "%s" is exit 3 naming it, and running again converges', async (step, match) => {
+    ['vb-automations-demo', 'deploy the Worker', (c: Call) => c.args[0] === 'deploy'],
+    ['lead-followup', 'create the agent', (c: Call) => c.args[0] === 'agents' && c.args[1] === 'create'],
+    ['lead-followup', 'issue the key', (c: Call) => c.args[0] === 'api-keys' && c.args[1] === 'create'],
+    ['lead-followup', `put ${K}`, isPut(K)],
+    ['lead-followup', 'create the subscription', (c: Call) => c.args[0] === 'webhooks' && c.args[1] === 'create'],
+  ])('a failure of %s at "%s" is exit 3 naming it, and running again converges', async (who, step, match) => {
     const w = makeAutomations([lead()])
     w.inject.fail = failWhen(match)
     expect(await deploy(w)).toBe(3)
-    expect(w.err()).toContain(`lead-followup: ${step} failed`)
+    expect(w.err()).toContain(`${who}: ${step} failed`)
     expect(w.err()).toContain('upstream said no')
     expect(w.err()).toContain('run vibase-server automations deploy again: it finds what it made by name')
     w.inject.fail = undefined
@@ -89,30 +100,9 @@ describe('first deploy', () => {
     expectComplete(w)
   })
 
-  it("1039: a deploy that stopped at the Worker's workers.dev route is repaired by the rerun, which enables it though the Worker is kept", async () => {
-    const w = makeAutomations([lead()])
-    w.fake.deployFailsAtSubdomain = true
-    expect(await deploy(w)).toBe(3)
-    expect(w.fake.workers.get(W)!.subdomain).toBe(false)
-    w.reset()
-    w.fake.subdomainNotYet = 2
-    expect(await deploy(w)).toBe(0)
-    expect(w.fake.workers.get(W)!.subdomain).toBe(true)
-    expect(w.fake.subdomainPuts).toEqual([W, W, W])
-    expect(w.writes().some((x) => x === `deploy ${W}`)).toBe(false)
-    expectComplete(w)
-  })
-
-  it('1039: a run with the route on and the Worker kept makes no enabling call', async () => {
-    const w = makeAutomations([lead()])
-    expect(await deploy(w)).toBe(0)
-    expect(await deploy(w)).toBe(0)
-    expect(w.fake.subdomainPuts).toEqual([])
-  })
-
   it('a key that was issued but never reached the Worker is revoked and replaced', async () => {
     const w = makeAutomations([lead()])
-    w.inject.fail = failWhen(isPut('VIBASE_API_KEY'))
+    w.inject.fail = failWhen(isPut(K))
     expect(await deploy(w)).toBe(3)
     const lost = w.ids('lead-followup').api_key_id
     w.inject.fail = undefined
@@ -121,23 +111,10 @@ describe('first deploy', () => {
     expect(w.writes()).toEqual([
       `api-keys revoke ${lost}`,
       'api-keys create',
-      `secret put VIBASE_API_KEY ${W}`,
+      `secret put ${K} ${W}`,
       'webhooks create',
-      `secret put WEBHOOK_SECRET ${W}`,
     ])
     expect(w.fake.keys.get(lost)!.revoked_at).not.toBeNull()
-    expectComplete(w)
-  })
-
-  it('a subscription whose secret never reached the Worker has it rotated, not a second subscription', async () => {
-    const w = makeAutomations([lead()])
-    w.inject.fail = failWhen(isPut('WEBHOOK_SECRET'))
-    expect(await deploy(w)).toBe(3)
-    const hook = w.ids('lead-followup').webhook_id
-    w.inject.fail = undefined
-    w.reset()
-    expect(await deploy(w)).toBe(0)
-    expect(w.writes()).toEqual([`webhooks rotate-secret ${hook}`, `secret put WEBHOOK_SECRET ${W}`])
     expectComplete(w)
   })
 
@@ -147,20 +124,19 @@ describe('first deploy', () => {
     expect(w.err()).toContain('create the subscription failed')
     expect(w.err()).toContain('event_type_not_readable')
     expect(w.fake.webhooks.size).toBe(0)
-    expect(w.fake.workers.get(W)!.secrets.has('WEBHOOK_SECRET')).toBe(false)
     const agent = only(w.fake.agents)
     w.declarations = [lead({ scopes: ['contacts:read', 'events:read', 'interactions:read'] })]
     w.reset()
     expect(await deploy(w)).toBe(0)
-    expect(w.writes()).toEqual([`agents update ${agent.id}`, 'webhooks create', `secret put WEBHOOK_SECRET ${W}`])
+    expect(w.writes()).toEqual([`agents update ${agent.id}`, 'webhooks create'])
     expectComplete(w)
   })
 
   it('a failure in the second automation keeps the first one whole', async () => {
     const w = makeAutomations([lead(), lead({ name: 'nurture' })])
-    w.inject.fail = failWhen((c) => c.args[0] === 'deploy' && c.args.includes(workerOf('nurture')))
+    w.inject.fail = failWhen(isPut(secretOf('nurture')))
     expect(await deploy(w)).toBe(3)
-    expect(w.err()).toContain('nurture: deploy the Worker failed')
+    expect(w.err()).toContain(`nurture: put ${secretOf('nurture')} failed`)
     expect(w.ids('lead-followup').webhook_id).not.toBe('')
     expect(w.ids('nurture').webhook_id).toBe('')
   })

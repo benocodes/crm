@@ -1,23 +1,35 @@
-// What one automation's deploy will do ([[DX992]] D6, D7, D9, [[DX1015]] D4, D5, D6): the file's declaration against the live records, found by the automation's name,
-// read-only, and the lines that say it.
+// What a deploy will do ([[DX992]] D6, D7, D9, [[DX1015]] D4, D5, D6, [[DX1052]] D1, D4, D8): the one shared Worker, and each automation's declaration against the live records found by its name,
+// read-only, and the lines that say them.
 import { readWorkerSettings } from '../cf-api.js'
-import { workerRouteEnabled } from './cloudflare.js'
 import type { AutomationDeclaration, Conditions } from './ports.js'
 import type { Session } from './session.js'
 import type { Agent, LiveConditions, Webhook } from './vibase-cli.js'
 
-export const KEY_SECRET = 'VIBASE_API_KEY'
-export const HOOK_SECRET = 'WEBHOOK_SECRET'
+/** [[DX1051]] D4: an automation's key is its own secret on the shared Worker: `deal-stage` is `VIBASE_API_KEY_DEAL_STAGE`. A test holds this equal to `@vibase/automation`'s `keySecretName`, which the Worker reads. */
+export const keySecretOf = (name: string): string => `VIBASE_API_KEY_${name.toUpperCase().replaceAll('-', '_')}`
+/** [[API1050]] D1: the address of an automation's subscription: delivered through the instance's `AUTOMATIONS` binding, to the router's `/<name>`. */
+export const subscriptionUrl = (name: string): string => `automation:${name}`
 /** [[DX1015]] D7: the plain var that holds the digest of the build a Worker was uploaded from. */
 export const DIGEST_VAR = 'VIBASE_AUTOMATION_DIGEST'
 
-/** D4 of [[DX992]]: the name of an automation's Worker and Workflow. */
-export const workerName = (automation: string, env: string): string => `vb-auto-${automation}-${env}`
+/** [[DX1052]] D1: the one Worker of the folder, planned once: uploaded when it is missing, carries no digest, or carries another. */
+export interface SharedPlan {
+  worker: string
+  /** The Worker exists. */
+  exists: boolean
+  /** The build's digest, and whether the Worker is uploaded. */
+  digest: string
+  upload: boolean
+  /** The names of the secrets the Worker holds now. */
+  secrets: string[]
+}
 
 export interface Plan {
   /** The declaration, its scopes and event types without repeats; `where` and `becomes` as the file gave them, absent when it gave none. */
   declared: AutomationDeclaration
-  worker: string
+  /** The secret this automation's key is put in. */
+  secret: string
+  /** The subscription's address, `automation:<name>`. */
   url: string
   agent: {
     /** `null`: to be created. */
@@ -32,14 +44,8 @@ export interface Plan {
     /** [[DX1015]] D5: every live key of the agent that is not kept, revoked first. */
     revoke: string[]
   }
-  workerExists: boolean
-  /** [[CORE1039]]: the Worker is kept (it runs this build) but its workers.dev route is off, which a deploy that stopped at that step leaves: the run turns it on. */
-  routeOff: boolean
-  /** [[DX1015]] D7: the build's digest, and whether the Worker is uploaded: it is missing, carries no digest, or carries another. */
-  digest: string
-  upload: boolean
-  /** Which of the two secrets the Worker holds now. */
-  holds: { key: boolean; hook: boolean }
+  /** The Worker holds this automation's key secret now. */
+  holdsKey: boolean
   subscription: {
     /** `none`: it has none, and Vibase makes none for a disabled agent. */
     action: 'create' | 'keep' | 'update' | 'none'
@@ -49,8 +55,6 @@ export interface Plan {
     changes: string[]
     /** [[DX1015]] D5: the other subscriptions of the agent, deleted. */
     delete: string[]
-    /** The kept subscription gets a new secret, because the Worker's cannot be trusted to be it. */
-    rotate: boolean
   }
 }
 
@@ -97,18 +101,28 @@ export function describeConditions(declared: Pick<AutomationDeclaration, 'where'
   return parts.length > 0 ? ` (${parts.join('; ')})` : ''
 }
 
-export async function planAutomation(
+/** [[DX1052]] D1: reads the shared Worker (one read) and compares its digest with the build's. */
+export async function planShared(s: Session, o: { worker: string; digest: string }): Promise<SharedPlan> {
+  const live = await readWorkerSettings(s.creds, o.worker, s.deps.fetch)
+  return {
+    worker: o.worker,
+    exists: live !== null,
+    digest: o.digest,
+    upload: live === null || live.plain[DIGEST_VAR] !== o.digest,
+    secrets: live?.secrets ?? [],
+  }
+}
+
+export function planAutomation(
   s: Session,
   o: {
     declared: AutomationDeclaration
-    worker: string
-    url: string
-    digest: string
+    /** The secrets the shared Worker holds now. */
+    held: readonly string[]
     /** [[DX1015]] D11: the live server has no `automation_name`: no agent is looked up, every automation is a first deploy. */
     columnAbsent?: boolean
   },
-): Promise<Plan> {
-  const { worker, url } = o
+): Plan {
   const declared: AutomationDeclaration = {
     name: o.declared.name,
     on: unique(o.declared.on),
@@ -116,13 +130,11 @@ export async function planAutomation(
     ...(o.declared.where ? { where: o.declared.where } : {}),
     ...(o.declared.becomes ? { becomes: o.declared.becomes } : {}),
   }
+  const secret = keySecretOf(declared.name)
+  const url = subscriptionUrl(declared.name)
   // D4: by the name the agent carries; an agent of the same display name with no marker is not looked at.
   const agent = o.columnAbsent === true ? null : s.vibase.agentOf(declared.name)
-  const live = await readWorkerSettings(s.creds, worker, s.deps.fetch)
-  const holds = {
-    key: live?.secrets.includes(KEY_SECRET) ?? false,
-    hook: live?.secrets.includes(HOOK_SECRET) ?? false,
-  }
+  const holdsKey = o.held.includes(secret)
 
   const patch: Plan['agent']['patch'] = {}
   const changes: string[] = []
@@ -139,14 +151,14 @@ export async function planAutomation(
   }
   const disabled = agent !== null && agent.disabled_at !== null
 
-  // D5: exactly one live key, and only when the Worker holds it, is kept.
+  // D5: exactly one live key, and only when the Worker holds this automation's secret, is kept.
   const liveKeys = agent ? s.vibase.liveKeysOf(agent.id, s.deps.now()) : []
   const key: Plan['key'] =
-    liveKeys.length === 1 && holds.key
+    liveKeys.length === 1 && holdsKey
       ? { action: 'keep', revoke: [] }
       : { action: liveKeys.length === 0 ? 'issue' : 'replace', revoke: liveKeys.map((k) => k.id) }
 
-  // D5: one subscription is kept, the one at the Worker's URL, else the oldest (the lowest UUIDv7 id); the others are deleted.
+  // D5: one subscription is kept, the one at the automation's address, else the oldest (the lowest UUIDv7 id); the others are deleted.
   const hooks = agent ? s.vibase.webhooksOf(agent.id).sort((a, b) => (a.id < b.id ? -1 : 1)) : []
   const hook = hooks.find((w) => w.url === url) ?? hooks[0] ?? null
   const extra = hooks.filter((w) => w !== hook).map((w) => w.id)
@@ -158,7 +170,6 @@ export async function planAutomation(
     patch: {},
     changes: [],
     delete: extra,
-    rotate: false,
   }
   if (hook) {
     const hookPatch: Plan['subscription']['patch'] = {}
@@ -183,24 +194,22 @@ export async function planAutomation(
       patch: hookPatch,
       changes: hookChanges,
       delete: extra,
-      // The Worker may hold a deleted subscription's secret, and cannot be asked.
-      rotate: !holds.hook || extra.length > 0,
     }
   }
   return {
     declared,
-    worker,
+    secret,
     url,
     agent: { id: agent?.id ?? null, patch, changes, disabled },
     key,
-    workerExists: live !== null,
-    routeOff: live !== null && !(await workerRouteEnabled(s.creds, worker, s.deps.fetch)),
-    digest: o.digest,
-    upload: live === null || live.plain[DIGEST_VAR] !== o.digest,
-    holds,
+    holdsKey,
     subscription,
   }
 }
+
+/** The one Worker line of a plan (D8): `upload` or `no change`. */
+export const sharedLine = (p: SharedPlan): string =>
+  `automations Worker ${p.worker}: ${p.upload ? (p.exists ? 'upload' : 'upload (new)') : 'no change'}`
 
 /** D8: the lines of the plan's `orphans:` block, one per agent that carries an automation name no file has. */
 export function orphanLines(orphans: readonly Agent[], prune: boolean): string[] {
@@ -209,7 +218,7 @@ export function orphanLines(orphans: readonly Agent[], prune: boolean): string[]
     'orphans:',
     ...orphans.map(
       (a) =>
-        `  ${a.automation_name}: agent ${a.id}${a.disabled_at !== null ? ' (disabled)' : ''}, no automation file: ${prune ? 'remove (its subscriptions, keys, Workflow and Worker go; the agent is disabled, and keeps its history)' : 'left as it is (add --prune to remove it)'}`,
+        `  ${a.automation_name}: agent ${a.id}${a.disabled_at !== null ? ' (disabled)' : ''}, no automation file: ${prune ? 'remove (its subscriptions, keys, secret and Workflow go; the agent is disabled, and keeps its history)' : 'it no longer runs (its code leaves the Worker with its file); its agent, subscriptions, keys, secret and Workflow stay: add --prune to remove them'}`,
     ),
   ]
 }
@@ -226,18 +235,15 @@ function leftOff(p: Plan): string[] {
   return lines
 }
 
-/** Nothing of the plan changes anything: the Worker runs this build, the agent, the key and the subscription are as declared, and both secrets are on the Worker. */
+/** Nothing of the plan changes anything: the agent, the key and the subscription are as declared, and the key's secret is on the Worker. */
 export const isIdle = (p: Plan): boolean =>
-  !p.upload &&
-  !p.routeOff &&
   p.agent.id !== null &&
   p.agent.changes.length === 0 &&
   p.key.action === 'keep' &&
   (p.subscription.action === 'keep' || p.subscription.action === 'none') &&
-  p.subscription.delete.length === 0 &&
-  !p.subscription.rotate
+  p.subscription.delete.length === 0
 
-/** D6: an automation with nothing to do and nothing a person turned off is one line, `<name>: no change`; anything else is its whole block. */
+/** D6 ([[DX1015]]): an automation with nothing to do and nothing a person turned off is one line, `<name>: no change`; anything else is its whole block. */
 export const isNoChange = (p: Plan): boolean => isIdle(p) && leftOff(p).length === 0
 
 export function planLines(p: Plan): string[] {
@@ -247,7 +253,6 @@ export function planLines(p: Plan): string[] {
   const agentLine = agent.id === null ? `create ${p.declared.name}` : `${diff ? 'update' : 'keep'} ${agent.id}${diff}`
   const revoked = key.revoke.length > 0 ? ` (revoke ${key.revoke.join(', ')})` : ''
   const keyLine = `${key.action}${revoked}`
-  const hookPut = sub.action === 'create' || sub.rotate
   const deleted = sub.delete.length > 0 ? ` (delete ${sub.delete.join(', ')})` : ''
   const subLine = `${
     {
@@ -262,12 +267,7 @@ export function planLines(p: Plan): string[] {
     `  agent: ${agentLine}`,
     `  scopes: ${p.declared.scopes.join(', ') || 'none'} (write includes request_approval)`,
     `  key: ${keyLine}`,
-    p.upload
-      ? `  worker: deploy ${p.worker} at ${p.url}`
-      : p.routeOff
-        ? `  worker: keep ${p.worker} (it runs this build), turn its workers.dev route on`
-        : `  worker: keep ${p.worker} (it runs this build)`,
-    `  secrets: ${KEY_SECRET} ${key.action === 'keep' ? 'keep' : 'put'}, ${HOOK_SECRET} ${hookPut ? 'put' : 'keep'}`,
+    `  secret: ${p.secret} ${key.action === 'keep' ? 'keep' : 'put'}`,
     `  subscription: ${subLine}`,
     ...leftOff(p).map((l) => `  left off: ${l}`),
   ]

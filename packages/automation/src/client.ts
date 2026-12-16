@@ -1,6 +1,8 @@
 // The client of an automation (DX991 D6): the SDK client over the declaration's operation table and the agent key, whose refusals a retry cannot change end the step.
 import { createClient, isVibaseError, type OperationMap, type OperationTable } from '@vibase/sdk'
 import { NonRetryableError } from 'cloudflare:workflows'
+import { keySecretName } from './registry.js'
+import type { ClientEnv } from './types.js'
 
 /** A 4xx answer will not change on retry, except these: the request was early (408, 425), the record moved (409) or Vibase is shedding load (429). */
 const RETRYABLE_CLIENT_ERRORS = new Set([408, 409, 425, 429])
@@ -47,11 +49,28 @@ function guard(method: Callable): Callable {
   return guarded
 }
 
+/**
+ * DX1051 D4: the key is the secret named for the automation (`VIBASE_API_KEY_<NAME>`). A declaration the entry did not register, or whose secret is absent,
+ * ends the step with an error that names the secret (or the missing registration) and never a value of `env`.
+ */
+function keyOf(env: ClientEnv, name: string | undefined): string {
+  if (name === undefined)
+    throw new NonRetryableError(
+      'this automation is not registered: register(name, declaration) runs in the generated entry of the automations Worker',
+    )
+  const secret = keySecretName(name)
+  const key = (env as unknown as Record<string, unknown>)[secret]
+  if (typeof key !== 'string' || key === '')
+    throw new NonRetryableError(`the secret ${secret} is not set on this Worker: deploy the automation again`)
+  return key
+}
+
 export function makeClient<Ops extends OperationMap>(
-  env: { VIBASE_URL: string; VIBASE_API_KEY: string },
+  env: ClientEnv,
   operations: OperationTable<Ops> | undefined,
+  name?: string,
 ) {
-  const client = createClient<Ops>({ url: env.VIBASE_URL, auth: env.VIBASE_API_KEY, operations }) as Record<
+  const client = createClient<Ops>({ url: env.VIBASE_URL, auth: keyOf(env, name), operations }) as Record<
     string,
     Record<string, Callable>
   >

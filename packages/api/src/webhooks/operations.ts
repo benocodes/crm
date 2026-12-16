@@ -9,7 +9,7 @@ import type { WebhooksRuntime } from './config.js'
 import { CONDITION_KEYS, MAX_CONDITION_FIELDS, checkConditions } from './conditions.js'
 import type { WebhookConditions, WebhookDeliveryRecord, WebhookSubscriptionRecord, WebhooksPort } from './port.js'
 import { ROTATION_OVERLAP_MS, mintSecret } from './secrets.js'
-import { validateWebhookUrl } from './urls.js'
+import { automationOf, validateWebhookUrl } from './urls.js'
 
 // [[API7]] cycle 1 (D1, D2, D3, D5, D12, D13, D16, D18, D22, D23), moved onto the control plane by [[CORE337]] ([[CORE259]] D3, D5, D9 (c), D12): the seven hand-written subscription operations of `/meta/v1` are
 // control operations run against the `WebhooksPort`. Ownership is the D1 predicate, applied in every read and write by the store: an agent sees and changes only its own subscriptions (the rest are 404), an
@@ -37,7 +37,11 @@ export const webhookRecord = z.object({
   agent_id: z
     .uuid()
     .describe('The agent that owns the subscription: it receives only event types it could read itself.'),
-  url: z.string().describe('Where events are POSTed: https, a public host.'),
+  url: z
+    .string()
+    .describe(
+      "Where events are POSTed: https, a public host; or automation:<name>, an automation's internal address (delivered through the instance's service binding, accepted only for the agent that carries that automation name).",
+    ),
   event_types: z.array(z.string()).describe('The exact event types delivered, for example task.created.'),
   status: z
     .enum(['active', 'paused', 'disabled'])
@@ -51,7 +55,11 @@ export const webhookRecord = z.object({
 export type WebhookRecord = z.infer<typeof webhookRecord>
 
 const createBody = z.strictObject({
-  url: z.string().describe('The target URL: https, a public host, at most 2048 characters.'),
+  url: z
+    .string()
+    .describe(
+      'The target URL: https, a public host, at most 2048 characters; or automation:<name> for the agent that carries that automation name.',
+    ),
   event_types: z
     .array(z.string().regex(EVENT_TYPE, 'an event type is <resource>.<action> in lower case, for example task.created'))
     .min(1)
@@ -70,7 +78,10 @@ const createBody = z.strictObject({
   becomes: conditionSet.nullable().optional().describe(BECOMES_DESCRIPTION),
 })
 const updateBody = z.strictObject({
-  url: z.string().optional(),
+  url: z
+    .string()
+    .optional()
+    .describe('The new target: https, a public host; or automation:<name> for the agent that carries that name.'),
   event_types: z
     .array(z.string().regex(EVENT_TYPE, 'an event type is <resource>.<action> in lower case, for example task.created'))
     .min(1)
@@ -123,7 +134,7 @@ export const deliveryRecord = z.object({
     .string()
     .nullable()
     .describe(
-      'timeout, connection_failed, http_status, redirect, sender_failed, cancelled_subscription or cancelled_scope. A response body is never kept.',
+      'timeout, connection_failed, http_status, redirect, sender_failed, no_binding, automation_mismatch, cancelled_subscription or cancelled_scope. A response body is never kept.',
     ),
   delivered_at: z.string().nullable(),
   created_at: z.string(),
@@ -239,6 +250,19 @@ export function checkEventTypes(
 function checkUrl(runtime: WebhooksRuntime | null, raw: string): void {
   const verdict = validateWebhookUrl(raw, { allowInsecure: runtime?.allowInsecureUrls ?? false })
   if (!verdict.ok) throw new ApiError(400, 'invalid_url', verdict.reason)
+}
+
+/** [[API1050]] D2: an `automation:<name>` address is accepted only for the agent that carries that automation name (`400 invalid_url` otherwise); any other URL is none of this check's business. */
+function checkAutomationAddress(url: string, agent: AgentFacts | null): void {
+  const name = automationOf(url)
+  if (name === null || agent?.automationName === name) return
+  throw new ApiError(
+    400,
+    'invalid_url',
+    agent?.automationName
+      ? `the address automation:${name} is for the agent whose automation name is ${name}; this agent's automation name is ${agent.automationName}`
+      : `the address automation:${name} is for the agent whose automation name is ${name}; this agent has no automation name`,
+  )
 }
 
 const recordOf = (r: WebhookSubscriptionRecord): z.infer<typeof webhookRecord> => ({
@@ -386,6 +410,7 @@ async function createOperation(
       'agent_not_eligible',
       'a delegated agent (an OAuth client acting for a person) cannot own a webhook subscription',
     )
+  checkAutomationAddress(body.url, agent)
   checkEventTypes(registry, { id: agentId, scopes: agent.scopes }, types)
   const conditions = conditionsOf(undefined, body)
   checkConditions(registry, { id: agentId, scopes: agent.scopes }, types, conditions)
@@ -439,6 +464,8 @@ async function updateOperation(
   return replanned('webhooks.update', async () => {
     const before = await port.get({ id, ...ownerOf(env) })
     if (!before || !reaches(await reachOf(env), before.agentId)) throw notFound()
+    if (body.url !== undefined && automationOf(body.url) !== null)
+      checkAutomationAddress(body.url, await env.read(readAgent(before.agentId)))
     const conditions = touchesConditions ? conditionsOf(before.conditions, body) : before.conditions
     if (types !== undefined || touchesConditions) {
       // The agent as the subscription's owner holds it now; one that is gone has no grants, so nothing is readable.

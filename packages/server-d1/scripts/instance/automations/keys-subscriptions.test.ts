@@ -1,13 +1,14 @@
-// [[DX1015]] D5: the repair rule for what hangs off the agent. Exactly one live key, and only when the Worker holds VIBASE_API_KEY, is kept; one subscription
-// is kept (at the Worker's URL, else the oldest) and the others deleted, with the secret rotated when another was deleted or the Worker lacks it.
+// [[DX1015]] D5, [[DX1052]] D4, D8: the repair rule for what hangs off the agent. Exactly one live key, and only when the Worker holds the automation's own secret, is kept; one subscription
+// is kept (at `automation:<name>`, else the oldest) and the others deleted; no webhook secret is rotated or put.
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup } from '../test-kit.js'
 import { runAutomations } from './command.js'
-import { type AutomationWorld, lead, makeAutomations, urlOf, workerOf } from './test-kit.js'
+import { type AutomationWorld, lead, makeAutomations, SHARED, secretOf, urlOf } from './test-kit.js'
 
 afterEach(cleanup)
 
-const W = workerOf('lead-followup')
+const W = SHARED
+const K = secretOf('lead-followup')
 const OTHER_URL = 'https://elsewhere.invalid/'
 const LOWEST = '00000000-0000-7000-8000-000000000001'
 const HIGHER = '01900000-0000-7000-8000-0000000000f1'
@@ -46,7 +47,7 @@ describe('keys: 0, 1 with the secret, 1 without it, 2, and an expired one', () =
     {
       name: 'no live key (the Worker still holds a secret)',
       arrange: (w, i) => void (w.fake.keys.get(i.api_key_id)!.revoked_at = '2026-12-11T10:00:00.000Z'),
-      writes: () => [`secret delete VIBASE_API_KEY ${W}`, 'api-keys create', `secret put VIBASE_API_KEY ${W}`],
+      writes: () => [`secret delete ${K} ${W}`, 'api-keys create', `secret put ${K} ${W}`],
       plan: 'key: issue',
     },
     {
@@ -57,8 +58,8 @@ describe('keys: 0, 1 with the secret, 1 without it, 2, and an expired one', () =
     },
     {
       name: 'one live key and the Worker lacks the secret',
-      arrange: (w) => void w.fake.workers.get(W)!.secrets.delete('VIBASE_API_KEY'),
-      writes: (i) => [`api-keys revoke ${i.api_key_id}`, 'api-keys create', `secret put VIBASE_API_KEY ${W}`],
+      arrange: (w) => void w.fake.workers.get(W)!.secrets.delete(K),
+      writes: (i) => [`api-keys revoke ${i.api_key_id}`, 'api-keys create', `secret put ${K} ${W}`],
       plan: 'key: replace (revoke',
     },
     {
@@ -67,9 +68,9 @@ describe('keys: 0, 1 with the secret, 1 without it, 2, and an expired one', () =
       writes: (i) => [
         `api-keys revoke ${i.api_key_id}`,
         `api-keys revoke ${HIGHER}`,
-        `secret delete VIBASE_API_KEY ${W}`,
+        `secret delete ${K} ${W}`,
         'api-keys create',
-        `secret put VIBASE_API_KEY ${W}`,
+        `secret put ${K} ${W}`,
       ],
       plan: `key: replace (revoke`,
     },
@@ -79,7 +80,7 @@ describe('keys: 0, 1 with the secret, 1 without it, 2, and an expired one', () =
         w.fake.keys.get(i.api_key_id)!.expires_at = '2026-12-11T00:00:00.000Z'
         w.world.clock.t = Date.parse('2026-12-12T00:00:00.000Z')
       },
-      writes: () => [`secret delete VIBASE_API_KEY ${W}`, 'api-keys create', `secret put VIBASE_API_KEY ${W}`],
+      writes: () => [`secret delete ${K} ${W}`, 'api-keys create', `secret put ${K} ${W}`],
       plan: 'key: issue',
     },
   ]
@@ -94,7 +95,7 @@ describe('keys: 0, 1 with the secret, 1 without it, 2, and an expired one', () =
     expect(w.writes()).toEqual(writes(ids))
     const keys = live(w).filter((k) => k.expires_at == null)
     expect(keys).toHaveLength(1)
-    expect(w.fake.workers.get(W)!.secrets.get('VIBASE_API_KEY')).toBe(keys[0]!.value)
+    expect(w.fake.workers.get(W)!.secrets.get(K)).toBe(keys[0]!.value)
   })
 
   it('the plan names every key it revokes', async () => {
@@ -106,53 +107,37 @@ describe('keys: 0, 1 with the secret, 1 without it, 2, and an expired one', () =
 })
 
 describe('subscriptions: 0, 1 at the URL, 2 with one at the URL, 2 with none at it', () => {
-  it('none: one is created', async () => {
+  it('none: one is created, with no secret put or deleted', async () => {
     const { w, ids } = await deployed()
     w.fake.webhooks.get(ids.webhook_id)!.deleted = true
     expect(await deploy(w)).toBe(0)
-    expect(w.writes()).toEqual([
-      `secret delete WEBHOOK_SECRET ${W}`,
-      'webhooks create',
-      `secret put WEBHOOK_SECRET ${W}`,
-    ])
+    expect(w.writes()).toEqual(['webhooks create'])
     expect(hooks(w)).toHaveLength(1)
   })
 
-  it('one at the URL: kept, nothing written', async () => {
+  it('one at the address: kept, nothing written', async () => {
     const { w } = await deployed()
     expect(await deploy(w)).toBe(0)
     expect(w.writes()).toEqual([])
   })
 
-  it('two, one at the URL: that one is kept, the other deleted, and the secret rotated', async () => {
+  it('two, one at the address: that one is kept and the other deleted; the key secret is not touched', async () => {
     const { w, ids } = await deployed()
     addHook(w, ids.agent_id, LOWEST, OTHER_URL)
     expect(await runAutomations(['deploy', '--dry-run'], w.deps)).toBe(0)
     expect(w.out()).toContain(`subscription: keep ${ids.webhook_id} (delete ${LOWEST})`)
     w.reset()
     expect(await deploy(w)).toBe(0)
-    expect(w.writes()).toEqual([
-      `webhooks delete ${LOWEST}`,
-      `secret delete WEBHOOK_SECRET ${W}`,
-      `webhooks rotate-secret ${ids.webhook_id}`,
-      `secret put WEBHOOK_SECRET ${W}`,
-    ])
+    expect(w.writes()).toEqual([`webhooks delete ${LOWEST}`])
     expect(hooks(w).map((h) => h.id)).toEqual([ids.webhook_id])
-    expect(w.fake.workers.get(W)!.secrets.get('WEBHOOK_SECRET')).toBe(w.fake.webhooks.get(ids.webhook_id)!.secret)
   })
 
-  it('two, none at the URL: the oldest (lowest id) is kept and moved to the URL', async () => {
+  it('two, none at the address: the oldest (lowest id) is kept and moved to it', async () => {
     const { w, ids } = await deployed()
     w.fake.webhooks.get(ids.webhook_id)!.url = OTHER_URL
     addHook(w, ids.agent_id, LOWEST, OTHER_URL)
     expect(await deploy(w)).toBe(0)
-    expect(w.writes()).toEqual([
-      `webhooks delete ${ids.webhook_id}`,
-      `webhooks update ${LOWEST}`,
-      `secret delete WEBHOOK_SECRET ${W}`,
-      `webhooks rotate-secret ${LOWEST}`,
-      `secret put WEBHOOK_SECRET ${W}`,
-    ])
+    expect(w.writes()).toEqual([`webhooks delete ${ids.webhook_id}`, `webhooks update ${LOWEST}`])
     expect(hooks(w).map((h) => [h.id, h.url])).toEqual([[LOWEST, urlOf('lead-followup')]])
   })
 

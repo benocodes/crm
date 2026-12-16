@@ -1,7 +1,7 @@
 // Test support for `vibase-server setup` ([[OPS232]]): a simulated Cloudflare account behind the instance kit's fake wrangler runner and fake
 // fetch, and a real local D1 behind the bootstrap step. The runner records every call (the kit does); here it also answers the way wrangler's
 // output looks, and a write changes the state the next read sees. Nothing reaches a network, an account or the repo's wrangler.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { D1Like } from '@vibase/storage-d1'
@@ -132,6 +132,15 @@ export interface Sim {
   apiStatus?: { match: string; status: number }[]
   /** Requests to the instance's own host throw this way (a DNS failure, a refusal, a timeout) instead of answering. */
   hostDown?: 'dns' | 'refused' | 'timeout' | 'dns-cause'
+  /**
+   * [[DX1054]] The account's `vb-automations-<env>` Worker, as the settings read sees it: unset (the default) is a Worker already there with the empty build's digest, which the install front-ends leave alone;
+   * `null` is absent (code 10007); `'unreadable'` is a failed read that is not absence (HTTP 500); an object is a Worker with those secrets.
+   */
+  automations?: null | 'unreadable' | { secrets?: string[]; workflows?: string[] }
+  /** Every `wrangler deploy` of the automations Worker (the call has `--name vb-automations-*`), as its argv; the first one makes the Worker exist. */
+  automationUploads: string[][]
+  /** The upload of the automations Worker fails (exit 1) and creates nothing. */
+  failAutomationsDeploy?: boolean
   /** Every bootstrap `openD1` call, with the generated config as it was on disk at that moment. */
   opened: { opts: OpenD1Options; configText: string | null }[]
 }
@@ -157,7 +166,7 @@ export const isWrite = (args: string[]): boolean => {
     j.includes(' d1 create ') ||
     j.includes(' r2 bucket create ') ||
     j.includes(' d1 migrations apply ') ||
-    args[0] === 'deploy' ||
+    (args[0] === 'deploy' && !args.includes('--dry-run')) ||
     j.includes(' secret bulk ')
   )
 }
@@ -223,6 +232,7 @@ export function setupWorld(o: SetupWorldOptions): SetupWorld {
     owners: 0,
     ownerInvitations: [],
     controlOrg: null,
+    automationUploads: [],
     ...o.sim,
   }
   const json = (status: number, body: unknown) =>
@@ -287,6 +297,22 @@ export function setupWorld(o: SetupWorldOptions): SetupWorld {
     const m = /^accounts\/[^/]+\/(.*)$/.exec(path)
     const rest = m?.[1]
     if (rest === undefined) return undefined
+    // [[DX1054]] The automations Worker is its own Worker: its read is answered from `sim.automations`, never as the instance.
+    if (/^workers\/scripts\/vb-automations-[^/]+\/settings$/.test(rest)) {
+      const a = sim.automations
+      if (a === null)
+        return json(404, { success: false, errors: [{ code: 10007, message: 'This Worker does not exist.' }] })
+      if (a === 'unreadable') return json(500, { success: false, errors: [{ code: 10000, message: 'unavailable' }] })
+      const secrets = (a?.secrets ?? []).map((name) => ({ type: 'secret_text', name }))
+      return json(200, {
+        success: true,
+        errors: [],
+        result: {
+          ...noDriftFields(),
+          bindings: [...secrets, { type: 'plain_text', name: 'VIBASE_AUTOMATION_DIGEST', text: 'quiet-empty-build' }],
+        },
+      })
+    }
     const forced = sim.apiStatus?.find((x) => rest.includes(x.match))
     const isWorker = /^(workers\/scripts\/[^/]+\/(settings|subdomain)|workers\/domains|r2\/buckets\/)/.test(rest)
     if (!isWorker) return undefined
@@ -330,6 +356,7 @@ export function setupWorld(o: SetupWorldOptions): SetupWorld {
   const world = makeWorld({
     settings: null,
     ownSettings: true,
+    ownAutomations: true,
     ...o,
     processEnv: { ...o.processEnv },
     fetch: (url, init) => {
@@ -441,6 +468,22 @@ export function setupWorld(o: SetupWorldOptions): SetupWorld {
         if (sim.failApply) return { status: 1, stdout: '', stderr: 'apply blew up' }
         sim.applied = [...ALL_MIGRATIONS]
         return ok('applied\n')
+      }
+      // [[DX1054]] The empty build's bundling (`wrangler deploy --dry-run --outdir <dir>`): a bundle of the empty entry, nothing deployed.
+      if (a[0] === 'deploy' && a.includes('--dry-run')) {
+        const outdir = a[a.indexOf('--outdir') + 1]!
+        mkdirSync(outdir, { recursive: true })
+        writeFileSync(
+          join(outdir, 'index.js'),
+          'export default { fetch() { return new Response(null, { status: 404 }) } }\n',
+        )
+        return ok('bundled\n')
+      }
+      if (a[0] === 'deploy' && (a[a.indexOf('--name') + 1] ?? '').startsWith('vb-automations-')) {
+        sim.automationUploads.push(args)
+        if (sim.failAutomationsDeploy) return { status: 1, stdout: '', stderr: 'automations deploy blew up' }
+        sim.automations = { secrets: [] }
+        return ok('deployed\n')
       }
       if (a[0] === 'deploy') {
         if (sim.failDeploy) return { status: 1, stdout: '', stderr: `deploy blew up ${JSON.stringify(env)}` }
