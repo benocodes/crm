@@ -17,19 +17,13 @@ You need Node.js 22.12 or later, the URL of your instance (for example `https://
 ## 1. Install the client
 
 ```bash
-npm i -g @vibase/cli@<version>
+npm i -g @vibase/cli
 vibase --version
-```
-
-Versions are listed on the repository's Releases page. Until the packages are on npm, install the release's tarball by file, after checking it against the `SHA256SUMS` file of the same release:
-
-```bash
-npm i -g ./vibase-cli-<version>.tgz
 ```
 
 ## 2. Sign in
 
-Accept the invitation your instance's owner sends you (on a Clerk instance, the invitation Clerk emails you), then run:
+Accept the invitation your instance's owner sends you, then run:
 
 ```bash
 vibase login --server https://crm.mycompany.com
@@ -41,7 +35,7 @@ Open the URL the CLI prints, enter the code if prompted, and approve the device 
 vibase me get
 ```
 
-The result shows who you are and your role. If the role is missing, ask the owner to check your invitation and role (on a Clerk instance, your account's `vibase_role`), then sign in again to obtain a fresh session.
+The result shows who you are and your role. If the role is missing, ask the owner to check your invitation and role, then sign in again to obtain a fresh session.
 
 ## 3. First reads and writes
 
@@ -63,5 +57,5 @@ For a standalone automation with its own account, follow [create agents and mana
 | Symptom | What to check |
 | --- | --- |
 | Device authorization is unavailable | The instance's owner must enable device login; see [deploying Vibase](/deployment/self-hosting/). |
-| `403 organization_forbidden` | Your account has no recognized role: ask the owner to check the invitation (on Clerk, its `vibase_role`). |
+| `403 organization_forbidden` | Your account has no recognized role: ask the owner to check the invitation. |
 | `vibase: command not found` | The npm global bin directory is not on your `PATH`. |
