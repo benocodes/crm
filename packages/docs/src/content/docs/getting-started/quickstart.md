@@ -5,7 +5,7 @@ description: Install the Vibase client, sign in to an existing instance, read an
 
 Use a Vibase instance that someone has already set up: install the command line client, sign in, make your first records, and connect an agent. 
 :::note[Don't have an instance yet?]
-Deploy one to your Cloudflare account with the button, then [claim it](/deployment/claim/) and come back here. It needs no terminal; see [Install with the Deploy to Cloudflare button](/deployment/deploy-button/).
+Deploy one to your Cloudflare account with the button, then [claim it](/deployment/claim/) and come back here. It takes around 2 minutes; See [Install with the Deploy to Cloudflare button](/deployment/deploy-button/).
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/benocodes/deploy-vibase-to-cloudflare)
 
