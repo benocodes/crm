@@ -232,9 +232,9 @@ export const ALLOW: AllowList = {
         'two read-only summary lookups (the send connection mailbox and a reply thread subject) as typed sql templates; portable SQL, not yet moved to the builder',
     },
     'api/src/custom/apply.ts': {
-      count: 8,
+      count: 10,
       reason:
-        'plain-string SQL for the custom-schema apply: four live-schema reads over sqlite_master and pragma_table_info, two duplicate probes, and (CORE1042) the count read and the association delete of a drop, run on a D1 handle or through wrangler (see sqlite-only, direct-d1)',
+        "plain-string SQL for the custom-schema apply: four live-schema reads over sqlite_master and pragma_table_info, two duplicate probes, and (CORE1042) the count read and the association delete of a drop, and (CORE1062) the rebuild's hold copy and its copy-back, run on a D1 handle or through wrangler (see sqlite-only, direct-d1)",
     },
     'api/src/channels/gmail/push.ts': {
       count: 1,
@@ -332,9 +332,9 @@ export const ALLOW: AllowList = {
       reason: 'json_group_array subqueries; the read only throws on a non-D1 dialect (D1 only), which is not a branch',
     },
     'api/src/custom/apply.ts': {
-      count: 6,
+      count: 7,
       reason:
-        'applies custom schema to a live D1: sqlite_master and pragma_table_info introspection and group_concat duplicate probes, run on a D1 handle (see direct-d1)',
+        "applies custom schema to a live D1: sqlite_master and pragma_table_info introspection and group_concat duplicate probes, and (CORE1062) the rebuild's PRAGMA defer_foreign_keys, run on a D1 handle (see direct-d1)",
     },
     'api/src/erasures/classify.ts': {
       count: 3,

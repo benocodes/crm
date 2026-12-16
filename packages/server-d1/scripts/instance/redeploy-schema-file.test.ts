@@ -188,6 +188,83 @@ describe('group 1: remote apply (D30, P2)', () => {
   })
 })
 
+describe('[[CORE1062]] group 8: a rebuild in the plan, the report and the statements file (D4, D9)', () => {
+  const row = (n: number, extra = '') =>
+    `insert into projects__c (id, created_by, created_at, updated_at, name${extra ? ', note' : ''}) values ('0190b2c4-0000-7000-8000-00000000000${n}', 'u', '2026-11-24T09:00:00.000Z', '2026-11-24T09:00:00.000Z', 'n${n}'${extra ? `, ${extra}` : ''})`
+  const seeded = async (base: unknown = ext.a()) => {
+    const s = extSim()
+    await applySchemaFile(sqliteD1(s.db), parseSchemaFile(JSON.stringify(base)).objects)
+    s.db.exec(row(1))
+    s.db.exec(row(2))
+    return s
+  }
+  const optionalName = () => {
+    const a = ext.a()
+    return {
+      ...a,
+      define: {
+        ...a.define,
+        projects__c: { ...a.define.projects__c, fields: { ...a.define.projects__c.fields, name: { kind: 'text' } } },
+      },
+    }
+  }
+  it('--dry-run prints the rebuild line (table, reason, rows) and writes nothing; the counts are read', async () => {
+    const s = await seeded()
+    const { w, code } = await go('redeploy', s, ['--schema', extFile('o.json', optionalName()), '--dry-run'])
+    expect(code).toBe(0)
+    expect(writes(w)).toEqual([])
+    expect(w.out.join('\n')).toMatch(/rebuild: projects__c \(2 rows\): name required -> optional/)
+    expect(s.fileRuns).toEqual([])
+    expect(w.wrangler.some((c) => c.args.some((a) => /select count\(\*\) as n from "projects__c"/.test(a)))).toBe(true)
+  })
+  it('the run reports the rebuild; the statements file starts the rebuild with defer_foreign_keys; the reads came before the file', async () => {
+    const s = await seeded()
+    const { w, code } = await go('redeploy', s, ['--schema', extFile('o.json', optionalName()), '--yes'])
+    expect(w.err).toEqual([])
+    expect(code).toBe(0)
+    const out = w.out.join('\n')
+    expect(out).toMatch(/apply: rebuilt projects__c \(2 rows\)/)
+    expect(out.indexOf('apply: rebuilt')).toBeLessThan(out.indexOf('deploy: '))
+    const run = s.fileRuns[0]!
+    expect(run[0]).toBe('PRAGMA defer_foreign_keys = on')
+    expect(run.findIndex((x) => /__hold/.test(x))).toBeGreaterThan(0)
+    const calls = w.wrangler.map((c) =>
+      c.args.includes('--file') ? 'file' : c.args.some((a) => /count\(\*\)/.test(a)) ? 'count' : 'other',
+    )
+    expect(calls.lastIndexOf('count')).toBeLessThan(calls.indexOf('file'))
+    expect((s.db.prepare(`select count(*) as n from projects__c`).get() as { n: number }).n).toBe(2)
+    expect(s.db.prepare(`select name from sqlite_master where name like '%__hold'`).all()).toEqual([])
+  })
+  it('the fill count is in the plan; a null with no default is exit 2 naming field and rows, with no write', async () => {
+    const s = await seeded(ext.b())
+    s.db.exec(row(3, `'x'`))
+    const tight = (extra: Record<string, unknown>) => {
+      const b = ext.b()
+      return {
+        ...b,
+        define: {
+          ...b.define,
+          projects__c: {
+            ...b.define.projects__c,
+            fields: { ...b.define.projects__c.fields, note: { kind: 'text', required: true, ...extra } },
+          },
+        },
+      }
+    }
+    const refused = await go('redeploy', s, ['--schema', extFile('t.json', tight({})), '--yes'])
+    expect(refused.code).toBe(2)
+    expect(refused.w.err.join('\n')).toMatch(/required_violation: projects__c\.note .*2 rows/)
+    expect(writes(refused.w)).toEqual([])
+    const dry = await go('redeploy', s, ['--schema', extFile('t2.json', tight({ default: 'x' })), '--dry-run'])
+    expect(dry.code).toBe(0)
+    expect(dry.w.out.join('\n')).toMatch(/fill: projects__c\.note \(2 rows get default 'x'\)/)
+    expect(writes(dry.w)).toEqual([])
+    s.db.exec(`update projects__c set note = 'v' where id = '0190b2c4-0000-7000-8000-000000000001'`)
+    const one = await go('redeploy', s, ['--schema', extFile('t3.json', tight({ default: 'x' })), '--dry-run'])
+    expect(one.w.out.join('\n')).toMatch(/fill: projects__c\.note \(1 row gets default 'x'\)/)
+  })
+})
+
 describe('group 2: the place and the staging (D26, D27, P3, P7)', () => {
   it('an invalid file is exit 2 with its rule code before any call, and the settings stay byte-equal', async () => {
     const s = extSim()

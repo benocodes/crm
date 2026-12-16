@@ -112,6 +112,8 @@ describe('apply from empty, and idempotence', () => {
       indexed: [],
       unindexed: [],
       dropped: [],
+      rebuilt: [],
+      resumed: [],
       refused: [],
       statements: 0,
     })
@@ -124,6 +126,8 @@ describe('apply from empty, and idempotence', () => {
       indexed: [],
       unindexed: [],
       dropped: [],
+      rebuilt: [],
+      resumed: [],
       refused: [],
       statements: 0,
     })
@@ -181,6 +185,8 @@ describe('allowed changes over data', () => {
       indexed: [],
       unindexed: [],
       dropped: [],
+      rebuilt: [],
+      resumed: [],
       refused: [],
       statements: 0,
     })
@@ -211,7 +217,17 @@ describe('allowed changes over data', () => {
     o.projects__c!.fields.stage = { kind: 'enum', values: ['planned', 'active', 'done'], default: 'planned' }
     const before = await schema()
     const r = await applySchemaFile(d1, o)
-    expect(r).toEqual({ created: [], added: [], indexed: [], unindexed: [], dropped: [], refused: [], statements: 0 })
+    expect(r).toEqual({
+      created: [],
+      added: [],
+      indexed: [],
+      unindexed: [],
+      dropped: [],
+      rebuilt: [],
+      resumed: [],
+      refused: [],
+      statements: 0,
+    })
     expect(await schema()).toBe(before)
   })
   it('a removed field and a removed object are refused without a drop and nothing is written ([[CORE1042]] D2)', async () => {
@@ -264,23 +280,7 @@ describe('refusals', () => {
     ['text to reference', 'kind_changed', 'f', ...pair(T, R)],
     ['reference to text', 'kind_changed', 'f', ...pair(R, T)],
     ['reference target changed', 'target_changed', 'f', ...pair(R, { kind: 'reference', target: 'deals' })],
-    ['required to optional', 'required_to_optional', 'f', ...pair({ kind: 'text', required: true }, T)],
-    ['optional to required', 'optional_to_required', 'f', ...pair(T, { kind: 'text', required: true })],
-    [
-      'optional to required with a default',
-      'optional_to_required',
-      'f',
-      ...pair({ kind: 'text', default: 'x' }, { kind: 'text', required: true, default: 'x' }),
-    ],
-    [
-      'default changed',
-      'default_changed',
-      'f',
-      ...pair({ kind: 'text', default: 'a' }, { kind: 'text', default: 'b' }),
-    ],
-    ['default added', 'default_changed', 'f', ...pair(T, { kind: 'text', default: 'a' })],
-    ['default removed', 'default_changed', 'f', ...pair({ kind: 'integer', default: 1 }, I)],
-    ['unique removed', 'unique_removed', 'f', ...pair({ kind: 'text', unique: true }, T)],
+    // [[CORE1062]] D2, D8: required, default and unique changes are no refusal any more (alter.integration.d1.test.ts); kind and target stay (D6).
     [
       'new required field with no default',
       'required_without_default',

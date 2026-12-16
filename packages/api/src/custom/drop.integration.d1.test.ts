@@ -186,23 +186,7 @@ describe('removed_without_drop (D2, D3)', () => {
   })
 })
 
-describe('drop_reference_field and drop_referenced (D5)', () => {
-  const REF_ITEMS: ObjectDeclaration = {
-    fields: { name: { kind: 'text' }, company: { kind: 'reference', target: 'companies' } },
-  }
-  it('a reference field of a custom object and an extension reference field are refused, before any write', async () => {
-    const o = await open({ refs__c: REF_ITEMS }, { deals: { link__c: { kind: 'reference', target: 'companies' } } })
-    const before = await o.schema()
-    const r = await o.apply(
-      { refs__c: { fields: { name: { kind: 'text' } } } },
-      {},
-      drop([], { refs__c: ['company'], deals: ['link__c'] }),
-    )
-    expect(rules(r.refused)).toEqual(['drop_reference_field:deals.link__c', 'drop_reference_field:refs__c.company'])
-    expect(r.refused.every((x) => /must stay declared/.test(x.message))).toBe(true)
-    expect(r.statements).toBe(0)
-    expect(await o.schema()).toBe(before)
-  })
+describe('drop_referenced (D5; a reference field itself drops since CORE1062 D1, alter.integration.d1.test.ts)', () => {
   it('an object that a field the file still declares references, in define and in extend', async () => {
     const o = await open({
       target__c: { fields: { name: { kind: 'text' } } },
@@ -224,7 +208,7 @@ describe('drop_reference_field and drop_referenced (D5)', () => {
     )
     expect(rules(inExtend.refused)).toEqual(['drop_referenced:holder__c.t', 'drop_referenced:tasks.ref__c'])
     expect(await o.schema()).toBe(before)
-    // the table stays, with its rows, and the owner's ways out are to keep the target or to drop the holder object in the same run (a reference field is neither droppable nor retargetable)
+    // the table stays, with its rows, and the owner's ways out are to keep the target or to drop the holding field (or object) in the same run
     expect(await o.rows(`select name from sqlite_master where name = 'target__c'`)).toHaveLength(1)
   })
 })
