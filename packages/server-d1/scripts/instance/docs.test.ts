@@ -237,8 +237,8 @@ export async function pageProblems(md: string, name: string): Promise<string[]> 
     } else if (/vibase-server|@vibase\/server-d1/.test(cmd))
       out.push(`${where}: a line that names the server package but is not one of its forms`)
     else if ((m = /^npm i(?:nstall)? -g (\S+)$/.exec(cmd))) {
-      if (!/^(@vibase\/cli@<version>|\.\/vibase-cli-<version>\.tgz)$/.test(m[1]!))
-        out.push(`${where}: the client installs as @vibase/cli@<version> or ./vibase-cli-<version>.tgz`)
+      if (!/^(@vibase\/cli(@<version>)?|\.\/vibase-cli-<version>\.tgz)$/.test(m[1]!))
+        out.push(`${where}: the client installs as @vibase/cli (or @vibase/cli@<version>) or ./vibase-cli-<version>.tgz`)
     } else if ((m = /^vibase (.*)$/.exec(cmd))) out.push(...(await clientProblems(m[1]!.split(/\s+/), where)))
     else if (/^pnpm vibase\b/.test(cmd)) out.push(`${where}: use the installed \`vibase\`, not \`pnpm vibase\``)
   }
@@ -252,11 +252,11 @@ describe('the docs name only what the programs have (D20, P4)', () => {
   it.each(PAGES)('%s: every command line is a real command with real flags', async (p) => {
     expect(await pageProblems(page(p), p)).toEqual([])
   })
-  it('the quickstart is "using Vibase": no vibase-server, wrangler or setup:remote, and the client install is there in both forms', () => {
+  it('the quickstart is "using Vibase": no vibase-server, wrangler or setup:remote, and the client installs with `npm i -g @vibase/cli` and names no version', () => {
     const q = page('getting-started/quickstart')
     for (const w of ['vibase-server', 'wrangler', 'setup:remote', '@vibase/server-d1']) expect(q).not.toContain(w)
-    expect(q).toContain('npm i -g @vibase/cli@<version>')
-    expect(q).toContain('npm i -g ./vibase-cli-<version>.tgz')
+    expect(q).toContain('npm i -g @vibase/cli\n')
+    expect(q).not.toMatch(/<version>|Releases page|\.tgz/)
   })
   it('Deploy Vibase starts from a folder (npx init, then npx setup), no page installs the server package globally, and the tarball form, checked against SHA256SUMS, is on its own page; the other pages cover the rest', () => {
     const s = page('deployment/self-hosting')
@@ -284,8 +284,8 @@ describe('the docs name only what the programs have (D20, P4)', () => {
     for (const w of ['vibase_role', 'device', 'dynamic client registration'])
       expect(page('deployment/clerk').toLowerCase()).toContain(w.toLowerCase())
   })
-  it('names where versions are listed (the P5 ban on "Deploy to Cloudflare" is retired by OPS241 D12: the button exists)', () => {
-    expect(page('getting-started/quickstart')).toMatch(/Releases page/)
+  it('names where versions are listed, on the upgrade and tarball pages (the quickstart names no version)', () => {
+    for (const p of ['deployment/upgrade', 'deployment/release-tarball']) expect(page(p), p).toMatch(/Releases page/)
   })
 
   it('DX944: attach is the page that replaced link: in the sidebar, and no page of the docs links /deployment/link/', () => {
