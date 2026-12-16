@@ -238,7 +238,9 @@ export async function pageProblems(md: string, name: string): Promise<string[]> 
       out.push(`${where}: a line that names the server package but is not one of its forms`)
     else if ((m = /^npm i(?:nstall)? -g (\S+)$/.exec(cmd))) {
       if (!/^(@vibase\/cli(@<version>)?|\.\/vibase-cli-<version>\.tgz)$/.test(m[1]!))
-        out.push(`${where}: the client installs as @vibase/cli (or @vibase/cli@<version>) or ./vibase-cli-<version>.tgz`)
+        out.push(
+          `${where}: the client installs as @vibase/cli (or @vibase/cli@<version>) or ./vibase-cli-<version>.tgz`,
+        )
     } else if ((m = /^vibase (.*)$/.exec(cmd))) out.push(...(await clientProblems(m[1]!.split(/\s+/), where)))
     else if (/^pnpm vibase\b/.test(cmd)) out.push(`${where}: use the installed \`vibase\`, not \`pnpm vibase\``)
   }
