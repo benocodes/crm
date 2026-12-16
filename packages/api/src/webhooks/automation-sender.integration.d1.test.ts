@@ -58,7 +58,7 @@ describe('the send-time check (D3)', () => {
       const { delivery } = await s.due(sub.id)
       await s.k.crm('update agents set automation_name = ? where id = ?', change, agent)
       const b = binding()
-      await s.send({ automations: b.fn })
+      await s.send({ automations: () => b.fn })
       const r = await row(delivery)
       expect([r.status, r.last_error, r.last_status_code, r.attempts]).toEqual([
         'pending',
@@ -70,7 +70,7 @@ describe('the send-time check (D3)', () => {
       expect(s.calls).toHaveLength(0)
       for (let i = 1; i < SEND_MAX_ATTEMPTS; i++) {
         s.advance(2 * 86_400_000)
-        await s.send({ automations: b.fn })
+        await s.send({ automations: () => b.fn })
       }
       const end = await row(delivery)
       expect([end.status, end.last_error, end.attempts]).toEqual(['dead', 'automation_mismatch', SEND_MAX_ATTEMPTS])
@@ -81,7 +81,7 @@ describe('the send-time check (D3)', () => {
     const { sub } = await automationSub()
     const { delivery } = await s.due(sub.id)
     const b = binding()
-    await s.send({ automations: b.fn })
+    await s.send({ automations: () => b.fn })
     expect(b.calls).toHaveLength(1)
     expect((await row(delivery)).status).toBe('delivered')
   })
@@ -96,7 +96,7 @@ describe('request parity (D4, D5)', () => {
     const event = await s.k.task('parity')
     await s.k.dispatch()
     const b = binding()
-    await s.send({ automations: b.fn })
+    await s.send({ automations: () => b.fn })
     expect(b.calls).toHaveLength(1)
     expect(s.calls).toHaveLength(1)
     const [bc, hc] = [b.calls[0]!, s.calls[0]!]
@@ -137,7 +137,7 @@ describe('outcomes over the binding (D4)', () => {
       const { sub } = await automationSub()
       const { delivery } = await s.due(sub.id)
       const b = binding(answer)
-      await s.send({ automations: b.fn })
+      await s.send({ automations: () => b.fn })
       const r = await row(delivery)
       expect([r.status, r.last_error, r.last_status_code]).toEqual([status, error, code])
     })
@@ -147,7 +147,7 @@ describe('outcomes over the binding (D4)', () => {
     const { delivery } = await s.due(sub.id)
     const b = binding(() => new Promise<Response>(() => {}))
     s.autoFire = true
-    await s.send({ automations: b.fn })
+    await s.send({ automations: () => b.fn })
     const r = await row(delivery)
     expect([r.status, r.last_error, r.last_status_code]).toEqual(['pending', 'timeout', null])
     expect(s.timers.map((t) => t.ms)).toEqual([10_000])
@@ -183,10 +183,59 @@ describe('no binding and the budget (D4, D7)', () => {
     await s.k.dispatch()
     const budget = new TickBudget(11) // a wave is WAVE_QUERIES (6, not spent here) plus one fetch a row
     const b = binding(() => (budget.spend(1), ok(200)))
-    const summary = await s.send({ automations: b.fn, budget })
+    const summary = await s.send({ automations: () => b.fn, budget })
     expect(b.calls).toHaveLength(5)
     expect(budget.used).toBe(5)
     expect(summary.sent).toBe(5)
     expect(summary.deferred).toBe(2)
+  })
+})
+
+describe('the lookup by name ([[DX1059]] D6)', () => {
+  it('each row is posted through the binding the lookup returns for its own name', async () => {
+    const one = await automationSub('alpha', 'automation:alpha')
+    const two = await automationSub('beta', 'automation:beta')
+    const event = await s.k.task('both')
+    await s.k.dispatch()
+    const idOf = async (subId: string) =>
+      (await raw('select id from webhook_deliveries where subscription_id = ? and event_id = ?', subId, event))[0]!
+        .id as string
+    const first = { delivery: await idOf(one.sub.id) }
+    const second = { delivery: await idOf(two.sub.id) }
+    const a = binding()
+    const b = binding()
+    const asked: string[] = []
+    await s.send({
+      automations: (name: string) => {
+        asked.push(name)
+        return name === 'alpha' ? a.fn : name === 'beta' ? b.fn : undefined
+      },
+    })
+    expect(a.calls.map((c) => c.url)).toEqual(['https://automations.vibase.invalid/alpha'])
+    expect(b.calls.map((c) => c.url)).toEqual(['https://automations.vibase.invalid/beta'])
+    expect([...asked].sort()).toEqual(['alpha', 'beta'])
+    expect([(await row(first.delivery)).status, (await row(second.delivery)).status]).toEqual([
+      'delivered',
+      'delivered',
+    ])
+  })
+
+  it('a lookup that answers nothing fails the row no_binding, with no call', async () => {
+    const { sub } = await automationSub()
+    const { delivery } = await s.due(sub.id)
+    const b = binding()
+    await s.send({ automations: () => undefined })
+    const r = await row(delivery)
+    expect([r.status, r.last_error, r.last_status_code]).toEqual(['pending', 'no_binding', null])
+    expect(b.calls).toHaveLength(0)
+  })
+
+  it('an https:// row never calls the lookup', async () => {
+    const { sub } = await s.subscribe()
+    await s.due(sub.id)
+    const lookup = vi.fn(() => undefined)
+    await s.send({ automations: lookup })
+    expect(lookup).not.toHaveBeenCalled()
+    expect(s.calls).toHaveLength(1)
   })
 })

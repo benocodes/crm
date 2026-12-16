@@ -641,13 +641,20 @@ export function makeAutomations(
         builds.push(request)
         const dir = mkdtempSync(join(configDir, 'shared-'))
         const configPath = join(dir, 'upload.jsonc')
-        // [[DX1054]] D10: a build with names left out is the folder's Worker without them.
-        const kept = w.declarations.filter((d) => !(request.exclude ?? []).includes(d.name))
+        // [[DX1054]] D10: a build with names left out is the folder's Worker without them. [[DX1059]] D7: a build for a placed Worker holds only the automations it hosts.
+        const kept = w.declarations.filter(
+          (d) => !(request.exclude ?? []).includes(d.name) && (request.placement?.names.includes(d.name) ?? true),
+        )
         writeFileSync(
           configPath,
-          JSON.stringify({ name: SHARED, workflows: kept.map((d) => ({ name: workflowOf(d.name) })) }),
+          JSON.stringify({
+            name: request.placement?.worker ?? SHARED,
+            workflows: kept.map((d) => ({ name: workflowOf(d.name) })),
+          }),
         )
-        return { configPath, digest: digestOf(kept) }
+        // [[DX1059]] D8: each automation's own digest moves with its `digests` entry only.
+        const digests = Object.fromEntries(kept.map((d) => [d.name, `d${w.digests[d.name] ?? d.name}`]))
+        return { configPath, digest: digestOf(kept), digests }
       },
     },
     automationFiles: () => {

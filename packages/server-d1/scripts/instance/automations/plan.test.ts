@@ -51,7 +51,7 @@ describe('the plan', () => {
     // [[DX1016]] D6: the automation with nothing to do is one line.
     expect(w.out().split('\n')).toContain('digest: no change')
     // D8: the Worker is one line before the blocks (the digest of the folder is the same, and `welcome` is a new file: the build changes).
-    expect(w.out().split('\n')).toContain(`automations Worker ${SHARED}: upload`)
+    expect(w.out().split('\n')).toContain(`automations Worker ${SHARED}: upload (added welcome)`)
 
     expect(b.welcome).toContain('agent: create welcome')
     expect(b.welcome).toContain(
@@ -106,7 +106,7 @@ describe('the plan', () => {
     w.digests.digest = 'two'
     expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
     expect(w.out()).toContain(`changed:\n  ${SHARED}: Worker uploaded`)
-    expect(w.out()).toContain(`automations Worker ${SHARED}: upload`)
+    expect(w.out()).toContain(`automations Worker ${SHARED}: upload (changed digest)`)
   })
 
   it('a name after `deploy` is refused as usage (exit 2) before anything is read or called', async () => {

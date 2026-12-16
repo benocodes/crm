@@ -1249,6 +1249,9 @@ export function composeD1Worker(
         failure ??= err
       }
       try {
+        const viaBinding = env.AUTOMATIONS
+          ? countFetch((url: string, init: RequestInit) => env.AUTOMATIONS!.fetch(url, init), budget)
+          : undefined
         const out = await sendWebhooks({
           binding: found.binding,
           port: tickPort,
@@ -1257,9 +1260,8 @@ export function composeD1Worker(
           newId,
           fetch: outbound,
           // [[API1050]] D6, D7: the binding's calls are fetches of the tick's budget, like the public ones; called as a method (a detached `fetch` of a binding is an illegal invocation).
-          ...(env.AUTOMATIONS
-            ? { automations: countFetch((url: string, init: RequestInit) => env.AUTOMATIONS!.fetch(url, init), budget) }
-            : {}),
+          // [[DX1059]] D6: the sender asks by name; today every automation is behind the one binding, and a later isolated automation is one more rule in this lookup.
+          ...(viaBinding ? { automations: () => viaBinding } : {}),
           key: webhooks.runtime.key?.bytes ?? null,
           budget,
           startedAt: tickStart,

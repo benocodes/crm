@@ -85,6 +85,7 @@ export function withRealPorts(
   const ports = automationDeps({ ...instance, runWrangler: realWrangler(), packageDir: SERVER_PACKAGE })
   w.deps.declarations = ports.declarations
   w.deps.buildShared = ports.buildShared
+  w.deps.fileNames = ports.fileNames
 }
 
 /** Every file under `dir` outside `node_modules/.cache/vibase`, relative: the folder's file list. */

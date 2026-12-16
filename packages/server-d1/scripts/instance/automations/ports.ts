@@ -2,6 +2,7 @@
 // contract is another spec's: each automation file's declaration ([[DX991]]) and the build of its Worker (D11). `wire.ts` builds the real ones.
 import type { SchemaFileRun } from '../schema-file.js'
 import type { SharedBuildRequest } from './build-shared.js'
+import type { Place } from './placement.js'
 import type { InstanceDeps, InstanceSettings, RunResult } from '../types.js'
 
 /** [[DX1035]] D9a: a subscription's conditions in the wire form: field name to its condition strings (`gte.100`, `not.in.(a,b)`). */
@@ -67,7 +68,11 @@ export interface AutomationDeps extends InstanceDeps {
    * Builds the one bundle of the folder's automations ([[DX1051]] D6) and answers the config to hand to `wrangler deploy --no-bundle` and the build's digest ([[DX1015]] D7): the
    * upload carries exactly the bytes the digest covers. Writes nothing outside the folder's cache.
    */
-  buildShared(request: SharedBuildRequest): Promise<{ configPath: string; digest: string }>
+  buildShared(
+    request: SharedBuildRequest,
+  ): Promise<{ configPath: string; digest: string; digests: Record<string, string> }>
+  /** [[DX1059]] D7: where the automations run; absent, `placeAutomations` (one Worker). A test injects a two-Worker placement here. */
+  place?: Place
   /** The names of the folder's automation files (a listing, no file is read): whether there is anything to reconcile at all ([[DX1015]] D10). */
   fileNames(folderDir: string): string[]
   /** The event types this package's server publishes ([[DX1015]] D11): what a run that deploys the server checks the `on` lists against. */

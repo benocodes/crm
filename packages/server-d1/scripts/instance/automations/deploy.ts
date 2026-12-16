@@ -7,7 +7,9 @@ import type { SchemaFileRun } from '../schema-file.js'
 import { InstanceRefusal } from '../types.js'
 import { findParts, removeLines, removeParts } from './remove.js'
 import { uploadArgs } from './upload.js'
-import { assertWithinCap, sharedWorkerName, workflowName } from './build-shared.js'
+import { assertWithinCap, workflowName } from './build-shared.js'
+import { placementOf, type WorkerPlacement } from './placement.js'
+import { entryPath } from './reader.js'
 import {
   isIdle,
   orphanLines,
@@ -47,21 +49,21 @@ export interface DeployOptions {
   secretsFile?: string
 }
 
-function select(read: AutomationDeclaration[], env: string): AutomationDeclaration[] {
+function select(read: AutomationDeclaration[], env: string, folderDir: string): AutomationDeclaration[] {
   for (const a of read) {
     if (!AUTOMATION_NAME_PATTERN.test(a.name))
       throw new InstanceRefusal(
-        `automations/${a.name}.ts: an automation's name must match ${AUTOMATION_NAME_PATTERN.source} (lower-case letters, digits and dashes, starting with a letter, at most 40)`,
+        `${entryPath(folderDir, a.name)}: an automation's name must match ${AUTOMATION_NAME_PATTERN.source} (lower-case letters, digits and dashes, starting with a letter, at most 40)`,
       )
     const workflow = workflowName(a.name, env)
     if (workflow.length > MAX_WORKFLOW_NAME)
       throw new InstanceRefusal(
-        `${a.name}: its Workflow would be named ${workflow}, longer than the ${MAX_WORKFLOW_NAME} characters Cloudflare allows: shorten the file's name`,
+        `${a.name}: its Workflow would be named ${workflow}, longer than the ${MAX_WORKFLOW_NAME} characters Cloudflare allows: shorten the automation's name`,
       )
     if (a.on.length === 0) throw new InstanceRefusal(`${a.name}: it names no event type in \`on\``)
     if (!a.scopes.includes(DELIVERY_SCOPE))
       throw new InstanceRefusal(
-        `${a.name}: its scopes lack ${DELIVERY_SCOPE}: Vibase delivers no event to an agent without it, so the automation would never run. Add '${DELIVERY_SCOPE}' to scopes in automations/${a.name}.ts (a deploy never adds a scope itself)`,
+        `${a.name}: its scopes lack ${DELIVERY_SCOPE}: Vibase delivers no event to an agent without it, so the automation would never run. Add '${DELIVERY_SCOPE}' to scopes in ${entryPath(folderDir, a.name)} (a deploy never adds a scope itself)`,
       )
   }
   return read
@@ -104,6 +106,12 @@ async function checkCatalog(
   }
 }
 
+/** One Worker of the placement: its plan, the config its upload is made from and its key secrets are put with, and what it hosts. */
+export interface HostedPlan extends SharedPlan {
+  configPath: string
+  placement: WorkerPlacement
+}
+
 export interface PrepareOptions {
   prune: boolean
   secretsFile?: string
@@ -124,12 +132,10 @@ export interface Prepared {
   /** The agents that carry an automation name no file has. */
   orphans: Agent[]
   prune: boolean
-  /** [[DX1052]] D1 (1052.5): the one Worker, planned once; it exists with no automation file too (an empty build). */
-  shared: SharedPlan
-  /** The config the Worker's upload is made from, and the key secrets are put with. */
-  configPath: string
-  /** The line the upload made (`<worker>: Worker uploaded`), once it was made: `execute` skips an upload that was made ahead of the instance Worker ([[DX1052]] D7). */
-  uploaded: string | null
+  /** [[DX1052]] D1 (1052.5), [[DX1059]] D7: every Worker of the placement, planned once each; today one, and it exists with no automation file too (an empty build). */
+  shared: HostedPlan[]
+  /** The line each upload made (`<worker>: Worker uploaded`), once it was made: `execute` skips an upload that was made ahead of the instance Worker ([[DX1052]] D7). */
+  uploaded: Map<string, string>
   /** [[DX1015]] D11: the live server does not know `automation_name`, so every file is a first deploy and there is nothing to prune. */
   columnAbsent: boolean
   /** Nothing to write: every automation is idle and nothing is pruned (1016.2). */
@@ -160,13 +166,17 @@ async function prepareWith(s: Session, o: PrepareOptions, deps: AutomationDeps):
   // [[DX1051]] D4: the cap is a count of files, so it is checked before any file is read.
   assertWithinCap(deps.fileNames(s.folder.dir))
   const { declarations: read, files } = await deps.declarations(s.folder.dir, [])
-  const chosen = select(read, s.settings.env)
+  const chosen = select(read, s.settings.env, s.folder.dir)
   // [[DX1052]] D1: a run with nothing to reconcile has only the empty Worker to put, with the credentials that deploy the instance's own: only a run that touches agents checks the account.
   if (files.length > 0 || o.prune) await checkAccount(s)
-  const shared = sharedWorkerName(s.settings.env)
+  const placed = placementOf(deps)({ env: s.settings.env, names: files })
   if (chosen.length > 0) await checkCatalog(s, chosen, o.deploysServer, o.schema ?? null)
   // The build is made before the first write, so a folder that cannot be built changes nothing; the plan needs its digest.
-  const built = await deps.buildShared({ folderDir: s.folder.dir, env: s.settings.env, vibaseUrl: s.origin })
+  const builds = []
+  for (const placement of placed)
+    builds.push(
+      await deps.buildShared({ folderDir: s.folder.dir, env: s.settings.env, vibaseUrl: s.origin, placement }),
+    )
   // [[AGT1045]] D9: only a run that reconciles automations (a file, or `--prune`) needs the deploy agent's key.
   const needsKey = files.length > 0 || o.prune
   let marked: Agent[] = []
@@ -185,8 +195,19 @@ async function prepareWith(s: Session, o: PrepareOptions, deps: AutomationDeps):
       columnAbsent = true
     }
   }
-  const sharedPlan = await planShared(s, { worker: shared, digest: built.digest })
-  const plans = chosen.map((declared) => planAutomation(s, { declared, held: sharedPlan.secrets, columnAbsent }))
+  const shared: HostedPlan[] = []
+  for (const [i, placement] of placed.entries()) {
+    const built = builds[i]!
+    shared.push({
+      ...(await planShared(s, { worker: placement.worker, digest: built.digest, digests: built.digests })),
+      configPath: built.configPath,
+      placement,
+    })
+  }
+  // [[DX1059]] D7: an automation's key is held, and put, on the Worker that hosts it.
+  const plans = chosen.map((declared) =>
+    planAutomation(s, { declared, held: hostOf(shared, declared.name).secrets, columnAbsent }),
+  )
   const orphans = marked.filter((a) => !files.includes(a.automation_name!))
   const pruning = o.prune && orphans.length > 0
   return {
@@ -194,17 +215,23 @@ async function prepareWith(s: Session, o: PrepareOptions, deps: AutomationDeps):
     plans,
     orphans,
     prune: o.prune,
-    shared: sharedPlan,
-    configPath: built.configPath,
-    uploaded: null,
+    shared,
+    uploaded: new Map(),
     columnAbsent,
-    idle: !columnAbsent && !pruning && !sharedPlan.upload && plans.every(isIdle),
+    idle: !columnAbsent && !pruning && !shared.some((w) => w.upload) && plans.every(isIdle),
     keyed,
     release: () => s.release(),
   }
 }
 
-/** The plan's lines: each automation, then the orphans. */
+/** The Worker of the placement that hosts `name`. */
+function hostOf(shared: readonly HostedPlan[], name: string): HostedPlan {
+  const host = shared.find((w) => w.placement.names.includes(name))
+  if (!host) throw new InstanceRefusal(`${name} is hosted by no automations Worker of the placement`)
+  return host
+}
+
+/** The plan's lines: each Worker, each automation, then the orphans. */
 export function sectionLines(p: Prepared): string[] {
   return [
     ...(p.columnAbsent
@@ -212,24 +239,32 @@ export function sectionLines(p: Prepared): string[] {
           `the automations are planned after the migrations: the instance's server has no deploy agent yet (this run deploys it first), so every automation is shown as a first deploy and nothing is pruned`,
         ]
       : []),
-    sharedLine(p.shared),
+    ...p.shared.map(sharedLine),
     ...p.plans.flatMap(planLines),
     ...orphanLines(p.orphans, p.prune),
   ]
 }
 
 /**
- * [[DX1052]] D1, D7: uploads the one automations Worker when its build changed, once; `upgrade` and `redeploy` call it ahead of the instance Worker (the instance is bound to it), `execute` calls it first
+ * [[DX1052]] D1, D7, [[DX1059]] D7: uploads each automations Worker of the placement whose build changed, once; `upgrade` and `redeploy` call it ahead of the instance Worker (the instance is bound to them), `execute` calls it first
  * otherwise. What is uploaded is the built bundle (`--no-bundle`) with the digest of exactly those bytes ([[DX1015]] D7).
  */
 export function uploadShared(p: Prepared, progress: Progress): void {
-  const { s, shared, configPath } = p
-  if (!shared.upload || p.uploaded !== null) return
-  progress.begin(shared.worker, 'deploy the Worker')
-  s.wrangler(uploadArgs({ worker: shared.worker, origin: s.origin, digest: shared.digest, configPath }), {
-    cwd: dirname(configPath),
-  })
-  p.uploaded = `  ${shared.worker}: Worker ${shared.exists ? 'uploaded' : 'created'}`
+  for (const shared of p.shared) {
+    if (!shared.upload || p.uploaded.has(shared.worker)) continue
+    progress.begin(shared.worker, 'deploy the Worker')
+    p.s.wrangler(
+      uploadArgs({
+        worker: shared.worker,
+        origin: p.s.origin,
+        digest: shared.digest,
+        digests: shared.digests,
+        configPath: shared.configPath,
+      }),
+      { cwd: dirname(shared.configPath) },
+    )
+    p.uploaded.set(shared.worker, `  ${shared.worker}: Worker ${shared.exists ? 'uploaded' : 'created'}`)
+  }
 }
 
 /** D8's order for the whole folder: the Worker, each automation's steps, then the pruning after every create and update. Prints what changed. */
@@ -237,18 +272,26 @@ export async function execute(p: Prepared, deps: AutomationDeps, progress: Progr
   const { s, plans, orphans } = p
   const changed: string[] = []
   uploadShared(p, progress)
-  if (p.uploaded !== null) changed.push(p.uploaded)
+  changed.push(...p.uploaded.values())
   for (const plan of plans) {
-    const done = await apply(s, plan, p.shared.worker, p.configPath, progress)
+    const host = hostOf(p.shared, plan.declared.name)
+    const done = await apply(s, plan, host.worker, host.configPath, progress)
     if (done.length > 0) changed.push(`  ${plan.declared.name}: ${done.join(', ')}`)
   }
   // D8: after every create and update, so a run that stopped earlier has removed nothing.
   if (p.prune)
     for (const orphan of orphans) {
-      const parts = await findParts(s, orphan.automation_name!)
-      deps.out(`remove ${orphan.automation_name}`)
+      // [[DX1059]] D7: an orphan has no file, so the placement is asked with its name added; the Worker it hosts is where its secret is.
+      const orphanName = orphan.automation_name!
+      const there = placementOf(deps)({
+        env: s.settings.env,
+        names: [...new Set([...p.shared.flatMap((w) => w.placement.names), orphanName])],
+      })
+      const worker = there.find((w) => w.names.includes(orphanName))?.worker ?? p.shared[0]!.worker
+      const parts = await findParts(s, orphanName, worker)
+      deps.out(`remove ${orphanName}`)
       for (const line of removeLines(parts, null)) deps.out(line)
-      await removeParts(s, deps, progress, parts, { configPath: p.configPath, upload: null })
+      await removeParts(s, deps, progress, parts, { configPath: p.shared[0]!.configPath, upload: null })
       changed.push(`  ${orphan.automation_name}: removed`)
     }
   if (changed.length > 0) {
@@ -275,7 +318,7 @@ async function deployPrepared(p: Prepared, o: DeployOptions, deps: AutomationDep
   const keyLine = () => {
     if (p.keyed) deps.out(o.dryRun ? dryRunKeyLine : readKeyLine)
   }
-  if (p.plans.length === 0 && !pruning && !p.shared.upload) {
+  if (p.plans.length === 0 && !pruning && !p.shared.some((w) => w.upload)) {
     keyLine()
     deps.out('no automations to deploy')
     return

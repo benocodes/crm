@@ -6,7 +6,8 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import { InstanceRefusal, type InstanceDeps } from '../types.js'
 import { baseCompatibilityDate, requireHelper, sharedCacheDir } from './cache.js'
-import { automationNames, readerEnv, readFile, type ReadFile } from './reader.js'
+import type { WorkerPlacement } from './placement.js'
+import { automationNames, entryPath, readerEnv, readFile, type ReadFile } from './reader.js'
 
 /**
  * [[DX1015]] D7: what a Worker is, as one hash: its bundle, the generated config (`main` is a path in this machine's cache, so it is left out), and the
@@ -32,6 +33,8 @@ export interface SharedBuildRequest {
   vibaseUrl: string
   /** [[DX1054]] D10: names left out of this build though their files are there: `remove` uploads the folder's Worker without the automation it removes. */
   exclude?: readonly string[]
+  /** [[DX1059]] D7: the Worker this build is for and the automations it hosts; absent, the one Worker of every automation. */
+  placement?: WorkerPlacement
 }
 
 /** [[DX1052]] D7: the instance's service binding to the shared Worker; the name `@vibase/api` reads (`env.AUTOMATIONS`). */
@@ -50,10 +53,10 @@ export function assertWithinCap(names: readonly string[]): void {
 }
 
 /** D2: two classes of one name in two files would collide in the one entry (and in the Workflow's class table). */
-function assertUniqueClasses(files: readonly ReadFile[]): void {
+function assertUniqueClasses(folderDir: string, files: readonly ReadFile[]): void {
   const byClass = new Map<string, string[]>()
   for (const file of files)
-    byClass.set(file.className, [...(byClass.get(file.className) ?? []), `automations/${file.name}.ts`])
+    byClass.set(file.className, [...(byClass.get(file.className) ?? []), entryPath(folderDir, file.name)])
   for (const [className, where] of byClass)
     if (where.length > 1)
       throw new InstanceRefusal(
@@ -62,22 +65,28 @@ function assertUniqueClasses(files: readonly ReadFile[]): void {
 }
 
 export function makeSharedBuilder(deps: InstanceDeps, read: Map<string, ReadFile>) {
-  return async function buildShared(request: SharedBuildRequest): Promise<{ configPath: string; digest: string }> {
-    const dir = sharedCacheDir(request.folderDir)
+  return async function buildShared(
+    request: SharedBuildRequest,
+  ): Promise<{ configPath: string; digest: string; digests: Record<string, string> }> {
+    // [[DX1059]] D7: a Worker of the placement has a build folder of its own; the default Worker keeps the one it always had.
+    const worker = request.placement?.worker ?? sharedWorkerName(request.env)
+    const dir = sharedCacheDir(request.folderDir, worker === sharedWorkerName(request.env) ? undefined : worker)
     // A refusal leaves no upload config behind, not even the one of an earlier build.
     rmSync(join(dir, 'upload.jsonc'), { force: true })
     const all = automationNames(request.folderDir)
     assertWithinCap(all)
-    const names = all.filter((n) => !(request.exclude ?? []).includes(n))
+    const names = all.filter(
+      (n) => !(request.exclude ?? []).includes(n) && (request.placement?.names.includes(n) ?? true),
+    )
     // [[DX1052]] D1 (1052.7): with no automation file the Worker is an entry that imports nothing, so the folder needs no `@vibase/automation`.
     if (names.length > 0) requireHelper(request.folderDir)
     const files = names.map((name) => read.get(name) ?? readFile(deps, request.folderDir, name))
-    assertUniqueClasses(files)
+    assertUniqueClasses(request.folderDir, files)
 
     rmSync(join(dir, 'out'), { recursive: true, force: true })
     mkdirSync(dir, { recursive: true })
     const imports = files.map((file, i) => {
-      const source = JSON.stringify(join(request.folderDir, 'automations', `${file.name}.ts`))
+      const source = JSON.stringify(join(request.folderDir, entryPath(request.folderDir, file.name)))
       return `import automation${i} from ${source}\nexport { ${file.className} } from ${source}`
     })
     const registrations = files.map((file, i) => `register(${JSON.stringify(file.name)}, automation${i})`)
@@ -109,7 +118,7 @@ export function makeSharedBuilder(deps: InstanceDeps, read: Map<string, ReadFile
           ].join('\n'),
     )
     const config = {
-      name: sharedWorkerName(request.env),
+      name: worker,
       main: 'index.ts',
       compatibility_date: baseCompatibilityDate(deps.packageDir),
       workers_dev: false,
@@ -136,6 +145,10 @@ export function makeSharedBuilder(deps: InstanceDeps, read: Map<string, ReadFile
     const bundle = readFileSync(join(out, built))
     const configPath = join(dir, 'upload.jsonc')
     writeFileSync(configPath, `${JSON.stringify({ ...config, main: join('out', built) }, null, 2)}\n`)
-    return { configPath, digest: workerDigest(bundle, config, request.vibaseUrl) }
+    return {
+      configPath,
+      digest: workerDigest(bundle, config, request.vibaseUrl),
+      digests: Object.fromEntries(files.map((file) => [file.name, file.digest])),
+    }
   }
 }

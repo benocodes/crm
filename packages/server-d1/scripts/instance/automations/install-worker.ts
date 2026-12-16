@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { CfApiError, readWorkerSettings } from '../cf-api.js'
 import type { Credentials } from '../../setup/types.js'
 import type { InstanceDeps, RunResult } from '../types.js'
-import { makeSharedBuilder, sharedWorkerName, type SharedBuildRequest } from './build-shared.js'
+import { makeSharedBuilder, type SharedBuildRequest } from './build-shared.js'
+import { placeAutomations, type WorkerPlacement } from './placement.js'
 import { dirname } from 'node:path'
 import { uploadArgs } from './upload.js'
 
@@ -31,7 +32,18 @@ export interface EnsureOptions {
 
 /** Reads the automations Worker (the account's answer, not the instance's host) and creates the empty one only when Cloudflare says there is none ("no such script", [[DX1054]]); any other failed read is a failure, never absence. */
 export async function ensureSharedWorker(o: EnsureOptions): Promise<Ensured> {
-  const worker = sharedWorkerName(o.env)
+  // [[DX1059]] D7: every Worker of the placement, so the instance Worker's bindings all have a Worker behind them; the first failure ends it, else the strongest news is the answer.
+  const results: Ensured[] = []
+  for (const placement of placeAutomations({ env: o.env, names: [] })) {
+    const done = await ensureOne(o, placement)
+    if (done.kind === 'failed') return done
+    results.push(done)
+  }
+  return results.find((r) => r.kind === 'created') ?? results.find((r) => r.kind === 'would-create') ?? results[0]!
+}
+
+async function ensureOne(o: EnsureOptions, placement: WorkerPlacement): Promise<Ensured> {
+  const worker = placement.worker
   try {
     if ((await readWorkerSettings(o.creds, worker, o.deps.fetch)) !== null) return { kind: 'present', worker }
   } catch (e) {
@@ -46,10 +58,10 @@ export async function ensureSharedWorker(o: EnsureOptions): Promise<Ensured> {
   // A scratch folder: the empty build reads no automation file, so it needs no instance folder (a Deploy button clone has none).
   const scratch = mkdtempSync(join(o.deps.tmpRoot, 'automations-worker-'))
   try {
-    const request: SharedBuildRequest = { folderDir: scratch, env: o.env, vibaseUrl: o.origin }
+    const request: SharedBuildRequest = { folderDir: scratch, env: o.env, vibaseUrl: o.origin, placement }
     // Always the real builder (1054.12): the test kits answer its bundling call; no dispatch on what the deps hold.
-    const { configPath, digest } = await makeSharedBuilder(o.deps, new Map())(request)
-    const r = o.run(uploadArgs({ worker, origin: o.origin, digest, configPath }), dirname(configPath))
+    const { configPath, digest, digests } = await makeSharedBuilder(o.deps, new Map())(request)
+    const r = o.run(uploadArgs({ worker, origin: o.origin, digest, digests, configPath }), dirname(configPath))
     if (r.status !== 0)
       return {
         kind: 'failed',

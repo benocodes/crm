@@ -11,6 +11,22 @@ export const keySecretOf = (name: string): string => `VIBASE_API_KEY_${name.toUp
 export const subscriptionUrl = (name: string): string => `automation:${name}`
 /** [[DX1015]] D7: the plain var that holds the digest of the build a Worker was uploaded from. */
 export const DIGEST_VAR = 'VIBASE_AUTOMATION_DIGEST'
+/** [[DX1059]] D8: the plain var that holds each hosted automation's own digest, as sorted `<name>=<digest>` pairs joined by commas. */
+export const DIGESTS_VAR = 'VIBASE_AUTOMATION_DIGESTS'
+
+export const digestsValue = (digests: Readonly<Record<string, string>>): string =>
+  Object.keys(digests)
+    .sort()
+    .map((name) => `${name}=${digests[name]}`)
+    .join(',')
+
+const parseDigests = (text: string): Record<string, string> =>
+  Object.fromEntries(
+    text
+      .split(',')
+      .filter((pair) => pair.includes('='))
+      .map((pair) => [pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1)]),
+  )
 
 /** [[DX1052]] D1: the one Worker of the folder, planned once: uploaded when it is missing, carries no digest, or carries another. */
 export interface SharedPlan {
@@ -19,9 +35,21 @@ export interface SharedPlan {
   exists: boolean
   /** The build's digest, and whether the Worker is uploaded. */
   digest: string
+  /** [[DX1059]] D8: each hosted automation's own digest. */
+  digests: Record<string, string>
   upload: boolean
   /** The names of the secrets the Worker holds now. */
   secrets: string[]
+  /** [[DX1059]] D9: what an upload changes among the automations; `null` when nothing is uploaded or the Worker is new. */
+  change: SharedChange | null
+}
+
+/** D9: the automations an upload adds, changes and drops against the live `VIBASE_AUTOMATION_DIGESTS`, or `recorded: false` when the live Worker has none. */
+export interface SharedChange {
+  recorded: boolean
+  added: string[]
+  changed: string[]
+  dropped: string[]
 }
 
 export interface Plan {
@@ -102,14 +130,38 @@ export function describeConditions(declared: Pick<AutomationDeclaration, 'where'
 }
 
 /** [[DX1052]] D1: reads the shared Worker (one read) and compares its digest with the build's. */
-export async function planShared(s: Session, o: { worker: string; digest: string }): Promise<SharedPlan> {
+export async function planShared(
+  s: Session,
+  o: { worker: string; digest: string; digests: Readonly<Record<string, string>> },
+): Promise<SharedPlan> {
   const live = await readWorkerSettings(s.creds, o.worker, s.deps.fetch)
+  const upload = live === null || live.plain[DIGEST_VAR] !== o.digest
+  let change: SharedChange | null = null
+  if (live !== null && upload) {
+    const recorded = live.plain[DIGESTS_VAR]
+    // A Worker with no automation has no var to record (the empty build puts none): its live side is empty, not unrecorded.
+    const before = recorded !== undefined ? parseDigests(recorded) : Object.keys(o.digests).length === 0 ? {} : null
+    const names = Object.keys(o.digests)
+    change =
+      before === null
+        ? { recorded: false, added: [], changed: [], dropped: [] }
+        : {
+            recorded: true,
+            added: names.filter((n) => !(n in before)).sort(),
+            changed: names.filter((n) => n in before && before[n] !== o.digests[n]).sort(),
+            dropped: Object.keys(before)
+              .filter((n) => !names.includes(n))
+              .sort(),
+          }
+  }
   return {
     worker: o.worker,
     exists: live !== null,
     digest: o.digest,
-    upload: live === null || live.plain[DIGEST_VAR] !== o.digest,
+    digests: { ...o.digests },
+    upload,
     secrets: live?.secrets ?? [],
+    change,
   }
 }
 
@@ -207,9 +259,20 @@ export function planAutomation(
   }
 }
 
-/** The one Worker line of a plan (D8): `upload` or `no change`. */
+/** [[DX1059]] D9: what an upload to an existing Worker says it changes: the automations added, changed and dropped, or that only the Worker's own build did, or that the live Worker recorded no digests. */
+function changeText(c: SharedChange): string {
+  if (!c.recorded) return ' (automations not recorded on the live Worker: none is named)'
+  const parts = [
+    ...(c.added.length > 0 ? [`added ${c.added.join(', ')}`] : []),
+    ...(c.changed.length > 0 ? [`changed ${c.changed.join(', ')}`] : []),
+    ...(c.dropped.length > 0 ? [`dropped ${c.dropped.join(', ')}`] : []),
+  ]
+  return parts.length > 0 ? ` (${parts.join('; ')})` : " (the Worker's own build changed, no automation did)"
+}
+
+/** The Worker line of a plan (D8, [[DX1059]] D9): `no change`, `upload (new)`, or `upload` with what changed. */
 export const sharedLine = (p: SharedPlan): string =>
-  `automations Worker ${p.worker}: ${p.upload ? (p.exists ? 'upload' : 'upload (new)') : 'no change'}`
+  `automations Worker ${p.worker}: ${p.upload ? (p.exists ? `upload${p.change ? changeText(p.change) : ''}` : 'upload (new)') : 'no change'}`
 
 /** D8: the lines of the plan's `orphans:` block, one per agent that carries an automation name no file has. */
 export function orphanLines(orphans: readonly Agent[], prune: boolean): string[] {

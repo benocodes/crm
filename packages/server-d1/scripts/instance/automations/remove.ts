@@ -9,7 +9,9 @@ import { ABORT_LINE, confirmProceed } from '../prompt.js'
 import { InstanceRefusal } from '../types.js'
 import type { AutomationDeps } from './ports.js'
 import type { Progress } from './progress.js'
-import { sharedWorkerName, workflowName } from './build-shared.js'
+import { workflowName } from './build-shared.js'
+import { placementOf } from './placement.js'
+import { entryPath } from './reader.js'
 import { keySecretOf, planShared, type SharedPlan } from './plan.js'
 import { uploadArgs } from './upload.js'
 import { acquireKey, checkAccount, dryRunKeyLine, openSession, type Session } from './session.js'
@@ -34,14 +36,14 @@ export interface Parts {
   workflow: string
 }
 
-export async function findParts(s: Session, name: string): Promise<Parts> {
+export async function findParts(s: Session, name: string, worker: string): Promise<Parts> {
   const agent = s.vibase.agentOf(name)
   return {
     name,
     agent,
     hooks: agent ? s.vibase.webhooksOf(agent.id) : [],
     keys: agent ? s.vibase.liveKeysOf(agent.id, s.deps.now()) : [],
-    worker: sharedWorkerName(s.settings.env),
+    worker,
     secret: keySecretOf(name),
     workflow: workflowName(name, s.settings.env),
   }
@@ -90,7 +92,13 @@ export async function removeParts(
   if (worker.upload?.upload === true) {
     progress.begin(p.worker, 'deploy the Worker')
     s.wrangler(
-      uploadArgs({ worker: p.worker, origin: s.origin, digest: worker.upload.digest, configPath: worker.configPath }),
+      uploadArgs({
+        worker: p.worker,
+        origin: s.origin,
+        digest: worker.upload.digest,
+        digests: worker.upload.digests,
+        configPath: worker.configPath,
+      }),
       {
         cwd: dirname(worker.configPath),
       },
@@ -138,7 +146,11 @@ export async function remove(o: RemoveOptions, deps: AutomationDeps, progress: P
 }
 
 async function removeWith(s: Session, o: RemoveOptions, deps: AutomationDeps, progress: Progress): Promise<void> {
-  const parts = await findParts(s, o.name)
+  // [[DX1059]] D7: the automation leaves the Worker that hosts it; the placement is asked with its name added, in case its file is already gone.
+  const names = [...new Set([...deps.fileNames(s.folder.dir), o.name])]
+  const host = placementOf(deps)({ env: s.settings.env, names }).find((w) => w.names.includes(o.name))
+  if (!host) throw new InstanceRefusal(`${o.name} is hosted by no automations Worker of the placement`)
+  const parts = await findParts(s, o.name, host.worker)
   if (!exists(parts)) throw new InstanceRefusal(`${o.name} is not deployed: no agent carries that automation name`)
 
   // [[DX1054]] D10: built before the first write, so a folder that cannot be built changes nothing.
@@ -147,8 +159,9 @@ async function removeWith(s: Session, o: RemoveOptions, deps: AutomationDeps, pr
     env: s.settings.env,
     vibaseUrl: s.origin,
     exclude: [o.name],
+    placement: host,
   })
-  const upload = await planShared(s, { worker: parts.worker, digest: built.digest })
+  const upload = await planShared(s, { worker: parts.worker, digest: built.digest, digests: built.digests })
 
   deps.out(`remove ${o.name}`)
   for (const line of removeLines(parts, upload)) deps.out(line)
@@ -163,8 +176,9 @@ async function removeWith(s: Session, o: RemoveOptions, deps: AutomationDeps, pr
   }
   await removeParts(s, deps, progress, parts, { configPath: built.configPath, upload })
   deps.out(`removed ${o.name}`)
-  if (existsSync(join(s.folder.dir, 'automations', `${o.name}.ts`)))
+  const still = entryPath(s.folder.dir, o.name)
+  if (existsSync(join(s.folder.dir, still)))
     deps.out(
-      `note: automations/${o.name}.ts is still there: the next vibase-server automations deploy (or redeploy, or upgrade) deploys it again, with a new agent; delete the file to keep it removed`,
+      `note: ${still} is still there: the next vibase-server automations deploy (or redeploy, or upgrade) deploys it again, with a new agent; delete it to keep it removed`,
     )
 }
