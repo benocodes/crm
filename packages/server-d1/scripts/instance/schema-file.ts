@@ -5,11 +5,14 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
   fillDropCounts,
+  fillRebuildCounts,
   liveSchemaFrom,
   planApply,
+  requiredViolations,
   violationRefusals,
   type ApplyPlan,
   type DropEntry,
+  type RebuildEntry,
   type LiveSchema,
   type Refusal,
 } from '../../../api/src/custom/apply.js'
@@ -163,6 +166,9 @@ export async function planRemote(
     refused.push(...violationRefusals(r, (await readSql(r.sql)) as { value: unknown; ids: unknown }[]))
   // [[CORE1042]] D6: what a drop deletes is read here, before any write, so the plan and `--dry-run` show it.
   await fillDropCounts(plan, async (sql) => (await readSql(sql)) as { n: unknown }[])
+  // [[CORE1062]] D9, D3: the rebuilds' sizes and the rows an optional field made required would leave empty, read before any write too.
+  await fillRebuildCounts(plan, async (sql) => (await readSql(sql)) as { n: unknown }[])
+  refused.push(...requiredViolations(plan))
   return { plan, refused }
 }
 
@@ -172,6 +178,12 @@ export const dropText = (d: DropEntry): string =>
   d.field === undefined
     ? `${d.object} (${plural(d.rows ?? 0, 'row')}, ${plural(d.associations ?? 0, 'association row')})`
     : `${d.object}.${d.field} (${plural(d.values ?? 0, 'value')})`
+/** [[CORE1062]] D9: one line per table the run rebuilds: the table, how many rows it copies and why. */
+export const rebuildText = (r: RebuildEntry): string =>
+  `${r.object} (${plural(r.rows ?? 0, 'row')}): ${r.changes.join('; ')}`
+/** [[CORE1062]] D3: the rows a default fills when an optional field becomes required. */
+export const fillText = (r: RebuildEntry, f: RebuildEntry['fills'][number]): string =>
+  `${r.object}.${f.field} (${plural(f.rows ?? 0, 'row')} ${f.rows === 1 ? 'gets' : 'get'} default ${f.default})`
 const list = (items: string[]): string => (items.length === 0 ? 'none' : items.join(', '))
 /** The plan lines `--dry-run` and the question print (P2). */
 export function planLines(p: RemotePlan): string[] {
@@ -183,6 +195,12 @@ export function planLines(p: RemotePlan): string[] {
     `  index: ${list(plan.indexed.map((i) => i.index))}`,
     `  unindex: ${list(plan.unindexed.map((i) => i.index))}`,
     ...plan.dropped.map((d) => `  drop: ${dropText(d)}`),
+    ...plan.resumed.map(
+      (k) =>
+        `  resume: ${k} (an interrupted rebuild is finished first: the rows ${k}__hold holds that ${k} lacks are copied back)`,
+    ),
+    ...plan.rebuilt.map((r) => `  rebuild: ${rebuildText(r)}`),
+    ...plan.rebuilt.flatMap((r) => r.fills.map((f) => `  fill: ${fillText(r, f)}`)),
     ...plan.statements.map((s) => `  sql: ${s.replace(/\s+/g, ' ')}`),
   ]
 }

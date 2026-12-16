@@ -36,6 +36,7 @@ import {
   liveSchemaFileOf,
   loadSchemaFile,
   dropText,
+  rebuildText,
   planLines,
   planRemote,
   refusalText,
@@ -552,7 +553,7 @@ async function runDeploy(
             )
           deps.out(`${step}: ${status}`)
         }
-        // [[CORE543]] D30: the core migrations never touch a `__c` table, so the planned statements run after them and before the deploy; idempotent DDL, so a failed run is planned again from the live schema.
+        // [[CORE543]] D30: the core migrations never touch a `__c` table, so the planned statements run after them and before the deploy; idempotent DDL, so a failed run is planned again from the live schema; the apply is atomic, and the resume of a `<key>__hold` table found at plan time is a safety net ([[CORE1062]] D5 as amended).
         if (remote !== null && remote.plan.statements.length > 0) {
           step = 'apply'
           const file = join(dirname(configPath), 'schema-file.sql')
@@ -562,6 +563,8 @@ async function runDeploy(
             throw new StepFailure('apply', `wrangler d1 execute --file failed (exit ${a.status ?? 'none'}): ${tail(a)}`)
           deps.out(`apply: ${remote.plan.statements.length} statement(s) applied`)
           for (const d of remote.plan.dropped) deps.out(`apply: dropped ${dropText(d)}`)
+          for (const k of remote.plan.resumed) deps.out(`apply: resumed ${k} (an interrupted rebuild finished)`)
+          for (const r of remote.plan.rebuilt) deps.out(`apply: rebuilt ${rebuildText(r)}`)
         }
         // [[DX1052]] D7: the automations Worker is uploaded before the instance Worker, which is bound to it; a failure stops the run here, and the run's key is revoked at its end.
         if (automations !== null) {

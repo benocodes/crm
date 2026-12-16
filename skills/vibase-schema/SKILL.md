@@ -112,12 +112,16 @@ How to choose:
 ## Changing an existing schema
 
 Safe: adding objects and optional fields, adding enum values, adding or removing `indexed` (removing drops the index and
-keeps the data), turning an object's `taggable` on or off, editing labels and descriptions, nothing else without a `drop` (below).
+keeps the data), removing `unique` (drops the index), turning an object's `taggable` on or off, editing labels and
+descriptions. Also safe, and rebuilding the table (the plan prints `rebuild:` with the row count): making a field
+required or optional and adding, changing or removing a default, on a `define` object. Making a field required over rows
+that hold no value is refused (`required_violation`, with the count) unless the field has a `default`, which fills them
+(the plan prints `fill:`). Deleting anything needs a `drop` (below).
 
-Refused by the plan, with nothing changed: changing a field's kind or a reference's target, making a field required or
-optional, changing a default, dropping `unique`, a new required field with no default, a new unique field whose live
-values repeat (the refusal names the rows). To make such a change, add a new field, move the values with ordinary
-updates, then remove the old one.
+Refused by the plan, with nothing changed: changing a field's kind or a reference's target, a new required field with no
+default, a new unique field whose live values repeat (the refusal names the rows), and `required` or `default` changes
+on a built-in's `__c` field. There is no rename. To change a kind, a target or a name, add a new field, move the values
+with ordinary updates, then drop the old one in a later deploy.
 
 ## Removing an object or a field
 
@@ -130,8 +134,8 @@ declaration out of `define` or `extend` and list it under `drop`:
 
 `objects` are `define` keys; `fields` is keyed by a custom object (its plain field names) or `contacts`, `companies`,
 `deals`, `tasks` (their `__c` names). Dropping an object also deletes its association rows, tag links included. A
-reference field cannot be dropped, nor an object a declared field still references (`drop_reference_field`,
-`drop_referenced`): the only ways out are dropping the holder object in the same run or keeping the target, and a `__c` reference on a built-in makes its target undroppable. The plan prints a `drop:` line with the counts of rows and values that go: show it to the person
+reference field drops like any other field; an object a declared field still references is refused
+(`drop_referenced`): list that field under `drop.fields` in the same run, or keep the target. The plan prints a `drop:` line with the counts of rows and values that go: show it to the person
 before the real run. A name that is not live is nothing to do, so an entry may stay in the file.
 
 ## Ship it

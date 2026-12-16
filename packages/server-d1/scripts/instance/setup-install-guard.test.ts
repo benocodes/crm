@@ -412,7 +412,7 @@ describe('P1: the check is one function over a SQL reader and the settings recor
     (owners: number, tables: { name: string; sql: string }[] = []) =>
     (sql: string): unknown[] => {
       if (/from memberships/.test(sql)) return [{ owners }]
-      if (/type = 'table' and name like/.test(sql)) return tables
+      if (/type = 'table' and \(?name like/.test(sql)) return tables
       return []
     }
   it('no database to read: only the recorded schema path can be found', async () => {

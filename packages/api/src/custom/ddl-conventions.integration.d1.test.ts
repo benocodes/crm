@@ -84,6 +84,8 @@ describe('custom-object and extension DDL meets the conventions', () => {
       indexed: [],
       unindexed: [],
       dropped: [],
+      rebuilt: [],
+      resumed: [],
       refused: [],
       statements: 0,
     })

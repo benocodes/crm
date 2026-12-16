@@ -134,6 +134,8 @@ describe("D8's shapes on the live table (P3)", () => {
       indexed: [],
       unindexed: [],
       dropped: [],
+      rebuilt: [],
+      resumed: [],
       refused: [],
       statements: 0,
     })
@@ -200,7 +202,6 @@ describe('refusals and archive on built-ins (P4, P5)', () => {
     ['default removed', { n__c: { kind: 'integer' } }, 'default_changed:contacts.n__c'],
     ['not-null removed', { req__c: { kind: 'text', default: 'x' } }, 'required_to_optional:contacts.req__c'],
     ['not-null added', { note__c: { kind: 'text', required: true, default: 'x' } }, 'default_changed:contacts.note__c'],
-    ['unique removed', { u__c: { kind: 'text' } }, 'unique_removed:contacts.u__c'],
   ]
   for (const [name, patch, rule] of refusals)
     it(`${name} is refused by name and runs no statement`, async () => {

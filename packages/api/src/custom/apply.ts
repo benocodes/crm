@@ -16,7 +16,7 @@ import { EXTENSIBLE_OBJECTS, type ExtendDeclarations } from './extend.js'
 
 // Apply ([[CORE315]] D11, D32; [[CORE542]]; [[CORE1042]]): makes a D1 database's `__c` tables match the schema file. Three parts (P1): `readLiveSchema` turns a D1 binding into a plain snapshot, `planApply` is a pure function from
 // (declarations, snapshot) to the plan, and `applySchemaFile` runs the plan: the violation reads first, then the DDL as one batch, and nothing at all when anything is refused (P2). The live schema is the only state (P3):
-// nothing is recorded anywhere, and a second run over an applied schema plans nothing. Apply creates and drops only tables whose name ends `__c` (P7), and drops only what the file's `drop` section names: a live `__c` table or column that the file neither declares nor drops is refused ([[CORE1042]] D2). On the four extensible built-ins its only DDL is `ADD COLUMN`, `CREATE INDEX`, `DROP INDEX` ([[CORE947]] D5) and `DROP COLUMN` of `__c` columns ([[CORE555]] P5, [[CORE1042]] D4).
+// nothing is recorded anywhere, and a second run over an applied schema plans nothing. Apply creates and drops only tables whose name ends `__c` (P7), and drops only what the file's `drop` section names: a live `__c` table or column that the file neither declares nor drops is refused ([[CORE1042]] D2). On the four extensible built-ins its only DDL is `ADD COLUMN`, `CREATE INDEX`, `DROP INDEX` ([[CORE947]] D5) and `DROP COLUMN` of `__c` columns ([[CORE555]] P5, [[CORE1042]] D4). A custom table whose fields change `required` or `default` is rebuilt in the hold order ([[CORE1062]] D4); a built-in is never rebuilt (D6).
 
 /** The columns every custom table has and apply never compares ([[CORE315]] D19; `additional_props` is [[CORE318]]'s, P7). */
 const BOOKKEEPING = ['id', 'created_by', 'created_at', 'updated_at', 'deleted_at', 'additional_props']
@@ -41,9 +41,11 @@ export interface LiveSchema {
   tables: Record<string, LiveTable>
   /** [[CORE555]] P6: the four extensible built-in tables, read beside the `__c` tables but kept apart so no plan mistakes one for a custom object (P5). Absent when the reader did not read them. */
   builtins?: Record<string, LiveTable>
+  /** [[CORE1062]] D5: a `<key>__hold` table is an interrupted rebuild. Read beside the tables, kept apart (keyed by the table's key) so no plan mistakes one for a custom object. Absent when the reader found none. */
+  holds?: Record<string, LiveTable>
 }
 export interface Refusal {
-  /** A stable code: `kind_changed`, `target_changed`, `required_to_optional`, `optional_to_required`, `required_without_default`, `default_changed`, `unique_removed`, `column_cap`, `unique_violation`, `table_missing`, `removed_without_drop`, `drop_reference_field`, `drop_referenced`. */
+  /** A stable code: `kind_changed`, `target_changed`, `required_to_optional`, `optional_to_required`, `default_changed` (built-in extension columns only), `required_without_default`, `required_violation`, `interrupted_rebuild`, `column_cap`, `unique_violation`, `table_missing`, `removed_without_drop`, `drop_referenced`. */
   rule: string
   object: string
   field?: string
@@ -51,6 +53,8 @@ export interface Refusal {
   /** `unique_violation` only: the value that more than one live row holds, and those rows' ids. */
   value?: unknown
   ids?: string[]
+  /** `required_violation` only: how many rows hold no value. */
+  count?: number
 }
 /** A read the plan needs run before any DDL: it returns the groups of live rows a new unique index would refuse. */
 export interface ViolationRead {
@@ -72,6 +76,25 @@ export interface DropRead {
   metric: 'rows' | 'associations' | 'values'
   sql: string
 }
+/** [[CORE1062]] D9: one table the run rebuilds, with why and how big. The counts are zero-unknown (absent) until `fillRebuildCounts` reads them. */
+export interface RebuildEntry {
+  object: string
+  /** Each changed field, in words: `name required -> optional`, `n default 1 -> 2`. */
+  changes: string[]
+  /** Every row the table holds, soft-deleted included. */
+  rows?: number
+  /** D3: an optional field made required with a default: the rows that hold no value and get the default. */
+  fills: { field: string; default: string; rows?: number }[]
+  /** D3: an optional field made required with no default: the rows that hold no value (any makes `required_violation`). */
+  nulls: { field: string; rows?: number }[]
+}
+/** A count the plan needs read before any write: `metric` of the `rebuilt` entry at `index`. */
+export interface RebuildRead {
+  index: number
+  metric: 'rows' | 'fill' | 'nulls'
+  field?: string
+  sql: string
+}
 export interface ApplyPlan {
   statements: string[]
   created: string[]
@@ -81,10 +104,16 @@ export interface ApplyPlan {
   unindexed: { object: string; index: string }[]
   /** [[CORE1042]] D4: the live `__c` tables and columns the file's `drop` names, in the order they go. Only what is live: a name that is not is nothing to do. */
   dropped: DropEntry[]
+  /** [[CORE1062]] D4: the custom tables rebuilt in the hold order, after the other DDL and before the drops. */
+  rebuilt: RebuildEntry[]
+  /** [[CORE1062]] D5: the tables whose interrupted rebuild (a live `<key>__hold`) this run finishes first. */
+  resumed: string[]
   refused: Refusal[]
   reads: ViolationRead[]
   /** The reads that give `dropped` its counts (D6). */
   dropReads: DropRead[]
+  /** The reads that give `rebuilt` its counts (D9, D3). */
+  rebuildReads: RebuildRead[]
 }
 export interface ApplyReport {
   created: string[]
@@ -93,15 +122,19 @@ export interface ApplyReport {
   unindexed: { object: string; index: string }[]
   /** What the run deleted, with the counts read before the batch ran (D6). */
   dropped: DropEntry[]
+  rebuilt: RebuildEntry[]
+  resumed: string[]
   refused: Refusal[]
   /** How many DDL statements ran (0 when anything was refused). */
   statements: number
 }
 
 /** The SQL a reader runs (a remote reader runs the same text): the custom tables, then per table its columns and its indexes. */
-export const LIVE_TABLES_SQL = `select name, sql from sqlite_master where type = 'table' and name like '%\\_\\_c' escape '\\' order by name`
+export const LIVE_TABLES_SQL = `select name, sql from sqlite_master where type = 'table' and (name like '%\\_\\_c' escape '\\' or name like '%\\_\\_c\\_\\_hold' escape '\\') order by name`
 /** [[CORE555]] P6: the extensible built-in tables, the same shape as the `__c` read. */
 export const LIVE_BUILTINS_SQL = `select name, sql from sqlite_master where name in (${EXTENSIBLE_OBJECTS.map((t) => `'${t}'`).join(', ')}) and type = 'table' order by name`
+/** [[CORE1062]] D4, D5: the table a rebuild copies its rows to while the table is dropped and made again. A key's base takes single underscores only, so no declared key ends this way. */
+export const HOLD_SUFFIX = '__hold'
 export const LIVE_COLUMNS_SQL = `select name, type, "notnull", dflt_value from pragma_table_info(?)`
 export const LIVE_INDEXES_SQL = `select name, sql from sqlite_master where type = 'index' and tbl_name = ? and sql is not null order by name`
 
@@ -111,6 +144,7 @@ export type RowReader = <T>(sql: string, ...binds: unknown[]) => Promise<T[]> | 
 /** Builds the snapshot from any row reader (D30): the D1 binding's, or a `wrangler d1 execute --remote --json` call's. D1 refuses `pragma_table_info` in a join, so each table is read on its own. */
 export async function liveSchemaFrom(rows: RowReader): Promise<LiveSchema> {
   const tables: Record<string, LiveTable> = {}
+  const holds: Record<string, LiveTable> = {}
   const builtins: Record<string, LiveTable> = {}
   const read = async (t: { name: string; sql: string }): Promise<LiveTable> => {
     const columns = await rows<{ name: string; type: string; notnull: number; dflt_value: string | null }>(
@@ -123,9 +157,11 @@ export async function liveSchemaFrom(rows: RowReader): Promise<LiveSchema> {
       indexes: await rows<{ name: string; sql: string }>(LIVE_INDEXES_SQL, t.name),
     }
   }
-  for (const t of await rows<{ name: string; sql: string }>(LIVE_TABLES_SQL)) tables[t.name] = await read(t)
+  for (const t of await rows<{ name: string; sql: string }>(LIVE_TABLES_SQL))
+    if (t.name.endsWith(HOLD_SUFFIX)) holds[t.name.slice(0, -HOLD_SUFFIX.length)] = await read(t)
+    else tables[t.name] = await read(t)
   for (const t of await rows<{ name: string; sql: string }>(LIVE_BUILTINS_SQL)) builtins[t.name] = await read(t)
-  return { tables, builtins }
+  return { tables, builtins, ...(Object.keys(holds).length > 0 ? { holds } : {}) }
 }
 
 /** Reads the live custom schema from a D1 binding. */
@@ -146,6 +182,34 @@ export async function fillDropCounts(
   read: (sql: string) => Promise<{ n: unknown }[]> | { n: unknown }[],
 ): Promise<void> {
   for (const r of plan.dropReads) plan.dropped[r.index]![r.metric] = Number((await read(r.sql))[0]?.n ?? 0)
+}
+
+/** [[CORE1062]] D9, D3: runs the plan's rebuild reads (before any write) and puts each number on its `rebuilt` entry. */
+export async function fillRebuildCounts(
+  plan: Pick<ApplyPlan, 'rebuilt' | 'rebuildReads'>,
+  read: (sql: string) => Promise<{ n: unknown }[]> | { n: unknown }[],
+): Promise<void> {
+  for (const r of plan.rebuildReads) {
+    const n = Number((await read(r.sql))[0]?.n ?? 0)
+    const entry = plan.rebuilt[r.index]!
+    if (r.metric === 'rows') entry.rows = n
+    else (r.metric === 'fill' ? entry.fills : entry.nulls).find((x) => x.field === r.field)!.rows = n
+  }
+}
+
+/** D3: one `required_violation` per optional field made required with no default that rows (soft-deleted included, the rebuilt `NOT NULL` binds them all) hold no value in. Needs the counts read. */
+export function requiredViolations(plan: Pick<ApplyPlan, 'rebuilt'>): Refusal[] {
+  return plan.rebuilt.flatMap((e) =>
+    e.nulls
+      .filter((x) => (x.rows ?? 0) > 0)
+      .map((x) => ({
+        rule: 'required_violation',
+        object: e.object,
+        field: x.field,
+        count: x.rows!,
+        message: `${e.object}.${x.field} cannot be required: ${x.rows} row${x.rows === 1 ? ' holds' : 's hold'} no value (soft-deleted rows count, and a deleted row cannot be edited): declare a default to fill them, or set a value first`,
+      })),
+  )
 }
 
 /** The refusals a violation read's groups make (D22): one per value that more than one live row holds. Shared by the binding's apply and a remote apply. */
@@ -268,11 +332,16 @@ export function planApply(
     indexed: [],
     unindexed: [],
     dropped: [],
+    rebuilt: [],
+    resumed: [],
     refused: [],
     reads: [],
     dropReads: [],
+    rebuildReads: [],
   }
   const fieldDrops: string[] = []
+  const rebuilds: string[] = []
+  const resumes = planResumes(objects, live, plan)
   const refuse = (rule: string, object: string, field: string | undefined, message: string) =>
     plan.refused.push({ rule, object, ...(field !== undefined ? { field } : {}), message })
 
@@ -285,6 +354,8 @@ export function planApply(
     }
     const fields = liveFields(key, table, (c) => !BOOKKEEPING.includes(c))
     let added = 0
+    const changes: string[] = []
+    const nullFields: { name: string; def: string | null }[] = []
     // [[CORE318]] D13: a table made before the bag existed gets the column, in the same plan and batch as the rest of the DDL; a table that has it plans nothing.
     if (!table.columns.some((c) => c.name === 'additional_props')) {
       adds.push(`ALTER TABLE ${ident(key)} ADD COLUMN ${bagColumnDefinition(key)}`)
@@ -328,30 +399,23 @@ export function planApply(
         )
         continue
       }
-      if (lf.required && f.required !== true)
-        refuse('required_to_optional', key, name, `${at} is required and the file declares it optional`)
-      if (!lf.required && f.required === true)
-        refuse('optional_to_required', key, name, `${at} is optional and the file declares it required`)
+      // [[CORE1062]] D2: required and default changes are a rebuild of the table (one per table), not a refusal.
+      if (lf.required && f.required !== true) changes.push(`${name} required -> optional`)
+      if (!lf.required && f.required === true) {
+        changes.push(`${name} optional -> required`)
+        nullFields.push({ name, def: f.default === undefined ? null : literal(f.default) })
+      }
       const want = f.default === undefined ? null : literal(f.default)
-      if (lf.default !== want)
-        refuse(
-          'default_changed',
-          key,
-          name,
-          `${at} has default ${lf.default ?? 'none'} and the file declares ${want ?? 'none'}: a default cannot be changed in place`,
-        )
-      if (lf.unique && f.unique !== true)
-        refuse(
-          'unique_removed',
-          key,
-          name,
-          `${at} is unique and the file declares it not: the live index would still refuse what the file allows`,
-        )
+      if (lf.default !== want) changes.push(`${name} default ${lf.default ?? 'none'} -> ${want ?? 'none'}`)
+      // D8: dropping the unique index is plain DDL.
+      if (lf.unique && f.unique !== true) planUniqueRemoval(key, name, plan, drops)
       if (!lf.unique && f.unique === true) plan.reads.push(violationRead(key, name, f, false))
     }
-    for (const [name, lf] of fields)
+    const rebuilding = changes.length > 0
+    if (rebuilding) planRebuild(key, decl, table, changes, nullFields, plan, rebuilds)
+    for (const name of fields.keys())
       if (decl.fields[name] === undefined)
-        planFieldRemoval(key, name, lf, drop.fields[key]?.includes(name) === true, plan, fieldDrops, refuse)
+        planFieldRemoval(key, name, drop.fields[key]?.includes(name) === true, rebuilding, plan, fieldDrops, refuse)
     // A column a drop deletes still counts: the drops run after the adds, and SQLite refuses the add that passes the cap.
     if (table.columns.length + added > COLUMN_LIMIT)
       refuse(
@@ -372,7 +436,17 @@ export function planApply(
   }
   const tableDrops = planTableDrops(objects, extend, live, drop, plan, refuse)
   planBuiltins(live, extend, drop, plan, builtinAdds, indexes, drops, fieldDrops, refuse)
-  plan.statements = [...creates, ...adds, ...builtinAdds, ...indexes, ...drops, ...fieldDrops, ...tableDrops]
+  plan.statements = [
+    ...creates,
+    ...resumes,
+    ...adds,
+    ...builtinAdds,
+    ...indexes,
+    ...drops,
+    ...(rebuilds.length > 0 ? ['PRAGMA defer_foreign_keys = on', ...rebuilds] : []),
+    ...fieldDrops,
+    ...tableDrops,
+  ]
   return plan
 }
 
@@ -388,14 +462,14 @@ const associationsOf = (key: string): string => `"a_type" = ${literal(key)} OR "
 const fieldIndexNames = (key: string, name: string): string[] => [idIndexName(key, name), `idx_${key}_${name}_unique`]
 
 /**
- * [[CORE1042]] D2, D4, D5: a live column the file does not declare. Not named under `drop` it is `removed_without_drop`; named, it is dropped (its indexes, then the column) unless it is a reference
- * (`drop_reference_field`: SQLite will not drop a column that carries `REFERENCES`).
+ * [[CORE1042]] D2, D4, [[CORE1062]] D1: a live column the file does not declare. Not named under `drop` it is `removed_without_drop`; named, it is dropped (its indexes, then the column), a reference included (SQLite drops a
+ * column that carries `REFERENCES` once its index is gone). On a table the run rebuilds the column is already gone after the rebuild: only the count stays.
  */
 function planFieldRemoval(
   key: string,
   name: string,
-  lf: LiveField,
   named: boolean,
+  rebuilding: boolean,
   plan: ApplyPlan,
   fieldDrops: string[],
   refuse: Refuse,
@@ -410,12 +484,10 @@ function planFieldRemoval(
     )
     return
   }
-  if (lf.kind === 'reference') {
-    refuse('drop_reference_field', key, name, `${at} is a reference field and cannot be dropped: it must stay declared`)
-    return
+  if (!rebuilding) {
+    for (const index of fieldIndexNames(key, name)) fieldDrops.push(`DROP INDEX IF EXISTS ${ident(index)}`)
+    fieldDrops.push(`ALTER TABLE ${ident(key)} DROP COLUMN ${ident(name)}`)
   }
-  for (const index of fieldIndexNames(key, name)) fieldDrops.push(`DROP INDEX IF EXISTS ${ident(index)}`)
-  fieldDrops.push(`ALTER TABLE ${ident(key)} DROP COLUMN ${ident(name)}`)
   plan.dropped.push({ object: key, field: name })
   plan.dropReads.push({
     index: plan.dropped.length - 1,
@@ -460,9 +532,7 @@ function planTableDrops(
       'drop_referenced',
       object,
       field,
-      (EXTENSIBLE_OBJECTS as readonly string[]).includes(object)
-        ? `${object}.${field} references ${target}, which the file drops: a reference field can be neither dropped nor retargeted, so ${target} cannot be dropped while it stays; keep ${target}`
-        : `${object}.${field} references ${target}, which the file drops: a reference field can be neither dropped nor retargeted; drop ${object} in the same run (its reference goes with it), or keep ${target}`,
+      `${object}.${field} references ${target}, which the file drops: list ${object}.${field} under drop.fields too${(EXTENSIBLE_OBJECTS as readonly string[]).includes(object) ? '' : ` (or drop ${object} in the same run)`}, or keep ${target}`,
     )
   }
   for (const [key, decl] of Object.entries(objects))
@@ -506,6 +576,106 @@ function planTableDrops(
     ...ordered.map((k) => `DELETE FROM "associations" WHERE ${associationsOf(k)}`),
     ...ordered.map((k) => `DROP TABLE ${ident(k)}`),
   ]
+}
+
+/** [[CORE1062]] D8: a unique index of a field the file no longer declares unique is dropped: plain DDL, no rebuild, on custom objects and extension columns alike. */
+function planUniqueRemoval(key: string, name: string, plan: ApplyPlan, drops: string[]): void {
+  const index = `idx_${key}_${name}_unique`
+  drops.push(`DROP INDEX IF EXISTS ${ident(index)}`)
+  plan.unindexed.push({ object: key, index })
+}
+
+/**
+ * [[CORE1062]] D2 to D4, D9: one custom table whose `required` or `default` changed, rebuilt in the hold order (the spike: SQLite's documented order and the move-aside order both fail at commit on a referenced table): copy to
+ * `<key>__hold`, drop, create from the declaration (the generator a fresh table uses), copy back by column name, drop the hold, then the indexes. Rows come back by name, so a column the file dropped is not copied. A
+ * required field with a default fills its nulls (`coalesce`), which is what the count of D3 says; the caller wraps the run in `defer_foreign_keys`.
+ */
+function planRebuild(
+  key: string,
+  decl: ObjectDeclaration,
+  table: LiveTable,
+  changes: string[],
+  nullFields: { name: string; def: string | null }[],
+  plan: ApplyPlan,
+  rebuilds: string[],
+): void {
+  const have = new Set([
+    ...table.columns.map((c) => c.name),
+    ...plan.added.filter((a) => a.object === key).map((a) => a.field),
+  ])
+  const [create, ...indexes] = createTableStatements(key, decl)
+  const hold = ident(`${key}${HOLD_SUFFIX}`)
+  const { insert, select } = copyColumns([...BOOKKEEPING, ...Object.keys(decl.fields)], have, decl)
+  rebuilds.push(
+    `CREATE TABLE ${hold} AS SELECT * FROM ${ident(key)}`,
+    `DROP TABLE ${ident(key)}`,
+    create!,
+    `INSERT INTO ${ident(key)} (${insert}) SELECT ${select} FROM ${hold}`,
+    `DROP TABLE ${hold}`,
+    ...indexes,
+  )
+  const index = plan.rebuilt.length
+  plan.rebuilt.push({
+    object: key,
+    changes,
+    fills: nullFields.filter((f) => f.def !== null).map((f) => ({ field: f.name, default: f.def! })),
+    nulls: nullFields.filter((f) => f.def === null).map((f) => ({ field: f.name })),
+  })
+  plan.rebuildReads.push({ index, metric: 'rows', sql: countSql(ident(key)) })
+  for (const f of nullFields)
+    plan.rebuildReads.push({
+      index,
+      metric: f.def === null ? 'nulls' : 'fill',
+      field: f.name,
+      sql: countSql(ident(key), `${ident(f.name)} is null`),
+    })
+}
+
+/** The column lists of a copy: the new table's columns that the source has, and each one's select expression (a required field with a default fills its nulls). */
+function copyColumns(
+  wanted: string[],
+  source: Set<string>,
+  decl: ObjectDeclaration,
+): { insert: string; select: string } {
+  const cols = wanted.filter((c) => source.has(c))
+  return {
+    insert: cols.map(ident).join(', '),
+    select: cols
+      .map((c) => {
+        const f = decl.fields[c]
+        return f?.required === true && f.default !== undefined
+          ? `coalesce(${ident(c)}, ${literal(f.default)})`
+          : ident(c)
+      })
+      .join(', '),
+  }
+}
+
+/**
+ * [[CORE1062]] D5: a live `<key>__hold` is an interrupted rebuild, finished first: the table is made if it is missing, the rows it lacks are copied back by id, then the hold goes. A hold whose object the file does not
+ * declare is refused and kept (it may hold the only copy). Returns the statements, which run after the creates.
+ */
+function planResumes(objects: Record<string, ObjectDeclaration>, live: LiveSchema, plan: ApplyPlan): string[] {
+  const out: string[] = []
+  for (const [key, hold] of Object.entries(live.holds ?? {})) {
+    const decl = objects[key]
+    if (decl === undefined) {
+      plan.refused.push({
+        rule: 'interrupted_rebuild',
+        object: key,
+        message: `${key}${HOLD_SUFFIX} is what an interrupted rebuild of ${key} left, and the file does not declare ${key}: it may hold the only copy of the rows, so it is kept; declare ${key} again and run once more`,
+      })
+      continue
+    }
+    const target = live.tables[key]?.columns.map((c) => c.name) ?? [...BOOKKEEPING, ...Object.keys(decl.fields)]
+    const { insert, select } = copyColumns(target, new Set(hold.columns.map((c) => c.name)), decl)
+    plan.resumed.push(key)
+    out.push(
+      `INSERT INTO ${ident(key)} (${insert}) SELECT ${select} FROM ${ident(`${key}${HOLD_SUFFIX}`)} WHERE "id" NOT IN (SELECT "id" FROM ${ident(key)})`,
+      `DROP TABLE ${ident(`${key}${HOLD_SUFFIX}`)}`,
+    )
+  }
+  return out
 }
 
 /**
@@ -608,18 +778,12 @@ function planBuiltins(
           name,
           `${at} has default ${lf.default ?? 'none'} and the file declares ${want ?? 'none'}: a default cannot be changed in place`,
         )
-      if (lf.unique && f.unique !== true)
-        refuse(
-          'unique_removed',
-          key,
-          name,
-          `${at} is unique and the file declares it not: the live index would still refuse what the file allows`,
-        )
+      if (lf.unique && f.unique !== true) planUniqueRemoval(key, name, plan, drops)
       if (!lf.unique && f.unique === true) plan.reads.push(violationRead(key, name, f, false))
     }
-    for (const [name, lf] of fields)
+    for (const name of fields.keys())
       if (declared[name] === undefined)
-        planFieldRemoval(key, name, lf, drop.fields[key]?.includes(name) === true, plan, fieldDrops, refuse)
+        planFieldRemoval(key, name, drop.fields[key]?.includes(name) === true, false, plan, fieldDrops, refuse)
     if (table.columns.length + added > COLUMN_LIMIT)
       refuse(
         'column_cap',
@@ -653,10 +817,24 @@ export async function applySchemaFile(
     refused.push(
       ...violationRefusals(r, ((await d1.prepare(r.sql).all()).results ?? []) as { value: unknown; ids: unknown }[]),
     )
+  // D9, D3: the rebuild counts are read first too, so a field made required over rows with no value is refused before any write.
+  const read = async (sql: string) => ((await d1.prepare(sql).all()).results ?? []) as { n: unknown }[]
+  await fillRebuildCounts(plan, read)
+  refused.push(...requiredViolations(plan))
   if (refused.length > 0)
-    return { created: [], added: [], indexed: [], unindexed: [], dropped: [], refused, statements: 0 }
+    return {
+      created: [],
+      added: [],
+      indexed: [],
+      unindexed: [],
+      dropped: [],
+      rebuilt: [],
+      resumed: [],
+      refused,
+      statements: 0,
+    }
   // D6: the counts are read before the batch, so they are what the batch deletes.
-  await fillDropCounts(plan, async (sql) => ((await d1.prepare(sql).all()).results ?? []) as { n: unknown }[])
+  await fillDropCounts(plan, read)
   if (plan.statements.length > 0) await d1.batch(plan.statements.map((s) => d1.prepare(s)))
   return {
     created: plan.created,
@@ -664,6 +842,8 @@ export async function applySchemaFile(
     indexed: plan.indexed,
     unindexed: plan.unindexed,
     dropped: plan.dropped,
+    rebuilt: plan.rebuilt,
+    resumed: plan.resumed,
     refused: [],
     statements: plan.statements.length,
   }
