@@ -1,14 +1,16 @@
-// [[DX992]] D3, D4, D8: every check that can refuse runs before the first write: exit 2, a message naming what is missing, and nothing changed,
+// [[DX992]] D3, D4, D8, [[DX1052]] D4 (group 4): every check that can refuse runs before the first write: exit 2, a message naming what is missing, and nothing changed,
 // on a real run and on a dry run alike.
 import { WEBHOOK_DELIVERY_SCOPE_STRING } from '@vibase/api'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, describe, expect, it } from 'vitest'
 import { ACCOUNT, cleanup, TOKEN, validSettings } from '../test-kit.js'
 import { InstanceRefusal } from '../types.js'
 import { runAutomations } from './command.js'
 import { DELIVERY_SCOPE } from './deploy.js'
-import { type AutomationWorld, isWrite, lead, makeAutomations, workerOf } from './test-kit.js'
+import { cleanupFolders, VALID, withRealPorts } from './real-kit.js'
+import { type AutomationWorld, isWrite, lead, makeAutomations } from './test-kit.js'
 
 afterEach(cleanup)
+afterAll(cleanupFolders)
 
 /** A fine automation first, so a refusal about the second one shows that nothing was written for the first. */
 const folder = (second = lead({ name: 'nurture' })) => [lead(), second]
@@ -50,14 +52,14 @@ const CASES: Case[] = [
     says: [/abbbb/],
   },
   {
-    name: 'a name whose Worker would be longer than 63 characters',
+    name: 'a name whose Workflow would be longer than 64 characters',
     make: () =>
       makeAutomations(folder(lead({ name: `a${'b'.repeat(39)}` })), {
         settings: validSettings({ env: 'a-rather-long-environment' }),
         // The machine secrets file is named after the env, so this case takes the Cloudflare values from the shell.
         processEnv: { CLOUDFLARE_ACCOUNT_ID: ACCOUNT, CLOUDFLARE_API_TOKEN: TOKEN },
       }),
-    says: [/63 characters/],
+    says: [/vb-auto-ab+-a-rather-long-environment/, /64 characters/],
   },
   {
     name: 'an event type outside the catalog',
@@ -78,19 +80,17 @@ const CASES: Case[] = [
     name: 'a Worker that cannot be built',
     make: () => {
       const w = makeAutomations(folder())
-      const build = w.deps.buildWorker
-      w.deps.buildWorker = async (request) => {
-        if (request.name === 'nurture') throw new InstanceRefusal('nurture: @vibase/sdk is not installed')
-        return build(request)
+      w.deps.buildShared = async () => {
+        throw new InstanceRefusal('the automations Worker does not bundle: nurture: @vibase/sdk is not installed')
       }
       return w
     },
-    says: [/@vibase\/sdk is not installed/],
+    says: [/does not bundle/, /@vibase\/sdk is not installed/],
   },
   {
-    name: 'an account without a workers.dev subdomain',
-    make: () => makeAutomations(folder(), { fake: { subdomain: null } }),
-    says: [/workers\.dev subdomain/],
+    name: 'more than 60 automation files (counted before any file is read)',
+    make: () => makeAutomations(Array.from({ length: 61 }, (_, i) => lead({ name: `auto${i}` }))),
+    says: [/61 automation files/, /at most 60/],
   },
 ]
 
@@ -105,6 +105,36 @@ describe.each(CASES)('preflight refuses: $name', ({ make, says }) => {
     // [[AGT1045]] D6: a refusal after the mint still revokes the key.
     expect(w.fake.minted.every((m) => m.revoked)).toBe(true)
   })
+})
+
+/** The two refusals only the real build can make: two files exporting one class, and a file that does not bundle. */
+describe('preflight refuses, with the real reader and build', () => {
+  const REAL: [string, Record<string, string>, RegExp[]][] = [
+    [
+      'two files that export one class',
+      { 'alpha.ts': VALID, 'beta.ts': VALID },
+      [/automations\/alpha\.ts and automations\/beta\.ts both export a class named Probe/],
+    ],
+    [
+      'a file that does not bundle',
+      { 'alpha.ts': `${VALID}\nimport './nowhere-at-all'\n` },
+      [/alpha\.ts: it does not bundle/],
+    ],
+  ]
+  it.each(REAL)(
+    '%s: exit 2, names the cause, writes nothing, revokes the key',
+    async (_what, files, says) => {
+      for (const mode of ['--yes', '--dry-run']) {
+        const w = makeAutomations([])
+        withRealPorts(w, files)
+        expect(await runAutomations(['deploy', mode], w.deps)).toBe(2)
+        for (const s of says) expect(w.err()).toMatch(s)
+        expect(w.calls.filter(isWrite)).toEqual([])
+        expect(w.fake.minted.every((m) => m.revoked)).toBe(true)
+      }
+    },
+    90_000,
+  )
 })
 
 describe('what the child vibase runs under', () => {
@@ -132,7 +162,8 @@ describe('what the child vibase runs under', () => {
 
 describe('arguments', () => {
   it.each([
-    [['deploy', 'nope'], /no automation nope/],
+    [['deploy', 'nope'], /takes no name/],
+    [['deploy', 'nope', '--yes'], /takes no name/],
     [['deploy', '--force'], /usage/],
     [['remove'], /usage/],
     [['remove', 'a', 'b'], /usage/],
@@ -145,11 +176,12 @@ describe('arguments', () => {
     expect(w.calls.filter(isWrite)).toEqual([])
   })
 
-  it('deploy <name> touches that automation alone', async () => {
+  it('deploy <name> is refused before anything is read or called', async () => {
     const w = makeAutomations(folder())
-    expect(await runAutomations(['deploy', 'nurture', '--yes'], w.deps)).toBe(0)
-    expect([...w.fake.agents.values()].map((a) => a.automation_name)).toEqual(['nurture'])
-    expect([...w.fake.workers.keys()]).toEqual([workerOf('nurture')])
+    expect(await runAutomations(['deploy', 'nurture', '--yes'], w.deps)).toBe(2)
+    expect(w.calls).toEqual([])
+    expect(w.builds).toEqual([])
+    expect(w.fake.agents.size).toBe(0)
   })
 })
 

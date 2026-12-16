@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FakeWorkflow, SECRET, signedRequest } from '../../automation/test/helpers.js'
+import { FakeWorkflow } from '../../automation/test/helpers.js'
 import automation, { draftReply, ReplyToInbound } from '../src/reply-to-inbound.js'
-import { API_KEY, FakeVibase, IDS, interactionEvent, makeEnv, proposals, setup } from './kit.js'
+import router from '../src/worker.js'
+import { API_KEY, FakeVibase, IDS, interactionEvent, proposals, setup } from './kit.js'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -138,10 +139,17 @@ describe('draftReply', () => {
   })
 })
 
-describe("where is the subscription's filter, and the receiver starts a run for every event of `on` (DX1035)", () => {
+describe("where is the subscription's filter, and the router starts a run for every event of `on` (DX1035)", () => {
   const deliver = async (event: Record<string, unknown>) => {
-    const { env, workflow } = makeEnv(new FakeWorkflow())
-    const response = await automation.fetch(await signedRequest({ body: JSON.stringify(event) }), env as never)
+    const workflow = new FakeWorkflow()
+    const response = await router.fetch(
+      new Request('http://worker.test/reply-to-inbound', {
+        method: 'POST',
+        headers: { 'webhook-id': 'evt-1' },
+        body: JSON.stringify(event),
+      }),
+      { WORKFLOW_REPLY_TO_INBOUND: workflow },
+    )
     return { response, workflow }
   }
   it('declares inbound messages in the wire form the subscription stores, and no becomes', () => {
@@ -163,8 +171,8 @@ describe("where is the subscription's filter, and the receiver starts a run for 
     expect(other.response.status).toBe(200)
     expect(other.workflow.creates).toHaveLength(0)
   })
-  it('the receiver is the declaration itself and its secret is the one the environment holds', () => {
-    expect(makeEnv().env.WEBHOOK_SECRET).toBe(SECRET)
+  it('the declaration lists the one type it listens to and has no handler of its own', () => {
     expect(automation.on).toEqual(['interaction.created'])
+    expect('fetch' in automation).toBe(false)
   })
 })

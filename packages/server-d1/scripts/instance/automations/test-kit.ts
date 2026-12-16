@@ -1,4 +1,4 @@
-// Test support for the automation commands ([[DX992]]): an instance folder (the instance commands' own world), a fake `vibase` that holds agents, keys and
+// Test support for the automation commands ([[DX992]], rewritten for the one shared Worker by [[DX1052]]): an instance folder (the instance commands' own world), a fake `vibase` that holds agents, keys and
 // subscriptions and refuses as the real operations do, a fake Cloudflare account (Workers, their secrets, Workflows) behind the fake wrangler and the
 // fake API, and one ordered log of every call to either. Nothing here reaches a network, a Cloudflare account or a real `vibase`.
 import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -6,21 +6,21 @@ import { dirname, join, relative } from 'node:path'
 import { ACCOUNT, makeWorld, mkTmp, validSettings, type World, type WorldOptions } from '../test-kit.js'
 import type { InstanceDeps, RunResult } from '../types.js'
 import { automationDeps } from './wire.js'
+import type { SharedBuildRequest } from './build-shared.js'
+import { keySecretOf } from './plan.js'
 import type { D1Like } from '@vibase/storage-d1'
 import { deployKeys } from './deploy-key.js'
-import type {
-  AutomationDeclaration,
-  AutomationDeps,
-  BuildRequest,
-  DeployKeys,
-  MintedKey,
-  VibaseResult,
-} from './ports.js'
+import type { AutomationDeclaration, AutomationDeps, DeployKeys, MintedKey, VibaseResult } from './ports.js'
 
-export const SUBDOMAIN = 'acme'
 export const API_ORIGIN = 'https://api.demo.invalid'
-export const workerOf = (name: string) => `vb-auto-${name}-demo`
-export const urlOf = (name: string) => `https://${workerOf(name)}.${SUBDOMAIN}.workers.dev/`
+/** [[DX1052]] D1: the one Worker of the folder, whatever its automations. */
+export const SHARED = 'vb-automations-demo'
+/** The Workflow of one automation (it stays per automation, [[DX1051]] D2). */
+export const workflowOf = (name: string) => `vb-auto-${name}-demo`
+/** The subscription's address ([[API1050]] D1). */
+export const urlOf = (name: string) => `automation:${name}`
+/** The secret an automation's key is in. */
+export const secretOf = keySecretOf
 export const ALL_SCOPES = ['agents:read', 'agents:write', 'webhooks:read', 'webhooks:write']
 export const CATALOG = [
   'contact.created',
@@ -63,8 +63,6 @@ export interface FakeWebhook {
 export interface FakeWorker {
   secrets: Map<string, string>
   vars: Record<string, string>
-  /** The Worker's own workers.dev route (`workers/scripts/<name>/subdomain`): off when the deploy stopped before enabling it. */
-  subdomain?: boolean
 }
 
 /** What a `wrangler deploy` received: the config it was given, the bytes of the module that config's `main` names (when the file exists), and every `--var`. */
@@ -100,14 +98,6 @@ export interface Fake {
   minted: (MintedKey & { ref: string; revoked: boolean })[]
   /** [[AGT1045]]: `git rev-parse HEAD` of the folder (default none). */
   head: string | null
-  /** The account's workers.dev subdomain; `null`: it has none. */
-  subdomain: string | null
-  /** [[CORE1039]]: the next `wrangler deploy` uploads the Worker, then fails at its workers.dev route step (once). */
-  deployFailsAtSubdomain: boolean
-  /** [[CORE1039]]: how many enabling calls Cloudflare answers with 10007 ("the Worker does not exist yet") before it accepts one. */
-  subdomainNotYet: number
-  /** Every enabling call the fake saw, by Worker. */
-  subdomainPuts: string[]
   catalog: string[]
   /** Every secret value the fake `vibase` ever answered. */
   issued: string[]
@@ -121,7 +111,7 @@ export interface Fake {
   packageCatalog: string[]
   /** [[DX1016]] 1016.17: the package's catalog is the real port's, built from the run's schema, not `packageCatalog`. */
   realPackageEvents?: boolean
-  /** Every `wrangler deploy` of an automation Worker, in order. */
+  /** Every `wrangler deploy` of the automations Worker, in order. */
   uploads: Upload[]
   /** [[DX1035]] D9c: the live server is from before webhook conditions: its subscription bodies refuse `where` and `becomes`, and its records carry neither. */
   noWebhookConditions: boolean
@@ -139,7 +129,7 @@ export interface AutomationWorld {
   calls: Call[]
   /** What the folder's `automations/` declares; replace or edit it between runs. */
   declarations: AutomationDeclaration[]
-  builds: BuildRequest[]
+  builds: SharedBuildRequest[]
   inject: Injected
   /** [[AGT1045]]: what the fake keys did, in order (`has-reserved`, `mint <ref>`, `revoke <id>`); empty over real databases. */
   keyLog: string[]
@@ -153,8 +143,10 @@ export interface AutomationWorld {
   automationFiles(): string[]
   /** The ids of what an automation's deploy made, found as the deploy finds them: by the name its agent carries. */
   ids(name: string): { agent_id: string; api_key_id: string; webhook_id: string }
-  /** The digest the fake build answers for an automation (default `digest-of-<name>`). */
+  /** What one automation's file contributes to the folder's digest (default its name): the fake build's digest is `digest-of-` and every file's value, so changing one file changes the folder's. */
   digests: Record<string, string>
+  /** The digest the fake build answers now. */
+  digest(): string
   /** The calls that change something, as one line each. */
   writes(): string[]
   /** Forgets the calls and the output so far: the next run is read on its own. */
@@ -217,13 +209,13 @@ const webhookRecordOf = (w: FakeWebhook, older = false) => ({
 /** The write verbs of the two programs: what a refused or dry run must never call. */
 export const isWrite = (c: Call): boolean =>
   c.tool === 'vibase'
-    ? ['create', 'update', 'delete', 'revoke', 'rotate-secret'].includes(c.args[1] ?? '')
+    ? ['create', 'update', 'delete', 'revoke'].includes(c.args[1] ?? '')
     : c.args[0] === 'deploy' ||
       c.args[0] === 'delete' ||
       (c.args[0] === 'secret' && c.args[1] !== 'list') ||
       (c.args[0] === 'workflows' && c.args[1] === 'delete')
 
-/** A write as one short line: `agents update <id>`, `secret put VIBASE_API_KEY`, `deploy vb-auto-x-demo`. */
+/** A write as one short line: `agents update <id>`, `secret put VIBASE_API_KEY_LEAD_FOLLOWUP`, `deploy vb-automations-demo`. */
 export function describeCall(c: Call): string {
   const a = c.args
   if (c.tool === 'vibase') {
@@ -259,10 +251,6 @@ export function makeAutomations(
     noReservedColumn: false,
     minted: [],
     head: null,
-    subdomain: SUBDOMAIN,
-    deployFailsAtSubdomain: false,
-    subdomainNotYet: 0,
-    subdomainPuts: [],
     catalog: [...CATALOG],
     issued: [],
     foreign: [],
@@ -274,7 +262,7 @@ export function makeAutomations(
     ...o.fake,
   }
   const calls: Call[] = []
-  const builds: BuildRequest[] = []
+  const builds: SharedBuildRequest[] = []
   const inject: Injected = {}
   let counter = 0
   const newId = () => `01900000-0000-7000-8000-${String(++counter).padStart(12, '0')}`
@@ -460,12 +448,6 @@ export function makeAutomations(
         w.deleted = true
         return ok(undefined)
       }
-      case 'webhooks rotate-secret': {
-        const w = fake.webhooks.get(id!)
-        if (!w || w.deleted) return missing('webhook')
-        w.secret = secret('whsec')
-        return ok({ secret: w.secret, previous_valid_until: AT })
-      }
       default:
         return apiFail('usage', `unknown command "${args.join(' ')}"`, 2)
     }
@@ -538,13 +520,8 @@ export function makeAutomations(
       }
       fake.uploads.push({ worker: name, args, vars: { ...w.vars }, config, bundle })
       fake.workers.set(name, w)
-      fake.workflows.add(name)
-      if (fake.deployFailsAtSubdomain) {
-        fake.deployFailsAtSubdomain = false
-        w.subdomain = false
-        return { status: 1, stdout: '', stderr: 'workers.api.error.script_not_found [code: 10007] on /subdomain' }
-      }
-      w.subdomain = true
+      // The Worker's Workflows are the ones its config names, as the upload creates them.
+      for (const wf of (config?.workflows ?? []) as { name: string }[]) fake.workflows.add(wf.name)
       return done
     }
     if (args[0] === 'secret') {
@@ -585,6 +562,7 @@ export function makeAutomations(
       : {}),
     ...(o.serverRunner ? { runner: o.serverRunner } : {}),
     ownSettings: true,
+    ownAutomations: true,
     fetch: (url, init) => {
       const u = new URL(url)
       if (u.href === `${API_ORIGIN}/api/v1/openapi.json`)
@@ -592,24 +570,11 @@ export function makeAutomations(
       const cf = `/client/v4/accounts/${ACCOUNT}/`
       if (u.host === 'api.cloudflare.com' && u.pathname.startsWith(cf)) {
         const path = u.pathname.slice(cf.length)
-        if (path === 'workers/subdomain')
-          return fake.subdomain === null
-            ? json(404, { success: false, errors: [] })
-            : json(200, { success: true, result: { subdomain: fake.subdomain } })
-        const route = /^workers\/scripts\/([^/]+)\/subdomain$/.exec(path)?.[1]
-        if (route !== undefined) {
-          const w = fake.workers.get(route)
-          if (!w) return json(404, { success: false, errors: [{ code: 10007 }] })
-          if (init?.method === 'POST') {
-            fake.subdomainPuts.push(route)
-            if (fake.subdomainNotYet > 0) {
-              fake.subdomainNotYet--
-              return json(404, { success: false, errors: [{ code: 10007 }] })
-            }
-            w.subdomain = (JSON.parse(String(init.body)) as { enabled: boolean }).enabled
-          }
-          return json(200, { success: true, result: { enabled: w.subdomain !== false } })
-        }
+        const workflow = /^workflows\/([^/]+)$/.exec(path)?.[1]
+        if (workflow !== undefined)
+          return fake.workflows.has(decodeURIComponent(workflow))
+            ? json(200, { success: true, result: { name: workflow } })
+            : json(404, { success: false, errors: [{ code: 10200 }] })
         const script = /^workers\/scripts\/([^/]+)\/settings$/.exec(path)?.[1]
         if (script !== undefined && script === validSettings().worker && fake.instanceInAccount)
           return json(200, { success: true, result: { bindings: [] } })
@@ -626,11 +591,6 @@ export function makeAutomations(
             },
           })
         }
-        const workflow = /^workflows\/([^/]+)$/.exec(path)?.[1]
-        if (workflow !== undefined)
-          return fake.workflows.has(workflow)
-            ? json(200, { success: true, result: { name: workflow } })
-            : json(404, { success: false, result: null, errors: [{ code: 10200, message: 'not found' }] })
       }
       if (o.fallbackFetch) return o.fallbackFetch(url, init)
       throw new Error(`unexpected fetch ${url}`)
@@ -638,6 +598,8 @@ export function makeAutomations(
   })
 
   const configDir = mkTmp('dx992-build-')
+  const digestOf = (list: AutomationDeclaration[]) =>
+    `digest-of-${list.map((d) => w.digests[d.name] ?? d.name).join('+')}`
   const w: AutomationWorld = {
     world,
     fake,
@@ -648,6 +610,7 @@ export function makeAutomations(
     keyLog,
     proxy,
     digests: {},
+    digest: () => digestOf(w.declarations),
     deps: {
       ...world.deps,
       runVibase: (args, opts) => {
@@ -674,12 +637,17 @@ export function makeAutomations(
         declarations: names.length === 0 ? w.declarations : w.declarations.filter((d) => names.includes(d.name)),
         files: w.declarations.map((d) => d.name),
       }),
-      buildWorker: async (request) => {
+      buildShared: async (request) => {
         builds.push(request)
-        const dir = mkdtempSync(join(configDir, `${request.name}-`))
+        const dir = mkdtempSync(join(configDir, 'shared-'))
         const configPath = join(dir, 'upload.jsonc')
-        writeFileSync(configPath, JSON.stringify({ name: request.worker }))
-        return { configPath, digest: w.digests[request.name] ?? `digest-of-${request.name}` }
+        // [[DX1054]] D10: a build with names left out is the folder's Worker without them.
+        const kept = w.declarations.filter((d) => !(request.exclude ?? []).includes(d.name))
+        writeFileSync(
+          configPath,
+          JSON.stringify({ name: SHARED, workflows: kept.map((d) => ({ name: workflowOf(d.name) })) }),
+        )
+        return { configPath, digest: digestOf(kept) }
       },
     },
     automationFiles: () => {

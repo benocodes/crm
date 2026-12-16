@@ -119,11 +119,11 @@ describe('each fault is refused', () => {
   it('a node: import in dist is refused by the layout', () => {
     const t = doctor('node-import', (p) => {
       writeFileSync(
-        join(p, 'dist', 'verify.js'),
+        join(p, 'dist', 'planted.js'),
         "import { createHash } from 'node:crypto'\nexport const x = createHash\n",
       )
     })
-    expect(refusal(t)).toMatch(/dist\/verify\.js imports node:crypto/)
+    expect(refusal(t)).toMatch(/dist\/planted\.js imports node:crypto/)
   }, 120_000)
   it('a dist whose index throws when loaded is refused at the runtime step', () => {
     const t = doctor('throws', (p) => {
@@ -133,6 +133,15 @@ describe('each fault is refused', () => {
       )
     })
     expect(refusal(t)).toMatch(/did not load and run from a consumer.*boom at load/)
+  }, 120_000)
+  it('a dist that exports no createRouter or register is refused at the runtime step (DX1051 absence mutation)', () => {
+    const t = doctor('no-router', (p) => {
+      const f = join(p, 'dist', 'index.js')
+      const text = readFileSync(f, 'utf8')
+      if (!text.includes('createRouter')) throw new Error('fixture: createRouter not exported')
+      writeFileSync(f, text.replace(/export \{ createRouter \} from '\.\/router\.js'\n?/, ''))
+    })
+    expect(refusal(t)).toMatch(/createRouter and register/)
   }, 120_000)
   it('a dist whose declaration marker is wrong is refused at the runtime step', () => {
     const t = doctor('marker', (p) => {

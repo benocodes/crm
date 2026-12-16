@@ -183,7 +183,7 @@ const idEvent = defineAutomation({ on: ['contact.created'], scopes: ['events:rea
 export const eventId: string = ({} as AutomationEvent<typeof idEvent>).instanceId
 
 // `automation.client(env)` is typed by the declaration's operations.
-const env = { VIBASE_URL: 'u', VIBASE_API_KEY: 'k', WEBHOOK_SECRET: 's', AUTOMATION: {} as never }
+const env = { VIBASE_URL: 'u' }
 export function clientIsTyped() {
   const contact: Promise<{ id: string }> = builtIn.client(env).contacts.get({ id: 'x' })
   // @ts-expect-error no such namespace in the built-in table
@@ -225,18 +225,29 @@ export async function operationsTyped() {
   return project
 }
 
-// `this.env` in a subclass has the four names, and the author's extra bindings widen it.
+// DX1051 D4: `client` takes VIBASE_URL only; the shared key field and the signing secret are refused at the call.
+export function clientEnvIsClosed() {
+  // @ts-expect-error the one shared key field is gone
+  builtIn.client({ VIBASE_URL: 'u', VIBASE_API_KEY: 'k' })
+  // @ts-expect-error the signing secret is gone
+  builtIn.client({ VIBASE_URL: 'u', WEBHOOK_SECRET: 's' })
+  // @ts-expect-error a declaration has no fetch: the router is the Worker's handler
+  builtIn.fetch
+}
+
+// `this.env` in a subclass has VIBASE_URL, and the author's extra bindings widen it.
 export class Plain extends Automation<typeof builtIn> {
   async run(_event: AutomationEvent<typeof builtIn>, _step: WorkflowStep) {
-    const names: [string, string, string, unknown] = [
-      this.env.VIBASE_URL,
-      this.env.VIBASE_API_KEY,
-      this.env.WEBHOOK_SECRET,
-      this.env.AUTOMATION,
-    ]
+    const url: string = this.env.VIBASE_URL
     // @ts-expect-error not a binding the helper knows
     this.env.OPENAI_API_KEY
-    return names
+    // @ts-expect-error DX1051: the webhook secret is gone, a router checks no signature
+    this.env.WEBHOOK_SECRET
+    // @ts-expect-error DX1051: the key is read by name (VIBASE_API_KEY_<NAME>), never as one shared field
+    this.env.VIBASE_API_KEY
+    // @ts-expect-error DX1051: no Workflow binding on an automation's own env: the router holds them
+    this.env.AUTOMATION
+    return url
   }
 }
 export class Widened extends Automation<typeof builtIn, { OPENAI_API_KEY: string }> {

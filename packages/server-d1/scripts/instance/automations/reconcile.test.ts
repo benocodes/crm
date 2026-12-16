@@ -1,13 +1,12 @@
 // [[DX992]] D7: the automation file is the truth for the agent's name, its whole scope list and the subscription's types and URL: each difference
-// is one update and nothing else (the Worker is uploaded only when its build changed, [[DX1016]] D7).
+// is one update and nothing else (the Worker is uploaded only when its build changed, [[DX1016]] D7; the subscription's address is `automation:<name>`, [[DX1052]] D8).
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup } from '../test-kit.js'
 import { runAutomations } from './command.js'
-import { type AutomationWorld, lead, makeAutomations, urlOf, workerOf } from './test-kit.js'
+import { type AutomationWorld, lead, makeAutomations, urlOf } from './test-kit.js'
 
 afterEach(cleanup)
 
-const W = workerOf('lead-followup')
 async function deployed(): Promise<AutomationWorld> {
   const w = makeAutomations([lead()])
   expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
@@ -60,12 +59,12 @@ const CASES: Case[] = [
     body: { event_types: ['interaction.updated', 'contact.created'] },
   },
   {
-    name: 'a changed URL (the account renamed its workers.dev subdomain)',
+    name: 'an https subscription (from before the shared Worker) moved to its automation: address',
     change: (w) => {
-      w.fake.subdomain = 'newco'
+      w.fake.webhooks.get(ids(w).webhook_id)!.url = 'https://vb-auto-lead-followup-demo.acme.workers.dev/'
     },
     resource: 'webhooks',
-    body: { url: `https://${W}.newco.workers.dev/` },
+    body: { url: urlOf('lead-followup') },
   },
 ]
 
@@ -83,13 +82,16 @@ describe('reconcile', () => {
     expect(w.writes()).toEqual([])
   })
 
-  it('moves the subscription to the new URL', async () => {
+  it('moves an https subscription to automation:<name>, and leaves a matching one alone', async () => {
     const w = await deployed()
-    w.fake.subdomain = 'newco'
-    await runAutomations(['deploy', '--yes'], w.deps)
     const hook = w.fake.webhooks.get(ids(w).webhook_id)!
-    expect(hook.url).toBe(`https://${W}.newco.workers.dev/`)
-    expect(urlOf('lead-followup')).not.toBe(hook.url)
+    expect(hook.url).toBe('automation:lead-followup')
+    hook.url = 'https://vb-auto-lead-followup-demo.acme.workers.dev/'
+    expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
+    expect(hook.url).toBe(urlOf('lead-followup'))
+    w.reset()
+    expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
+    expect(w.writes()).toEqual([])
   })
 
   it('the same scopes and types in another order or twice are no change', async () => {

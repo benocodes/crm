@@ -9,23 +9,23 @@ describe('defineAutomation: the declaration (D2, D7)', () => {
       scopes: ['events:read', 'contacts:read', 'deals:read'],
     })
     expect(Object.isFrozen(a)).toBe(true)
-    expect(Object.keys(a).sort()).toEqual(['client', 'fetch', 'kind', 'on', 'scopes', 'version'])
+    expect(Object.keys(a).sort()).toEqual(['client', 'kind', 'on', 'scopes', 'version'])
     expect(a.kind).toBe('vibase.automation')
     expect(a.version).toBe(1)
     expect(a.on).toEqual(['contact.created', 'deal.created'])
     expect(a.scopes).toEqual(['events:read', 'contacts:read', 'deals:read'])
-    expect(typeof a.fetch).toBe('function')
+    expect('fetch' in a).toBe(false)
     expect(typeof a.client).toBe('function')
   })
   it('carries where and becomes only when the file gave conditions (DX1035 D9a)', () => {
     const a = defineAutomation({ on: ['deal.stage_changed'], scopes: ['events:read'], where: { amount_minor: 5 } })
-    expect(Object.keys(a).sort()).toEqual(['client', 'fetch', 'kind', 'on', 'scopes', 'version', 'where'])
+    expect(Object.keys(a).sort()).toEqual(['client', 'kind', 'on', 'scopes', 'version', 'where'])
     expect(a.where).toEqual({ amount_minor: ['eq.5'] })
     const b = defineAutomation({ on: ['deal.stage_changed'], scopes: ['events:read'], becomes: { currency: 'EUR' } })
-    expect(Object.keys(b).sort()).toEqual(['becomes', 'client', 'fetch', 'kind', 'on', 'scopes', 'version'])
+    expect(Object.keys(b).sort()).toEqual(['becomes', 'client', 'kind', 'on', 'scopes', 'version'])
     expect(b.becomes).toEqual({ currency: ['eq.EUR'] })
     const none = defineAutomation({ on: ['deal.stage_changed'], scopes: ['events:read'], where: {}, becomes: {} })
-    expect(Object.keys(none).sort()).toEqual(['client', 'fetch', 'kind', 'on', 'scopes', 'version'])
+    expect(Object.keys(none).sort()).toEqual(['client', 'kind', 'on', 'scopes', 'version'])
   })
   it('copies the lists: the declaration does not change when the caller edits the arrays it passed', () => {
     const on = ['contact.created'] as ['contact.created']

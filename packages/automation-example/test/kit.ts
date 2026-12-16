@@ -2,6 +2,7 @@
 import { makeWorkerdStepShim } from '@vibase/api/test/workerd-boundary'
 import { vi } from 'vitest'
 import { API_KEY, eventRecord, makeEnv } from '../../automation/test/helpers.js'
+import '../src/worker.js' // registers both automations, as the Worker's entry does at module evaluation
 import { FakeVibase, IDS } from './fake-vibase.js'
 
 export { API_KEY, eventRecord, FakeVibase, IDS, makeEnv }
@@ -34,7 +35,7 @@ export function setup(
   const vibase = new FakeVibase(API_KEY)
   vi.stubGlobal('fetch', vibase.fetch)
   const shim = makeWorkerdStepShim({ retries: 0, ...shimOptions })
-  const { env } = makeEnv()
+  const { env } = makeEnv('deal-stage', 'reply-to-inbound')
   const run = (): Promise<any> =>
     new Automation({}, { ...env, VIBASE_URL: 'http://vibase.test' }).run({ payload }, shim.step)
   return { vibase, shim, run }

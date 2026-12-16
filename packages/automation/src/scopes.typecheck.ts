@@ -47,7 +47,7 @@ declare const fixture: OperationTable<FixtureOps>
 // A map generated before DX993: no `scope` key anywhere.
 type OldOps = { 'items.get': Omit<Shape<'items', 'get', null>, 'scope'> }
 declare const oldMap: OperationTable<OldOps>
-const env = { VIBASE_URL: 'u', VIBASE_API_KEY: 'k', WEBHOOK_SECRET: 's', AUTOMATION: {} as never }
+const env = { VIBASE_URL: 'u' }
 const on = ['contact.created'] as const
 
 // D3: the list is checked against the vocabulary, with literals only.

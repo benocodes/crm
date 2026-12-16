@@ -1,4 +1,4 @@
-// [[DX992]] D2: a key and a webhook secret reach only the stdin of `wrangler secret put`. The fake's answers are held to the real operations'
+// [[DX992]] D2, [[DX1052]] D8: a key (and the secret the server made for a subscription) reaches only the stdin of `wrangler secret put`; no webhook secret is put at all. The fake's answers are held to the real operations'
 // output schemas, and every `vibase` line the engine runs is parsed by the real client.
 import { afterEach, describe, expect, it } from 'vitest'
 import {
@@ -15,11 +15,12 @@ import { deriveCommands, mergeDocuments } from '../../../../cli/src/derive.js'
 import { parseInvocation } from '../../../../cli/src/invoke.js'
 import { cleanup } from '../test-kit.js'
 import { runAutomations } from './command.js'
-import { type AutomationWorld, type Call, lead, makeAutomations, workerOf } from './test-kit.js'
+import { type AutomationWorld, type Call, lead, makeAutomations, SHARED, secretOf } from './test-kit.js'
 
 afterEach(cleanup)
 
-const W = workerOf('lead-followup')
+const W = SHARED
+const K = secretOf('lead-followup')
 const AT = '2026-12-11T11:00:00.000Z'
 
 /** Every place a secret must not be: what was printed and every argument and environment of every child. */
@@ -43,38 +44,36 @@ function expectContained(w: AutomationWorld, printed: string[]) {
 const printed = (w: AutomationWorld) => [...w.world.out, ...w.world.err]
 
 describe('secrets stay out', () => {
-  it('of a first deploy: they are only the stdin of the two secret puts', async () => {
+  it('of a first deploy: the key is only the stdin of its secret put, and the server-made subscription secret is put nowhere', async () => {
     const w = makeAutomations([lead()])
     expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
     const puts = w.calls.filter((c) => c.args[0] === 'secret' && c.args[1] === 'put')
-    expect(puts.map((c) => c.input)).toEqual(w.fake.issued)
+    expect(puts.map((c) => c.input)).toEqual([w.fake.issued[0]])
     expect(w.fake.issued).toHaveLength(2)
+    expect(puts.map((c) => c.args[2])).toEqual([K])
     expectContained(w, printed(w))
   })
 
-  it('of a repair that replaces the key and rotates the webhook secret', async () => {
+  it('of a repair that replaces the key', async () => {
     const w = makeAutomations([lead()])
     await runAutomations(['deploy', '--yes'], w.deps)
     w.fake.workers.delete(W)
     expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(0)
-    expect(w.fake.issued).toHaveLength(4)
+    expect(w.fake.issued).toHaveLength(3)
     expectContained(w, printed(w))
   })
 
-  it.each(['VIBASE_API_KEY', 'WEBHOOK_SECRET'])(
-    'of the exit 3 message when the put of %s fails and wrangler echoes what it was given',
-    async (name) => {
-      const w = makeAutomations([lead()])
-      w.inject.fail = (c: Call) =>
-        c.args[0] === 'secret' && c.args[2] === name
-          ? { status: 1, stdout: `read ${c.input}`, stderr: `could not store ${c.input}: refused` }
-          : undefined
-      expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(3)
-      expect(w.err()).toContain(`put ${name} failed`)
-      expect(w.err()).toContain('could not store ***: refused')
-      expectContained(w, printed(w))
-    },
-  )
+  it('of the exit 3 message when the put of the key fails and wrangler echoes what it was given', async () => {
+    const w = makeAutomations([lead()])
+    w.inject.fail = (c: Call) =>
+      c.args[0] === 'secret' && c.args[2] === K
+        ? { status: 1, stdout: `read ${c.input}`, stderr: `could not store ${c.input}: refused` }
+        : undefined
+    expect(await runAutomations(['deploy', '--yes'], w.deps)).toBe(3)
+    expect(w.err()).toContain(`put ${K} failed`)
+    expect(w.err()).toContain('could not store ***: refused')
+    expectContained(w, printed(w))
+  })
 
   it('of the message when vibase fails after printing a record', async () => {
     const w = makeAutomations([lead()])
@@ -112,11 +111,10 @@ async function everyCall(): Promise<{ args: string[]; stdout: string }[]> {
   w.declarations = [lead({ on: ['interaction.updated'], scopes: ['events:read', 'interactions:read'] })]
   await go('deploy')
   w.fake.keys.get(ids.api_key_id)!.revoked_at = AT
-  w.fake.workers.get(W)!.secrets.delete('WEBHOOK_SECRET')
+  w.fake.workers.get(W)!.secrets.delete(K)
   await go('deploy')
-  w.fake.workers.get(W)!.secrets.delete('VIBASE_API_KEY')
+  w.fake.webhooks.get(ids.webhook_id)!.url = 'https://elsewhere.invalid/'
   await go('deploy')
-  await go('deploy', 'lead-followup')
   await go('remove', 'lead-followup')
   return seen
 }
@@ -161,7 +159,6 @@ describe('the seam is the real client and the real operations', () => {
       'webhooks.create',
       'webhooks.delete',
       'webhooks.list',
-      'webhooks.rotate-secret',
       'webhooks.update',
     ])
   })

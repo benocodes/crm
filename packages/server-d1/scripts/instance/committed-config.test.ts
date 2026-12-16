@@ -159,6 +159,28 @@ describe("3. the committed file's shape", () => {
   })
 })
 
+// [[DX1052]] 1052.6: the binding is unconditional, so the committed mirror carries it for every folder, and a file from the release before judges as a regeneration.
+describe('3b. the AUTOMATIONS binding in the committed file', () => {
+  const fresh = () => generateCommitted(stagedPackage().dir, settingsOf(), {})
+  it('is in the committed mirror and the per-run config alike, whatever the folder holds', () => {
+    const binding = [{ binding: 'AUTOMATIONS', service: 'vb-automations-demo' }]
+    expect(fresh().services).toEqual(binding)
+    const perRun = withGeneratedConfig(
+      { packageDir: stagedPackage().dir, settings: settingsOf(), tmpRoot: mkTmp() },
+      (p) => JSON.parse(readFileSync(p, 'utf8')) as Record<string, any>,
+    )
+    expect(perRun.services).toEqual(binding)
+  })
+  it('a committed file from the release before (no binding, its own checksum intact) is stale, not edited', () => {
+    const dir = mkTmp('dx1052-')
+    const { services: _gone, ...before } = fresh()
+    put(dir, WRANGLER_JSONC, committedText(before))
+    expect(inspectCommitted(dir, fresh()).state).toBe('stale')
+    put(dir, WRANGLER_JSONC, committedText(fresh()))
+    expect(inspectCommitted(dir, fresh()).state).toBe('current')
+  })
+})
+
 describe('4. the checksum is canonical', () => {
   const fresh = () => generateCommitted(stagedPackage().dir, settingsOf(), {})
   const check = (dir: string) => inspectCommitted(dir, fresh()).state

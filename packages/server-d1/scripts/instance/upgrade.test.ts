@@ -245,7 +245,11 @@ describe('D15 upgrade sequence and guards', () => {
       expect(code).toBe(0)
       expect(verbs(w)).toEqual(['d1 execute DB'])
       expect(w.out.join('\n')).toMatch(/nothing to do/)
-      expect(w.fetchCalls.map((c) => new URL(c.url).pathname)).toEqual(['/health'])
+      // [[DX1052]] 1052.5: the one read the reconciler adds is the automations Worker's settings (its digest), also on a run with nothing to do.
+      expect(w.fetchCalls.map((c) => new URL(c.url).pathname.replace(/^.*\/workers\/scripts\//, ''))).toEqual([
+        '/health',
+        'vb-automations-demo/settings',
+      ])
     }
   })
 
@@ -344,6 +348,8 @@ describe('D13 pinning and the installed package', () => {
     // [[CORE543]] D27: the Worker is a copy in the temp directory, beside the schema module; the package's own files are never touched.
     expect(cfg.main.startsWith(`${w.tmpRoot}/`)).toBe(true)
     expect(cfg.main.endsWith('/worker.js')).toBe(true)
+    // [[DX1052]] 1052.6: the instance is always bound to the automations Worker, a folder with no automation file included (`sim()` has none).
+    expect(cfg.services).toEqual([{ binding: 'AUTOMATIONS', service: 'vb-automations-demo' }])
     expect(cfg.assets.directory.startsWith(`${w.pkg.dir}/`)).toBe(true)
     expect(cfg.d1_databases[0].migrations_dir.startsWith(`${w.pkg.dir}/`)).toBe(true)
     expect(cfg.d1_databases[0].remote).toBe(true)

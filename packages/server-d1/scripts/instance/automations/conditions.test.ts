@@ -3,11 +3,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup } from '../test-kit.js'
 import { runAutomations } from './command.js'
-import { type AutomationWorld, type Call, lead, makeAutomations, workerOf } from './test-kit.js'
+import { type AutomationWorld, type Call, lead, makeAutomations, SHARED, secretOf } from './test-kit.js'
 
 afterEach(cleanup)
 
-const W = workerOf('lead-followup')
+const W = SHARED
 const run = (w: AutomationWorld, ...argv: string[]) => runAutomations(['deploy', ...argv], w.deps)
 const body = (c: Call) => JSON.parse(c.args[c.args.indexOf('--data') + 1]!)
 const hookCalls = (w: AutomationWorld, verb: 'create' | 'update') =>
@@ -70,7 +70,7 @@ describe('plan and drift: the matrix (group 6, D9b)', () => {
     expect(plan).toContain(
       `subscription: update ${hook(w).id}: where +amount_minor: gte.10000000, becomes +stage_id: in.(won-1,won-2)`,
     )
-    expect(plan).not.toContain('no change')
+    expect(plan).not.toContain('lead-followup: no change')
     w.reset()
     expect(await run(w, '--yes')).toBe(0)
     const [update] = hookCalls(w, 'update')
@@ -160,17 +160,16 @@ describe('a server without conditions (D9c)', () => {
     expect(await run(w, '--yes')).toBe(3)
     expect(w.err()).toContain('lead-followup: create the subscription failed')
     expect(w.err()).toContain('Unrecognized key: "where"')
-    // The steps before it were made: the agent, the key, the Worker and its key secret; no subscription, no webhook secret.
+    // The steps before it were made: the agent, the key and its key secret; no subscription, and no webhook secret anywhere.
     expect(w.fake.agents.size).toBe(1)
     expect([...w.fake.keys.values()].filter((k) => k.revoked_at === null)).toHaveLength(1)
-    expect(w.fake.workers.get(W)!.secrets.has('VIBASE_API_KEY')).toBe(true)
+    expect(w.fake.workers.get(W)!.secrets.has(secretOf('lead-followup'))).toBe(true)
     expect(w.fake.webhooks.size).toBe(0)
-    expect(w.fake.workers.get(W)!.secrets.has('WEBHOOK_SECRET')).toBe(false)
     // The server is upgraded.
     w.fake.noWebhookConditions = false
     w.reset()
     expect(await run(w, '--yes')).toBe(0)
-    expect(w.writes()).toEqual(['webhooks create', `secret put WEBHOOK_SECRET ${W}`])
+    expect(w.writes()).toEqual(['webhooks create'])
     expect(hook(w).where).toEqual(SPEC.where)
   })
 

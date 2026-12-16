@@ -79,12 +79,13 @@ describe.each(['--yes', '--dry-run'])('an unreadable automation file, with %s', 
 })
 
 describe('a broken other file', () => {
-  it('does not block deploy <name>', async () => {
+  it('is not skipped by naming another file: deploy takes no name, so nothing is read (DX1052 D6)', async () => {
     const w = makeAutomations([])
     withRealPorts(w, { 'bad.ts': `export default (\n`, 'fine.ts': VALID })
-    expect(await runAutomations(['deploy', 'fine', '--dry-run'], w.deps)).toBe(0)
-    expect(w.out()).toContain('fine')
-    expect(w.calls.filter(isWrite)).toEqual([])
+    expect(await runAutomations(['deploy', 'fine', '--dry-run'], w.deps)).toBe(2)
+    expect(w.err()).toMatch(/takes no name/)
+    expect(w.err()).not.toContain('does not bundle')
+    expect(w.calls).toEqual([])
   })
 
   it('does not block remove either', async () => {

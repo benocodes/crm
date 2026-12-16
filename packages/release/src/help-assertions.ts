@@ -43,8 +43,8 @@ export const SERVER_HELP_NEEDLES: ReadonlyArray<{ name: string; pattern: RegExp 
     pattern: /vibase-server button-install \[--config <path>\] \[--dry-run\]/,
   },
   {
-    name: 'automations deploy [<name>...] [--prune] [--dry-run] [--yes]',
-    pattern: /vibase-server automations deploy \[<name>\.\.\.\] \[--prune\] \[--dry-run\] \[--yes\]/,
+    name: 'automations deploy [--prune] [--dry-run] [--yes]',
+    pattern: /vibase-server automations deploy \[--prune\] \[--dry-run\] \[--yes\]/,
   },
   {
     name: 'automations remove <name> [--dry-run] [--yes]',

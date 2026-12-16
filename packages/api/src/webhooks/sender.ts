@@ -7,6 +7,7 @@ import { eventFor, feedVisibility, record as eventRecord } from '../events/opera
 import { notScrubbed, visible, type FeedEvent } from '../events/feed.js'
 import type { Registry } from '../registry.js'
 import type { BudgetView } from './budget.js'
+import { automationOf } from './urls.js'
 import { agentLive, agentScopeSet, readAgentsAndEvents } from './crm-reads.js'
 import type { WebhookDeliveryOutcome, WebhooksPort } from './port.js'
 import { secretsInForce, signatureHeader } from './signing.js'
@@ -40,6 +41,11 @@ export interface SenderDeps {
   clock: () => Date
   newId: () => string
   fetch: (url: string, init: RequestInit) => Promise<Response>
+  /**
+   * [[API1050]] D4: the instance Worker's `AUTOMATIONS` service binding (its `fetch`) that carries `automation:<name>` rows; absent when the Worker has none (the row then fails `no_binding`).
+   * Only those rows use it, and only they: an HTTP row never does. The caller counts it against the tick's budget like `fetch`.
+   */
+  automations?: ((url: string, init: RequestInit) => Promise<Response>) | undefined
   /** The 32 bytes of `CREDENTIALS_KEY`; null (absent or invalid) means the sender claims nothing and logs the variable's name (D12). */
   key: Uint8Array | null
   /** `[0, 1)`; jitters the retry delay by plus or minus 20 percent. Default `Math.random`. */
@@ -79,6 +85,8 @@ export const DELIVERY_FAILURE_CODES = [
   'http_status',
   'redirect',
   'sender_failed',
+  'no_binding',
+  'automation_mismatch',
 ] as const
 export const DELIVERY_CANCEL_CODES = ['cancelled_subscription', 'cancelled_scope'] as const
 const SPENT = 'sender_failed'
@@ -100,6 +108,8 @@ interface Candidate {
   agentId: string
   scopes: string[]
   agentLive: boolean
+  /** [[API1050]] D3: the automation name the claimed agent carries now, null when it has none. */
+  automationName: string | null
   /** P3: the agent's row is gone from the CRM database: not live, cancelled as `cancelled_subscription`. */
   agentMissing: boolean
   event: FeedEvent | null
@@ -165,6 +175,7 @@ async function claimWave(
       ...r,
       scopes: agent?.scopes ?? [],
       agentLive: agent !== undefined && agentLive(agent),
+      automationName: agent?.automationName ?? null,
       agentMissing: agent === undefined,
       event: facts?.events.get(r.eventId) ?? null,
     }
@@ -263,8 +274,17 @@ const defaultAfter = (ms: number, fn: () => void) => {
   return () => clearTimeout(t)
 }
 
-/** One POST, bounded by the 10 s timer; never reads the response body; never throws. */
-async function post(d: SenderDeps, url: string, headers: Record<string, string>, body: string): Promise<Outcome> {
+/** [[API1050]] D4: the host the binding request carries. A service binding ignores it; it is never resolved. */
+const AUTOMATIONS_ORIGIN = 'https://automations.vibase.invalid'
+
+/** One POST through `send` (the public `fetch`, or the automations binding), bounded by the 10 s timer; never reads the response body; never throws. */
+async function post(
+  d: SenderDeps,
+  send: (url: string, init: RequestInit) => Promise<Response>,
+  url: string,
+  headers: Record<string, string>,
+  body: string,
+): Promise<Outcome> {
   const controller = new AbortController()
   let timedOut = false
   let expire!: () => void
@@ -275,7 +295,7 @@ async function post(d: SenderDeps, url: string, headers: Record<string, string>,
     expire()
   })
   try {
-    const pending = d.fetch(url, { method: 'POST', headers, body, redirect: 'manual', signal: controller.signal })
+    const pending = send(url, { method: 'POST', headers, body, redirect: 'manual', signal: controller.signal })
     pending.catch(() => {}) // a fetch that loses the race may still reject later
     const res = await Promise.race([pending, expired])
     if (res === 'timeout') return { kind: 'failed', code: 'timeout', status: null }
@@ -353,6 +373,12 @@ async function sendWave(
         try {
           if (row.event === null || !ctx.visibleTo.get(row.agentId)?.has(row.eventId))
             return void recorded.set(row.id, cancel(row, 'cancelled_scope'))
+          // [[API1050]] D3, D4: an `automation:<name>` row is judged against the agent's name now, and goes only through the binding.
+          const automation = automationOf(row.url)
+          if (automation !== null && row.automationName !== automation)
+            return void recorded.set(row.id, fail(row, 'automation_mismatch', null))
+          if (automation !== null && d.automations === undefined)
+            return void recorded.set(row.id, fail(row, 'no_binding', null))
           const rotation = secretsInForce(ctx.secrets.get(row.subscriptionId) ?? [], d.clock())
           const opened = await Promise.all(rotation.map((s) => openSecret(key, s.sealed)))
           if (rotation.length === 0 || opened.some((s) => s === null))
@@ -372,7 +398,10 @@ async function sendWave(
             [WEBHOOK_HEADERS.timestamp]: String(timestamp),
             [WEBHOOK_HEADERS.signature]: signature,
           }
-          const outcome = await post(d, row.url, headers, body)
+          const outcome =
+            automation !== null
+              ? await post(d, d.automations!, `${AUTOMATIONS_ORIGIN}/${automation}`, headers, body)
+              : await post(d, d.fetch, row.url, headers, body)
           recorded.set(
             row.id,
             outcome.kind === 'failed'

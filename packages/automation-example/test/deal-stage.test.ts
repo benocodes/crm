@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs'
 import { generateWorkspace } from '@vibase/sdk/generate'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import automation, { FollowUpStrategicDeal } from '../src/deal-stage.js'
-import { API_KEY, eventRecord, IDS, makeEnv, proposals, setup } from './kit.js'
-import { FakeWorkflow, signedRequest } from '../../automation/test/helpers.js'
+import router from '../src/worker.js'
+import { API_KEY, eventRecord, IDS, proposals, setup } from './kit.js'
+import { FakeWorkflow } from '../../automation/test/helpers.js'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -65,12 +66,16 @@ describe('the deal-stage automation', () => {
     expect(automation.becomes).toBeUndefined()
     expect('when' in automation).toBe(false)
   })
-  it('the receiver starts a run for every stage change it is delivered: the subscription filters, the receiver does not', async () => {
+  it('the router starts a run of this automation for every stage change it is delivered: the subscription filters, the router does not', async () => {
     for (const tier of ['strategic', 'standard', null] as const) {
-      const { env, workflow } = makeEnv(new FakeWorkflow())
-      const response = await automation.fetch(
-        await signedRequest({ body: JSON.stringify(stageChanged(tier)) }),
-        env as never,
+      const workflow = new FakeWorkflow()
+      const response = await router.fetch(
+        new Request('http://worker.test/deal-stage', {
+          method: 'POST',
+          headers: { 'webhook-id': `evt-${tier}` },
+          body: JSON.stringify(stageChanged(tier)),
+        }),
+        { WORKFLOW_DEAL_STAGE: workflow },
       )
       expect(response.status).toBe(200)
       expect(workflow.creates).toHaveLength(1)

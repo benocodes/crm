@@ -1,12 +1,15 @@
-// [[DX992]] D9: what a deploy repairs, and what it leaves because a person (or Vibase) turned it off.
+// [[DX992]] D9, [[DX1052]] D4 (group 3): what a deploy repairs, each automation's key being its own secret on the shared Worker, and what it leaves because a person (or Vibase) turned it off.
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup } from '../test-kit.js'
 import { runAutomations } from './command.js'
-import { type AutomationWorld, type Call, lead, makeAutomations, workerOf } from './test-kit.js'
+import { type AutomationWorld, type Call, lead, makeAutomations, SHARED, secretOf } from './test-kit.js'
 
 afterEach(cleanup)
 
-const W = workerOf('lead-followup')
+const W = SHARED
+const K = secretOf('lead-followup')
+const NURTURE = 'nurture-two'
+const KN = secretOf(NURTURE)
 const AT = '2026-12-11T11:00:00.000Z'
 const deploy = (w: AutomationWorld) => runAutomations(['deploy', '--yes'], w.deps)
 interface Ids {
@@ -20,14 +23,12 @@ async function deployed(): Promise<{ w: AutomationWorld; ids: Ids }> {
   w.reset()
   return { w, ids: w.ids('lead-followup') }
 }
-/** The Worker's two secrets are the live key's and the live subscription's. */
-function expectWorking(w: AutomationWorld) {
-  const e = w.ids('lead-followup')
+/** The Worker's secret of the automation is its live key's. */
+function expectWorking(w: AutomationWorld, name = 'lead-followup') {
+  const e = w.ids(name)
   const key = w.fake.keys.get(e.api_key_id)!
   expect(key.revoked_at).toBeNull()
-  const secrets = w.fake.workers.get(W)!.secrets
-  expect(secrets.get('VIBASE_API_KEY')).toBe(key.value)
-  expect(secrets.get('WEBHOOK_SECRET')).toBe(w.fake.webhooks.get(e.webhook_id)!.secret)
+  expect(w.fake.workers.get(W)!.secrets.get(secretOf(name))).toBe(key.value)
 }
 
 interface Repair {
@@ -37,44 +38,46 @@ interface Repair {
 }
 const REPAIRS: Repair[] = [
   {
+    name: 'a new agent (the file is new)',
+    breakIt: (w) => {
+      for (const a of w.fake.agents.values()) a.automation_name = null
+      for (const h of w.fake.webhooks.values()) h.deleted = true
+      w.fake.workers.get(W)!.secrets.delete(K)
+    },
+    writes: () => ['agents create', 'api-keys create', `secret put ${K} ${W}`, 'webhooks create'],
+  },
+  {
     name: 'the Worker is gone',
     breakIt: (w) => {
       w.fake.workers.delete(W)
-      w.fake.workflows.delete(W)
+      w.fake.workflows.clear()
     },
-    writes: (i) => [
-      `api-keys revoke ${i.api_key_id}`,
-      'api-keys create',
-      `deploy ${W}`,
-      `secret put VIBASE_API_KEY ${W}`,
-      `webhooks rotate-secret ${i.webhook_id}`,
-      `secret put WEBHOOK_SECRET ${W}`,
-    ],
+    writes: (i) => [`deploy ${W}`, `api-keys revoke ${i.api_key_id}`, 'api-keys create', `secret put ${K} ${W}`],
   },
   {
-    name: 'VIBASE_API_KEY is missing',
-    breakIt: (w) => void w.fake.workers.get(W)!.secrets.delete('VIBASE_API_KEY'),
-    writes: (i) => [`api-keys revoke ${i.api_key_id}`, 'api-keys create', `secret put VIBASE_API_KEY ${W}`],
+    name: `${K} is missing`,
+    breakIt: (w) => void w.fake.workers.get(W)!.secrets.delete(K),
+    writes: (i) => [`api-keys revoke ${i.api_key_id}`, 'api-keys create', `secret put ${K} ${W}`],
   },
   {
-    name: 'WEBHOOK_SECRET is missing',
-    breakIt: (w) => void w.fake.workers.get(W)!.secrets.delete('WEBHOOK_SECRET'),
-    writes: (i) => [`webhooks rotate-secret ${i.webhook_id}`, `secret put WEBHOOK_SECRET ${W}`],
-  },
-  {
-    name: 'the recorded key was revoked',
+    name: 'the key is gone at Vibase (revoked)',
     breakIt: (w, i) => {
       w.fake.keys.get(i.api_key_id)!.revoked_at = AT
     },
     // The dead secret goes first, so a run that stops before the new one is put is seen as missing by the next.
-    writes: () => [`secret delete VIBASE_API_KEY ${W}`, 'api-keys create', `secret put VIBASE_API_KEY ${W}`],
+    writes: () => [`secret delete ${K} ${W}`, 'api-keys create', `secret put ${K} ${W}`],
+  },
+  {
+    name: 'nothing to do',
+    breakIt: () => {},
+    writes: () => [],
   },
   {
     name: 'the recorded subscription was deleted',
     breakIt: (w, i) => {
       w.fake.webhooks.get(i.webhook_id)!.deleted = true
     },
-    writes: () => [`secret delete WEBHOOK_SECRET ${W}`, 'webhooks create', `secret put WEBHOOK_SECRET ${W}`],
+    writes: () => ['webhooks create'],
   },
 ]
 
@@ -90,21 +93,60 @@ describe.each(REPAIRS)('repair: $name', ({ breakIt, writes }) => {
     expect(w.writes()).toEqual([])
   })
 
-  it.each(['VIBASE_API_KEY', 'WEBHOOK_SECRET'])(
-    'converges when the run that repairs it stops at the put of %s',
-    async (name) => {
-      const { w, ids } = await deployed()
-      breakIt(w, ids)
-      w.inject.fail = (c: Call) =>
-        c.args[0] === 'secret' && c.args[1] === 'put' && c.args[2] === name
-          ? { status: 1, stdout: '', stderr: 'no' }
-          : undefined
-      await deploy(w)
-      w.inject.fail = undefined
-      expect(await deploy(w)).toBe(0)
-      expectWorking(w)
-    },
-  )
+  it('converges when the run that repairs it stops at the put of the key', async () => {
+    const { w, ids } = await deployed()
+    breakIt(w, ids)
+    w.inject.fail = (c: Call) =>
+      c.args[0] === 'secret' && c.args[1] === 'put' && c.args[2] === K
+        ? { status: 1, stdout: '', stderr: 'no' }
+        : undefined
+    await deploy(w)
+    w.inject.fail = undefined
+    expect(await deploy(w)).toBe(0)
+    expectWorking(w)
+  })
+})
+
+describe('two automations, each key its own secret', () => {
+  const two = async () => {
+    const w = makeAutomations([lead(), lead({ name: NURTURE })])
+    expect(await deploy(w)).toBe(0)
+    w.reset()
+    return w
+  }
+
+  it('puts the two keys under two different secret names, the hyphenated one upper-cased with underscores', async () => {
+    const w = await two()
+    expect(KN).toBe('VIBASE_API_KEY_NURTURE_TWO')
+    expect([...w.fake.workers.get(W)!.secrets.keys()].sort()).toEqual([K, KN])
+    expectWorking(w)
+    expectWorking(w, NURTURE)
+  })
+
+  it('repairing one leaves the other secret and key untouched', async () => {
+    const w = await two()
+    const other = w.ids(NURTURE)
+    const otherValue = w.fake.workers.get(W)!.secrets.get(KN)
+    w.fake.workers.get(W)!.secrets.delete(K)
+    expect(await deploy(w)).toBe(0)
+    expect(
+      w.writes().filter((l) => l.includes(other.agent_id) || l.includes(other.api_key_id) || l.includes(KN)),
+    ).toEqual([])
+    expect(w.fake.workers.get(W)!.secrets.get(KN)).toBe(otherValue)
+    expect(w.fake.keys.get(other.api_key_id)!.revoked_at).toBeNull()
+    expectWorking(w)
+  })
+
+  it('a revoked key of the hyphenated one repairs only that secret', async () => {
+    const w = await two()
+    const mine = w.ids('lead-followup')
+    const ids = w.ids(NURTURE)
+    w.fake.keys.get(ids.api_key_id)!.revoked_at = AT
+    expect(await deploy(w)).toBe(0)
+    expect(w.writes()).toEqual([`secret delete ${KN} ${W}`, 'api-keys create', `secret put ${KN} ${W}`])
+    expect(w.fake.keys.get(mine.api_key_id)!.revoked_at).toBeNull()
+    expectWorking(w, NURTURE)
+  })
 })
 
 interface Leave {

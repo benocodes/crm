@@ -53,7 +53,7 @@ import { isDnsFailure } from './reach.js'
 import { dnsHint, waitLine } from '../setup/verify-better-auth.js'
 import { isRefusal, InstanceRefusal, type InstanceDeps } from './types.js'
 import { CfApiError } from './cf-api.js'
-import { execute, prepare, sectionLines, type Prepared } from './automations/deploy.js'
+import { execute, prepare, sectionLines, uploadShared, type Prepared } from './automations/deploy.js'
 import { dryRunKeyLine, readKeyLine } from './automations/session.js'
 import type { AutomationDeps } from './automations/ports.js'
 import { Progress } from './automations/progress.js'
@@ -280,11 +280,9 @@ async function runDeploy(
     let automations: Prepared | null = null
     const automationPorts = automationsOf(instanceDeps)
     const reconcileAutomations = async (deploysServer: boolean): Promise<void> => {
-      if (automationPorts.fileNames(g.folder.dir).length === 0 && values.prune !== true) return
       try {
         automations = await prepare(
           {
-            names: [],
             prune: values.prune === true,
             secretsFile: values['secrets-file'],
             deploysServer,
@@ -564,6 +562,20 @@ async function runDeploy(
             throw new StepFailure('apply', `wrangler d1 execute --file failed (exit ${a.status ?? 'none'}): ${tail(a)}`)
           deps.out(`apply: ${remote.plan.statements.length} statement(s) applied`)
           for (const d of remote.plan.dropped) deps.out(`apply: dropped ${dropText(d)}`)
+        }
+        // [[DX1052]] D7: the automations Worker is uploaded before the instance Worker, which is bound to it; a failure stops the run here, and the run's key is revoked at its end.
+        if (automations !== null) {
+          step = 'automations'
+          try {
+            uploadShared(automations as Prepared, progress)
+          } catch (e) {
+            const at = progress.at
+            throw new StepFailure(
+              `automations: ${at?.name ?? '?'}: ${at?.step ?? 'start'}`,
+              progress.redact(e instanceof Error ? e.message : 'failed'),
+              `the instance Worker was not deployed: run vibase-server ${mode} again`,
+            )
+          }
         }
         step = 'deploy'
         const d = wrangler(configPath, deployArgs(manifest.version, manifest.commit, configPath))

@@ -153,3 +153,32 @@ describe('WEBHOOK_ALLOW_INSECURE_URLS (local development)', () => {
       no(u, true)
   })
 })
+
+// [[API1050]] D1: the internal address `automation:<name>`; nothing else of that scheme, and the insecure flag changes no verdict on it.
+describe('the automation address (API1050 D1)', () => {
+  const VALID = ['automation:deal-stage', 'automation:a', `automation:a${'b'.repeat(39)}`, 'automation:x1-2']
+  const INVALID = [
+    'automation:',
+    'automation:Foo',
+    'automation://x',
+    'automation:x/y',
+    `automation:a${'b'.repeat(40)}`, // 41 characters
+    'AUTOMATION:x',
+    'automation:x?y=1',
+    'automation:x#f',
+    'automation:1abc',
+    'automation:-a',
+    ' automation:x',
+    'automation:x ',
+  ]
+  it('admits a name that matches the automation-name pattern', () => {
+    for (const u of VALID) ok(u)
+  })
+  it('refuses every other form of the scheme', () => {
+    for (const u of INVALID) no(u)
+  })
+  it('gives the same verdicts with the insecure flag on and off', () => {
+    for (const u of VALID) ok(u, true)
+    for (const u of INVALID) no(u, true)
+  })
+})

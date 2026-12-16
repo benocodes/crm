@@ -24,7 +24,7 @@ const run = (c: Combined, argv: string[] = [], env: Record<string, string> = {},
 function liveWorker(c: Combined, over: Record<string, unknown>): void {
   const base = c.deps.fetch
   c.deps.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
-    SETTINGS.test(new URL(String(input)).pathname)
+    SETTINGS.test(new URL(String(input)).pathname) && !/vb-automations-/.test(String(input))
       ? workerSettingsAnswer({ AUTH_PROVIDER: '' }, over)
       : base(input, init)) as typeof fetch
 }
@@ -52,6 +52,26 @@ describe('1. a full vibase.json is a CLI folder: the upgrade runner', () => {
     expect(c.trace).toContain('migrate')
     expect(c.trace).toContain('server-deploy')
     expect(c.out()).toMatch(/deployed demo to /)
+  })
+  // [[DX1052]] D7 (obligation 7) for `vibase-server deploy`: the one Worker goes up between the migrations and the instance Worker.
+  it('a moved pin: the automations Worker uploads after the migrations and before the instance Worker', async () => {
+    const c = await makeCombined([], { current: false })
+    expect(await run(c, ['--yes']), c.world.all()).toBe(0)
+    const at = (t: string) => c.trace.indexOf(t)
+    expect(at('auto deploy vb-automations-demo')).toBeGreaterThan(at('migrate'))
+    expect(at('auto deploy vb-automations-demo')).toBeLessThan(at('server-deploy'))
+  })
+  it('a failed upload is exit 3 before the instance Worker is deployed, and the run key is revoked', async () => {
+    const c = await makeCombined([lead()], { current: false })
+    c.inject.fail = (x) =>
+      x.tool === 'wrangler' && x.args[0] === 'deploy' && x.args.includes('vb-automations-demo')
+        ? { status: 1, stdout: '', stderr: 'upstream said no' }
+        : undefined
+    expect(await run(c, ['--yes']), c.world.all()).toBe(3)
+    expect(c.err()).toContain('vb-automations-demo: deploy the Worker failed')
+    expect(c.trace).not.toContain('server-deploy')
+    expect(c.fake.minted.length).toBeGreaterThan(0)
+    expect(c.fake.minted.every((m) => m.revoked)).toBe(true)
   })
 })
 

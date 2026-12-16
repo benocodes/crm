@@ -170,6 +170,8 @@ describe('3. AGENTS.md is static and has one writer', () => {
     const text = read(a, 'AGENTS.md')
     const section = text.slice(text.indexOf('## Changing the instance'), text.indexOf('## Never'))
     expect(section).toMatch(/automations\/.*automations deploy.*automations remove <name>.*only when the person asks/s)
+    // [[DX1054]] D13: the folder is one Worker, so `automations deploy` takes no name.
+    expect(section).not.toMatch(/automations deploy \[<name>/)
     const b = mk()
     writeFileSync(join(b.folder, 'AGENTS.md'), 'mine\n')
     expect(await runInit(ARGS, b.deps)).toBe(0)

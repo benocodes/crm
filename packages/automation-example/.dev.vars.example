@@ -1,7 +1,7 @@
 # Copy to .dev.vars (gitignored by wrangler's convention) and fill in. Never commit real values.
-# The signing secret POST /meta/v1/webhooks returned (shown once).
-WEBHOOK_SECRET=whsec_replace_me
-# An API key of an agent with the scopes listed in the README.
-VIBASE_API_KEY=vk_replace_me
+# One agent key per automation, named after its file: reply-to-inbound.ts reads VIBASE_API_KEY_REPLY_TO_INBOUND, deal-stage.ts VIBASE_API_KEY_DEAL_STAGE.
+# An API key of an agent with the scopes the file declares (see the README).
+VIBASE_API_KEY_REPLY_TO_INBOUND=vk_replace_me
+VIBASE_API_KEY_DEAL_STAGE=vk_replace_me
 # Your Vibase instance's origin.
 VIBASE_URL=http://127.0.0.1:8787

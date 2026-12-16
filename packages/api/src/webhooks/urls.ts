@@ -1,6 +1,8 @@
 // [[API7]] D13: the target URL rules. `https://` only, no credentials in the authority, no `localhost`, no IP literal in a loopback, private, link-local or CGNAT range, at most
 // 2 048 characters. `allowInsecure` (`WEBHOOK_ALLOW_INSECURE_URLS=true`, local development and the local E2E only) also admits `http://` and loopback hosts; a private,
 // link-local or CGNAT literal stays refused. Workers' `fetch` cannot reach a private network of the vault's, so this is hygiene, not the boundary.
+import { AUTOMATION_NAME_PATTERN } from '../resources/agents.js'
+
 export type UrlVerdict = { ok: true } | { ok: false; reason: string }
 
 export const MAX_URL_LENGTH = 2048
@@ -58,7 +60,22 @@ function classifyV6(text: string): Range {
   return 'public'
 }
 
+/** [[API1050]] D1: the internal address of an automation's subscription, `automation:<name>`. */
+export const AUTOMATION_SCHEME = 'automation:'
+
+/** The automation name an address holds, or null when `raw` is not an `automation:<name>` address (a malformed one included). */
+export function automationOf(raw: string): string | null {
+  if (!raw.startsWith(AUTOMATION_SCHEME)) return null
+  const name = raw.slice(AUTOMATION_SCHEME.length)
+  return AUTOMATION_NAME_PATTERN.test(name) ? name : null
+}
+
 export function validateWebhookUrl(raw: string, options: { allowInsecure: boolean }): UrlVerdict {
+  // [[API1050]] D1: `automation:<name>` and nothing else of that scheme; the insecure flag changes no verdict on it.
+  if (raw.startsWith(AUTOMATION_SCHEME))
+    return automationOf(raw) !== null
+      ? { ok: true }
+      : refuse('an automation address is automation:<name>, a lower-case name of up to 40 characters')
   if (raw.length > MAX_URL_LENGTH) return refuse(`the URL must be at most ${MAX_URL_LENGTH} characters`)
   if (raw.length === 0 || /\s/.test(raw)) return refuse('the URL must be a single URL without spaces')
   let url: URL

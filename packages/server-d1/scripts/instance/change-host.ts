@@ -23,11 +23,17 @@ import { loadSecrets, parseDotenv, type Secrets } from './secrets.js'
 import { COMMIT_LINE, loadSettings, recordHostMove } from './settings.js'
 import { desiredSettings, STEPS, type SetupCtx } from './setup-steps.js'
 import { row } from './setup.js'
-import { InstanceRefusal, isRefusal, type InstanceDeps, type InstanceSettings } from './types.js'
+import { ensureSharedWorker } from './automations/install-worker.js'
+import { InstanceRefusal, isRefusal, type InstanceDeps, type InstanceSettings, type RunResult } from './types.js'
 import { deployArgs, EXIT_DONE, EXIT_FAILED, EXIT_REFUSED, VERIFY_BOUND_MS, verify } from './upgrade.js'
 
 const USAGE =
   'usage: vibase-server change-host --api-host <host> [--dry-run] [--yes] [--adopt-drift | --discard-drift] [--allow-dirty] [--secrets-file <path>]'
+
+/** [[DX1054]] 1054.4: what `change-host` says of the automations Worker, which it never re-uploads (its `VIBASE_URL` is in the digest, so the next run that uploads is `redeploy` or `upgrade`). */
+export const automationsHostLine = (from: string, to: string): string =>
+  `automations: the automations Worker is not uploaded by this command and still calls ${from} (not ${to}) until the next vibase-server redeploy or upgrade`
+const vibaseUrlOf = (host: string): string => `https://${host}`
 
 interface Args {
   env: string
@@ -245,6 +251,23 @@ export async function runChangeHost(argv: string[], deps: InstanceDeps): Promise
     say(
       `plan: deploy ${manifest.version} (${manifest.commit}) on ${args.host}, then record ${['api_host', ...rewritten.map(([k]) => `vars.${k}`)].join(', ')}`,
     )
+    // [[DX1054]] 1054.4: this deploy is the instance Worker alone, so the automations Worker keeps the host it was uploaded with.
+    const automationsLine = automationsHostLine(vibaseUrlOf(record.api_host), args.host)
+    // [[DX1054]] 1054.10, 1054.11: Cloudflare refuses an instance Worker bound to an absent one, so a missing automations Worker is created (empty, never replacing one) before the deploy; the plan reads for it.
+    const ensureOptions = (dryRun: boolean) => ({
+      deps,
+      creds,
+      env: record.env,
+      origin: `https://${args.host}`,
+      dryRun,
+      run: (a: string[], cwd: string) => deps.runWrangler(a, { cwd, env: childEnv(deps, secrets) }),
+      tail: (r: RunResult) => redact((r.stderr.trim() || r.stdout.trim()).slice(-400)),
+    })
+    const planned = await ensureSharedWorker(ensureOptions(true))
+    if (planned.kind === 'failed') throw new InstanceRefusal(planned.detail)
+    const createLine = `automations: ${planned.worker} does not exist: this command creates it, empty, before the instance deploy (a Worker bound to a missing one is refused)`
+    if (planned.kind === 'would-create') say(createLine)
+    say(automationsLine)
     // setup makes no DNS or custom-domain delete call, so a custom domain the move leaves behind is the operator's to detach.
     const manual =
       opts.move.fromMode === 'custom' ? ['manual:', `  ${oldDomainManual(record.api_host, 'change-host')}`] : []
@@ -277,6 +300,9 @@ export async function runChangeHost(argv: string[], deps: InstanceDeps): Promise
       step: 'deploy',
       hint: `${args.settingsPath} is unchanged, still on ${record.api_host}: run ${again} again`,
     }
+    const made = await ensureSharedWorker(ensureOptions(false))
+    if (made.kind === 'failed') throw new Error(made.detail)
+    if (made.kind === 'created') say(`automations: created the empty automations Worker ${made.worker}`)
     const d = withGeneratedConfig(
       {
         packageDir: deps.packageDir,
@@ -298,7 +324,14 @@ export async function runChangeHost(argv: string[], deps: InstanceDeps): Promise
     say(`deploy: ${manifest.version} uploaded`)
     // [[OPS927]] D6: after the deploy succeeded, with the moved host's routes.
     committedLines = syncCommitted(folder.dir, deps.packageDir, moved, drift.overrides, drift.write)
-    closing = [...manual, `It can take a few minutes for DNS to propagate before ${url} is reachable.`]
+    closing = [
+      ...manual,
+      ...(made.kind === 'created'
+        ? [`automations: ${made.worker} was created, empty, before the instance deploy`]
+        : []),
+      automationsLine,
+      `It can take a few minutes for DNS to propagate before ${url} is reachable.`,
+    ]
 
     // P1: the record changes only now, after the deploy succeeded.
     began = {

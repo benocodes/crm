@@ -246,6 +246,53 @@ describe('1. the move, end to end', () => {
     expectNothingWritten(s, before)
   })
 
+  it('[[DX1054]] 1054.4: the plan (dry run too) and the closing output say the automations Worker still calls the old host until the next redeploy or upgrade; nothing is uploaded to it', async () => {
+    const line = `automations: the automations Worker is not uploaded by this command and still calls https://${OLD} (not ${NEW}) until the next vibase-server redeploy or upgrade`
+    const dry = instance({ terminal: true })
+    expect(await run(dry, [...ARGS, '--dry-run']), dry.w.all()).toBe(0)
+    expect(dry.w.out).toContain(line)
+    const s = instance({ terminal: true, answers: ['y'] })
+    expect(await run(s), s.w.all()).toBe(0)
+    // In the plan (before the question) and again after the move, before the DNS line.
+    expect(s.w.out.filter((l) => l === line)).toHaveLength(2)
+    expect(s.w.out.lastIndexOf(line)).toBeGreaterThan(s.w.out.indexOf('changed the host of demo to ' + NEW))
+    expect(s.w.wrangler.filter((c) => c.args[0] === 'deploy' && c.args.includes('--name'))).toEqual([])
+    expect(s.w.wrangler.some((c) => /vb-automations-/.test(c.args.join(' ')))).toBe(false)
+  })
+
+  it('[[DX1054]] 1054.11: a missing automations Worker is created, empty, once, before the instance deploy; the plan and the closing output say so', async () => {
+    const dry = instance({ terminal: true, sim: { automations: null } })
+    expect(await run(dry, [...ARGS, '--dry-run']), dry.w.all()).toBe(0)
+    expect(out(dry)).toContain('vb-automations-demo does not exist: this command creates it')
+    expect(dry.sim.automationUploads).toEqual([])
+    expect(dry.writes()).toEqual([])
+    const s = instance({ terminal: true, answers: ['y'], sim: { automations: null } })
+    expect(await run(s), s.w.all()).toBe(0)
+    expect(s.sim.automationUploads).toHaveLength(1)
+    expect(s.sim.automationUploads[0]).toEqual(expect.arrayContaining(['--name', 'vb-automations-demo']))
+    expect(s.sim.automationUploads[0]!.some((a) => a === `VIBASE_URL:https://${NEW}`)).toBe(true)
+    const log = s.w.wrangler.map((c) => c.args).filter((a) => a[0] === 'deploy' && !a.includes('--dry-run'))
+    expect(log.map((a) => (a.includes('--name') ? 'automations' : 'instance'))).toEqual(['automations', 'instance'])
+    expect(out(s)).toContain('vb-automations-demo was created, empty, before the instance deploy')
+  })
+
+  it('[[DX1054]] 1054.11: a failed read (exit 2, at the plan) or upload (exit 3) of the automations Worker stops before the instance deploy and the record stays', async () => {
+    for (const [code, sim] of [
+      [2, { automations: 'unreadable' as const }],
+      [3, { automations: null, failAutomationsDeploy: true }],
+    ] as const) {
+      const s = instance({ terminal: true, answers: ['y'], sim })
+      const before = s.settings()
+      expect(await run(s)).toBe(code)
+      expect(
+        s.w.wrangler.filter(
+          (c) => c.args[0] === 'deploy' && !c.args.includes('--dry-run') && !c.args.includes('--name'),
+        ),
+      ).toEqual([])
+      expect(s.settings()).toBe(before)
+    }
+  })
+
   it('answering no writes nothing (exit 0); --yes does not ask', async () => {
     const no = instance({ terminal: true, answers: ['n'] })
     const before = no.settings()
