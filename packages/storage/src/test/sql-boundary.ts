@@ -327,6 +327,11 @@ export const ALLOW: AllowList = {
       reason:
         'json_extract over the request arguments in a d1Only operation (D26: 501 on other engines); no dialect branch',
     },
+    'api/src/connections/capture-owner.ts': {
+      count: 2,
+      reason:
+        "json_each over a connection's capabilities JSON text in the capture-owner predicate, in a d1Only operation and the d1Only Google callback ([[CHN1069]] D13); no dialect branch",
+    },
     'api/src/connections/capture-settings.ts': {
       count: 2,
       reason: 'json_group_array subqueries; the read only throws on a non-D1 dialect (D1 only), which is not a branch',
@@ -371,9 +376,9 @@ export const ALLOW: AllowList = {
         'json_each over the connection granted_scopes JSON text in the send connection lookup; no Postgres branch yet',
     },
     'api/src/resources/connections.ts': {
-      count: 2,
+      count: 3,
       reason:
-        "strftime for the database's clock and window start in the `syncing` derived field of a d1Only resource ([[UI827]] D3, D6); no dialect branch",
+        "strftime for the database's clock and window start in the `syncing` derived field of a d1Only resource ([[UI827]] D3, D6), and json_each over granted_scopes in the `capabilities` read of a built-in connection ([[CHN1069]] D20); no dialect branch",
     },
     'api/src/resources/forms.ts': {
       count: 1,

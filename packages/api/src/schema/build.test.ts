@@ -164,7 +164,7 @@ describe('derived fields ([[CORE131]] D11)', () => {
 describe('document shape (D10, D11)', () => {
   it('has exactly the documented top-level, table, column and foreign-key fields', () => {
     const doc = build()
-    expect(Object.keys(doc)).toEqual(['engine', 'kinds', 'tables', 'associations'])
+    expect(Object.keys(doc)).toEqual(['engine', 'kinds', 'tables', 'associations', 'connectors'])
     expect(doc.engine).toBe('d1')
     expect(Object.keys(table(doc, 'contacts'))).toEqual([
       'name',

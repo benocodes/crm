@@ -6,9 +6,11 @@ import { dealsDeclaration } from '../declarations/deals.js'
 import { tasksDeclaration } from '../declarations/tasks.js'
 import { LEFT_TO_YOU, OUT_OF_REACH } from '../erasures/descriptions.js'
 import {
+  CAPABILITIES_DESCRIPTION,
   CALENDAR_LAST_ERROR_DESCRIPTION,
   CALENDAR_LAST_SYNCED_DESCRIPTION,
   CALENDAR_SETTING_DESCRIPTIONS,
+  CONNECTOR_DESCRIPTION,
   DISCONNECTED_AT_DESCRIPTION,
   SYNCING_DESCRIPTION,
 } from '../resources/connections.js'
@@ -161,9 +163,9 @@ export const CATALOG: Catalog = {
     connection_providers: {
       label: 'Connection providers',
       description:
-        'The providers an account can be connected through: one row per provider the deployment accepts, referenced by connections.provider. Reference data added only by migrations; no operation reads or writes it.',
+        "The providers an account can be connected through: one row per provider the deployment accepts, referenced by connections.provider. Reference data: the migrations add google, and connections.create adds an installed connector's provider id the first time it connects one; no operation reads it.",
       columns: {
-        provider: 'The provider name, for example google.',
+        provider: "The provider name: google, or the id of an installed connector's provider.",
       },
     },
     association_relations: {
@@ -395,9 +397,11 @@ export const CATALOG: Catalog = {
     connections: {
       label: 'Connections',
       description:
-        "A mailbox connected to Vibase through its owner's Google account, under /meta/v1. Read it and disconnect it; connecting happens in the browser (connections.authorize). Sync state is read from syncing, last_synced_at and last_error_code.",
+        "An account connected to Vibase, under /meta/v1: a mailbox through its owner's Google account, or an address connected to an installed connector (schema.get lists the connectors). Read it and disconnect it; a Google mailbox is connected in the browser (connections.authorize), a connector's address with connections.create. Sync state is read from syncing, last_synced_at and last_error_code.",
       columns: {
-        provider: 'The provider of the account; google only for now.',
+        provider: 'The provider of the account: google, or the provider id of the connector that connected it.',
+        connector: CONNECTOR_DESCRIPTION,
+        capabilities: CAPABILITIES_DESCRIPTION,
         account_id:
           "The provider's stable id for the account (Google's sub), not the address, which can change. Unique among live connections.",
         identity_id: "The own identity that is the connected mailbox's address.",

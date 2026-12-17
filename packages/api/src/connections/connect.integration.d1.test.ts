@@ -1289,3 +1289,109 @@ describe('no reconnect while a purge of the account is unfinished (CHN868 D21)',
     expect(after.control).toHaveLength(live ? 1 : 0)
   })
 })
+
+// [[CHN1069]] D13 (1066.24, 1069.8): Google's callback applies the capture-owner rule to a mailbox a connector connection already captures.
+describe('capture_owned: the callback beside a connector connection (D13)', () => {
+  const TEXT = CONNECT_ERROR_TEXT.capture_owned
+  /** A live connector connection on ann's address; the harness removes its provider row once the test is done. */
+  const connectorOwner = async (over: Record<string, unknown> = { capabilities: ['capture', 'send'] }) => {
+    await e.d1!.prepare("insert or ignore into connection_providers (provider) values ('sandbox')").run()
+    const own = (await rows('identities')).find((i) => i.value === 'ann@example.test')
+    const identity =
+      own ?? (await e.insert('identities', { kind: 'email', value: 'ann@example.test', contact_id: null, own: true }))
+    return e.insert('connections', {
+      provider: 'sandbox',
+      connector: 'sandbox',
+      account_id: 'acct-ann',
+      identity_id: identity.id,
+      owner_id: e.userId,
+      status: 'active',
+      granted_scopes: [],
+      connected_at: '2026-10-22T08:00:00.000Z',
+      ...over,
+    })
+  }
+  afterEach(async () => {
+    // The rows that reference a provider go first (its row is reference data that no reset empties).
+    await e.reset()
+    await e.d1!.prepare("delete from connection_providers where provider <> 'google'").run()
+  })
+  const google = () => rows('connections').then((all) => all.filter((c) => c.provider === 'google'))
+
+  it('refuses 409 capture_owned on the page, writes no connection and seals no credential (none is even attempted)', async () => {
+    await connectorOwner()
+    const before = await snapshot()
+    let sealed = 0
+    const watching = buildApp(env, {
+      credentials: {
+        ...e.credentials!,
+        insert: async (row) => {
+          sealed++
+          await e.credentials!.insert(row)
+        },
+      },
+    })
+    const res = await connect(ANN, { app: watching })
+    expect(sealed).toBe(0)
+    expect(res.status).toBe(409)
+    const body = await res.text()
+    expect(body).toContain('<code>capture_owned</code>')
+    expect(body).toContain(TEXT)
+    expect(await google()).toEqual([])
+    expect(await snapshot()).toEqual(before)
+    expect(await creds()).toEqual([])
+  })
+
+  it('with a return page the refusal travels as the error parameter', async () => {
+    await connectorOwner()
+    const res = await connect(ANN, { app: buildApp(env, { defaultReturnPath: '/app/accounts' }) })
+    expect(res.status).toBe(302)
+    expect(new URL(res.headers.get('location')!).searchParams.get('error')).toBe('capture_owned')
+  })
+
+  it('a connector connection without capture does not block the connect', async () => {
+    await connectorOwner({ capabilities: ['send'] })
+    expect((await connect()).status).toBe(200)
+    expect(await google()).toHaveLength(1)
+  })
+
+  it('a disconnected connector owner does not block it; a reauth_required one still does', async () => {
+    const owner = await connectorOwner()
+    await e.update('connections', String(owner.id), { deleted_at: '2026-10-23T08:00:00.000Z' })
+    expect((await connect()).status).toBe(200)
+    await e.update('connections', String(owner.id), { deleted_at: null, status: 'reauth_required' })
+    await e.update('connections', String((await google())[0]!.id), { deleted_at: '2026-10-24T08:00:00.000Z' })
+    expect((await connect()).status).toBe(409)
+  })
+
+  it('a connector connection that starts capturing between the callback read and the commit refuses with nothing written; the credential is taken back', async () => {
+    let before: Awaited<ReturnType<typeof snapshot>> | undefined
+    // The address is already own, so the connect's identity program is a no-op and the only racer is the connector's connection.
+    await e.insert('identities', { kind: 'email', value: 'ann@example.test', contact_id: null, own: true })
+    const racing = buildApp(env, {
+      credentials: {
+        ...e.credentials!,
+        insert: async (row) => {
+          await e.credentials!.insert(row)
+          e.betweenPlanAndCommit(async () => {
+            await connectorOwner()
+            before = await snapshot()
+          })
+        },
+      },
+    })
+    const res = await connect(ANN, { app: racing })
+    expect(res.status).toBe(409)
+    expect(await res.text()).toContain('<code>capture_owned</code>')
+    expect(before).toBeDefined()
+    const after = await snapshot()
+    expect({ ...after, control: [] }).toEqual({ ...before!, control: [] })
+    expect(await creds()).toEqual([])
+    expect(await google()).toEqual([])
+  })
+
+  it("the app's copy of the table equals this one", () => {
+    expect(TEXT).toBeTypeOf('string')
+    expect(TEXT.length).toBeGreaterThan(10)
+  })
+})

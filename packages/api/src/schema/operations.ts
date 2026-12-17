@@ -1,6 +1,7 @@
 import { defineOperation, readAll, unit, type PreparedOperation } from '@vibase/storage'
 import { sql, type Kysely } from 'kysely'
 import { ApiError } from '../errors.js'
+import type { InstalledConnector } from '../connections/installed.js'
 import type { AnyResource, TenantOperation } from '../registry.js'
 import { buildSchemaDocument, resourcesByTable, type ColumnRow, type ForeignKeyRow } from './build.js'
 import { schemaDocument, type SchemaDocument } from './document.js'
@@ -20,7 +21,10 @@ export const foreignKeysQuery = (db: Kysely<any>) =>
   )
 
 /** D15: two raw reads over sqlite_schema with the pragma table-valued functions; the document is built from the rows. */
-export function schemaGetOperation(resources: readonly AnyResource[]): PreparedOperation<SchemaDocument> {
+export function schemaGetOperation(
+  resources: readonly AnyResource[],
+  connectors: readonly InstalledConnector[] = [],
+): PreparedOperation<SchemaDocument> {
   return defineOperation<SchemaDocument>({
     name: 'schema.get',
     mutates: false,
@@ -45,13 +49,17 @@ export function schemaGetOperation(resources: readonly AnyResource[]): PreparedO
             columns: found.all('columns') as unknown as ColumnRow[],
             foreignKeys: found.all('foreign_keys') as unknown as ForeignKeyRow[],
             resources,
+            connectors,
           }),
       }),
   })
 }
 
 /** `schema.get` ([[API63]] D8): the same document for every caller, scope `schema:read`, on the meta surface. */
-export function schemaOperations(resources: () => readonly AnyResource[]): TenantOperation[] {
+export function schemaOperations(
+  resources: () => readonly AnyResource[],
+  connectors: readonly InstalledConnector[] = [],
+): TenantOperation[] {
   resourcesByTable(resources()) // D14: two definitions on one table fail at load, not on the first request
   return [
     {
@@ -64,7 +72,7 @@ export function schemaOperations(resources: () => readonly AnyResource[]): Tenan
       path: '/schema',
       scope: { resource: 'schema', action: 'read' },
       response: { status: 200, schema: schemaDocument },
-      prepare: () => schemaGetOperation(resources()),
+      prepare: () => schemaGetOperation(resources(), connectors),
     },
   ]
 }

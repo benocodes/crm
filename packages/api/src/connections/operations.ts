@@ -24,6 +24,8 @@ import { stopWatch } from '../channels/gmail/watch.js'
 import { ApiError } from '../errors.js'
 import type { TenantOperation } from '../registry.js'
 import type { GmailConfig } from './config.js'
+import { connectionCreateOperation } from './create.js'
+import type { InstalledConnector } from './installed.js'
 import type { CredentialStore } from './credential-store.js'
 import type { GmailUse } from './gmail-loader.js'
 import { GOOGLE_ENDPOINTS, buildAuthorizeUrl, type GoogleEndpoints } from './google.js'
@@ -86,8 +88,12 @@ const readOnly = <T>(name: string, value: T): PreparedOperation<T> =>
  * The hand-written connection operations ([[CHN5]] D9, D20, D58): `connections.authorize`. The registry carries it whatever the
  * configuration (the CLI and MCP tool lists must not change per deployment); an unconfigured deployment answers `501 provider_not_configured`.
  */
-export function connectionOperations(runtime: ConnectionsRuntime | null): TenantOperation[] {
+export function connectionOperations(
+  runtime: ConnectionsRuntime | null,
+  connectors: readonly InstalledConnector[] = [],
+): TenantOperation[] {
   return [
+    connectionCreateOperation(connectors),
     {
       kind: 'tenant',
       surface: 'meta',
@@ -318,7 +324,7 @@ export function connectionOperations(runtime: ConnectionsRuntime | null): Tenant
       name: 'connections.sync',
       summary: 'Ask Vibase to read a connected mailbox now, instead of waiting for the next scheduled read',
       description:
-        'Human only. Records a sync request and starts a background run; answers 202 at once, before anything is read. The run captures new mail, and a mailbox that has never synced starts with a backfill. Read connections.get for last_synced_at (when it finished) and last_error_code (why it did not). 404 for an unknown or disconnected connection; 409 connection_inactive when the connection needs a reconnect (reauth_required or suspended); 501 provider_not_configured when this deployment cannot sync.',
+        "Human only, and only a Google connection (409 connection_not_syncable for a connector's). Records a sync request and starts a background run; answers 202 at once, before anything is read. The run captures new mail, and a mailbox that has never synced starts with a backfill. Read connections.get for last_synced_at (when it finished) and last_error_code (why it did not). 404 for an unknown or disconnected connection; 409 connection_inactive when the connection needs a reconnect (reauth_required or suspended); 501 provider_not_configured when this deployment cannot sync.",
       tags: ['connections'],
       method: 'post',
       path: '/connections/{id}/sync',
@@ -348,7 +354,7 @@ export function connectionOperations(runtime: ConnectionsRuntime | null): Tenant
             connection: readMaybe(
               qc.db
                 .selectFrom('connections')
-                .select('connections.status')
+                .select(['connections.status', 'connections.connector'])
                 .where('connections.id', '=', id)
                 .where('connections.deleted_at', 'is', null),
             ),
@@ -356,6 +362,13 @@ export function connectionOperations(runtime: ConnectionsRuntime | null): Tenant
           build: (found, qc) => {
             const row = found.maybe('connection')
             if (!row) throw new ApiError(404, 'not_found', 'no such connection')
+            // [[CHN1069]] D11: Gmail's machinery is not a connector connection's (it has no stream, watch or cursor); a request on it would record nothing and start a run that finds nothing.
+            if (row.connector !== null)
+              throw new ApiError(
+                409,
+                'connection_not_syncable',
+                "a connector's connection is not synced by Vibase; the connector's own run brings its messages",
+              )
             if (row.status !== 'active')
               throw new ApiError(409, 'connection_inactive', 'the connection needs a reconnect before it can sync')
             return unit({

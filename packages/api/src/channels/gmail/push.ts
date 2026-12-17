@@ -95,7 +95,7 @@ async function watched(binding: D1Binding, mailbox: string): Promise<Watched[]> 
           from connection_watches w
           join connections c on c.id = w.connection_id
           join connection_sync_streams s on s.connection_id = c.id and s.stream = ${MAIL_STREAM}
-          where w.address = ${mailbox} and c.deleted_at is null and c.status = 'active'
+          where w.address = ${mailbox} and c.provider = 'google' and c.deleted_at is null and c.status = 'active'
           order by c.id`.compile(qc.db),
       ),
     }),

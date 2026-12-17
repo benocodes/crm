@@ -1,6 +1,7 @@
 import { connectionOperations, withDeleteCleanup, type ConnectionsRuntime } from './connections/operations.js'
 import { purgeRequestOperation } from './connections/purge-request.js'
 import type { CredentialStore } from './connections/credential-store.js'
+import type { InstalledConnector } from './connections/installed.js'
 import { contentOperations } from './messaging/content-operations.js'
 import { adminOperations } from './admin/operations.js'
 import { apiKeyOperations } from './admin/api-keys.js'
@@ -55,7 +56,8 @@ import type { WebhooksRuntime } from './webhooks/config.js'
  */
 export function createVibaseRegistry(
   options: {
-    connections?: ConnectionsRuntime /** Operations registered before the queue's, so `action_requests.create` lists the proposable ones (Node tests and compositions that add an enqueued operation; the Worker passes none). */
+    connections?: ConnectionsRuntime /** [[CHN1069]] D12, D20 (1069.2): the installed connectors, read by `connections.create` and `schema.get`. Absent: none, as on every deployed instance until the composition passes the list ([[CHN1070]]). The registry has the same operations whatever it is. */
+    connectors?: readonly InstalledConnector[] /** Operations registered before the queue's, so `action_requests.create` lists the proposable ones (Node tests and compositions that add an enqueued operation; the Worker passes none). */
     /** [[CORE762]] P1: the credential store `connections.delete` empties once its unit has committed, whether Gmail is configured or not. Absent or null: this composition has no control store and the delete does nothing about credentials. */
     credentials?: CredentialStore | null
     operations?: (
@@ -88,7 +90,7 @@ export function createVibaseRegistry(
   registry.decorate('connections.delete', (op) =>
     withDeleteCleanup(op, options.connections ?? null, options.credentials ?? null),
   )
-  for (const op of connectionOperations(options.connections ?? null)) registry.register(op)
+  for (const op of connectionOperations(options.connections ?? null, options.connectors ?? [])) registry.register(op)
   // [[CHN857]] D20: the purge request disconnects by the registry's own `connections.delete`, its cleanup stage included.
   registry.register(purgeRequestOperation(() => registry.get('connections.delete') as TenantOperation))
   for (const op of dealOperations(b)) registry.register(op)
@@ -148,7 +150,7 @@ export function createVibaseRegistry(
       "visibility is per row (the target operation's authority, AGT8 D57), not per type: a row predicate is #217",
   })
   for (const op of executionReadOperations(registry)) registry.register(op)
-  for (const op of schemaOperations(() => registry.resources())) registry.register(op)
+  for (const op of schemaOperations(() => registry.resources(), options.connectors ?? [])) registry.register(op)
   for (const op of eventOperations(() => registry)) registry.register(op)
   // [[CORE347]] P1: no `webhook` entry. Subscriptions live in the control plane and their changes are in the audit log (`audit.list`), not the feed; historic `webhook.*` rows are invisible (no entry fails closed).
   for (const op of webhookOperations(options.webhooks ?? null, () => registry)) registry.register(op)

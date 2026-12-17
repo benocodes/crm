@@ -35,6 +35,8 @@ export const CONNECTION_PROVIDERS = [BUILT_IN_PROVIDER] as const
  * (`connector-channels.typecheck.ts`) holds `@vibase/connector`'s channel type equal to this list.
  */
 export const CONNECTOR_CHANNELS = ['email'] as const
+/** What a connection can do ([[CHN1069]] D12): the kit's `CAPABILITIES`, which the kit's own runtime list and a test here hold equal (the kit cannot be imported by `@vibase/api` at runtime). */
+export const CONNECTOR_CAPABILITIES = ['capture', 'send', 'bulk_send', 'delivery_events'] as const
 /** The names no connector or provider id may take ([[CHN1066]] D7, 1066.37): the built-in provider, Gmail's `connector_settings` key and core's form channel. */
 export const RESERVED_PROVIDER_NAMES = [BUILT_IN_PROVIDER, 'gmail', 'form'] as const
 /** The rows of `association_relations`: associations ([[CORE135]] D16). */

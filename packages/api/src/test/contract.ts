@@ -255,9 +255,15 @@ export function runContractSuite(opts: {
               // [[CORE662]] D10: the update answer's extra fields (`sign_in_notice`) are not columns, so no event holds them.
               ([k]) =>
                 !(k in (def.derived ?? {})) &&
+                !(k in (def.readAs ?? {})) &&
                 !(k in ((def.updateRecord as { shape?: object } | undefined)?.shape ?? {}) && !(k in def.record.shape)),
             ),
           )
+        /** An event's record as the record read has it: a `readAs` column (a stored value a read replaces with an expression, [[CHN1069]] D20) holds the stored value in the event, so it is left out of both sides. */
+        const stored = (record: unknown) =>
+          record === null || typeof record !== 'object'
+            ? record
+            : Object.fromEntries(Object.entries(record).filter(([k]) => !(k in (def.readAs ?? {}))))
         const types = (events: EventRow[], action: string) =>
           events.filter((e) => e.type === `${def.eventName}.${action}`)
         const error = async (res: Response, status: number, code: string) => {
@@ -284,7 +290,7 @@ export function runContractSuite(opts: {
                   before: null,
                   actor_id: await env.principalId(a, actor, 'full'),
                 })
-                expect(events[0]!.after).toEqual(recordOfEvent(body))
+                expect(stored(events[0]!.after)).toEqual(recordOfEvent(body))
               })
             }
             if (has('get')) {
@@ -322,7 +328,7 @@ export function runContractSuite(opts: {
                   `${def.eventName}.updated`,
                 ])
                 expect(updated[0]!.before).not.toBeNull()
-                expect(updated[0]!.after).toEqual(recordOfEvent(body))
+                expect(stored(updated[0]!.after)).toEqual(recordOfEvent(body))
                 expect(updated[0]!.actor_id).toBe(await env.principalId(a, actor, 'full'))
               })
             }
@@ -341,7 +347,7 @@ export function runContractSuite(opts: {
                   ...alsoDelete,
                   `${def.eventName}.deleted`,
                 ])
-                expect(deleted[0]!.before).toEqual(recordOfEvent(last))
+                expect(stored(deleted[0]!.before)).toEqual(recordOfEvent(last))
                 expect(deleted[0]!.after).toBeNull()
                 await error(await env.call(a, actor, 'full', 'GET', pathOf(def, 'get', row.id)), 404, 'not_found')
               })

@@ -386,6 +386,8 @@ describe('the event (D10)', () => {
     const record = (r: any) => {
       const { last_synced_at: _s, last_error_code: _e, syncing: _y, disconnected_at: _d, ...stored } = r
       const { calendar_last_synced_at: _cs, calendar_last_error_code: _ce, ...rest } = stored
+      // A Google connection's capabilities are derived on read and stored NULL: the event renders the stored column ([[CHN1069]] D20).
+      if (rest.connector === null) rest.capabilities = null
       return rest
     }
     const before = record(await get(c.id as string))

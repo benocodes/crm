@@ -94,7 +94,7 @@ interface Candidate {
   mailbox: string
 }
 
-/** Live, `active` connections with no watch row or one that ends within the renewal margin. */
+/** Live, `active` Google connections (a connector's has no Gmail watch, [[CHN1069]]) with no watch row or one that ends within the renewal margin. */
 async function candidates(d: WatchDeps, now: Date): Promise<Candidate[]> {
   const threshold = new Date(now.getTime() + WATCH_RENEW_BEFORE_MS).toISOString()
   const op = defineOperation<Candidate[]>({
@@ -105,7 +105,7 @@ async function candidates(d: WatchDeps, now: Date): Promise<Candidate[]> {
         sql`select c.id as id, c.owner_id as owner_id, i.value as mailbox from connections c
           join identities i on i.id = c.identity_id
           left join connection_watches w on w.connection_id = c.id
-          where c.deleted_at is null and c.status = 'active' and (w.connection_id is null or w.expires_at < ${threshold})
+          where c.provider = 'google' and c.deleted_at is null and c.status = 'active' and (w.connection_id is null or w.expires_at < ${threshold})
           order by c.id`.compile(qc.db),
       ),
     }),

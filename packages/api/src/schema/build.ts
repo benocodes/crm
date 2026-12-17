@@ -1,3 +1,4 @@
+import type { InstalledConnector } from '../connections/installed.js'
 import { COLUMN_KINDS } from '@vibase/storage'
 import type { AnyResource } from '../registry.js'
 import { resourceOperations } from '../registry.js'
@@ -46,6 +47,8 @@ export interface BuildInput {
   statedCosts?: readonly { readonly list: string; readonly sort: string }[]
   /** [[CORE201]] D12: the `(list, filter)` pairs whose `eq` plan is not served by an index; every other column filter is indexed. */
   statedFilterCosts?: readonly { readonly list: string; readonly filter: string }[]
+  /** [[CHN1069]] D20: the installed connectors, listed as `connectors` (default none). */
+  connectors?: readonly InstalledConnector[]
 }
 
 /** D10: how each logical kind is stored on D1. */
@@ -293,5 +296,12 @@ export function buildSchemaDocument(input: BuildInput): SchemaDocument {
         .sort(),
       description: ASSOCIATIONS_DESCRIPTION,
     },
+    connectors: (input.connectors ?? []).map((c) => ({
+      id: c.id,
+      provider: c.provider.id,
+      channels: [...c.channels],
+      capabilities: [...c.capabilities],
+      injectable: typeof c.inject === 'function',
+    })),
   }
 }

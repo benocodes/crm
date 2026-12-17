@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { CAPABILITIES, CONNECTOR_CHANNELS as KIT_CHANNELS } from '@vibase/connector'
 import { describe, expect, it } from 'vitest'
-import { CHANNELS, CONNECTION_PROVIDERS, CONNECTOR_CHANNELS, RESERVED_PROVIDER_NAMES } from './vocabularies.js'
+import {
+  CHANNELS,
+  CONNECTION_PROVIDERS,
+  CONNECTOR_CAPABILITIES,
+  CONNECTOR_CHANNELS,
+  RESERVED_PROVIDER_NAMES,
+} from './vocabularies.js'
 
 // CHN1066 group 6 (1066.37): what the connectors reader checks names against.
 describe('CHN1066 connector vocabularies', () => {
@@ -19,6 +25,9 @@ describe('CHN1066 connector vocabularies', () => {
   })
   it('the kit names four capabilities', () => {
     expect([...CAPABILITIES]).toEqual(['capture', 'send', 'bulk_send', 'delivery_events'])
+  })
+  it("core's capability list is the kit's", () => {
+    expect([...CONNECTOR_CAPABILITIES]).toEqual([...CAPABILITIES])
   })
   it("vocabularies.ts spells the built-in provider 'google' once", () => {
     const source = readFileSync(new URL('./vocabularies.ts', import.meta.url), 'utf8')

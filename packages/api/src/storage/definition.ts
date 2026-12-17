@@ -287,6 +287,12 @@ export interface PreparedResource<T extends CrudTable = CrudTable, R extends { i
    * each as an optional field: it is absent for a caller without the field's `requires` scopes.
    */
   readonly derived?: Readonly<Record<string, DerivedDecl>>
+  /**
+   * [[CHN1069]] D20: stored columns that a record READ takes through an expression instead of the stored value (a read that carries the derived fields; never an event's rendering,
+   * which keeps the stored column): the expression sees the parent row as `parent(column)`. `connections.capabilities` is the one use: the stored array for a connector's
+   * connection, derived from the grants for a built-in one.
+   */
+  readonly readAs?: Readonly<Record<string, DerivedDecl['expression']>>
   /** [[API514]] D5: the record's content fields and the scope that reveals them. Absent: the record has no content field (a thread). */
   readonly content?: ContentDecl
   /**
