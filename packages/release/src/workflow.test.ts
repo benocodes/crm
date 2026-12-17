@@ -118,11 +118,12 @@ export function workflowProblems(src: string): string[] {
       'vibase-server-d1-',
       'vibase-sdk-*.tgz',
       'vibase-automation-*.tgz',
+      'vibase-connector-*.tgz',
       'vibase-template-',
       'SHA256SUMS',
     ])
       if (!paths.some((p) => p.includes(want))) out.push(`the artifact does not carry ${want}`)
-    if (paths.length !== 6) out.push(`the artifact carries ${paths.length} paths, expected exactly 6`)
+    if (paths.length !== 7) out.push(`the artifact carries ${paths.length} paths, expected exactly 7`)
     if (upload.with?.['retention-days'] !== 7) out.push('retention-days must be 7')
   }
   // The draft release.
@@ -138,7 +139,10 @@ export function workflowProblems(src: string): string[] {
     if (!/packages\/automation\/CHANGELOG\.md/.test(rel[0]!))
       out.push('the draft body must point to packages/automation/CHANGELOG.md')
     if (!/@vibase\/sdk|the SDK/.test(rel[0]!)) out.push('the draft body must name the SDK')
+    if (!/packages\/connector\/CHANGELOG\.md/.test(rel[0]!))
+      out.push('the draft body must point to packages/connector/CHANGELOG.md')
     if (!/@vibase\/automation/.test(rel[0]!)) out.push('the draft body must name @vibase/automation')
+    if (!/@vibase\/connector/.test(rel[0]!)) out.push('the draft body must name @vibase/connector')
   }
   return out
 }
@@ -332,6 +336,16 @@ describe('release.yml (D19, D24, P3)', () => {
     'the automation tarball dropped from the artifact',
     (t) => t.replace(/^ +packages\/release\/dist\/vibase-automation-\*\.tgz\n/m, ''),
     /vibase-automation-/,
+  )
+  mutate(
+    'the connector tarball dropped from the artifact',
+    (t) => t.replace(/^ +packages\/release\/dist\/vibase-connector-\*\.tgz\n/m, ''),
+    /vibase-connector-/,
+  )
+  mutate(
+    'the draft notes without the connector changelog',
+    (t) => t.replace(/packages\/connector\/CHANGELOG\.md/g, 'x'),
+    /packages\/connector\/CHANGELOG/,
   )
   mutate(
     'the draft notes without the automation changelog',

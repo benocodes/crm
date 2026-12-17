@@ -1,10 +1,16 @@
-// The product version ([[OPS210]] D1, [[OPS237]] D25): the `version` of the four workspace packages of the changesets fixed group, `packages/cli` (`@vibase/cli`),
-// `packages/server-d1` (`@vibase/server-d1`), `packages/sdk` (`@vibase/sdk`, [[OPS693]]) and `packages/automation` (`@vibase/automation`, [[DX991]] D13). Only `changeset version` writes them. `release:build` reads all four here and refuses when any is missing or they differ.
+// The product version ([[OPS210]] D1, [[OPS237]] D25): the `version` of the five workspace packages of the changesets fixed group, `packages/cli` (`@vibase/cli`),
+// `packages/server-d1` (`@vibase/server-d1`), `packages/sdk` (`@vibase/sdk`, [[OPS693]]) and `packages/automation` (`@vibase/automation`, [[DX991]] D13) and `packages/connector` (`@vibase/connector`, [[CHN1066]] D4). Only `changeset version` writes them. `release:build` reads all five here and refuses when any is missing or they differ.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ReleaseRefusal } from './errors.js'
 
-export const VERSION_PACKAGES = ['packages/cli', 'packages/server-d1', 'packages/sdk', 'packages/automation'] as const
+export const VERSION_PACKAGES = [
+  'packages/cli',
+  'packages/server-d1',
+  'packages/sdk',
+  'packages/automation',
+  'packages/connector',
+] as const
 
 export function readReleaseVersion(repoRoot: string): string {
   const found = VERSION_PACKAGES.map((dir) => {

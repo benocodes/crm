@@ -289,6 +289,47 @@ export function stageAutomation(i: AutomationStageInput): void {
   writeFileSync(join(out, 'package.json'), `${JSON.stringify(automationPackageJson(i.version), null, 2)}\n`)
 }
 
+/** The published paths of `@vibase/connector` ([[CHN1066]] D4): the one entry and the manifest, as the automation package's. */
+export const CONNECTOR_EXPORTS: Record<string, unknown> = {
+  '.': { types: './dist/index.d.ts', default: './dist/index.js' },
+  './package.json': './package.json',
+}
+
+/** The published `package.json` of `@vibase/connector` ([[CHN1066]] D4): ESM only, no side effects, no bin and no dependency of any kind (the kit imports nothing). */
+export function connectorPackageJson(version: string): Record<string, unknown> {
+  return {
+    name: '@vibase/connector',
+    version,
+    description:
+      'Write a Vibase connector: defineProvider, defineConnector, the contract types, the host interface and the claim matcher.',
+    license: 'MIT',
+    ...packageLinks('connector'),
+    type: 'module',
+    sideEffects: false,
+    engines: ENGINES,
+    publishConfig: PUBLISH_CONFIG,
+    exports: CONNECTOR_EXPORTS,
+  }
+}
+
+export interface ConnectorStageInput {
+  outDir: string
+  version: string
+  license: string
+  connectorReadme: string
+  /** The built `dist/` directory (`buildConnector`'s `<outDir>/dist`), copied to `dist/`. */
+  connectorDistDir: string
+}
+
+/** `@vibase/connector`: `LICENSE`, `README.md`, the generated `package.json` and the built `dist/` ([[CHN1066]] D4). */
+export function stageConnector(i: ConnectorStageInput): void {
+  const out = i.outDir
+  for (const f of listFiles(i.connectorDistDir)) copyInto(join(out, 'dist', f), join(i.connectorDistDir, f))
+  writeFileSync(join(out, 'LICENSE'), i.license)
+  writeFileSync(join(out, 'README.md'), i.connectorReadme)
+  writeFileSync(join(out, 'package.json'), `${JSON.stringify(connectorPackageJson(i.version), null, 2)}\n`)
+}
+
 export interface SdkStageInput {
   outDir: string
   version: string

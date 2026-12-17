@@ -50,3 +50,36 @@ export const sharedCacheDir = (folderDir: string, worker?: string): string =>
     'vibase',
     worker === undefined ? 'automations-worker' : `automations-worker-${worker}`,
   )
+
+/** [[CHN1066]] D5: a connector's own build folder, beside the automations', never committed. */
+export const connectorCacheDir = (folderDir: string, id: string): string =>
+  join(folderDir, 'node_modules', '.cache', 'vibase', 'connectors', id)
+
+export const CONNECTOR_KIT = '@vibase/connector'
+
+/**
+ * [[CHN1066]] D7: a folder with a connector file needs `@vibase/connector` at this server's version, found in some `node_modules` at or above the folder
+ * (a workspace link counts). The message names the version to install.
+ */
+export function requireConnectorKit(folderDir: string, packageDir: string): void {
+  const version = serverVersion(packageDir)
+  for (let dir = folderDir; ; dir = dirname(dir)) {
+    const manifest = join(dir, 'node_modules', '@vibase', 'connector', 'package.json')
+    if (existsSync(manifest)) {
+      let have = 'unknown'
+      try {
+        have = String((JSON.parse(readFileSync(manifest, 'utf8')) as { version?: unknown }).version)
+      } catch {
+        // an unreadable manifest is a version nobody can name
+      }
+      if (have === version) return
+      throw new InstanceRefusal(
+        `${CONNECTOR_KIT} ${have} is installed in this folder but this vibase-server is ${version}: run \`npm install ${CONNECTOR_KIT}@${version}\` (or your package manager's equivalent), then deploy again`,
+      )
+    }
+    if (dirname(dir) === dir)
+      throw new InstanceRefusal(
+        `${CONNECTOR_KIT} is not installed in this folder: run \`npm install ${CONNECTOR_KIT}@${version}\` (or your package manager's equivalent), then deploy again`,
+      )
+  }
+}

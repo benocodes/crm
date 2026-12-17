@@ -17,6 +17,7 @@ import { envDatabaseIds, assertNoForbidden } from '../src/forbidden.js'
 import { releaseCommit } from '../src/git.js'
 import {
   assertAutomationLayout,
+  assertConnectorLayout,
   assertClientLayout,
   assertCommit,
   assertSdkLayout,
@@ -26,6 +27,7 @@ import { listFiles } from '../src/manifest.js'
 import { readReleaseVersion } from '../src/version.js'
 import { packRelease } from '../src/pack.js'
 import { buildAutomation } from '../src/automation-build.js'
+import { buildConnector } from '../src/connector-build.js'
 import { buildSdk } from '../src/sdk-build.js'
 import { stageTemplate } from '../src/template.js'
 import {
@@ -34,6 +36,7 @@ import {
   readWranglerVersion,
   stageClient,
   stageAutomation,
+  stageConnector,
   stageSdk,
   listSkillNames,
   stageServer,
@@ -57,6 +60,7 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
   server: string
   sdk: string
   automation: string
+  connector: string
   template?: string
   sums: string
   version: string
@@ -124,6 +128,8 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
     await buildSdk({ outDir: sdkBuild })
     const automationBuild = join(work, 'automation-build')
     await buildAutomation({ outDir: automationBuild, sdkDistDir: join(sdkBuild, 'dist') })
+    const connectorBuild = join(work, 'connector-build')
+    await buildConnector({ outDir: connectorBuild })
     const clientDir = join(work, 'package-cli')
     const serverDir = join(work, 'package-server-d1')
     mkdirSync(clientDir)
@@ -132,6 +138,8 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
     mkdirSync(sdkDir)
     const automationDir = join(work, 'package-automation')
     mkdirSync(automationDir)
+    const connectorDir = join(work, 'package-connector')
+    mkdirSync(connectorDir)
     stageClient({ ...common, outDir: clientDir })
     const manifest = stageServer({ ...common, outDir: serverDir })
     stageSdk({
@@ -148,15 +156,27 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
       automationReadme: readFileSync(join(REPO, 'packages', 'automation', 'README.md'), 'utf8'),
       automationDistDir: join(automationBuild, 'dist'),
     })
+    stageConnector({
+      outDir: connectorDir,
+      version,
+      license: common.license,
+      connectorReadme: readFileSync(join(REPO, 'packages', 'connector', 'README.md'), 'utf8'),
+      connectorDistDir: join(connectorBuild, 'dist'),
+    })
     const databaseIds = envDatabaseIds(sourceConfig)
-    for (const dir of [clientDir, serverDir, sdkDir, automationDir]) assertNoForbidden(dir, { databaseIds })
+    for (const dir of [clientDir, serverDir, sdkDir, automationDir, connectorDir])
+      assertNoForbidden(dir, { databaseIds })
     assertClientLayout(clientDir, version)
     assertServerLayout(serverDir, version, listSkillNames(common.skillsDir))
     assertSdkLayout(sdkDir, version)
     assertAutomationLayout(automationDir, version)
+    assertConnectorLayout(connectorDir, version)
     console.log(`sdk: ${listFiles(sdkDir).length} files staged, scanned for forbidden content, layout asserted`)
     console.log(
       `automation: ${listFiles(automationDir).length} files staged, scanned for forbidden content, layout asserted`,
+    )
+    console.log(
+      `connector: ${listFiles(connectorDir).length} files staged, scanned for forbidden content, layout asserted`,
     )
     assertCommit(manifest.commit)
     // [[OPS784]] D10, P2: the Deploy button's template, staged beside the tarballs with the exact pin, then packed into a release asset (P5).
@@ -168,6 +188,7 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
         serverDir,
         sdkDir,
         automationDir,
+        connectorDir,
         dist: DIST,
         version,
         templateDir: join(DIST, 'template'),
@@ -181,10 +202,10 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const { client, server, sdk, automation, template, sums, version, commit } = await buildRelease({
+  const { client, server, sdk, automation, connector, template, sums, version, commit } = await buildRelease({
     allowDirty: process.argv.includes('--allow-dirty'),
   })
   console.log(
-    `built ${client}\nbuilt ${server}\nbuilt ${sdk}\nbuilt ${automation}\nbuilt ${template}\nwrote ${sums}\nversion ${version}, commit ${commit}`,
+    `built ${client}\nbuilt ${server}\nbuilt ${sdk}\nbuilt ${automation}\nbuilt ${connector}\nbuilt ${template}\nwrote ${sums}\nversion ${version}, commit ${commit}`,
   )
 }

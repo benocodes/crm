@@ -24,6 +24,7 @@ const workspace = (
   server: Record<string, unknown> | null,
   sdk: Record<string, unknown> | null = server === null ? null : { ...server, name: '@vibase/sdk' },
   automation: Record<string, unknown> | null = server === null ? null : { ...server, name: '@vibase/automation' },
+  connector: Record<string, unknown> | null = server === null ? null : { ...server, name: '@vibase/connector' },
 ) => {
   const root = tmp('ops237-ver-')
   for (const [dir, pkg] of [
@@ -31,6 +32,7 @@ const workspace = (
     ['server-d1', server],
     ['sdk', sdk],
     ['automation', automation],
+    ['connector', connector],
   ] as const) {
     if (pkg === null) continue
     mkdirSync(join(root, 'packages', dir), { recursive: true })
@@ -40,7 +42,7 @@ const workspace = (
 }
 
 describe('the version reader (D1)', () => {
-  it('returns the version the four workspace packages share', () => {
+  it('returns the version the five workspace packages share', () => {
     expect(
       readReleaseVersion(
         workspace(
@@ -48,6 +50,7 @@ describe('the version reader (D1)', () => {
           { name: '@vibase/server-d1', version: '0.3.1' },
           { name: '@vibase/sdk', version: '0.3.1' },
           { name: '@vibase/automation', version: '0.3.1' },
+          { name: '@vibase/connector', version: '0.3.1' },
         ),
       ),
     ).toBe('0.3.1')
@@ -78,20 +81,28 @@ describe('the version reader (D1)', () => {
       /packages\/sdk\/package\.json/,
     )
   })
-  it('refuses when they differ, naming all four packages and all four versions', () => {
+  it('refuses when they differ, naming all five packages and all five versions', () => {
     const f = () =>
       readReleaseVersion(
-        workspace({ version: '0.1.0' }, { version: '0.1.1' }, { version: '0.1.2' }, { version: '0.1.3' }),
+        workspace(
+          { version: '0.1.0' },
+          { version: '0.1.1' },
+          { version: '0.1.2' },
+          { version: '0.1.3' },
+          { version: '0.1.4' },
+        ),
       )
     for (const re of [
       /0\.1\.0/,
       /0\.1\.1/,
       /0\.1\.2/,
       /0\.1\.3/,
+      /0\.1\.4/,
       /packages\/cli/,
       /packages\/server-d1/,
       /packages\/sdk/,
       /packages\/automation/,
+      /packages\/connector/,
     ])
       expect(f).toThrow(re)
     expect(f).toThrow(ReleaseRefusal)
@@ -103,17 +114,37 @@ describe('the version reader (D1)', () => {
       )
     for (const re of [/0\.3\.0/, /0\.2\.0/, /packages\/automation/]) expect(f).toThrow(re)
   })
+  it('refuses when only packages/connector differs, naming it and the version the others share', () => {
+    const f = () =>
+      readReleaseVersion(
+        workspace(
+          { version: '0.3.0' },
+          { version: '0.3.0' },
+          { version: '0.3.0' },
+          { version: '0.3.0' },
+          { version: '0.2.0' },
+        ),
+      )
+    for (const re of [/0\.3\.0/, /0\.2\.0/, /packages\/connector/]) expect(f).toThrow(re)
+  })
+  it('refuses when packages/connector is missing, naming it', () => {
+    expect(() =>
+      readReleaseVersion(
+        workspace({ version: '0.1.0' }, { version: '0.1.0' }, { version: '0.1.0' }, { version: '0.1.0' }, null),
+      ),
+    ).toThrow(/packages\/connector\/package\.json/)
+  })
   it('refuses when packages/automation is missing, naming it', () => {
     expect(() =>
       readReleaseVersion(workspace({ version: '0.1.0' }, { version: '0.1.0' }, { version: '0.1.0' }, null)),
     ).toThrow(/packages\/automation\/package\.json/)
   })
-  it('refuses when only packages/sdk differs, still naming all four files and versions', () => {
+  it('refuses when only packages/sdk differs, still naming all five files and versions', () => {
     const f = () => readReleaseVersion(workspace({ version: '0.3.0' }, { version: '0.3.0' }, { version: '0.1.0' }))
     for (const re of [/0\.3\.0/, /0\.1\.0/, /packages\/cli/, /packages\/server-d1/, /packages\/sdk/])
       expect(f).toThrow(re)
   })
-  it('the real repository has one version in all four packages', () => {
+  it('the real repository has one version in all five packages', () => {
     expect(readReleaseVersion(REPO)).toMatch(/^\d+\.\d+\.\d+/)
   })
 })
@@ -126,7 +157,7 @@ const workspaceNames = (root: string) =>
     .map((d) => json(join(root, 'packages', d, 'package.json')).name as string)
     .sort()
 
-const RELEASE_PACKAGES = ['@vibase/cli', '@vibase/server-d1', '@vibase/sdk', '@vibase/automation']
+const RELEASE_PACKAGES = ['@vibase/cli', '@vibase/server-d1', '@vibase/sdk', '@vibase/automation', '@vibase/connector']
 
 /** What is wrong with the changesets configuration of a repository root ([[OPS237]] D25, [[DX991]] D13). */
 export function configProblems(root: string): string[] {
@@ -144,7 +175,7 @@ export function configProblems(root: string): string[] {
     out.push('privatePackages must be { version: true, tag: false }')
   if (c.baseBranch !== 'main') out.push('baseBranch must be main')
   if (c.commit !== false) out.push('commit must be false')
-  for (const d of ['cli', 'server-d1', 'sdk', 'automation'])
+  for (const d of ['cli', 'server-d1', 'sdk', 'automation', 'connector'])
     if (json(join(root, 'packages', d, 'package.json')).private !== true)
       out.push(`packages/${d} must be private: true`)
   return out
@@ -171,7 +202,7 @@ export function scratchVersion(
     cpSync(join(REPO, 'packages', d, 'package.json'), join(dir, 'packages', d, 'package.json'))
   }
   // The scratch copy starts from a pinned version, not the repository's: the tests prove the group's behaviour, so they must not depend on where the release is.
-  for (const d of ['cli', 'server-d1', 'sdk', 'automation']) {
+  for (const d of ['cli', 'server-d1', 'sdk', 'automation', 'connector']) {
     const f = join(dir, 'packages', d, 'package.json')
     writeFileSync(f, JSON.stringify({ ...json(f), version: START }))
   }
@@ -204,13 +235,16 @@ export function scratchVersion(
 }
 
 describe('the changesets configuration (D25)', () => {
-  it('has the fixed group of exactly the four names, the other thirteen ignored, all four packages private', () => {
+  it('has the fixed group of exactly the five names, the other thirteen ignored, all five packages private', () => {
     expect(configProblems(REPO)).toEqual([])
   })
   it('mutation: @vibase/sdk or @vibase/automation in ignore, or out of fixed, is reported', () => {
     for (const mutate of [
       (c: Record<string, any>) => c.ignore.push('@vibase/sdk'),
       (c: Record<string, any>) => c.ignore.push('@vibase/automation'),
+      (c: Record<string, any>) => c.ignore.push('@vibase/connector'),
+      (c: Record<string, any>) =>
+        (c.fixed = [['@vibase/cli', '@vibase/server-d1', '@vibase/sdk', '@vibase/automation']]),
       (c: Record<string, any>) => (c.fixed = [['@vibase/cli', '@vibase/server-d1']]),
       (c: Record<string, any>) => (c.fixed = [['@vibase/cli', '@vibase/server-d1', '@vibase/sdk']]),
       (c: Record<string, any>) => (c.ignore = c.ignore.filter((n: string) => n !== '@vibase/automation-example')),
@@ -242,34 +276,48 @@ describe('the changesets configuration (D25)', () => {
 })
 
 describe('changeset version in a scratch copy (D25)', () => {
-  it('one changeset on @vibase/server-d1 bumps all four packages together and touches no other package.json', () => {
+  it('one changeset on @vibase/server-d1 bumps all five packages together and touches no other package.json', () => {
     const { versions, changed } = scratchVersion()
     expect(versions['@vibase/server-d1']).toBe(BUMPED)
     expect(versions['@vibase/cli']).toBe(BUMPED)
     expect(versions['@vibase/sdk']).toBe(BUMPED)
     expect(versions['@vibase/automation']).toBe(BUMPED)
+    expect(versions['@vibase/connector']).toBe(BUMPED)
     expect(changed.filter((f) => f.endsWith('package.json')).sort()).toEqual([
       'packages/automation/package.json',
       'packages/cli/package.json',
+      'packages/connector/package.json',
       'packages/sdk/package.json',
       'packages/server-d1/package.json',
     ])
     expect(changed.filter((f) => !f.endsWith('package.json')).sort()).toEqual([
       'packages/automation/CHANGELOG.md',
       'packages/cli/CHANGELOG.md',
+      'packages/connector/CHANGELOG.md',
       'packages/sdk/CHANGELOG.md',
       'packages/server-d1/CHANGELOG.md',
     ])
   })
-  it('a changeset on @vibase/automation alone bumps all four packages together (its own changeset moves the group)', () => {
+  it('a changeset on @vibase/automation alone bumps all five packages together (its own changeset moves the group)', () => {
     const { versions } = scratchVersion(undefined, '@vibase/automation')
-    for (const name of ['@vibase/automation', '@vibase/sdk', '@vibase/server-d1', '@vibase/cli'])
+    for (const name of ['@vibase/automation', '@vibase/connector', '@vibase/sdk', '@vibase/server-d1', '@vibase/cli'])
       expect(versions[name], name).toBe(BUMPED)
   })
-  it("the repository's changeset config puts @vibase/automation in the fixed group (read from the file, true on every commit)", () => {
+  it('a changeset on @vibase/connector alone bumps all five packages together (the kit is in the group)', () => {
+    const { versions } = scratchVersion(undefined, '@vibase/connector')
+    for (const name of ['@vibase/automation', '@vibase/connector', '@vibase/sdk', '@vibase/server-d1', '@vibase/cli'])
+      expect(versions[name], name).toBe(BUMPED)
+  })
+  it("the repository's changeset config puts @vibase/automation and @vibase/connector in the fixed group (read from the file, true on every commit)", () => {
     const fixed = json(join(REPO, '.changeset', 'config.json')).fixed as string[][]
     expect(fixed).toHaveLength(1)
-    expect([...fixed[0]].sort()).toEqual(['@vibase/automation', '@vibase/cli', '@vibase/sdk', '@vibase/server-d1'])
+    expect([...fixed[0]].sort()).toEqual([
+      '@vibase/automation',
+      '@vibase/cli',
+      '@vibase/connector',
+      '@vibase/sdk',
+      '@vibase/server-d1',
+    ])
   })
   it('mutation: with @vibase/cli dropped from the fixed group the client is left behind (so the check above would be red)', () => {
     const { versions } = scratchVersion((c) => {

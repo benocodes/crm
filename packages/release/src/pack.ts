@@ -24,6 +24,7 @@ export function packRelease(o: {
   serverDir: string
   sdkDir: string
   automationDir: string
+  connectorDir: string
   dist: string
   version: string
   templateDir?: string
@@ -32,12 +33,13 @@ export function packRelease(o: {
   server: string
   sdk: string
   automation: string
+  connector: string
   template?: string
   sums: string
 } {
   mkdirSync(o.dist, { recursive: true })
   for (const f of readdirSync(o.dist)) if (f.endsWith('.tgz') || f === 'SHA256SUMS') rmSync(join(o.dist, f))
-  for (const dir of [o.clientDir, o.serverDir, o.sdkDir, o.automationDir])
+  for (const dir of [o.clientDir, o.serverDir, o.sdkDir, o.automationDir, o.connectorDir])
     execFileSync('npm', ['pack', '--pack-destination', o.dist, '--ignore-scripts', '--silent'], {
       cwd: dir,
       stdio: ['ignore', 'ignore', 'inherit'],
@@ -46,13 +48,16 @@ export function packRelease(o: {
   const server = join(o.dist, `vibase-server-d1-${o.version}.tgz`)
   const sdk = join(o.dist, `vibase-sdk-${o.version}.tgz`)
   const automation = join(o.dist, `vibase-automation-${o.version}.tgz`)
-  for (const t of [client, server, sdk, automation])
+  const connector = join(o.dist, `vibase-connector-${o.version}.tgz`)
+  for (const t of [client, server, sdk, automation, connector])
     if (!existsSync(t)) throw new Error(`npm pack did not produce ${t}`)
   const template = o.templateDir ? packTemplate(o.templateDir, o.dist, o.version) : undefined
   const sums = join(o.dist, 'SHA256SUMS')
-  const all = template ? [client, server, sdk, automation, template] : [client, server, sdk, automation]
+  const all = template
+    ? [client, server, sdk, automation, connector, template]
+    : [client, server, sdk, automation, connector]
   writeFileSync(sums, all.map((t) => `${sha(t)}  ${t.slice(o.dist.length + 1)}`).join('\n') + '\n')
-  return { client, server, sdk, automation, ...(template ? { template } : {}), sums }
+  return { client, server, sdk, automation, connector, ...(template ? { template } : {}), sums }
 }
 
 /** Every disagreement between `SHA256SUMS` and the tarballs beside it: `<file> (mismatch|missing|extra)`; empty means the sums are right and complete. */

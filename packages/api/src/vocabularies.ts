@@ -26,8 +26,17 @@ export const LOGGABLE_INTERACTION_KINDS = INTERACTION_KINDS.filter(
   (kind): kind is Exclude<(typeof INTERACTION_KINDS)[number], (typeof MESSAGE_KINDS)[number]> =>
     !(MESSAGE_KINDS as readonly string[]).includes(kind),
 )
+/** The provider of the built-in Gmail and Google Calendar connections: the one `connection_providers` row core seeds. */
+const BUILT_IN_PROVIDER = 'google'
 /** The rows of `connection_providers`: connections. */
-export const CONNECTION_PROVIDERS = ['google'] as const
+export const CONNECTION_PROVIDERS = [BUILT_IN_PROVIDER] as const
+/**
+ * The channels a connector may carry ([[CHN1066]] D4, 1066.37): `form` is core's own and no connector carries it. A type-level test
+ * (`connector-channels.typecheck.ts`) holds `@vibase/connector`'s channel type equal to this list.
+ */
+export const CONNECTOR_CHANNELS = ['email'] as const
+/** The names no connector or provider id may take ([[CHN1066]] D7, 1066.37): the built-in provider, Gmail's `connector_settings` key and core's form channel. */
+export const RESERVED_PROVIDER_NAMES = [BUILT_IN_PROVIDER, 'gmail', 'form'] as const
 /** The rows of `association_relations`: associations ([[CORE135]] D16). */
 export const ASSOCIATION_RELATIONS = ['related_to'] as const
 /** The rows of `message_categories` ([[CORE135]] D13a): what a send is, the `category` of `messages.send`. */

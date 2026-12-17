@@ -1,5 +1,5 @@
-// `pnpm release:check [<cli tarball> <server tarball> <sdk tarball> <automation tarball>]` ([[OPS210]] D8, [[OPS240]], [[OPS693]], [[OPS709]], [[DX991]] D13): proves the four built packages, not the source. The tarballs default to
-// `packages/release/dist/vibase-cli-<v>.tgz`, `vibase-server-d1-<v>.tgz`, `vibase-sdk-<v>.tgz` and `vibase-automation-<v>.tgz`; zero or four arguments, never another count. It extracts, scans, lays out and verifies each tarball, installs each into its OWN empty temp directory
+// `pnpm release:check [<cli tarball> <server tarball> <sdk tarball> <automation tarball> <connector tarball>]` ([[OPS210]] D8, [[OPS240]], [[OPS693]], [[OPS709]], [[DX991]] D13, [[CHN1066]] D4): proves the five built packages, not the source. The tarballs default to
+// `packages/release/dist/vibase-cli-<v>.tgz`, `vibase-server-d1-<v>.tgz`, `vibase-sdk-<v>.tgz`, `vibase-automation-<v>.tgz` and `vibase-connector-<v>.tgz`; zero or five arguments, never another count. It extracts, scans, lays out and verifies each tarball, installs each into its OWN empty temp directory
 // outside the repo with `npm install` (the only network read: the public npm registry, for the server's wrangler; `--prefer-offline`, never the repo's node_modules), runs the
 // installed `vibase` and `vibase-server`, runs `npm exec --package <server tarball>`, resolves every `exports` entry, applies the installed migrations (CRM and control plane, each to its own local D1) with the installed
 // wrangler, and runs the installed Worker and assets in workerd (Miniflare 4, the repo's test harness). Nothing is published; no Cloudflare call or credential is involved.
@@ -39,6 +39,7 @@ import { assertStagedTemplate, stagedTemplateDir, templateProblems } from '../sr
 import { readMigrationState, type D1Like } from '@vibase/storage-d1'
 import { CHECK_USAGE, CheckUsageError, cleanEnv, resolveCheckArgs, sh, verifyBesideSums } from '../src/check-lib.js'
 import { checkAutomationTarball } from '../src/automation-check.js'
+import { checkConnectorTarball } from '../src/connector-check.js'
 import { checkSdkTarball } from '../src/sdk-check.js'
 import { listSkillNames } from '../src/stage.js'
 import { readReleaseVersion } from '../src/version.js'
@@ -73,14 +74,15 @@ const npmInstall = (dir: string, tarball: string, ...beside: string[]) => {
 }
 
 export async function checkRelease(
-  tarballs: { client: string; server: string; sdk: string; automation: string },
+  tarballs: { client: string; server: string; sdk: string; automation: string; connector: string },
   log: (line: string) => void = console.log,
 ): Promise<CheckResult> {
   const clientTarball = resolve(tarballs.client)
   const serverTarball = resolve(tarballs.server)
   const sdkTarball = resolve(tarballs.sdk)
   const automationTarball = resolve(tarballs.automation)
-  for (const t of [clientTarball, serverTarball, sdkTarball, automationTarball])
+  const connectorTarball = resolve(tarballs.connector)
+  for (const t of [clientTarball, serverTarball, sdkTarball, automationTarball, connectorTarball])
     if (!existsSync(t)) throw new ReleaseRefusal(`no such tarball: ${t}`)
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'vibase-check-')))
   const inRepo = relative(REPO, root)
@@ -90,12 +92,13 @@ export async function checkRelease(
     const databaseIds = envDatabaseIds(readFileSync(join(REPO, 'packages', 'server-d1', 'wrangler.jsonc'), 'utf8'))
     const version = readReleaseVersion(REPO)
 
-    // 0. SHA256SUMS, when the four tarballs sit beside it (a hand-repacked copy does not).
+    // 0. SHA256SUMS, when the five tarballs sit beside it (a hand-repacked copy does not).
     const sumsLine = verifyBesideSums({
       client: clientTarball,
       server: serverTarball,
       sdk: sdkTarball,
       automation: automationTarball,
+      connector: connectorTarball,
     })
     if (sumsLine) log(sumsLine)
 
@@ -117,13 +120,16 @@ export async function checkRelease(
     assertServerLayout(serverPkg, version, listSkillNames(join(REPO, 'skills')))
     const manifest = JSON.parse(readFileSync(join(serverPkg, 'release.json'), 'utf8')) as ReleaseManifest
     assertCommit(manifest.commit)
-    log(`server tarball ok: ${manifest.name} ${manifest.version} @ ${manifest.commit}; all four packages at ${version}`)
+    log(`server tarball ok: ${manifest.name} ${manifest.version} @ ${manifest.commit}; all five packages at ${version}`)
 
     // 2b. the SDK tarball and its install, runtime and types ([[OPS709]] D7).
     checkSdkTarball({ tarball: sdkTarball, root, version, databaseIds, log })
 
     // 2b2. the automation tarball, installed with the SDK tarball ([[DX991]] D13).
     checkAutomationTarball({ tarball: automationTarball, sdkTarball, root, version, databaseIds, log })
+
+    // 2b3. the connector kit tarball, installed alone ([[CHN1066]] D4).
+    checkConnectorTarball({ tarball: connectorTarball, root, version, databaseIds, log })
 
     // 2c. [[OPS784]] P3: the staged Deploy button template beside the server tarball, under the source's rules with the pin equal to the version.
     const templateDir = stagedTemplateDir(serverTarball)

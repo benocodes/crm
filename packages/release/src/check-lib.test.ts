@@ -1,4 +1,4 @@
-// [[OPS709]] D7: `release:check`'s arguments (zero or four tarballs) and the SHA256SUMS step over all four.
+// [[OPS709]] D7: `release:check`'s arguments (zero or five tarballs) and the SHA256SUMS step over all five.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -16,24 +16,26 @@ afterEach(() => {
 })
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 
-describe('D7 arguments: zero or four tarballs', () => {
-  it('zero arguments default all four to dist/vibase-<name>-<version>.tgz', () => {
+describe('D7 arguments: zero or five tarballs', () => {
+  it('zero arguments default all five to dist/vibase-<name>-<version>.tgz', () => {
     expect(resolveCheckArgs([], '/d', '1.2.3')).toEqual({
       client: '/d/vibase-cli-1.2.3.tgz',
       server: '/d/vibase-server-d1-1.2.3.tgz',
       sdk: '/d/vibase-sdk-1.2.3.tgz',
       automation: '/d/vibase-automation-1.2.3.tgz',
+      connector: '/d/vibase-connector-1.2.3.tgz',
     })
   })
-  it('four arguments are cli, server, sdk, automation in that order', () => {
-    expect(resolveCheckArgs(['a.tgz', 'b.tgz', 'c.tgz', 'd.tgz'], '/d', '1.2.3')).toEqual({
+  it('five arguments are cli, server, sdk, automation, connector in that order', () => {
+    expect(resolveCheckArgs(['a.tgz', 'b.tgz', 'c.tgz', 'd.tgz', 'e.tgz'], '/d', '1.2.3')).toEqual({
       client: 'a.tgz',
       server: 'b.tgz',
       sdk: 'c.tgz',
       automation: 'd.tgz',
+      connector: 'e.tgz',
     })
   })
-  it.each([1, 2, 3, 5])('%i arguments are refused with the usage line', (n) => {
+  it.each([1, 2, 3, 4, 6])('%i arguments are refused with the usage line', (n) => {
     const args = Array.from({ length: n }, (_, i) => `t${i}.tgz`)
     expect(() => resolveCheckArgs(args, '/d', '1.2.3')).toThrow(CheckUsageError)
     expect(() => resolveCheckArgs(args, '/d', '1.2.3')).toThrow(CHECK_USAGE)
@@ -49,7 +51,7 @@ describe('D7 arguments: zero or four tarballs', () => {
   })
 })
 
-describe('D7 sums: SHA256SUMS beside the tarballs is verified over all four', () => {
+describe('D7 sums: SHA256SUMS beside the tarballs is verified over all five', () => {
   function dist(sdkLineHash?: string) {
     const d = mkdtempSync(join(tmpdir(), 'ops709-sums-'))
     dirs.push(d)
@@ -58,6 +60,7 @@ describe('D7 sums: SHA256SUMS beside the tarballs is verified over all four', ()
       'vibase-server-d1-1.0.0.tgz': 'server',
       'vibase-sdk-1.0.0.tgz': 'sdk',
       'vibase-automation-1.0.0.tgz': 'automation',
+      'vibase-connector-1.0.0.tgz': 'connector',
     }
     for (const [f, text] of Object.entries(files)) writeFileSync(join(d, f), text)
     writeFileSync(
@@ -71,10 +74,11 @@ describe('D7 sums: SHA256SUMS beside the tarballs is verified over all four', ()
       server: join(d, 'vibase-server-d1-1.0.0.tgz'),
       sdk: join(d, 'vibase-sdk-1.0.0.tgz'),
       automation: join(d, 'vibase-automation-1.0.0.tgz'),
+      connector: join(d, 'vibase-connector-1.0.0.tgz'),
     }
   }
-  it('right sums: the log line names four tarballs', () => {
-    expect(verifyBesideSums(dist())).toMatch(/SHA256SUMS ok: .*four tarballs/)
+  it('right sums: the log line names five tarballs', () => {
+    expect(verifyBesideSums(dist())).toMatch(/SHA256SUMS ok: .*five tarballs.*connector/)
   })
   it('an SDK line that does not match the SDK tarball is refused, naming that tarball', () => {
     const t = dist('0'.repeat(64))

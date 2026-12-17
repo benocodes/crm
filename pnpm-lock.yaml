@@ -82,6 +82,9 @@ importers:
       '@types/node':
         specifier: ^22
         version: 22.20.5
+      '@vibase/connector':
+        specifier: workspace:*
+        version: link:../connector
       '@vibase/db':
         specifier: workspace:*
         version: link:../db
@@ -283,6 +286,18 @@ importers:
         specifier: 5.0.3
         version: 5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
+  packages/connector:
+    devDependencies:
+      '@types/node':
+        specifier: ^22
+        version: 22.20.5
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: 5.0.3
+        version: 5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
   packages/db:
     dependencies:
       kysely:
@@ -420,6 +435,9 @@ importers:
       '@vibase/auth':
         specifier: workspace:*
         version: link:../auth
+      '@vibase/connector':
+        specifier: workspace:*
+        version: link:../connector
       '@vibase/storage':
         specifier: workspace:*
         version: link:../storage

@@ -6,7 +6,7 @@ import { join, sep } from 'node:path'
 import { parse as parseJsonc } from 'jsonc-parser'
 import { ReleaseRefusal } from './errors.js'
 import { listFiles, type ReleaseManifest } from './manifest.js'
-import { SERVER_EXPORTS, automationPackageJson, sdkPackageJson } from './stage.js'
+import { SERVER_EXPORTS, automationPackageJson, connectorPackageJson, sdkPackageJson } from './stage.js'
 
 /** Strings only the instance program carries: the bootstrap program's own marker, wrangler's platform proxy, the base config the program reads. The client must hold none ([[OPS210]] D8 (5)). */
 export const CLIENT_MARKERS: readonly string[] = ['ops.init_deployment', 'getPlatformProxy', 'wrangler.base.jsonc']
@@ -315,3 +315,43 @@ export function automationProblems(dir: string, version: string): string[] {
 }
 export const assertAutomationLayout = (dir: string, version: string): void =>
   refuse('the automation package (@vibase/automation) is not as D13 lists it', automationProblems(dir, version))
+
+/** A specifier an imported or re-exported module names: `@vibase/connector`'s built modules may name only their own relative files ([[CHN1066]] D4). */
+const CONNECTOR_SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(?\s*)(['"])([^'"]*)\1/g
+
+/** What is wrong with a `@vibase/connector` directory ([[CHN1066]] D4); empty means it is exactly the connector kit at `version`. */
+export function connectorProblems(dir: string, version: string): string[] {
+  const found = listFiles(dir)
+  const isDist = (f: string) => f.startsWith('dist/') && (f.endsWith('.js') || f.endsWith('.d.ts'))
+  const out = fileDiff(found, (f) => SDK_ROOT_FILES.includes(f) || isDist(f), [
+    ...SDK_ROOT_FILES,
+    'dist/index.js',
+    'dist/index.d.ts',
+  ])
+  const stem = (f: string) => f.replace(/\.d\.ts$|\.js$/, '')
+  for (const f of found.filter(isDist)) {
+    const partner = f.endsWith('.d.ts') ? `${stem(f)}.js` : `${stem(f)}.d.ts`
+    if (!found.includes(partner)) out.push(`${f} is an orphan: ${partner} is missing`)
+    if (/(^|\/)[^/]*\.(test|typecheck)\./.test(f)) out.push(`${f} is a test file, which is not shipped`)
+    const text = readFileSync(join(dir, f), 'utf8')
+    for (const m of text.matchAll(CONNECTOR_SPECIFIER)) {
+      const spec = m[2]!
+      if (spec.startsWith('.')) continue
+      out.push(`${f} imports ${spec}: the connector kit imports nothing but its own files`)
+    }
+  }
+  if (found.includes('README.md') && readFileSync(join(dir, 'README.md'), 'utf8').includes('pnpm -C packages/'))
+    out.push('README.md tells the reader to run pnpm -C packages/: a customer has no repository')
+  const pkg = readJson(join(dir, 'package.json'))
+  if (pkg) {
+    const want = connectorPackageJson(version)
+    for (const k of new Set([...Object.keys(want), ...Object.keys(pkg)]))
+      if (JSON.stringify(pkg[k]) !== JSON.stringify(want[k]))
+        out.push(
+          `package.json ${k} is ${JSON.stringify(pkg[k])}, expected ${want[k] === undefined ? 'it absent' : JSON.stringify(want[k])}`,
+        )
+  }
+  return out
+}
+export const assertConnectorLayout = (dir: string, version: string): void =>
+  refuse('the connector package (@vibase/connector) is not as D4 lists it', connectorProblems(dir, version))

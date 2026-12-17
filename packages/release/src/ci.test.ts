@@ -55,12 +55,13 @@ const GOOD = [
   'vibase-server-d1-0.1.0.tgz',
   'vibase-sdk-0.1.0.tgz',
   'vibase-automation-0.1.0.tgz',
+  'vibase-connector-0.1.0.tgz',
   'vibase-template-0.1.0.tgz',
   'SHA256SUMS',
 ]
 
 describe('the release asset list (P2)', () => {
-  it('returns exactly the four package tarballs, the template tarball and SHA256SUMS of the version, as paths in dist', () => {
+  it('returns exactly the five package tarballs, the template tarball and SHA256SUMS of the version, as paths in dist', () => {
     const d = dist(GOOD)
     expect(releaseAssets(d, '0.1.0')).toEqual(GOOD.map((f) => join(d, f)))
   })
@@ -71,6 +72,7 @@ describe('the release asset list (P2)', () => {
           'vibase-cli-0.1.0.tgz',
           'vibase-sdk-0.1.0.tgz',
           'vibase-automation-0.1.0.tgz',
+          'vibase-connector-0.1.0.tgz',
           'vibase-template-0.1.0.tgz',
           'SHA256SUMS',
         ]),
@@ -93,13 +95,18 @@ describe('the release asset list (P2)', () => {
       /vibase-automation-0\.1\.0\.tgz is missing/,
     )
   })
+  it('a missing connector tarball refuses, naming it', () => {
+    expect(() => releaseAssets(dist(GOOD.filter((f) => !f.includes('connector'))), '0.1.0')).toThrow(
+      /vibase-connector-0\.1\.0\.tgz is missing/,
+    )
+  })
   it('a missing SHA256SUMS refuses', () => {
-    expect(() => releaseAssets(dist(GOOD.slice(0, 5)), '0.1.0')).toThrow(/SHA256SUMS/)
+    expect(() => releaseAssets(dist(GOOD.slice(0, 6)), '0.1.0')).toThrow(/SHA256SUMS/)
   })
   it('an extra file refuses, naming it', () => {
     expect(() => releaseAssets(dist([...GOOD, 'notes.txt']), '0.1.0')).toThrow(/notes\.txt/)
   })
-  it('OPS784 P5: a directory named template is accepted and not returned (the upload list stays six files)', () => {
+  it('OPS784 P5: a directory named template is accepted and not returned (the upload list stays seven files)', () => {
     const d = dist(GOOD)
     mkdirSync(join(d, 'template'))
     expect(releaseAssets(d, '0.1.0')).toEqual(GOOD.map((f) => join(d, f)))
