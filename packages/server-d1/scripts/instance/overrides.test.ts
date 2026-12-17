@@ -13,7 +13,7 @@ import { InstanceRefusal } from './types.js'
 afterEach(cleanup)
 const settings = () => parseSettings(JSON.stringify(validSettings()), '/s.json')
 const paths = {
-  worker: '/pkg/worker/worker.js',
+  worker: '/pkg/worker/core.js',
   assets: '/pkg/assets',
   migrations: '/pkg/migrations',
   controlMigrations: '/pkg/control-migrations',
@@ -128,9 +128,10 @@ describe('5. no deploy path bypasses the generated config', () => {
     }
   })
   it('every module that runs `deploy` builds its config through withGeneratedConfig(Async)', () => {
-    const deployers = sources.filter((f) =>
-      /['"]deploy['"]|deployArgs\(/.test(readFileSync(join(__dirname, f), 'utf8')),
-    )
+    // `worker-build.ts` only bundles (`deploy --dry-run --outdir`, uploads nothing) and writes the build's own config in the build cache ([[CHN1068]] D6).
+    const deployers = sources
+      .filter((f) => f !== 'worker-build.ts')
+      .filter((f) => /['"]deploy['"]|deployArgs\(/.test(readFileSync(join(__dirname, f), 'utf8')))
     expect(deployers.length).toBeGreaterThan(0)
     for (const f of deployers) {
       if (f === 'config.ts') continue

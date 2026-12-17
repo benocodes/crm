@@ -122,7 +122,7 @@ describe('group 1: the source holds D10, P1, P2', () => {
       ['"name": "vibase"', '"name": "vb"', /name/],
       ['"vibase-control"', '"vibase-x"', /vibase-control/],
       ['"vibase-bodies"', '"vibase-x"', /vibase-bodies/],
-      ['node_modules/@vibase/server-d1/worker/worker.js', 'src/worker.ts', /main/],
+      ['node_modules/@vibase/server-d1/worker/core.js', 'src/worker.ts', /main/],
     ] as const) {
       const d = copy((f, t) => (f === 'wrangler.jsonc' ? t.replace(from, to) : t))
       expect(problemsOf(d), from).toMatch(needle)

@@ -58,9 +58,13 @@ afterEach(async () => {
 
 const read = (dir: string, name: string) => readFileSync(join(dir, name), 'utf8')
 const put = (dir: string, name: string, text: string) => writeFileSync(join(dir, name), text)
-/** Every file of the folder with its bytes: a refusal changes none. */
+/** Every file of the folder with its bytes: a refusal changes none (`node_modules` is the gitignored build cache, [[CHN1068]] D6). */
 const snapshot = (dir: string): Record<string, string> =>
-  Object.fromEntries(readdirSync(dir).map((n) => [n, statSync(join(dir, n)).isFile() ? read(dir, n) : '<dir>']))
+  Object.fromEntries(
+    readdirSync(dir)
+      .filter((n) => n !== 'node_modules')
+      .map((n) => [n, statSync(join(dir, n)).isFile() ? read(dir, n) : '<dir>']),
+  )
 /** What the settings API answers for observability turned off in the dashboard (the API's own fill-ins around it). */
 const OBS_OFF = {
   enabled: false,
@@ -299,7 +303,11 @@ describe('3. the refusal on every deploying command', () => {
       expect(s.w.err.join('\n')).toContain('--adopt-drift')
       expect(mutating(s.w)).toEqual([])
       // The kit seeds the init-shape `vibase.json` before the run; nothing else is written.
-      expect(readdirSync(s.w.folder).sort()).toEqual(['vibase.json', OVERRIDES_FILE])
+      expect(
+        readdirSync(s.w.folder)
+          .filter((n) => n !== 'node_modules')
+          .sort(),
+      ).toEqual(['vibase.json', OVERRIDES_FILE])
       expect(read(s.w.folder, OVERRIDES_FILE)).toBe('{}\n')
     }
   })

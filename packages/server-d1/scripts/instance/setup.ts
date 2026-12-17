@@ -26,6 +26,7 @@ import { checkSetupFlags, parseInstanceSetupArgs, type InstanceFile } from './se
 import { committedLinesOf, deployWanted, desiredSettings, installedState, STEPS, type SetupCtx } from './setup-steps.js'
 import { installedRefusal } from './install-guard.js'
 import { InstanceRefusal, isRefusal, type InitSettings, type InstanceDeps } from './types.js'
+import { prepareWorker } from './worker-build.js'
 
 export const EXIT_DONE = 0
 export const EXIT_REFUSED = 2
@@ -99,6 +100,8 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
       true,
     )
     const folderSchema = isFile(schemaRun) ? schemaRun!.path : undefined
+    // [[CHN1068]] D6, D7: the folder's connectors are read and the Worker built before any network call: a bad folder refuses with nothing changed.
+    const worker = prepareWorker(deps, folder.dir)
     // [[OPS501]] D3: a file init wrote is no record: the run is a new instance's, and `config:write` adopts the file.
     const existing = onDisk.kind === 'full' ? onDisk.settings : null
     const initWritten = onDisk.kind === 'init'
@@ -164,6 +167,7 @@ export async function runSetup(argv: string[], deps: InstanceDeps): Promise<numb
       settingsPath,
       ...(folderSchema === undefined ? {} : { folderSchemaPath: folderSchema }),
       folderDir: folder.dir,
+      worker,
       overrides: folderConfig.overrides,
       initWritten,
       ...(onDisk.kind === 'init' && onDisk.init.transactional_email

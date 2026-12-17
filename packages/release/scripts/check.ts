@@ -48,9 +48,17 @@ import { OVERRIDABLE_KEYS } from '../../server-d1/scripts/instance/overrides.js'
 import { withGeneratedConfig } from '../../server-d1/scripts/instance/config.js'
 import { EMPTY_SCHEMA_FILE } from '../../server-d1/scripts/instance/schema-file.js'
 import { deployArgs } from '../../server-d1/scripts/instance/upgrade.js'
+import type { InstanceDeps } from '../../server-d1/scripts/instance/types.js'
+import { prepareWorker, workerLine, type PreparedWorker } from '../../server-d1/scripts/instance/worker-build.js'
 import { wranglerEnv } from './build.js'
 
 const PKG = fileURLToPath(new URL('..', import.meta.url))
+
+/** [[CHN1068]] D6: a valid connector declaration (the kit at the release's version), the file the composed deploy of the check holds. */
+const FIXTURE_CONNECTOR = `import { defineConnector, defineProvider } from '@vibase/connector'
+const provider = defineProvider({ id: 'fixture' })
+export default defineConnector({ id: 'fixture', provider, channels: ['email'], capabilities: ['capture'], connect: async () => undefined, inject: async () => undefined })
+`
 const REPO = join(PKG, '..', '..')
 
 export interface CheckResult {
@@ -331,6 +339,52 @@ export async function checkRelease(
     const dryRun = withGeneratedConfig({ packageDir: installed, settings: sample, tmpRoot: root }, (configPath) =>
       sh(wranglerBin, [...deployArgs(manifest.version, manifest.commit, configPath), '--dry-run'], root, wranglerEnv()),
     )
+    // [[CHN1068]] D6: the composed deploys. The installed package's core is composed, by the generator the deploy runs, with the folder's connectors: first none, then a fixture connector with the kit installed from its tarball.
+    // The installed wrangler accepts each bundle's upload (`--dry-run`), and step 8 runs the one with the connector in workerd.
+    const composeDeps = {
+      packageDir: installed,
+      env: { PATH: process.env.PATH, HOME: process.env.HOME },
+      runWrangler: (args: string[], o: { cwd: string; env: Record<string, string>; input?: string }) => {
+        const r = spawnSync(wranglerBin, args, { cwd: o.cwd, env: o.env, encoding: 'utf8', input: o.input })
+        return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' }
+      },
+    } as unknown as InstanceDeps
+    const composedFolder = (name: string, connector: boolean): string => {
+      const dir = empty(root, name)
+      writeFileSync(join(dir, 'package.json'), '{"name":"composed","private":true,"type":"module"}\n')
+      if (connector) {
+        npmInstall(dir, connectorTarball)
+        mkdirSync(join(dir, 'connectors'), { recursive: true })
+        writeFileSync(join(dir, 'connectors', 'fixture.ts'), FIXTURE_CONNECTOR)
+      }
+      return dir
+    }
+    const composed: Record<'none' | 'fixture', PreparedWorker> = { none: null as never, fixture: null as never }
+    for (const [label, connector] of [
+      ['none', false],
+      ['fixture', true],
+    ] as const) {
+      const w = prepareWorker(composeDeps, composedFolder(`composed-${label}`, connector))
+      composed[label] = w
+      const out = withGeneratedConfig(
+        { packageDir: installed, settings: sample, tmpRoot: root, workerBundle: w.bundle },
+        (configPath) =>
+          sh(
+            wranglerBin,
+            [...deployArgs(manifest.version, manifest.commit, configPath, w.digest), '--dry-run'],
+            root,
+            wranglerEnv(),
+          ),
+      )
+      for (const needle of ['VERSION', 'COMMIT', 'BUNDLE', 'Total Upload'])
+        if (!out.includes(needle))
+          throw new ReleaseRefusal(
+            `the installed wrangler's deploy --dry-run of the composed Worker (${label}) did not report ${needle}: ${out.trim()}`,
+          )
+      if (w.connectors.join() !== (connector ? 'fixture' : ''))
+        throw new ReleaseRefusal(`the composed Worker (${label}) holds connectors [${w.connectors.join(', ')}]`)
+      log(`composed deploy (${label}): ${workerLine(w, null)}; the installed wrangler's --dry-run accepts it`)
+    }
     const sampleWorkflows = withGeneratedConfig(
       { packageDir: installed, settings: sample, tmpRoot: root },
       (configPath) =>
@@ -442,10 +496,10 @@ export async function checkRelease(
       ['install', '--prefer-offline', '--no-audit', '--no-fund', '--no-progress', serverTarball, clientTarball],
       templateInstall,
     )
-    const templateMain = join(templateInstall, 'node_modules', '@vibase', 'server-d1', 'worker', 'worker.js')
+    const templateMain = join(templateInstall, 'node_modules', '@vibase', 'server-d1', 'worker', 'core.js')
     if (!existsSync(templateMain))
       throw new ReleaseRefusal(
-        `the template's main (node_modules/@vibase/server-d1/worker/worker.js) does not resolve after the install`,
+        `the template's main (node_modules/@vibase/server-d1/worker/core.js) does not resolve after the install`,
       )
     const installedBase = readFileSync(
       join(templateInstall, 'node_modules', '@vibase', 'server-d1', 'wrangler.base.jsonc'),
@@ -508,10 +562,11 @@ export async function checkRelease(
       port: 0,
       // Explicit module list: Better Auth's `import(variable)` defeats Miniflare's own module scan (workerd and wrangler accept it).
       modules: [
+        // [[CHN1068]] D6: the composed bundle (the core and the fixture connector), as a deploy uploads it, not the core alone.
         {
           type: 'ESModule',
           path: join(workerDir, 'worker.js'),
-          contents: readFileSync(join(workerDir, 'worker.js'), 'utf8'),
+          contents: readFileSync(composed.fixture.bundle, 'utf8'),
         },
         // [[CORE543]] P7: the schema module a deploy stages beside the Worker, as a Text module under the exact name the built Worker imports (the empty declaration `redeploy` attaches with no file).
         { type: 'Text', path: join(workerDir, 'vibase.schema.json'), contents: EMPTY_SCHEMA_FILE },

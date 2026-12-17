@@ -1,6 +1,6 @@
 // [[OPS487]]: `vibase-server redeploy`, and `upgrade` and `status` that tell builds apart. Everything runs against the fake wrangler runner and the fake `fetch` of the kit:
 // no network, no Cloudflare. The failure-stop and secrets groups run for both modes (P2): a hand-written second sequence would be a finding.
-import { chmodSync, readdirSync, readFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { statusOf } from '../remote.js'
@@ -728,7 +728,8 @@ describe('OPS736 group 3: once, and a removal that fails', () => {
       const w = worldFor(sim(), { settings: linked() })
       const before = textOfSettings(w)
       const dir = dirname(w.settingsPath)
-      // A directory nothing can be created in: the temp file of the atomic rewrite fails.
+      // The build cache exists (the Worker's bundle is built there, [[CHN1068]]); a directory nothing else can be created in: the temp file of the atomic rewrite fails.
+      mkdirSync(join(dir, 'node_modules'), { recursive: true })
       chmodSync(dir, 0o500)
       let code: number
       try {

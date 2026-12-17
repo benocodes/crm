@@ -115,8 +115,8 @@ describe('D3 layout', () => {
       'skills/alpha/SKILL.md',
       'skills/alpha/references/more.md',
       'skills/beta/SKILL.md',
+      'worker/core.js',
       'worker/vibase.schema.schema.json',
-      'worker/worker.js',
       'wrangler.base.jsonc',
     ])
   })
@@ -203,7 +203,7 @@ describe('D3/D6 published package.json', () => {
   it('OPS240 D23 (a): the server exports are exactly the seven stable paths (OPS260: control-migrations/* is additive)', () => {
     const pkg = serverPackageJson('0.1.0', '4.149.0', {}) as Record<string, any>
     expect(pkg.exports).toEqual({
-      './worker': './worker/worker.js',
+      './core': './worker/core.js',
       './wrangler.base.jsonc': './wrangler.base.jsonc',
       './release.json': './release.json',
       './migrations/*': './migrations/*',
@@ -266,7 +266,7 @@ describe('D3/D6 published package.json', () => {
 
 describe('D5 wrangler.base.jsonc', () => {
   const paths = {
-    main: 'worker/worker.js',
+    main: 'worker/core.js',
     assetsDirectory: 'assets',
     migrationsDir: 'migrations',
     controlMigrationsDir: 'control-migrations',
@@ -274,7 +274,7 @@ describe('D5 wrangler.base.jsonc', () => {
   it('is the top level of the source config: no env, no real ids, placeholder database_id, package-relative paths', () => {
     const base = deriveBaseConfig(readFileSync(WRANGLER_JSONC, 'utf8'), paths) as Record<string, any>
     expect(base.env).toBeUndefined()
-    expect(base.main).toBe('worker/worker.js')
+    expect(base.main).toBe('worker/core.js')
     expect(base.assets.directory).toBe('assets')
     expect(base.d1_databases[0].migrations_dir).toBe('migrations')
     expect(base.d1_databases[1]).toMatchObject({ binding: 'CONTROL_DB', migrations_dir: 'control-migrations' })
@@ -302,6 +302,6 @@ describe('D5 wrangler.base.jsonc', () => {
     stageServer({ ...s, outDir })
     const base = parse(readFileSync(join(outDir, 'wrangler.base.jsonc'), 'utf8'))
     expect(base.env).toBeUndefined()
-    expect(base.main).toBe('worker/worker.js')
+    expect(base.main).toBe('worker/core.js')
   })
 })

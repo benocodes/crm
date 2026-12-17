@@ -15,10 +15,12 @@ import { parse as parseJsonc } from 'jsonc-parser'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { sources } from '../../../release/src/fixtures.js'
 import { stageServer } from '../../../release/src/stage.js'
 import { composeD1Worker, openWorkerD1 } from '../../src/test/kit.js'
 import type { AutomationDeps } from './automations/ports.js'
+import { realDeps } from './main.js'
 import type { InstanceDeps, OpenD1Options, RunResult } from './types.js'
 
 export const UUID = '0f5a1c2e-3b4d-4e6f-8a9b-1c2d3e4f5a6b'
@@ -199,7 +201,8 @@ export interface WranglerCall {
   configText: string | null
   configPath: string | null
   /** [[CORE543]] D27: what the generated config's directory held during the call: the file names, and the schema module's text. */
-  staged: { files: string[]; module: string | null } | null
+  /** [[CHN1068]] D6: `main` is the text of the Worker module staged beside them (`worker.js`): what an upload attaches. */
+  staged: { files: string[]; module: string | null; main: string | null } | null
 }
 export interface World {
   deps: InstanceDeps
@@ -254,6 +257,8 @@ export interface WorldOptions {
   answers?: string[]
   /** [[DX956]] D6: the folder's installed copy of the package (default: this world's own, so the check passes). `null`: not installed; a function sees every `folderPackageDir` call. */
   folderPackage?: string | null | ((folderDir: string) => string | null)
+  /** [[CHN1068]]: how the Worker bundle is built (`deploy --dry-run --outdir`, local, never recorded in `wrangler`): `'fake'` (default) writes the generated entry as the bundle; `'real'` runs the package's own wrangler, and the connector reader with it. */
+  bundler?: 'fake' | 'real'
   /** [[DX956]] D5, D9: what the fake spawner answers (default: exit 0, and nothing is run); it sees the folder's files at the time of the call. */
   spawn?: (command: string, args: string[], cwd: string) => { status: number | null }
 }
@@ -263,6 +268,45 @@ export interface SpawnCall {
   cwd: string
 }
 export const SECRETS_TEXT = `CLOUDFLARE_ACCOUNT_ID=${ACCOUNT}\nCLOUDFLARE_API_TOKEN=${TOKEN}\n`
+
+const SERVER_DIR = fileURLToPath(new URL('../..', import.meta.url))
+const KIT_SOURCE = fileURLToPath(new URL('../../../connector/src/index.ts', import.meta.url))
+
+/** The default connector of [[CHN1068]]'s suites: a valid declaration, with `body` run when its module loads. */
+export const connectorSource = (
+  id: string,
+  body = '',
+): string => `import { defineConnector, defineProvider } from '@vibase/connector'
+${body}
+const provider = defineProvider({ id: '${id}-provider' })
+export default defineConnector({ id: '${id}', provider, channels: ['email'], capabilities: ['capture'], connect: async () => undefined, inject: async () => undefined })
+`
+
+/** [[CHN1068]]: installs the connector kit into `dir/node_modules` at `version` (a re-export of the repo's source, so the real reader bundles it) and writes `connectors/<id>.ts`. */
+export function addConnector(dir: string, version: string, id = 'probe', text = connectorSource(id)): void {
+  const kit = join(dir, 'node_modules', '@vibase', 'connector')
+  mkdirSync(kit, { recursive: true })
+  writeFileSync(
+    join(kit, 'package.json'),
+    JSON.stringify({ name: '@vibase/connector', version, type: 'module', main: 'index.ts' }),
+  )
+  writeFileSync(join(kit, 'index.ts'), `export * from ${JSON.stringify(KIT_SOURCE)}\n`)
+  mkdirSync(join(dir, 'connectors'), { recursive: true })
+  writeFileSync(join(dir, 'connectors', `${id}.ts`), text)
+}
+const realRunner = () => realDeps({ stdout: () => {}, stderr: () => {}, env: process.env }, SERVER_DIR).runWrangler
+
+/** The fake bundler of [[CHN1068]]: the bundle is the generated entry beside the schema import, so a test can read which connectors it composes. */
+function bundleCall(o: WorldOptions, args: string[], opts: { cwd: string; env: Record<string, string> }): RunResult {
+  if (o.bundler === 'real') return realRunner()(args, opts)
+  const out = args[args.indexOf('--outdir') + 1]!
+  mkdirSync(out, { recursive: true })
+  writeFileSync(
+    join(out, 'index.js'),
+    `// fake bundle\nimport schemaFile from "./vibase.schema.json";\n${readFileSync(join(opts.cwd, 'index.ts'), 'utf8')}`,
+  )
+  return { status: 0, stdout: 'bundled\n', stderr: '' }
+}
 
 export function makeWorld(o: WorldOptions = {}): World {
   const pkg = stagedPackage()
@@ -333,6 +377,9 @@ export function makeWorld(o: WorldOptions = {}): World {
       return (o.health ?? (() => new Response('{}', { status: 200 })))()
     }) as typeof fetch,
     runWrangler: (args, opts) => {
+      // [[CHN1068]] D6: the local bundling of the instance Worker is not a remote call; every suite's runner is spared it, and no suite runs the real bundler unless it asks for it.
+      if (args[0] === 'deploy' && args.includes('--dry-run') && args.includes('--outdir'))
+        return bundleCall(o, args, opts)
       const c = args.indexOf('-c')
       const configPath = c >= 0 ? args[c + 1]! : null
       wrangler.push({
@@ -348,6 +395,9 @@ export function makeWorld(o: WorldOptions = {}): World {
                 files: readdirSync(join(configPath, '..')).sort(),
                 module: existsSync(join(configPath, '..', 'vibase.schema.json'))
                   ? readFileSync(join(configPath, '..', 'vibase.schema.json'), 'utf8')
+                  : null,
+                main: existsSync(join(configPath, '..', 'worker.js'))
+                  ? readFileSync(join(configPath, '..', 'worker.js'), 'utf8')
                   : null,
               }
             : null,

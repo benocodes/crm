@@ -25,7 +25,7 @@ const settings = (over: Record<string, unknown> = {}) => parseSettings(JSON.stri
 const settingsNoControl = (over: Record<string, unknown> = {}) =>
   parseSettings(JSON.stringify(noControlSettings(over)), '/s.json', { allowNoControl: true })
 const paths = {
-  worker: '/pkg/worker/worker.js',
+  worker: '/pkg/worker/core.js',
   assets: '/pkg/assets',
   migrations: '/pkg/migrations',
   controlMigrations: '/pkg/control-migrations',

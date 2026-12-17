@@ -87,7 +87,7 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
       buildConfig,
       JSON.stringify(
         deriveBaseConfig(sourceConfig, {
-          main: join(SERVER_D1, 'src', 'worker.ts'),
+          main: join(SERVER_D1, 'src', 'core.ts'),
           assetsDirectory: assets,
           migrationsDir,
           controlMigrationsDir,
@@ -110,7 +110,7 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
       node: '>=22',
       cliJs,
       serverJs,
-      workerEntry: join(work, 'wout', 'worker.js'),
+      workerEntry: join(work, 'wout', 'core.js'),
       schemaFileJson: join(SERVER_D1, 'vibase.schema.schema.json'),
       assetsUiDir: join(assets, 'assets', 'ui'),
       assetsAppDir: join(assets, 'assets', 'app'),

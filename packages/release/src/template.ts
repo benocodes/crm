@@ -19,7 +19,7 @@ export const TEMPLATE_SOURCE_PIN = '0.0.0'
 export const DEPLOY_SCRIPT = 'vibase-server deploy'
 const PACKAGE = '@vibase/server-d1'
 const NAMES = { worker: 'vibase', db: 'vibase-crm', control: 'vibase-control', bucket: 'vibase-bodies' }
-const MAIN = 'node_modules/@vibase/server-d1/worker/worker.js'
+const MAIN = 'node_modules/@vibase/server-d1/worker/core.js'
 const BINDINGS = ['DB', 'CONTROL_DB', 'BODIES']
 const REFUSED_KEYS = ['vars', 'workflows', 'routes', 'route', 'triggers', 'env', 'account_id', 'ratelimits', 'assets']
 

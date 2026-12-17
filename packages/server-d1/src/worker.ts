@@ -1,22 +1,2 @@
-import type { D1WorkerEnv, ExecutionContextLike, ScheduledControllerLike } from './compose.js'
-import { earlyAnswer } from './early.js'
-// The attached schema file ([[CORE543]] P7), for the light check of the custom scopes only; `instance.ts` parses it with the validator.
-import { schemaFileText } from './schema-file-text.js'
-
-// The Workflow class named by the `GMAIL_SYNC` binding in wrangler.jsonc ([[CHN5]] D34) must be a named export of the Worker entry. Its module loads the composition only when a run starts.
-export { GmailSyncWorkflow } from './gmail-sync-workflow.js'
-// [[CORE931]] D1: the class the `JOBS` binding names, beside it. Dormant: nothing creates an instance yet (931.4).
-export { JobWorkflow } from './job-workflow.js'
-
-// #522: the composition (`instance.js`: the registry, the operations, Gmail, Better Auth) is loaded by a dynamic import, so a cold request that `earlyAnswer` can answer from the variables alone (the unauthenticated `/mcp` 401 and the discovery documents)
-// never evaluates it or reads a database. The bundler keeps the module lazy: it is evaluated at the first import().
-const instance = () => import('./instance.js')
-
-export default {
-  // [[AGT8]] D49: the execution context reaches the app so an authorisation can start the runner with `waitUntil`.
-  fetch: async (req: Request, env: D1WorkerEnv, ctx: ExecutionContextLike): Promise<Response> =>
-    earlyAnswer(req, env, schemaFileText) ?? (await instance()).workerFor(env).fetch(req, ctx),
-  // [[CHN5]] D14: the one `scheduled` handler of the Worker; it dispatches on the cron expression.
-  scheduled: async (controller: ScheduledControllerLike, env: D1WorkerEnv): Promise<void> =>
-    (await instance()).workerFor(env).scheduled(controller),
-}
+// The dev and test entry of the Worker: the core with no connector, today's behaviour. The release ships `core.ts` as `worker/core.js` ([[CHN1068]] D6).
+export { default, GmailSyncWorkflow, JobWorkflow } from './core.js'

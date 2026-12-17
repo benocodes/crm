@@ -58,6 +58,7 @@ import { execute, prepare, sectionLines, uploadShared, type Prepared } from './a
 import { dryRunKeyLine, readKeyLine } from './automations/session.js'
 import type { AutomationDeps } from './automations/ports.js'
 import { Progress } from './automations/progress.js'
+import { deployFailure, workerLine } from './worker-build.js'
 import { VibaseFailure } from './automations/vibase-cli.js'
 import { automationDeps } from './automations/wire.js'
 
@@ -84,14 +85,18 @@ export interface DeployExtras {
 const usageOf = (mode: DeployMode): string =>
   `usage: vibase-server ${mode} [--dry-run] [--yes]${mode === 'redeploy' ? ' [--schema <path>]' : ''} [--prune] [--adopt-drift | --discard-drift] [--allow-dirty] [--secrets-file <path>]`
 
-/** The exact argument list of the deploy: the release's own version and commit stamped as vars, no bundling. `check.ts` hands the same list to the installed wrangler. */
-export const deployArgs = (version: string, commit: string, configPath: string): string[] => [
+/**
+ * The exact argument list of the deploy: the release's own version and commit stamped as vars, and the composed bundle's digest when there is one ([[CHN1068]] D10). The upload is of the bundle `prepareWorker` built (staged as the config's `main`), so wrangler does not bundle it again.
+ * `check.ts` hands the same list to the installed wrangler.
+ */
+export const deployArgs = (version: string, commit: string, configPath: string, bundle?: string): string[] => [
   'deploy',
   '--no-bundle',
   '--var',
   `VERSION:${version}`,
   '--var',
   `COMMIT:${commit}`,
+  ...(bundle === undefined ? [] : ['--var', `BUNDLE:${bundle}`]),
   '-c',
   configPath,
 ]
@@ -222,6 +227,7 @@ async function runDeploy(
       {
         secretsPath: values['secrets-file'],
         mode: redeploy ? 'redeploy' : 'upgrade',
+        prepareWorker: true,
         ...(extras?.instance === undefined ? {} : { instance: extras.instance }),
         ...(extras?.build === true ? { envCredentials: true } : {}),
       },
@@ -359,6 +365,10 @@ async function runDeploy(
           deps.fetch,
         )
         if (liveWorker !== null) {
+          // [[CHN1068]] D6: the same build with other connectors is another Worker: the bundle's digest is stamped on every deploy. A Worker deployed before the stamp is judged by whether any connector is installed.
+          const liveBundle = liveWorker.plain.BUNDLE
+          if (liveBundle === undefined ? g.worker!.connectors.length > 0 : liveBundle !== g.worker!.digest)
+            changes.push(`the Worker's bundle differs from the live one (${g.worker!.connectors.length} connector(s))`)
           const keys = workerConfigChanged(
             { folderDir: g.folder.dir, packageDir: deps.packageDir, settings, overrides: g.folderConfig.overrides },
             liveWorker,
@@ -400,7 +410,13 @@ async function runDeploy(
     }
     for (const l of keyPlanLines(dueKeys, keysToWorker ? null : g.secretsPath)) deps.out(l)
     // [[OPS960]] D8, D9, D10: a run that will deploy reads the live Worker's settings before `--dry-run` returns and before the question; drift in an overridable key is a refusal (exit 2) with nothing written.
-    let drift: DriftPlan = { overrides: g.folderConfig.overrides, write: {}, lines: [], noWorker: true }
+    let drift: DriftPlan = {
+      overrides: g.folderConfig.overrides,
+      write: {},
+      lines: [],
+      noWorker: true,
+      liveBundle: null,
+    }
     if (!serverStays) {
       drift = await planDrift({
         folderDir: g.folder.dir,
@@ -414,6 +430,8 @@ async function runDeploy(
         build: Boolean(deps.env.WORKERS_CI),
       })
       for (const l of drift.lines) deps.out(l)
+      // [[CHN1068]] D10: what the upload holds, and whether the live Worker already runs exactly it.
+      deps.out(workerLine(g.worker!, drift.liveBundle))
     }
     // [[CORE543]] D30, P2: the live `__c` schema is read and the apply planned before `--dry-run` returns and before the question, so a refused or violating plan is exit 2 with no remote write.
     let remote: RemotePlan | null = null
@@ -518,6 +536,7 @@ async function runDeploy(
         tmpRoot: deps.tmpRoot,
         schemaFile: schemaFileRun?.bytes,
         overrides: drift.overrides,
+        workerBundle: g.worker!.bundle,
       },
       (configPath) => {
         // Control first, then CRM ([[OPS275]] D14): each is applied, then its tracker must hold every shipped migration before the next step.
@@ -581,9 +600,12 @@ async function runDeploy(
           }
         }
         step = 'deploy'
-        const d = wrangler(configPath, deployArgs(manifest.version, manifest.commit, configPath))
+        const d = wrangler(configPath, deployArgs(manifest.version, manifest.commit, configPath, g.worker!.digest))
         if (d.status !== 0)
-          throw new StepFailure('deploy', `wrangler deploy failed (exit ${d.status ?? 'none'}): ${tail(d)}`)
+          throw new StepFailure(
+            'deploy',
+            `wrangler deploy failed (exit ${d.status ?? 'none'}): ${redact(deployFailure(d))}`,
+          )
         deps.out(`deploy: ${manifest.version} uploaded`)
         putInstanceKeys(configPath)
         // [[OPS927]] D6: the committed file is written after the last deploy succeeded, never before it.

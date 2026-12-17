@@ -19,7 +19,7 @@ export interface StageInput {
   cliJs: string
   /** The bundled `vibase-server` program, shipped as `cli/server.js` of `@vibase/server-d1` ([[OPS240]] D21). */
   serverJs: string
-  /** The built Worker entry, copied to `worker/worker.js` (the source map and README of wrangler's outdir are not shipped). */
+  /** The built Worker entry, copied to `worker/core.js` (the source map and README of wrangler's outdir are not shipped). */
   workerEntry: string
   /** the schema file's JSON Schema ([[CORE542]] D26), copied to `worker/vibase.schema.schema.json` beside the Worker. */
   schemaFileJson: string
@@ -100,7 +100,7 @@ export function clientPackageJson(version: string): Record<string, unknown> {
 
 /** The stable paths of the server package ([[OPS210]] D23 (a)): a change to one is a breaking change. */
 export const SERVER_EXPORTS: Record<string, string> = {
-  './worker': './worker/worker.js',
+  './core': './worker/core.js',
   './wrangler.base.jsonc': './wrangler.base.jsonc',
   './release.json': './release.json',
   './migrations/*': './migrations/*',
@@ -175,7 +175,7 @@ export function stageClient(i: StageInput): void {
 export function stageServer(i: StageInput): ReleaseManifest {
   const out = i.outDir
   copyInto(join(out, 'cli', 'server.js'), i.serverJs)
-  copyInto(join(out, 'worker', 'worker.js'), i.workerEntry)
+  copyInto(join(out, 'worker', 'core.js'), i.workerEntry)
   copyInto(join(out, 'worker', 'vibase.schema.schema.json'), i.schemaFileJson)
   for (const f of readdirSync(i.assetsUiDir)) copyInto(join(out, 'assets', 'assets', 'ui', f), join(i.assetsUiDir, f))
   for (const f of readdirSync(i.assetsAppDir))
@@ -189,7 +189,7 @@ export function stageServer(i: StageInput): ReleaseManifest {
   for (const f of readdirSync(i.controlMigrationsDir).filter((n) => n.endsWith('.sql')))
     copyInto(join(out, 'control-migrations', f), join(i.controlMigrationsDir, f))
   const base = deriveBaseConfig(i.baseConfigText, {
-    main: 'worker/worker.js',
+    main: 'worker/core.js',
     assetsDirectory: 'assets',
     migrationsDir: 'migrations',
     controlMigrationsDir: 'control-migrations',

@@ -348,7 +348,7 @@ for (const mode of ['upgrade', 'redeploy'] as const) {
       const runWrangler = w.deps.runWrangler
       // The file turns read-only between the plan's check and the key step.
       w.deps.runWrangler = (args, o) => {
-        if (args[0] === 'deploy') chmodSync(w.secretsPath, 0o400)
+        if (args[0] === 'deploy' && !args.includes('--dry-run')) chmodSync(w.secretsPath, 0o400)
         return runWrangler(args, o)
       }
       const before = secretsText(w)

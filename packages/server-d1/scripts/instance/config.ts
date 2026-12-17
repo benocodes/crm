@@ -100,14 +100,17 @@ interface ConfigOptions {
   schemaFile?: Uint8Array
   /** [[OPS927]] D3: the parsed overrides file; absent, empty. */
   overrides?: Overrides
+  /** [[CHN1068]] D6: the composed bundle the upload attaches (`prepareWorker`'s). Absent, the package's `core.js` stands in: only for a call that uploads no Worker (migrations, secrets, reads). */
+  workerBundle?: string
 }
 
 function writeConfig(o: ConfigOptions): { dir: string; path: string } {
   const base = parse(readFileSync(join(o.packageDir, 'wrangler.base.jsonc'), 'utf8')) as Record<string, any>
   const dir = mkdtempSync(join(o.tmpRoot, 'vibase-instance-'))
   try {
-    // [[CORE543]] D27: the package's `worker.js` is copied beside the module, because wrangler attaches a Text module from the directory of the Worker and the package's own files are never modified.
-    copyFileSync(join(o.packageDir, 'worker', 'worker.js'), join(dir, 'worker.js'))
+    // [[CORE543]] D27: the Worker is copied beside the module, because wrangler attaches a Text module from the directory of the Worker and the package's own files are never modified.
+    // [[CHN1068]] D6: an upload stages the composed bundle; a call that uploads nothing stages the package's `core.js`.
+    copyFileSync(o.workerBundle ?? join(o.packageDir, 'worker', 'core.js'), join(dir, 'worker.js'))
     writeFileSync(join(dir, SCHEMA_FILE_MODULE), o.schemaFile ?? EMPTY_SCHEMA_FILE)
     const config = generateConfig(
       base,

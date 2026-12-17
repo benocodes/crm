@@ -35,8 +35,16 @@ export function sources(): Omit<StageInput, 'outDir'> & { root: string } {
   writeFileSync(join(root, 'server.js'), '#!/usr/bin/env node\nconsole.log(2)\n')
   // [[CORE543]] P7: the built Worker imports the schema module by this exact name (a deploy attaches it as a Text module).
   writeFileSync(
-    join(root, 'worker.js'),
-    'import schemaFile from "./vibase.schema.json";\nexport default { schemaFile }\n',
+    join(root, 'core.js'),
+    [
+      'import schemaFile from "./vibase.schema.json";',
+      'const createInstanceWorker = (connectors) => ({ connectors, schemaFile });',
+      'class GmailSyncWorkflow {}',
+      'class JobWorkflow {}',
+      'var core_default = createInstanceWorker([]);',
+      'export { GmailSyncWorkflow, JobWorkflow, createInstanceWorker, core_default as default };',
+      '',
+    ].join('\n'),
   )
   // [[CORE542]] D26: the schema file's JSON Schema, shipped beside the Worker.
   writeFileSync(join(root, 'vibase.schema.schema.json'), '{"type":"object"}\n')
@@ -78,7 +86,7 @@ export function sources(): Omit<StageInput, 'outDir'> & { root: string } {
     node: '>=22',
     cliJs: join(root, 'vibase.js'),
     serverJs: join(root, 'server.js'),
-    workerEntry: join(root, 'worker.js'),
+    workerEntry: join(root, 'core.js'),
     schemaFileJson: join(root, 'vibase.schema.schema.json'),
     assetsUiDir: join(root, 'ui-assets'),
     assetsAppDir: join(root, 'app-assets'),

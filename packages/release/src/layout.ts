@@ -17,7 +17,7 @@ const SERVER_FIXED = [
   'cli/server.js',
   'package.json',
   'release.json',
-  'worker/worker.js',
+  'worker/core.js',
   'worker/vibase.schema.schema.json',
   'wrangler.base.jsonc',
 ]
@@ -30,6 +30,37 @@ export const SERVER_APP_ASSETS = [
   'assets/assets/app/app.js',
   'assets/assets/app/app.css',
 ]
+
+/** The specifiers `worker/core.js` may import: the schema file's Text module, Cloudflare's runtime modules and Node's builtins (nodejs_compat). The deploy bundles it with the instance's connectors, so a package it imports would be missing there ([[CHN1068]] D6). */
+const CORE_IMPORT = /^import\s[^;\n]*?from\s*(["'])([^"']+)\1;?\s*$|^import\s*(["'])([^"']+)\3;?\s*$/gm
+const CORE_ALLOWED = (spec: string): boolean =>
+  spec === './vibase.schema.json' || spec.startsWith('cloudflare:') || spec.startsWith('node:')
+export const CORE_EXPORTS = ['createInstanceWorker', 'GmailSyncWorkflow', 'JobWorkflow'] as const
+
+/** What is wrong with the bundleable core's text ([[CHN1068]] D6): an import the deploy cannot resolve, a missing export. */
+export function coreProblems(text: string): string[] {
+  const out: string[] = []
+  for (const m of text.matchAll(CORE_IMPORT)) {
+    const spec = m[2] ?? m[4]!
+    if (!CORE_ALLOWED(spec))
+      out.push(
+        `worker/core.js imports ${spec}: the core may import only ./vibase.schema.json, cloudflare:* and node:* (it is bundled with the connectors at deploy)`,
+      )
+  }
+  const exported = new Set<string>()
+  for (const m of text.matchAll(/^export\s*\{([^}]*)\}/gm))
+    for (const part of m[1]!.split(',')) {
+      const name = part
+        .trim()
+        .split(/\s+as\s+/)
+        .pop()
+        ?.trim()
+      if (name) exported.add(name)
+    }
+  for (const name of [...CORE_EXPORTS, 'default'])
+    if (!exported.has(name)) out.push(`worker/core.js does not export ${name}`)
+  return out
+}
 
 const readJson = (file: string): Record<string, any> | null => {
   try {
@@ -96,13 +127,14 @@ export function serverProblems(dir: string, version: string, skills: readonly st
   for (const n of new Set(have.filter((f) => f.startsWith('skills/')).map((f) => f.split('/')[1]!)))
     if (!have.includes(`skills/${n}/SKILL.md`)) out.push(`skills/${n}/SKILL.md is missing (the folder has other files)`)
   // [[CORE543]] P7: a deploy stages the schema file as a Text module `vibase.schema.json` beside the Worker, so the built Worker must import exactly that name (a hashed name is wrangler's default for a bundled build).
-  const worker = existsSync(join(dir, 'worker', 'worker.js'))
-    ? readFileSync(join(dir, 'worker', 'worker.js'), 'utf8')
+  const worker = existsSync(join(dir, 'worker', 'core.js'))
+    ? readFileSync(join(dir, 'worker', 'core.js'), 'utf8')
     : null
   if (worker !== null && !/(?:from|import)\s*["']\.\/vibase\.schema\.json["']/.test(worker))
     out.push(
-      'worker/worker.js does not import "./vibase.schema.json" by that exact name (the deploy stages the schema file under it)',
+      'worker/core.js does not import "./vibase.schema.json" by that exact name (the deploy stages the schema file under it)',
     )
+  if (worker !== null) out.push(...coreProblems(worker))
   const pkg = readJson(join(dir, 'package.json'))
   if (!manifest) out.push('release.json is missing or unreadable')
   else {

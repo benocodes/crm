@@ -1,6 +1,6 @@
 # @vibase/server-d1
 
-A prebuilt vibase Worker for Cloudflare D1: the Worker bundle, the workspace app and auth pages, the D1 migrations and a base Worker config with no instance in it, plus `vibase-server`, the program that sets up, checks, upgrades and redeploys an instance from them.
+A prebuilt vibase Worker core for Cloudflare D1 (every deploy bundles it with the instance's connectors), the workspace app and auth pages, the D1 migrations and a base Worker config with no instance in it, plus `vibase-server`, the program that sets up, checks, upgrades and redeploys an instance from them.
 
 `release.json` lists the version, the source commit, the wrangler version this release was tested with and the migrations. The package installs that exact wrangler beside `vibase-server`.
 
@@ -25,7 +25,7 @@ An instance is a folder: every command but `init` runs in it (or below it) and f
 
 Setup verifies through the Cloudflare API (the Worker's build and variables, its secrets, the host, both databases, the bucket) and makes one short request to `/health`; a host that does not resolve yet is reported as `not reachable yet` and does not fail the run. It ends with the owner invitation, or why there is none.
 
-The stable paths other tooling may rely on are the package's `exports`: `./worker`, `./wrangler.base.jsonc`, `./release.json`, `./migrations/*`, `./control-migrations/*` (the control-plane database's migrations), `./assets/*` and `./package.json`.
+The stable paths other tooling may rely on are the package's `exports`: `./core` (the bundleable Worker core, composed with the instance's connectors by every deploy), `./wrangler.base.jsonc`, `./release.json`, `./migrations/*`, `./control-migrations/*` (the control-plane database's migrations), `./assets/*` and `./package.json`.
 
 ## Turning on email
 

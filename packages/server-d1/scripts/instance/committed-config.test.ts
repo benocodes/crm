@@ -134,7 +134,7 @@ describe("3. the committed file's shape", () => {
       '// put your own Worker settings in wrangler.overrides.jsonc (overridable: observability, logpush, tail_consumers, limits).',
     )
     expect(lines[2]).toMatch(/^\/\/ vibase-checksum: sha256:[0-9a-f]{64}$/)
-    expect(c.main).toBe('node_modules/@vibase/server-d1/worker/worker.js')
+    expect(c.main).toBe('node_modules/@vibase/server-d1/worker/core.js')
     expect(c.assets.directory).toBe('node_modules/@vibase/server-d1/assets')
     expect(c.d1_databases.map((d: any) => d.migrations_dir)).toEqual([
       'node_modules/@vibase/server-d1/migrations',
