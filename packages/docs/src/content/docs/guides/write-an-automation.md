@@ -254,11 +254,20 @@ The log of the shared Worker mixes every automation. The lines the router and `@
 
 ## Deploy it
 
-Save the automation as `automations/<name>.ts` (or `automations/<name>/index.ts`) in your instance folder (the name is the automation's name: lower-case letters, digits and dashes, starting with a letter) and deploy it like any other change to the instance:
+Save the automation as `automations/<name>.ts` (or `automations/<name>/index.ts`) in your repository or instance folder (the name is the automation's name: lower-case letters, digits and dashes, starting with a letter) and deploy it like any other change to the instance.
+
+If your instance is connected to a git repository (one installed with the [Deploy to Cloudflare button](/deployment/deploy-button/)), commit and push: the build deploys it. The first time, add the packages to `package.json` and commit the lockfile too, since the build installs from it:
+
+```bash
+git add automations package.json package-lock.json && git commit -m "automation: lead-followup"
+git push
+```
+
+Otherwise deploy it from the instance folder with the CLI (`deploy` does the same when only the automations changed):
 
 ```bash
 npx vibase-server redeploy --dry-run
 npx vibase-server redeploy
 ```
 
-`redeploy` and `upgrade` upload the one automations Worker before the instance Worker (which is bound to it), then, after the server, deploy each automation in `automations/`: the agent with those scopes, its key (the Worker's secret `VIBASE_API_KEY_<NAME>`), and the webhook subscription at `automation:<name>`. The Worker is uploaded only when its build changed, and an automation that did not change prints `<name>: no change`. To turn one off, run `npx vibase-server automations remove <name>` (and delete its file or folder, or the next run deploys it again) or delete it and run with `--prune`: the Worker is uploaded without it, and its key secret and Workflow are deleted; the other automations keep running. You need no `vibase login`: the deploy mints a short-lived key for the instance's deploy agent and revokes it at the end of the run. How the step works, what `--prune` removes and how to adopt an agent by hand are in [upgrade, redeploy and roll back](/deployment/upgrade/#automations).
+A push and `deploy`, `redeploy` and `upgrade` all upload the one automations Worker before the instance Worker (which is bound to it), then, after the server, deploy each automation in `automations/`: the agent with those scopes, its key (the Worker's secret `VIBASE_API_KEY_<NAME>`), and the webhook subscription at `automation:<name>`. The Worker is uploaded only when its build changed, and an automation that did not change prints `<name>: no change`. To turn one off, run `npx vibase-server automations remove <name>` (and delete its file or folder, or the next run deploys it again) or delete it and run with `--prune`: the Worker is uploaded without it, and its key secret and Workflow are deleted; the other automations keep running. You need no `vibase login`: the deploy mints a short-lived key for the instance's deploy agent and revokes it at the end of the run. How the step works, what `--prune` removes and how to adopt an agent by hand are in [upgrade, redeploy and roll back](/deployment/upgrade/#automations).

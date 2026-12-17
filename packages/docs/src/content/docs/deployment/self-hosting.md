@@ -1,11 +1,13 @@
 ---
-title: Deploy Vibase
-description: "Deploy your own Vibase instance to Cloudflare with an interactive setup: install, answer a few questions, and claim the instance."
+title: "Advanced: deploy with the CLI"
+description: "Deploy a Vibase instance to Cloudflare without git: make an instance folder, run an interactive setup from the command line, and claim the instance."
 ---
 
-Each Vibase workspace runs in its owner's Cloudflare account: a Worker, two D1 databases (one for your CRM data, one for sign-in and access data) and an R2 bucket for message bodies and files. Sign-in, OAuth consent and CLI device login are built in, so you need no account beyond Cloudflare. This page is the shortest path from nothing to a running instance. Other situations (no domain, upgrades, Google sign-in, recovering the owner, Clerk) have their own pages, linked at the end.
+Each Vibase workspace runs in its owner's Cloudflare account: a Worker, two D1 databases (one for your CRM data, one for sign-in and access data) and an R2 bucket for message bodies and files. Sign-in, OAuth consent and CLI device login are built in, so you need no account beyond Cloudflare. This page installs one from the command line, with no git repository deploying it. Other situations (no domain, upgrades, Google sign-in, recovering the owner, Clerk) have their own pages, linked at the end.
 
-Prefer no terminal? [Install with the Deploy to Cloudflare button](/deployment/deploy-button/).
+:::tip[The easiest way is the button]
+The [Deploy to Cloudflare button](/deployment/deploy-button/) installs Vibase with no terminal and connects it to a git repository, so every later change (an upgrade, your schema, an automation) is a commit and a push. The [quickstart](/getting-started/quickstart/) walks through it. Use this page when you want no git deploys, or a second instance in the same Cloudflare account (the button installs one per account).
+:::
 
 If an instance already exists and you only want to use it, see [using Vibase](/getting-started/quickstart/).
 
@@ -15,7 +17,7 @@ Open your coding agent (Claude Code, Codex or another) in an empty folder and gi
 
 ```text
 Read https://docs.vibase.ai/.well-known/agent-skills/vibase-deploy/SKILL.md
-and set up a new Vibase instance in my Cloudflare account.
+and set up a new Vibase instance in my Cloudflare account with the CLI.
 ```
 
 It asks for the instance name, domain and owner email, then runs the steps below. It never handles your Cloudflare token: you put that in the secrets file yourself. You still need everything in the next section.
@@ -123,7 +125,7 @@ Now [sign in with the CLI](/getting-started/quickstart/), then [invite your agen
 - [Send invitations and password resets by email](/deployment/transactional-email/)
 - [Recover the owner](/deployment/recover-owner/)
 - [Attach an existing instance](/deployment/attach/): an instance that is already deployed, with no folder yet
-- [Custom objects and fields](/guides/schema/), deployed with `npx vibase-server redeploy --schema`
+- [Custom objects and fields](/guides/schema/), deployed with `npx vibase-server redeploy`
 - [Set up without init, or in CI](/deployment/manual-setup/)
 - [Install from a release tarball](/deployment/release-tarball/)
 - [Use Clerk instead of Better Auth](/deployment/clerk/)

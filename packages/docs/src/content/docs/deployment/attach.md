@@ -3,12 +3,14 @@ title: Attach an existing instance
 description: Make an instance folder for an instance that is already deployed, on a new machine, after lost files, or when a connected Git repository deploys it.
 ---
 
+This page is for [deploying with the CLI](/deployment/self-hosting/). An instance installed with the [Deploy to Cloudflare button](/deployment/deploy-button/) is changed by committing to its repository and pushing; you need no folder for it.
+
 An instance is a folder, and `npx @vibase/server-d1 init --worker <name>` makes one for an instance that is already deployed: it reads the live Worker and writes the whole folder. Use it when:
 
 - you have no folder for the instance (lost, or never made); or
 - you want a folder of your own for an instance a Git repository deploys, for example one installed with the [Deploy to Cloudflare button](/deployment/deploy-button/). That is optional: such a repository deploys by push and can be cloned and deployed from as it is (below).
 
-If the folder is in git, clone it instead and run plain `init` in the clone (see [Deploy Vibase](/deployment/self-hosting/)).
+If the folder is in git, clone it instead and run plain `init` in the clone (see [Deploy with the CLI](/deployment/self-hosting/)).
 
 ## A button repository needs no attaching
 

@@ -55,7 +55,7 @@ Enter the address, or pass it as a flag:
 npx @vibase/server-d1 init --transactional-email-from invites@example.com
 ```
 
-Leave it blank to keep email off; you can turn it on later. `init` refuses the flag unless the instance uses Better Auth. Then run `setup` as usual ([Deploy Vibase](/deployment/self-hosting/)). Setup deploys the Worker with email on and prints the [email line](#check-it).
+Leave it blank to keep email off; you can turn it on later. `init` refuses the flag unless the instance uses Better Auth. Then run `setup` as usual ([Deploy with the CLI](/deployment/self-hosting/)). Setup deploys the Worker with email on and prints the [email line](#check-it).
 
 ### An existing instance
 

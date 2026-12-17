@@ -3,6 +3,10 @@ title: Upgrade, redeploy and roll back
 description: Check an instance, move it to a newer version, put a build on it, and what a rollback does not undo.
 ---
 
+:::note[Connected to git? Push instead]
+An instance a git repository deploys (one installed with the [Deploy to Cloudflare button](/deployment/deploy-button/)) needs none of this page: bump `@vibase/server-d1` in `package.json`, commit it and the lockfile, and push. This page is the command line's: deploying from a folder or a clone, checking, and rolling back.
+:::
+
 The version that deploys is the one the instance folder pins in its `package.json`. To move to a newer version, bump the pin, install, then upgrade, all in the instance folder (the one with `vibase.json`). If this machine has no folder for the instance, [attach it](/deployment/attach/) first.
 
 ```bash
@@ -72,7 +76,7 @@ A push deploys, so you do not need the CLI for upgrades, schema changes or autom
 
 - **Secrets:** set them with `wrangler secret put`, in the dashboard, or in the secrets file; none belongs in the repository.
 - **A look before you commit:** `--dry-run` prints the plan and changes nothing.
-- **Installs without the button:** `init` and `setup` ([Deploy Vibase](/deployment/self-hosting/)).
+- **Installs without the button:** `init` and `setup` ([Deploy with the CLI](/deployment/self-hosting/)).
 - **Recovery and diagnosis:** `status`, `owner-reset`, `redeploy` (the rollback and `--schema`), `change-host`.
 - **Deploying where no build runs:** from a machine, with `--allow-dirty` only when you mean to deploy that exact state.
 
@@ -116,6 +120,6 @@ A Workflow's name is `vb-auto-<automation name>-<env>`, at most 64 characters, a
 
 ## Custom objects and fields
 
-A change to your schema file ships through `redeploy --schema <file>`. The file's format, the plan it prints and its limits are in [custom objects and fields](/guides/schema/).
+A change to your schema file ships by commit and push in a repository a git build deploys, and from the command line through `redeploy` (or `deploy`), which attach the folder's file. The file's format, the plan it prints and its limits are in [custom objects and fields](/guides/schema/).
 
 **Rollback does not undo migrations.** Redeploy from an older installed release deploys that release's Worker over the newer schema and never reverses a migration; it prints `note: rolling back code; the database schema is newer than this build and is not reversed`. Cloudflare's own `wrangler rollback` has the same limit. Roll back a Worker only to a version whose code works with the current schema. (`upgrade --rollback` no longer exists: use redeploy.)

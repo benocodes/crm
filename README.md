@@ -8,7 +8,7 @@
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/benocodes/deploy-vibase-to-cloudflare)
 
-Deploy an instance into your own Cloudflare account. This will create a Worker, two D1 databases (CRM and control), and an R2 bucket in your Cloudflare account. When it finishes, open `https://<your-worker>.<your-subdomain>.workers.dev/app/setup` to claim your instance. To install from the command line, read [Deploy Vibase](https://docs.vibase.ai/deployment/self-hosting/) in the docs.
+Deploy an instance into your own Cloudflare account. This will create a Worker, two D1 databases (CRM and control), and an R2 bucket in your Cloudflare account. When it finishes, open `https://<your-worker>.<your-subdomain>.workers.dev/app/setup` to claim your instance. From then on the repository is the instance: commit and push to upgrade, change your schema or add an automation (see the [quickstart](https://docs.vibase.ai/getting-started/quickstart/)). To install from the command line, read [Deploy with the CLI](https://docs.vibase.ai/deployment/self-hosting/) in the docs.
 
 ## What's a headless CRM?
 
