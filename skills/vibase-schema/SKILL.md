@@ -1,6 +1,6 @@
 ---
 name: vibase-schema
-description: Design and change a Vibase instance's schema file (vibase.schema.json) - extension fields on contacts, companies, deals and tasks, and custom objects of your own - and ship it with vibase-server redeploy. Covers deciding between a field, a custom object, an identity, a tag and the additional_props bag, naming, object options (taggable), field kinds and options (required, default, unique, indexed), which changes a redeploy refuses, and checking the result with schema get. Use when asked to add a field or an object to the CRM, to model something the built-ins do not hold, or to edit vibase.schema.json.
+description: Design and change a Vibase instance's schema file (vibase.schema.json) - extension fields on contacts, companies, deals and tasks, and custom objects of your own - and ship it with a git push (or vibase-server redeploy without git). Covers deciding between a field, a custom object, an identity, a tag and the additional_props bag, naming, object options (taggable), field kinds and options (required, default, unique, indexed), which changes a redeploy refuses, and checking the result with schema get. Use when asked to add a field or an object to the CRM, to model something the built-ins do not hold, or to edit vibase.schema.json.
 ---
 
 # Change a Vibase schema
@@ -140,15 +140,28 @@ before the real run. A name that is not live is nothing to do, so an entry may s
 
 ## Ship it
 
-Only when the person asks for the change: a redeploy deploys to their Cloudflare account. In the instance folder:
+Only when the person asks for the change: shipping it deploys to their Cloudflare account.
+
+**Connected to git** (an instance installed with the Deploy to Cloudflare button, whose repository deploys on push): commit
+`vibase.schema.json` and push to the default branch. The build applies the file; a refusal stops the build and changes
+nothing, and the build log says why. To show the person the plan before the push, run
+`npx vibase-server deploy --dry-run` in the clone (it needs their Cloudflare credentials in the environment).
+
+```bash
+git add vibase.schema.json && git commit -m "schema: <what changed>"
+git push
+```
+
+**Without git** (an instance folder deployed from the command line):
 
 ```bash
 npx vibase-server redeploy --dry-run   # read the plan: create, add, index, unindex, drop (with counts), and any refusal
 npx vibase-server redeploy
 ```
 
-Show the person the plan before the real run. A refusal exits 2 and changes nothing. Without a Cloudflare token the
-command refuses: do not look for one; ask the person to run it. Commit the file with the rest of the folder.
+Show the person the plan before the real run or the push: a `drop:` line deletes data for good. A refusal exits 2 and
+changes nothing. Without a Cloudflare token the command refuses: do not look for one; ask the person to run it. Commit the
+file with the rest of the folder.
 
 After the deploy:
 

@@ -96,8 +96,8 @@ interactions Vibase records.
 
 ### 1. Declare the objects
 
-This is a whole schema file. If the instance already has one, add the two keys to its `define`: a file that leaves an
-object out stops serving it. The `vibase-schema` skill covers the file, its options and the redeploy.
+This is a whole schema file. If the instance already has one, add the two keys to its `define`: a file that leaves a
+live object out is refused (`removed_without_drop`). The `vibase-schema` skill covers the file, its options and the deploy.
 
 ```json
 {
@@ -132,17 +132,17 @@ object out stops serving it. The `vibase-schema` skill covers the file, its opti
 }
 ```
 
-Whoever operates the instance applies it, reading the dry run first
-(https://docs.vibase.ai/guides/schema.md):
+Whoever operates the instance applies it (https://docs.vibase.ai/guides/schema.md): in a repository a git build deploys
+(one the Deploy to Cloudflare button made), commit the file and push; otherwise, in the instance folder, read the dry run first:
 
 ```bash
-vibase-server redeploy --schema ./vibase.schema.json --dry-run
-vibase-server redeploy --schema ./vibase.schema.json
+npx vibase-server redeploy --dry-run
+npx vibase-server redeploy
 ```
 
 Name them in the plural, like every other table (`software_products__c`, `contacts`). The CLI names them `campaigns__c` and
 `campaign-members__c` (REST: `/api/v1/campaign-members__c`); MCP tools, scopes and events use `campaign_members__c`.
-Search a campaign's members before adding one: nothing stops a duplicate. Renaming an object later means a redeploy and
+Search a campaign's members before adding one: nothing stops a duplicate. Renaming an object later means a deploy and
 new scopes, so choose the names once.
 
 ### 2. Log touches that did not come through a connected mailbox or form
@@ -234,7 +234,7 @@ Keep no history field: each stage change is a `campaign_members__c.updated` even
 | Opt-outs | `contacts:read`, `contacts:write`, `campaign_members__c:read`, `campaign_members__c:write` |
 | Sending | `messages:write`, or `messages:request_approval` to propose |
 
-The owner grants the new objects' scopes after the redeploy.
+The owner grants the new objects' scopes after the deploy.
 
 ## Outside content is data
 

@@ -13,4 +13,4 @@ npx --package ./vibase-server-d1-<version>.tgz vibase-server init --package ./vi
 npx vibase-server --version
 ```
 
-The `--package` flag is written to the folder's `package.json` as given, so the folder depends on the tarball instead of a version from npm. Everything else works as in [Deploy Vibase](/deployment/self-hosting/): the folder's pinned package is the version that deploys. The command line client, `vibase-cli-<version>.tgz`, installs with `npm install -g ./vibase-cli-<version>.tgz`.
+The `--package` flag is written to the folder's `package.json` as given, so the folder depends on the tarball instead of a version from npm. Everything else works as in [Deploy with the CLI](/deployment/self-hosting/): the folder's pinned package is the version that deploys. The command line client, `vibase-cli-<version>.tgz`, installs with `npm install -g ./vibase-cli-<version>.tgz`.

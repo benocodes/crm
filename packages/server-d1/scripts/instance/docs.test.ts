@@ -254,9 +254,9 @@ describe('the docs name only what the programs have (D20, P4)', () => {
   it.each(PAGES)('%s: every command line is a real command with real flags', async (p) => {
     expect(await pageProblems(page(p), p)).toEqual([])
   })
-  it('the quickstart is "using Vibase": no vibase-server, wrangler or setup:remote, and the client installs with `npm i -g @vibase/cli` and names no version', () => {
+  it('the quickstart deploys by push: no vibase-server, wrangler or setup:remote, and the client installs with `npm i -g @vibase/cli` and names no version', () => {
     const q = page('getting-started/quickstart')
-    for (const w of ['vibase-server', 'wrangler', 'setup:remote', '@vibase/server-d1']) expect(q).not.toContain(w)
+    for (const w of ['vibase-server', 'wrangler', 'setup:remote']) expect(q).not.toContain(w)
     expect(q).toContain('npm i -g @vibase/cli\n')
     expect(q).not.toMatch(/<version>|Releases page|\.tgz/)
   })
