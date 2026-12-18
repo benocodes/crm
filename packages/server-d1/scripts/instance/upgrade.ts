@@ -58,6 +58,7 @@ import { execute, prepare, sectionLines, uploadShared, type Prepared } from './a
 import { dryRunKeyLine, readKeyLine } from './automations/session.js'
 import type { AutomationDeps } from './automations/ports.js'
 import { Progress } from './automations/progress.js'
+import { connectorWorkflowLines } from './connectors/names.js'
 import { deployFailure, workerLine } from './worker-build.js'
 import { VibaseFailure } from './automations/vibase-cli.js'
 import { automationDeps } from './automations/wire.js'
@@ -416,6 +417,7 @@ async function runDeploy(
       lines: [],
       noWorker: true,
       liveBundle: null,
+      liveWorkflows: null,
     }
     if (!serverStays) {
       drift = await planDrift({
@@ -432,6 +434,8 @@ async function runDeploy(
       for (const l of drift.lines) deps.out(l)
       // [[CHN1068]] D10: what the upload holds, and whether the live Worker already runs exactly it.
       deps.out(workerLine(g.worker!, drift.liveBundle))
+      // [[CHN1081]] D9: the connector Workflows this upload binds, and the ones a removed connector left in the account.
+      for (const l of connectorWorkflowLines(g.worker!.workflows, settings.env, drift.liveWorkflows)) deps.out(l)
     }
     // [[CORE543]] D30, P2: the live `__c` schema is read and the apply planned before `--dry-run` returns and before the question, so a refused or violating plan is exit 2 with no remote write.
     let remote: RemotePlan | null = null
