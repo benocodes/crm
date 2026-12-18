@@ -26,8 +26,8 @@ beforeAll(async () => {
 afterAll(() => rmSync(built.root, { recursive: true, force: true }))
 
 describe('buildConnector', () => {
-  it("emits a .js and a .d.ts for each of the kit's four modules, only under dist/, with no tests, typecheck files or source maps", () => {
-    const modules = ['claims', 'define', 'index', 'types']
+  it("emits a .js and a .d.ts for each of the kit's six modules, only under dist/, with no tests, typecheck files or source maps", () => {
+    const modules = ['claims', 'define', 'fake-host', 'host-error', 'index', 'types']
     expect(built.files).toEqual(modules.flatMap((m) => [`dist/${m}.d.ts`, `dist/${m}.js`]).sort())
   })
   it('every import in the output is a relative file: the kit imports nothing', () => {

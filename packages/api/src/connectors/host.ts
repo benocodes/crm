@@ -121,8 +121,10 @@ interface ConnectionRow {
 }
 
 const bytes = z.instanceof(Uint8Array)
+// a message participant is an address or a number: the two kinds a channel message carries, a subset of IDENTITY_KINDS
+const PARTICIPANT_KINDS = ['email', 'phone'] as const
 const participant = z.strictObject({
-  kind: z.enum(['email', 'phone']),
+  kind: z.enum(PARTICIPANT_KINDS),
   value: z.string().min(1),
   name: z.string().optional(),
   role: z.enum(['from', 'to', 'cc', 'bcc']),
