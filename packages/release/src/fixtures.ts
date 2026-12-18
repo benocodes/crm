@@ -41,8 +41,9 @@ export function sources(): Omit<StageInput, 'outDir'> & { root: string } {
       'const createInstanceWorker = (connectors) => ({ connectors, schemaFile });',
       'class GmailSyncWorkflow {}',
       'class JobWorkflow {}',
+      'const connectorWorkflow = (connector, key) => class {};',
       'var core_default = createInstanceWorker([]);',
-      'export { GmailSyncWorkflow, JobWorkflow, createInstanceWorker, core_default as default };',
+      'export { GmailSyncWorkflow, JobWorkflow, connectorWorkflow, createInstanceWorker, core_default as default };',
       '',
     ].join('\n'),
   )

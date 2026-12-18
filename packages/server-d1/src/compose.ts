@@ -76,6 +76,8 @@ import {
   type ExtendDeclarations,
   type InstalledConnector,
   type ConnectorHostPorts,
+  type ConnectorHostApi,
+  connectorWorkflowBinding,
   ConnectorHostError,
   handleConnectorIngress,
   ingressProviderOf,
@@ -260,6 +262,15 @@ function logJobDispatch(prefix: string, out: JobDispatchResult): void {
 /** What the runtime hands `fetch` besides the request: only `waitUntil` is used ([[AGT8]] D49). */
 export interface ExecutionContextLike {
   waitUntil(promise: Promise<unknown>): void
+}
+
+/** [[CHN1072]] 1072.5: how long one connector's tick `run` may take before the tick moves on to the next connector. */
+const CONNECTOR_TICK_DEADLINE_MS = 10_000
+class ConnectorTickDeadline extends Error {
+  override name = 'ConnectorTickDeadline'
+  constructor() {
+    super('the connector tick passed its deadline')
+  }
 }
 
 /** What the runtime hands `scheduled` (Cloudflare's `ScheduledController`, reduced to what is read). */
@@ -477,6 +488,8 @@ export function composeD1Worker(
     schemaFile?: AttachedSchemaFile
     /** [[CHN1070]] 1070.2: the installed connectors, ONE dependency handed to every registry and app this composition builds, and to the ingress route. Absent: none installed. */
     connectors?: readonly InstalledConnector[]
+    /** [[CHN1072]] 1072.5: the deadline of one connector's tick `run`, in milliseconds. Absent: the default. */
+    connectorTickDeadlineMs?: number
     transports?: TransportRegistry /** Node tests only: workerd's stream primitives are absent there. */
     streams?: StreamPrimitives
     /** [[CHN737]] P5: Node tests only: the Gmail loader every path asks. Absent: `createGmailLoader` over `vars` and the control database's settings. */
@@ -499,6 +512,8 @@ export function composeD1Worker(
     event: WorkflowEventLike<CalendarSyncParams>,
     step: WorkflowStepLike,
   ): Promise<CalendarSyncSummary>
+  /** [[CHN1072]] 1072.2: the host bound to one installed connector, for a connector Workflow class (core's wrapper passes it as `run`'s third argument). Throws when the database cannot run connector work. */
+  connectorHost(connectorId: string): Promise<ConnectorHostApi>
   /** [[CORE931]] D1: one job's Workflow instance. `options.stepsPerInstance` is for tests that chain. */
   runJobWorkflow(
     event: WorkflowEventLike<JobParams>,
@@ -510,6 +525,9 @@ export function composeD1Worker(
   for (const name of STRING_VARS) vars[name] = typeof env[name] === 'string' ? env[name] : undefined
 
   const installed: readonly InstalledConnector[] = deps.connectors ?? []
+  /** [[CHN1072]] 1072.6: the env's Workflow binding of a connector's declared key; `host.workflow` answers it. */
+  const envWorkflowBinding = (connectorId: string, key: string): unknown =>
+    (env as unknown as Record<string, unknown>)[connectorWorkflowBinding(connectorId, key)]
   let authAdapter: AuthAdapter | undefined
   let corsOrigins: readonly string[] = []
   let cliClientId: string | undefined
@@ -605,6 +623,7 @@ export function composeD1Worker(
           binding,
           connectors: installed,
           ports: connectorHostPortsFor(env, clock),
+          workflowBinding: envWorkflowBinding,
           objects: bodies,
           streams: () => deps.streams ?? workerdStreams(),
           clock,
@@ -1036,6 +1055,7 @@ export function composeD1Worker(
         binding,
         connectors: installed,
         ports: connectorHostPortsFor(env, clock),
+        workflowBinding: envWorkflowBinding,
         objects: env.BODIES ? r2ObjectStore(env.BODIES) : NO_OBJECTS,
         streams: () => deps.streams ?? workerdStreams(),
         clock,
@@ -1181,6 +1201,71 @@ export function composeD1Worker(
       },
       ...syncAdmission(found.binding),
       budget,
+    }
+  }
+
+  /** [[CHN1072]] 1072.2: a connector's host for one Workflow run or one tick: bound to the connector, over the database once it is initialised and not behind its migrations. */
+  const connectorHostFactoryOver = (binding: D1Binding) =>
+    connectorHostFactory({
+      binding,
+      connectors: installed,
+      ports: connectorHostPortsFor(env, clock),
+      workflowBinding: envWorkflowBinding,
+      objects: env.BODIES ? r2ObjectStore(env.BODIES) : NO_OBJECTS,
+      streams: () => deps.streams ?? workerdStreams(),
+      clock,
+      newId,
+      randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
+      ...(builtIns ? { builtIns } : {}),
+    })
+
+  async function connectorHostOf(connectorId: string): Promise<ConnectorHostApi> {
+    const connector = installed.find((c) => c.id === connectorId)
+    if (!connector) throw new Error(`no installed connector "${connectorId}"`)
+    const found = await syncBinding()
+    if ('why' in found)
+      throw new Error(`a connector Workflow cannot run: ${found.why} (migrations_pending or not initialised)`)
+    return connectorHostFactoryOver(found.binding)(connector)
+  }
+
+  /**
+   * [[CHN1072]] D9, D10's tick half (1072.4, 1072.5): the connector stage of the per-minute tick. It runs after core's stages. A connector with a `tick` is due when the scheduled UTC minute since the epoch is
+   * divisible by its `every_minutes` (no stored state; a tick Cloudflare misses is not caught up). The runs go one after another, each with its host and under a deadline; one that throws, rejects or overruns is logged by
+   * connector name and error class (never a stack, a message or a payload), and the next connector's run goes ahead. A `run` only dispatches (invariant 11). With no ticking connector the stage writes nothing.
+   */
+  async function connectorTicks(controller: ScheduledControllerLike, binding: D1Binding): Promise<void> {
+    const minute = Math.floor((controller.scheduledTime ?? clock().getTime()) / 60_000)
+    const due = installed.filter(
+      (c) =>
+        c.tick !== undefined &&
+        Number.isInteger(c.tick.every_minutes) &&
+        c.tick.every_minutes >= 1 &&
+        minute % c.tick.every_minutes === 0,
+    )
+    if (due.length === 0) return
+    const hostFor = connectorHostFactoryOver(binding)
+    const deadline = deps.connectorTickDeadlineMs ?? CONNECTOR_TICK_DEADLINE_MS
+    for (const connector of due) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        const run = Promise.resolve().then(() =>
+          (connector.tick!.run as (host: ConnectorHostApi) => unknown)(hostFor(connector)),
+        )
+        // A run that outlives its deadline may still settle later: its rejection is then nobody's to handle.
+        run.catch(() => undefined)
+        await Promise.race([
+          run,
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new ConnectorTickDeadline()), deadline)
+          }),
+        ])
+      } catch (err) {
+        console.error(
+          `[cron] ${controller.cron}: connector tick ${connector.id} failed: ${err instanceof Error ? err.name : 'error'}`,
+        )
+      } finally {
+        clearTimeout(timer)
+      }
     }
   }
 
@@ -1414,6 +1499,8 @@ export function composeD1Worker(
         failure ??= err
       }
     }
+    // [[CHN1072]] D9: the connector stage, last: it spends nothing core's stages need, and nothing it does stops them (a failing connector is logged, not thrown).
+    await connectorTicks(controller, found.binding)
     if (failure) throw failure
   }
 
@@ -1527,6 +1614,7 @@ export function composeD1Worker(
       return runGmailSyncWorkflow(event, step, () => gmailSyncRuntime(googleFetch))
     },
     runCalendarSyncWorkflow: (event, step) => runCalendarSyncWorkflow(event, step, () => calendarSyncRuntime()),
+    connectorHost: connectorHostOf,
     runJobWorkflow: (event, step, options) => runJobWorkflow(event, step, () => jobWorkflowRuntime(), options),
     async fetch(req, ctx) {
       try {
@@ -1656,6 +1744,7 @@ export function composeD1Worker(
               binding: appBinding,
               connectors: installed,
               ports: connectorHostPortsFor(env, clock),
+              workflowBinding: envWorkflowBinding,
               objects: env.BODIES ? r2ObjectStore(env.BODIES) : NO_OBJECTS,
               streams: deps.streams ?? workerdStreams(),
               clock,

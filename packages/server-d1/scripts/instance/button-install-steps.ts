@@ -97,6 +97,7 @@ export async function runSteps(
         tmpRoot: deps.tmpRoot,
         overrides: p.overrides,
         workerBundle: p.worker.bundle,
+        connectorWorkflows: p.worker.workflows,
       },
       (config) => deps.runWrangler(args(config), { cwd: dirname(config), env, input }),
     )

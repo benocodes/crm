@@ -28,3 +28,6 @@ export const workerFor = (env: D1WorkerEnv): ReturnType<typeof composeD1Worker> 
     ...(schemaFile.extend ? { extend: schemaFile.extend } : {}),
   }))
 }
+
+/** [[CHN1072]] 1072.2: the host bound to one installed connector, for the Workflow classes core wraps (`connectorWorkflow` in `core.ts`). */
+export const connectorHost = (env: D1WorkerEnv, connectorId: string) => workerFor(env).connectorHost(connectorId)

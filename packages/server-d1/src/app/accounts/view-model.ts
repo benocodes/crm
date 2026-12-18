@@ -38,6 +38,7 @@ export type ConnectionLike = Pick<
   | 'last_synced_at'
   | 'last_error_code'
   | 'syncing'
+  | 'connector'
 >
 export type PurgeLike = ConnectionPurgeRecord
 
@@ -52,6 +53,7 @@ const STATUS: Record<string, AccountRowModel['status']> = {
   suspended: { text: 'Suspended', tone: 'warning' },
 }
 const NO_ADDRESS = 'Gmail account'
+const NO_CONNECTOR_ADDRESS = 'Connected account'
 
 const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'} ago`
 /** "just now", "5 minutes ago", "3 hours ago", "2 days ago", then "on 2026-09-01" (a date from 30 days on; text that is not a date is shown as given). A clock ahead of the stamp reads "just now". */
@@ -69,6 +71,23 @@ export function relativeTime(iso: string, now: Date): string {
   return `on ${new Date(at).toISOString().slice(0, 10)}`
 }
 
+/** [[CHN1072]] 1072.7, D22: a connector connection's row names its connector and provider; it has no sync of its own to show, and its menu holds Disconnect (and, below, Remove) only. */
+function connectorRow(
+  c: ConnectionLike & { connector: string },
+  address: string | null | undefined,
+  own: boolean,
+  canWrite: boolean,
+): AccountRowModel {
+  return {
+    id: c.id,
+    own,
+    title: address || NO_CONNECTOR_ADDRESS,
+    meta: [...(own ? [] : ["Another member's mailbox"]), `Connector ${c.connector}`, `Provider ${c.provider}`],
+    status: c.status === 'reauth_required' ? { text: 'Needs attention', tone: 'warning' } : statusOf(c.status),
+    actions: canWrite ? ['disconnect'] : [],
+  }
+}
+
 function row(
   c: ConnectionLike,
   address: string | null | undefined,
@@ -76,6 +95,7 @@ function row(
   canWrite: boolean,
   now: Date,
 ): AccountRowModel {
+  if (c.connector) return connectorRow(c as ConnectionLike & { connector: string }, address, own, canWrite)
   const meta: string[] = []
   if (!own) meta.push("Another member's mailbox")
   // [[UI827]] D7: `Syncing…` replaces "Not synced yet", and goes before the last-synced time when there is one.

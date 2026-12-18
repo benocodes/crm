@@ -32,6 +32,10 @@ try {
     workflows: isObject && d.workflows !== null && typeof d.workflows === 'object'
       ? Object.values(d.workflows).map((c) => (isFn(c) && typeof c.name === 'string' && c.name !== '' ? c.name : null))
       : null,
+    workflowKeys: isObject && d.workflows !== null && typeof d.workflows === 'object' ? Object.keys(d.workflows) : null,
+    tick: isObject && d.tick !== undefined
+      ? (d.tick !== null && typeof d.tick === 'object' ? { every_minutes: d.tick.every_minutes, run: isFn(d.tick.run) } : { invalid: true })
+      : undefined,
   })
 } catch (e) {
   finish({ ok: false, message: e instanceof Error ? e.message : String(e) })

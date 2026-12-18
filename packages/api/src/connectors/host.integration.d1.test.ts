@@ -173,9 +173,9 @@ describe('CHN1070 group 3: the host is scoped to its connector (1070.3, 1070.4)'
     expect(await snapshot()).toEqual(before)
   })
 
-  it('workflow() throws its named error until CHN1072', () => {
+  it('workflow() of a connector that declares none is refused with its named error (CHN1072 answers a declared one)', () => {
     expect(() => hostFor().workflow('anything')).toThrow(ConnectorHostError)
-    expect(() => hostFor().workflow('anything')).toThrow(/workflow/)
+    expect(() => hostFor().workflow('anything')).toThrow(/declares no Workflow named anything/)
   })
 
   it('credentials and storeCredential reach the ports for its own connection, attributed to the owner', async () => {

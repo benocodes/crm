@@ -47,6 +47,7 @@ export const sections = [
       { label: 'Sign in from a browser app', slug: 'guides/browser-apps' },
       { label: 'Webhooks', slug: 'guides/webhooks' },
       { label: 'Write an automation', slug: 'guides/write-an-automation' },
+      { label: 'Write a connector', slug: 'guides/write-a-connector' },
     ],
   },
   {

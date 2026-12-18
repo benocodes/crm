@@ -375,6 +375,9 @@ importers:
       '@vibase/automation':
         specifier: workspace:*
         version: link:../automation
+      '@vibase/connector':
+        specifier: workspace:*
+        version: link:../connector
       '@vibase/sdk':
         specifier: workspace:*
         version: link:../sdk

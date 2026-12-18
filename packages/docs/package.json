@@ -25,6 +25,7 @@
     "@types/node": "^22",
     "@vibase/api": "workspace:*",
     "@vibase/automation": "workspace:*",
+    "@vibase/connector": "workspace:*",
     "@vibase/sdk": "workspace:*",
     "sharp": "^0.35.5",
     "tsx": "4.23.15",

@@ -194,7 +194,7 @@ export async function runGate(o: GateOptions, deps: InstanceDeps): Promise<GateO
     : loadFolderConfig(folder.dir, deps.packageDir, settings, o.committed !== 'report')
 
   // [[CHN1068]] D6, D7: the folder's connectors are read and the Worker built before any network call: a refusal changes nothing.
-  const worker = o.prepareWorker === true ? prepareWorker(deps, folder.dir) : undefined
+  const worker = o.prepareWorker === true ? prepareWorker(deps, folder.dir, settings.env) : undefined
 
   // (c) the live instance answers.
   const live = await readHealth(`https://${settings.api_host}/health`, deps)

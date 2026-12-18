@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { InstanceRefusal, type InstanceDeps } from '../types.js'
 import { connectorCacheDir, requireConnectorKit, serverVersion } from '../automations/cache.js'
 import { bundle, folderEntries, loadFailure, runChild, type AutomationEntry } from '../automations/reader.js'
-import { checkConnectors, type RawConnector } from './check.js'
+import { checkConnectors, ID_PATTERN, type RawConnector } from './check.js'
 import { CONNECTOR_RUN } from './reader-child.js'
 
 /** One connector as the deploy needs it. */
@@ -18,8 +18,10 @@ export interface ConnectorRead {
   channels: string[]
   capabilities: string[]
   receives?: { where?: Record<string, string[]> }
-  /** The class names of the connector's Workflows. */
-  workflowClasses: string[]
+  /** The connector's Workflows: each key with its class name (the entry exports the class under it, 1072.3). */
+  workflows: Array<{ key: string; className: string }>
+  /** The connector's schedule (1072.4), when it has one. */
+  tick?: { every_minutes: number }
   /** A hash of the connector's own bundle: the plan says "unchanged" by it (CHN1068). */
   digest: string
 }
@@ -75,6 +77,13 @@ export function readConnectors(deps: InstanceDeps, folderDir: string): Connector
   const version = serverVersion(deps.packageDir)
   const read: { raw: RawConnector; digest: string }[] = []
   for (const entry of entries) {
+    // #1073: the file name becomes the build's name (wrangler refuses a capital, with its own words about `read-Bad`): the id rule is checked first, in the reader's.
+    if (!ID_PATTERN.test(entry.name)) {
+      problems.push(
+        `${entry.entry}: its file name "${entry.name}" is not a connector id (${ID_PATTERN.source}): use lower case letters, digits and -, starting with a letter, at most 32 characters, and name the connector the same`,
+      )
+      continue
+    }
     try {
       read.push(readFile(deps, folderDir, entry))
     } catch (e) {
@@ -99,7 +108,10 @@ export function readConnectors(deps: InstanceDeps, folderDir: string): Connector
         channels: raw.channels as string[],
         capabilities: raw.capabilities as string[],
         ...(receives !== undefined && receives !== null ? { receives } : {}),
-        workflowClasses: (raw.workflows ?? []).filter((n): n is string => n !== null),
+        workflows: (raw.workflows ?? []).flatMap((className, i) =>
+          className === null ? [] : [{ key: (raw.workflowKeys ?? [])[i] as string, className }],
+        ),
+        ...(raw.tick ? { tick: { every_minutes: raw.tick.every_minutes as number } } : {}),
         digest,
       }
     })

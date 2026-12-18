@@ -97,10 +97,11 @@ describe('CHN1066 D5 the real read', () => {
       channels: ['email'],
       capabilities: ['capture'],
       receives: { where: { platform: ['x'] } },
-      workflowClasses: ['SyncWorkflow'],
+      workflows: [{ key: 'sync', className: 'SyncWorkflow' }],
     })
     expect(r.connectors[0]?.digest).toMatch(/^[0-9a-f]{16}$/)
-    expect(r.connectors[1]?.workflowClasses).toEqual([])
+    expect(r.connectors[1]?.workflows).toEqual([])
+    expect(r.connectors[1]?.tick).toBeUndefined()
   })
   it('resolves the one-line re-export of a package', () => {
     const { dir, deps } = folder(

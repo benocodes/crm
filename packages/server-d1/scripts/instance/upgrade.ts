@@ -537,6 +537,7 @@ async function runDeploy(
         schemaFile: schemaFileRun?.bytes,
         overrides: drift.overrides,
         workerBundle: g.worker!.bundle,
+        connectorWorkflows: g.worker!.workflows,
       },
       (configPath) => {
         // Control first, then CRM ([[OPS275]] D14): each is applied, then its tracker must hold every shipped migration before the next step.

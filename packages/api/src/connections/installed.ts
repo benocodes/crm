@@ -23,4 +23,8 @@ export interface InstalledConnector {
   readonly reconcile?: (...args: never[]) => unknown
   /** CHN1071 D22: called as `disconnected(connection, host)` once, after the unit that disconnected one of this connector's connections has committed. */
   readonly disconnected?: (...args: never[]) => unknown
+  /** CHN1072 D9: the Workflow classes the connector brings, by key; the host answers a key it holds, and core wraps each class into the Worker's exports. */
+  readonly workflows?: Readonly<Record<string, unknown>>
+  /** CHN1072 D9 (1072.4): the connector's schedule; `run` is called as `run(host)` by core's per-minute tick when the scheduled minute divides by `every_minutes`. */
+  readonly tick?: { readonly every_minutes: number; readonly run: (...args: never[]) => unknown }
 }

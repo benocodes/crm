@@ -41,7 +41,8 @@ export const SERVER_APP_ASSETS = [
 const CORE_IMPORT = /^import\s[^;\n]*?from\s*(["'])([^"']+)\1;?\s*$|^import\s*(["'])([^"']+)\3;?\s*$/gm
 const CORE_ALLOWED = (spec: string): boolean =>
   spec === './vibase.schema.json' || spec.startsWith('cloudflare:') || spec.startsWith('node:')
-export const CORE_EXPORTS = ['createInstanceWorker', 'GmailSyncWorkflow', 'JobWorkflow'] as const
+/** [[CHN1072]]: `connectorWorkflow` is what the generated entry wraps a connector's Workflow classes with. */
+export const CORE_EXPORTS = ['createInstanceWorker', 'GmailSyncWorkflow', 'JobWorkflow', 'connectorWorkflow'] as const
 
 /** What is wrong with the bundleable core's text ([[CHN1068]] D6): an import the deploy cannot resolve, a missing export. */
 export function coreProblems(text: string): string[] {

@@ -127,12 +127,25 @@ export interface ConnectorHost {
   settings(): Promise<Readonly<Record<string, string>>>
   credentials(connectionId: string): Promise<unknown>
   storeCredential(connectionId: string, credential: unknown): Promise<void>
-  workflow(name: string): unknown
+  /** The binding of a Workflow this connector declared under `name` (D15, 1072.6); `workflow_unknown` for any other name, `workflow_unavailable` when the binding is missing. */
+  workflow(name: string): WorkflowBinding
 }
 
-/** A Workflow class a connector brings (D9); the entry re-exports it under its own name. */
-export type WorkflowClass = abstract new (...args: never[]) => unknown
+/** The part of a Workflow binding a connector uses (D15): start an instance, or look one up. Plain data in; the instance is Cloudflare's. */
+export interface WorkflowBinding {
+  create(options?: { id?: string; params?: unknown }): Promise<unknown>
+  get(id: string): Promise<unknown>
+}
 
+/**
+ * A Workflow class a connector brings (D9). The entry exports it under its class name, wrapped by core (1072.2): core constructs it with the Workflow's own `ctx` and `env` and calls `run(event, step, host)` with the host bound to
+ * this connector as the third argument. A plain class, because the reader loads the declaration in Node, where `cloudflare:workers` does not exist (1072.10).
+ */
+export type WorkflowClass = abstract new (
+  ...args: never[]
+) => { run(event: never, step: never, host: ConnectorHost): unknown }
+
+/** D9 (1072.4): `every_minutes` is an integer from 1 to 1440; `run` is called with the host bound to the connector when the scheduled UTC minute since the epoch divides by it, and only dispatches (invariant 11). */
 export interface ConnectorTick {
   every_minutes: number
   run: (host: ConnectorHost) => Promise<void> | void
@@ -229,3 +242,18 @@ export interface ConnectorDeclaration extends ConnectorConfig {
   readonly kind: 'vibase.connector'
   readonly version: 1
 }
+
+/** What the host's error codes are (1070.12, 1072.8): lower snake case, named, never carrying content. The one union: core's host and the kit's fake host both throw it. */
+export type ConnectorHostErrorCode =
+  | 'connection_not_found'
+  | 'connection_not_owned'
+  | 'connection_not_active'
+  | 'capability_missing'
+  | 'too_many_messages'
+  | 'invalid_message'
+  | 'invalid_status'
+  | 'invalid_credential'
+  | 'workflow_unknown'
+  | 'workflow_unavailable'
+  | 'credentials_key_missing'
+  | 'settings_unreadable'

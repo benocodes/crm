@@ -216,7 +216,9 @@ function wr(ctx: SetupCtx, args: string[] | ((configPath: string) => string[]), 
       settings,
       tmpRoot: ctx.deps.tmpRoot,
       overrides: ctx.overrides,
-      ...(ctx.worker === undefined ? {} : { workerBundle: ctx.worker.bundle }),
+      ...(ctx.worker === undefined
+        ? {}
+        : { workerBundle: ctx.worker.bundle, connectorWorkflows: ctx.worker.workflows }),
       resourcesOnly: settings.d1.id === PLACEHOLDER_DATABASE_ID || settings.control_d1?.id === PLACEHOLDER_DATABASE_ID,
     },
     (configPath) => {

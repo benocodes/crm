@@ -134,3 +134,78 @@ export async function hostTyped(host: ConnectorHost): Promise<void> {
   // @ts-expect-error a status is one of the three the host accepts
   await host.setStatus('c', 'closed')
 }
+
+// CHN1072 group 6: Workflow classes and ticks are typed at the call site; the fake host assigns to ConnectorHost.
+import { createFakeHost } from './index.js'
+
+export class GoodFlow {
+  async run(_event: unknown, _step: unknown, host: ConnectorHost): Promise<number> {
+    await host.workflow('x').create({ params: { a: 1 } })
+    return (await host.connections()).length
+  }
+}
+export class OtherHostFlow {
+  async run(_event: unknown, _step: unknown, host: string): Promise<number> {
+    return host.length
+  }
+}
+export const withWorkflow = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  connect,
+  workflows: { good: GoodFlow },
+  tick: {
+    every_minutes: 5,
+    run: async (host) => {
+      void (await host.connections())
+    },
+  },
+})
+export const workflowOfAnotherHost = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  connect,
+  // @ts-expect-error a Workflow's run takes the connector host as its third argument, not a string
+  workflows: { bad: OtherHostFlow },
+})
+export const tickWithoutHost = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  connect,
+  // @ts-expect-error a tick's run is given the host, not a string
+  tick: { every_minutes: 5, run: async (_h: string) => undefined },
+})
+export const tickWithoutRun = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  connect,
+  // @ts-expect-error a tick has a run
+  tick: { every_minutes: 5 },
+})
+export const tickMinutesString = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  connect,
+  // @ts-expect-error every_minutes is a number
+  tick: { every_minutes: '5', run: async () => undefined },
+})
+export const fakeIsAHost: ConnectorHost = createFakeHost()
+// @ts-expect-error a fake host missing a ConnectorHost method (workflow) does not assign
+export const incompleteHost: ConnectorHost = {
+  capture: async () => ({ captured: 0, existing: 0, skipped: 0 }),
+  setStatus: async () => undefined,
+  connections: async () => [],
+  settings: async () => ({}),
+  credentials: async () => null,
+  storeCredential: async () => undefined,
+}

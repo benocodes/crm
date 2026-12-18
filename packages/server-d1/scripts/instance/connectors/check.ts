@@ -21,11 +21,27 @@ export interface RawConnector {
   handlers?: Record<string, boolean>
   /** The class name of each entry of `workflows` (null for a value that is not a class). */
   workflows?: (string | null)[] | null
+  /** The key of each entry of `workflows`, in the same order (1072.3). */
+  workflowKeys?: string[] | null
+  /** The declared tick: its `every_minutes` as found, whether `run` is a function; `invalid` for a tick that is not an object (1072.4); undefined when the connector has none. */
+  tick?: { every_minutes?: unknown; run?: boolean; invalid?: boolean } | null
   [key: string]: unknown
 }
 
 /** D7: the id rule of a connector and of a provider. */
 export const ID_PATTERN = /^[a-z][a-z0-9-]{0,31}$/
+/** 1072.4: a tick runs every n whole minutes, n from 1 to a day. */
+export const TICK_MINUTES_MAX = 1440
+/** 1072.23: what a class name must be for `export const <name>` in the generated entry. */
+const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/
+const RESERVED_WORDS = new Set(
+  'break case catch class const continue debugger default delete do else enum export extends false finally for function if import in instanceof new null return super switch this throw true try typeof var void while with yield let static implements interface package private protected public await async arguments eval undefined'.split(
+    ' ',
+  ),
+)
+/** The entry's own bindings: `connector0`, `connector1`, ... and what it imports from core. */
+const ENTRY_NAMES = /^connector\d+$/
+const ENTRY_NAMES_EXACT = ['createInstanceWorker', 'connectorWorkflow', 'GmailSyncWorkflow', 'JobWorkflow']
 /** D7: the Workflow classes core itself exports. */
 export const CORE_WORKFLOW_CLASSES = ['GmailSyncWorkflow', 'JobWorkflow'] as const
 
@@ -100,10 +116,40 @@ function checkOne(r: RawConnector, serverVersion: string): string[] {
       )
   }
   if (r.workflows !== undefined && r.workflows !== null) {
-    for (const name of r.workflows) {
-      if (name === null) say('its workflows must be classes, each under a name')
-      else if ((CORE_WORKFLOW_CLASSES as readonly string[]).includes(name))
+    const keyOf = new Map<string, string>()
+    r.workflows.forEach((name, i) => {
+      if (name === null) return say('its workflows must be classes, each under a name')
+      const key = r.workflowKeys?.[i] ?? String(i)
+      if ((CORE_WORKFLOW_CLASSES as readonly string[]).includes(name))
         say(`its Workflow class ${name} is core's: rename it`)
+      // 1072.23: the generated entry exports each class as `export const <name>`.
+      else if (!IDENTIFIER.test(name) || RESERVED_WORDS.has(name))
+        say(
+          `its Workflow class name "${name}" is not a plain identifier the Worker can export (an anonymous class takes its key's name): give the class a name, such as class ${'SyncFlow'} { ... }`,
+        )
+      else if (ENTRY_NAMES.test(name) || ENTRY_NAMES_EXACT.includes(name))
+        say(`its Workflow class name "${name}" is one of the generated entry's own names: rename the class`)
+      const first = keyOf.get(name)
+      if (first !== undefined && first !== key)
+        say(`its Workflow class ${name} is used under both "${first}" and "${key}": one class, one key`)
+      else keyOf.set(name, key)
+    })
+  }
+  for (const key of r.workflowKeys ?? [])
+    if (!ID_PATTERN.test(key))
+      say(
+        `its Workflow key "${key}" does not match ${ID_PATTERN.source}: use lower case letters, digits and -, starting with a letter, at most 32 characters`,
+      )
+  const tick = r.tick
+  if (tick !== undefined && tick !== null) {
+    const m = tick.every_minutes
+    if (tick.invalid) say('its tick must be { every_minutes, run }')
+    else {
+      if (typeof m !== 'number' || !Number.isInteger(m) || m < 1 || m > TICK_MINUTES_MAX)
+        say(
+          `its tick every_minutes ${JSON.stringify(m)} must be a whole number of minutes from 1 to ${TICK_MINUTES_MAX}`,
+        )
+      if (!tick.run) say('its tick needs a run function')
     }
   }
   return out

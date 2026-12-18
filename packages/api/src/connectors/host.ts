@@ -4,6 +4,7 @@
 //
 // Nothing here names the control binding or the sealing key: the settings and credential ports are handed in (`ConnectorHostPorts`), built by the composition from the control store.
 import { sql, type SqlBool } from 'kysely'
+import type { ConnectorHostErrorCode } from '@vibase/connector'
 import { z } from 'zod'
 import {
   UnitDriftError,
@@ -36,19 +37,8 @@ import { ScopeSet } from '../scopes.js'
 import { afterOf, selectRecord, toRecord } from '../storage/crud.js'
 import type { PreparedEnv } from '../storage/definition.js'
 
-/** What the host's error codes are (1070.12): lower snake case, named, never carrying content. */
-export type ConnectorHostErrorCode =
-  | 'connection_not_found'
-  | 'connection_not_owned'
-  | 'connection_not_active'
-  | 'capability_missing'
-  | 'too_many_messages'
-  | 'invalid_message'
-  | 'invalid_status'
-  | 'invalid_credential'
-  | 'workflow_unavailable'
-  | 'credentials_key_missing'
-  | 'settings_unreadable'
+/** What the host's error codes are (1070.12): the kit's one union, so the fake host an author tests against and this host cannot drift at compile time (1072.8). */
+export type { ConnectorHostErrorCode }
 
 /** A refusal by the host. `message` names the rule, never a message's content or a credential. */
 export class ConnectorHostError extends Error {
@@ -82,15 +72,23 @@ export interface ConnectorHostDeps {
   attachmentMaxBytes?: number
   builtIns?: BuiltIns
   ports: ConnectorHostPorts
+  /** [[CHN1072]] 1072.6: the env's Workflow binding of one connector's declared key (`connectorWorkflowBinding`), read by the composition; absent or undefined when the env has none. */
+  workflowBinding?: (connectorId: string, key: string) => unknown
 }
 
 /** The part of an installed connector the host is bound to. */
 export interface HostBinding {
   readonly id: string
   readonly provider: { readonly id: string }
+  /** The Workflow classes the connector declares, by key: only the keys are read here. */
+  readonly workflows?: Readonly<Record<string, unknown>>
 }
 
-/** The host's methods, structurally the kit's `ConnectorHost` (this package imports nothing from `@vibase/connector`; a type test holds the two assignable). */
+/** [[CHN1072]] D9 (1072.3): the env binding of a connector's Workflow, `CONNECTOR_<ID>_<KEY>` upper-cased with `-` as `_`. The generated config names it; the host reads it. */
+export const connectorWorkflowBinding = (connectorId: string, key: string): string =>
+  `CONNECTOR_${connectorId}_${key}`.toUpperCase().replaceAll('-', '_')
+
+/** The host's methods, structurally the kit's `ConnectorHost` (this package's only use of `@vibase/connector` is the type-only import of the error-code union; a type test holds the two assignable). */
 export interface ConnectorHostApi {
   capture(
     connectionId: string,
@@ -101,7 +99,10 @@ export interface ConnectorHostApi {
   settings(): Promise<Record<string, string>>
   credentials(connectionId: string): Promise<unknown>
   storeCredential(connectionId: string, credential: unknown): Promise<void>
-  workflow(name: string): unknown
+  workflow(name: string): {
+    create(options?: { id?: string; params?: unknown }): Promise<unknown>
+    get(id: string): Promise<unknown>
+  }
 }
 
 /** D16: at most this many messages per call. */
@@ -449,8 +450,13 @@ export function createConnectorHost(deps: ConnectorHostDeps, connector: HostBind
         throw new ConnectorHostError('invalid_credential', 'a credential is a value, not nothing')
       await deps.ports.storeCredential(connectionId, row.owner_id, credential)
     },
-    workflow() {
-      throw new ConnectorHostError('workflow_unavailable', 'host.workflow is not available yet (CHN1072)')
+    workflow(name: string) {
+      if (typeof name !== 'string' || !connector.workflows || !Object.hasOwn(connector.workflows, name))
+        throw new ConnectorHostError('workflow_unknown', `${connector.id} declares no Workflow named ${String(name)}`)
+      const binding = deps.workflowBinding?.(connector.id, name)
+      if (binding === undefined || binding === null)
+        throw new ConnectorHostError('workflow_unavailable', `the Workflow ${name} has no binding on this instance`)
+      return binding as ReturnType<ConnectorHostApi['workflow']>
     },
   }
 }

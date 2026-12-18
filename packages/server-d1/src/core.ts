@@ -1,3 +1,4 @@
+import { WorkflowEntrypoint } from 'cloudflare:workers'
 import type { ConnectorDeclaration } from '@vibase/connector'
 import type { D1WorkerEnv, ExecutionContextLike, ScheduledControllerLike } from './compose.js'
 import { earlyAnswer } from './early.js'
@@ -33,3 +34,24 @@ export function createInstanceWorker(connectors: readonly ConnectorDeclaration[]
 
 /** The core with no connector: what a config that names `core.js` as its `main` still runs (CHN1068 1068.2). */
 export default createInstanceWorker([])
+
+/**
+ * [[CHN1072]] D9 (1072.2): the class a generated entry exports for one of a connector's Workflows, under the class's own name (`export const <ClassName> = connectorWorkflow(connector, '<key>')`). It is a Cloudflare
+ * Workflow entrypoint of core's: its `run` resolves the host bound to the connector through the composition and calls the connector's own `run(event, step, host)`. The connector's class is constructed with the Workflow's
+ * own `ctx` and `env` and need not extend `WorkflowEntrypoint` (the reader loads the declaration in Node, where `cloudflare:workers` does not exist, 1072.10). The composition is loaded inside `run`, never at module load.
+ */
+export function connectorWorkflow(connector: ConnectorDeclaration, key: string) {
+  const Flow = connector.workflows?.[key] as unknown as
+    | (new (
+        ctx: unknown,
+        env: unknown,
+      ) => { run(event: unknown, step: unknown, host: unknown): Promise<unknown> })
+    | undefined
+  return class ConnectorWorkflow extends WorkflowEntrypoint<D1WorkerEnv> {
+    async run(event: unknown, step: unknown): Promise<unknown> {
+      if (!Flow) throw new Error(`the connector ${connector.id} declares no Workflow "${key}"`)
+      const host = await (await instance()).connectorHost(this.env, connector.id)
+      return new Flow(this.ctx, this.env).run(event, step, host)
+    }
+  }
+}

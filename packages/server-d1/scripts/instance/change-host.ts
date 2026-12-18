@@ -179,7 +179,7 @@ export async function runChangeHost(argv: string[], deps: InstanceDeps): Promise
     // [[OPS927]] D5, D7: the overrides and the edit check come before any network call (the gate below checks again).
     const folderConfig = loadFolderConfig(folder.dir, deps.packageDir, record, true)
     // [[CHN1068]] D6, D7: the folder's connectors are read and the Worker built before any network call: a bad folder refuses with nothing changed.
-    const worker = prepareWorker(deps, folder.dir)
+    const worker = prepareWorker(deps, folder.dir, record.env)
     const args: Args = {
       env: record.env,
       host: flags.host,
@@ -314,6 +314,7 @@ export async function runChangeHost(argv: string[], deps: InstanceDeps): Promise
         schemaFile: schema?.bytes,
         overrides: drift.overrides,
         workerBundle: worker.bundle,
+        connectorWorkflows: worker.workflows,
       },
       (configPath) =>
         deps.runWrangler(deployArgs(manifest.version, manifest.commit, configPath, worker.digest), {

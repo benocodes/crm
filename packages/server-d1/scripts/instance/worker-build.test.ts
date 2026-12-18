@@ -183,7 +183,13 @@ describe('CHN1068 group 3: the generated entry and its digest', () => {
     }
   }, 120_000)
   it('the plan line prints the size, the connectors, and unchanged or changed against the live digest', () => {
-    const w: PreparedWorker = { bundle: '/x', digest: 'abcd1234abcd1234', size: 2048, connectors: ['alpha', 'beta'] }
+    const w: PreparedWorker = {
+      bundle: '/x',
+      digest: 'abcd1234abcd1234',
+      size: 2048,
+      connectors: ['alpha', 'beta'],
+      workflows: [],
+    }
     expect(workerLine(w, null)).toBe('worker: bundle abcd1234abcd1234 (2 KiB), connectors: alpha, beta')
     expect(workerLine(w, 'abcd1234abcd1234')).toMatch(/, unchanged$/)
     expect(workerLine(w, 'ffffffffffffffff')).toMatch(/, changed$/)

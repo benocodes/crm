@@ -229,7 +229,7 @@ describe('D8 (2), (3), (4), (9): the server package', () => {
     const { dir, s } = server()
     expect(serverProblems(dir, s.version)).toEqual([])
   })
-  it('CHN1068 D6: the bundleable core exports createInstanceWorker, both Workflow classes and a default, and imports only the schema module, cloudflare:* and node:*', () => {
+  it('CHN1068 D6: the bundleable core exports createInstanceWorker, both Workflow classes, connectorWorkflow and a default, and imports only the schema module, cloudflare:* and node:*', () => {
     const { dir, s } = server()
     expect(serverProblems(dir, s.version)).toEqual([])
     const good = readFileSync(join(dir, 'worker', 'core.js'), 'utf8')
@@ -237,6 +237,7 @@ describe('D8 (2), (3), (4), (9): the server package', () => {
       [good.replace('createInstanceWorker, ', ''), /does not export createInstanceWorker/],
       [good.replace('GmailSyncWorkflow, ', ''), /does not export GmailSyncWorkflow/],
       [good.replace('JobWorkflow, ', ''), /does not export JobWorkflow/],
+      [good.replace('connectorWorkflow, ', ''), /does not export connectorWorkflow/],
       [good.replace(', core_default as default', ''), /does not export default/],
       [`import { x } from "kysely";\n${good}`, /imports kysely/],
       [`import "left-pad";\n${good}`, /imports left-pad/],

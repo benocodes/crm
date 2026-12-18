@@ -24,6 +24,8 @@ export interface ConnectorRuntimeDeps {
   newId: () => string
   randomBytes: (n: number) => Uint8Array
   builtIns?: BuiltIns
+  /** [[CHN1072]] 1072.6: the env's Workflow binding of a connector's declared key, for `host.workflow`. */
+  workflowBinding?: (connectorId: string, key: string) => unknown
 }
 
 /** [[CHN1071]]: the host bound to one connector, for the ingress, `messages.inject`, the `disconnected` call and the connector transport: one factory, so every path a connector is called by hands it the same host. */
@@ -40,6 +42,7 @@ export function connectorHostFactory(d: ConnectorRuntimeDeps): (connector: Insta
         randomBytes: d.randomBytes,
         ...(d.builtIns ? { builtIns: d.builtIns } : {}),
         ports: d.ports,
+        ...(d.workflowBinding ? { workflowBinding: d.workflowBinding } : {}),
       },
       connector,
     )

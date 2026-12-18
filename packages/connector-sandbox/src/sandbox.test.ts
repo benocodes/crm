@@ -1,17 +1,13 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { CapturedMessage, ConnectorHost } from '@vibase/connector'
+import { describe, expect, it } from 'vitest'
+import { createFakeHost, type CapturedMessage } from '@vibase/connector'
 import sandbox from './index.js'
 
-// [[CHN1071]] D23: the sandbox keeps no state and builds RFC-shaped messages; the host's capture is the only thing it calls.
+// [[CHN1071]] D23: the sandbox keeps no state and builds RFC-shaped messages; the host's capture is the only thing it calls. [[CHN1072]] 1070.9: the tests run on the kit's fake host, the one an author's own tests use.
 const fakeHost = () => {
-  const captured: Array<{ connection: string; messages: readonly CapturedMessage[] }> = []
-  const host = {
-    capture: vi.fn(async (connection: string, messages: readonly CapturedMessage[]) => {
-      captured.push({ connection, messages })
-      return { captured: messages.length, existing: 0, skipped: 0 }
-    }),
-  } as unknown as ConnectorHost
-  return { host, captured }
+  const host = createFakeHost({
+    connections: [{ id: 'c1', capabilities: ['capture', 'send'], address: 'own@sandbox.test' }],
+  })
+  return { host, captured: host.recorded.captures }
 }
 const text = (m: CapturedMessage) => new TextDecoder().decode(m.original.bytes)
 
@@ -57,7 +53,7 @@ describe('inject', () => {
     await sandbox.inject!(input, host)
     expect(captured).toHaveLength(1)
     const m = captured[0]!.messages[0]!
-    expect(captured[0]!.connection).toBe('c1')
+    expect(captured[0]!.connection_id).toBe('c1')
     expect(m.external_id).toMatch(/^[0-9a-f-]+@sandbox\.invalid$/)
     expect(m).toMatchObject({
       sent_by_connection: false,
@@ -128,7 +124,7 @@ describe('send', () => {
     const out = await sandbox.send!({ connection_id: 'c1', post, client_ref: post.client_ref }, host)
     expect(out).toMatchObject({ kind: 'sent', result: { provider_message_id: expect.any(String) } })
     const m = captured[0]!.messages[0]!
-    expect(captured[0]!.connection).toBe('c1')
+    expect(captured[0]!.connection_id).toBe('c1')
     expect(m).toMatchObject({
       sent_by_connection: true,
       external_id: 'exec-1@sandbox.test',
