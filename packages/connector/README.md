@@ -23,8 +23,13 @@ export default defineConnector({
   channels: ['email'],
   capabilities: ['capture'],
   receives: { where: { kind: ['mail'] } },
-  connect: async () => undefined,
-  handle: async () => undefined,
+  // `connect` is asked to connect an address; it answers the account and what it will do (or `{ refused: { code, message } }`).
+  connect: async ({ address, capabilities }) => ({ account_id: address, capabilities }),
+  // `handle` runs for each event the claim accepts, with a host bound to this connector.
+  handle: async (event, host) => {
+    const [connection] = await host.connections()
+    if (connection) await host.capture(connection.id, [/* CapturedMessage, at most 25 per call */])
+  },
 })
 ```
 
@@ -33,3 +38,15 @@ Save it as `connectors/acme-mail.ts` in your instance folder: the file name is t
 ## The claim
 
 `receives` says which of the provider's events reach the connector: every `where` key is a dotted path into the event, with the values it accepts. No `where` accepts every event of the provider; no `receives` accepts none. Two connectors of one provider must not accept the same event: the deploy refuses them unless some shared key has disjoint values. `matchesClaim` and `claimsIntersect` are the functions the deploy uses.
+
+## The host
+
+`handle(event, host)`, `send`, `reconcile` and `inject` are given a host bound to the connector. It acts only on this connector's live connections and refuses any other by name:
+
+- `host.connections()` lists them (`id`, `capabilities`, `address`); `host.setStatus(id, 'active' | 'reauth_required' | 'suspended', reason?)` changes one (the reason is logged, not stored).
+- `host.capture(id, messages)` writes at most 25 messages per call through Vibase's own capture, as the connection's owner. The connection must be active and hold `capture`. A `CapturedMessage` is plain data: ids, `occurred_at`, participants, `text` and optional `html`, attachments with their bytes, and the raw original as bytes. It answers `{ captured, existing, skipped }`; a message already captured counts as `existing`, so a provider's retried delivery is safe.
+- `host.settings()` reads the owner's settings of your provider; `host.credentials(id)` and `host.storeCredential(id, credential)` read and keep a connection's credential, sealed at rest.
+
+## Webhooks
+
+A provider that declares `ingress` receives requests of any method at `/connectors/<provider>/...`, with no Vibase sign-in: `ingress(request, settings)` checks the request and answers `{ events }`, or `{ refused: { status, code, message? } }` with a `4xx` status for one it rejects. Each event goes to the one connector whose claim accepts it; an event nobody claims is ignored. A connector that throws answers `500 connector_failed` for that request only, and the provider's retry is safe.

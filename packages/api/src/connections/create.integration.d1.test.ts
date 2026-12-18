@@ -45,7 +45,7 @@ const sandbox = () =>
     provider,
     channels: ['email'],
     capabilities: ['capture', 'send'],
-    connect: (input: unknown) => connect(input),
+    connect: ((input: unknown) => connect(input)) as never, // tests feed the runtime parse answers the kit's type refuses
   })
 const app = (connectors = [sandbox()]) =>
   createApp({

@@ -1,6 +1,7 @@
 import type { ConnectorDeclaration } from '@vibase/connector'
 import type { D1WorkerEnv, ExecutionContextLike, ScheduledControllerLike } from './compose.js'
 import { earlyAnswer } from './early.js'
+import { setInstalledConnectors } from './installed-connectors.js'
 // The attached schema file ([[CORE543]] P7), for the light check of the custom scopes only; `instance.ts` parses it with the validator.
 import { schemaFileText } from './schema-file-text.js'
 
@@ -15,9 +16,11 @@ const instance = () => import('./instance.js')
 
 /**
  * [[CHN1068]] D6: the bundleable core. The release ships it as `worker/core.js`; every deploy generates an entry that imports it with the instance's connector files and bundles them together.
- * `connectors` is the installed list ([[CHN1066]] D5); nothing reads it yet (the host, the routes and the ticks are [[CHN1070]] and [[CHN1072]]).
+ * `connectors` is the installed list ([[CHN1066]] D5): held for the isolate ([[CHN1070]] 1070.2), so every composition built in it (the fetch handler's, the scheduled handler's, a Workflow class's) hands it to its registries and routes.
+ * Ticks and Workflow bindings are [[CHN1072]].
  */
-export function createInstanceWorker(_connectors: readonly ConnectorDeclaration[]) {
+export function createInstanceWorker(connectors: readonly ConnectorDeclaration[]) {
+  setInstalledConnectors(connectors)
   return {
     // [[AGT8]] D49: the execution context reaches the app so an authorisation can start the runner with `waitUntil`.
     fetch: async (req: Request, env: D1WorkerEnv, ctx: ExecutionContextLike): Promise<Response> =>

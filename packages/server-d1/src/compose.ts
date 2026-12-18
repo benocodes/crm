@@ -74,6 +74,15 @@ import {
   type RateLimiter,
   type AnyResource,
   type ExtendDeclarations,
+  type InstalledConnector,
+  type ConnectorHostPorts,
+  ConnectorHostError,
+  handleConnectorIngress,
+  ingressProviderOf,
+  isConnectorPath,
+  credentialsKeyOf,
+  openToken,
+  sealToken,
   createBuiltIns,
   defaultBuiltIns,
   type Registry,
@@ -123,6 +132,7 @@ import {
   type D1Like,
   type MigrationStatus,
 } from '@vibase/storage-d1'
+import { connectorIngressDeps } from './connector-runtime.js'
 import { readDeployment } from './init-deployment.js'
 import { countCalls, countD1 } from './count-d1.js'
 import { serveStatic, type AssetsLike } from './static-serving.js'
@@ -369,6 +379,75 @@ export function credentialStoreFor(env: Pick<D1WorkerEnv, 'CONTROL_DB'>): Creden
 }
 
 /**
+ * [[CHN1070]] D17 (1070.6): the connector host's settings and credentials, over the control store and `CREDENTIALS_KEY` ([[CHN5]] D4's sealed format). The host and the operations never name the control binding or
+ * the key: this is where the composition builds the port from them. The settings are keyed by the PROVIDER id (what the owner's settings route files them under, [[CHN737]]); a credential is the connection's
+ * newest row, JSON, sealed. A secret that cannot be opened is a named failure, never a silent omission. Writes add no event (`connection_credentials` is on the control plane's exception list).
+ */
+export function connectorHostPortsFor(
+  env: Pick<D1WorkerEnv, 'CONTROL_DB' | 'CREDENTIALS_KEY' | 'CREDENTIALS_KEY_VERSION'>,
+  now: () => Date = () => new Date(),
+): ConnectorHostPorts {
+  const control = () => {
+    if (!env.CONTROL_DB) throw new ConnectorHostError('settings_unreadable', 'the control plane is not bound')
+    return openControlDb(env.CONTROL_DB)
+  }
+  const keyOf = () => {
+    const { key, keyVersion } = credentialsKeyOf({
+      CREDENTIALS_KEY: env.CREDENTIALS_KEY,
+      CREDENTIALS_KEY_VERSION: env.CREDENTIALS_KEY_VERSION,
+    })
+    if (!key || keyVersion === null)
+      throw new ConnectorHostError('credentials_key_missing', 'CREDENTIALS_KEY is not set to a usable key')
+    return { key, keyVersion }
+  }
+  return {
+    async settings(providerId) {
+      const rows = await readConnectorSettings(control(), providerId)
+      const out: Record<string, string> = {}
+      for (const row of rows) {
+        if (!row.secret) {
+          out[row.name] = row.value
+          continue
+        }
+        const { key } = keyOf()
+        try {
+          out[row.name] = await openToken(key, row.value)
+        } catch {
+          throw new ConnectorHostError(
+            'settings_unreadable',
+            `the secret setting ${row.name} cannot be opened with this key`,
+          )
+        }
+      }
+      return out
+    },
+    async credential(connectionId) {
+      const row = await credentialStore(control()).newest(connectionId)
+      if (!row) return null
+      const { key } = keyOf()
+      try {
+        return JSON.parse(await openToken(key, row.sealed)) as unknown
+      } catch {
+        throw new ConnectorHostError('invalid_credential', 'the stored credential cannot be opened with this key')
+      }
+    },
+    async storeCredential(connectionId, createdBy, credential) {
+      const { key, keyVersion } = keyOf()
+      const at = now()
+      const sealed = await sealToken(key, JSON.stringify(credential), crypto.getRandomValues(new Uint8Array(12)))
+      await credentialStore(control()).rotate({
+        id: uuidv7(at),
+        sealed,
+        keyVersion,
+        connectionId,
+        createdBy,
+        createdAt: at.toISOString(),
+      })
+    },
+  }
+}
+
+/**
  * The composition of the open D1 Worker ([[CORE38]] P5), built once per isolate. The deployment marker drives the storage
  * binding (a missing `deployment` table counts as absent): while it is absent every route but `/health` and the two OpenAPI documents is `503 not_initialised`, and an absent marker is
  * never cached, so a bootstrap run after an earlier 503 is picked up by the next request. A bad auth or CORS configuration
@@ -396,6 +475,8 @@ export function composeD1Worker(
      * `definitions` above (the entry owns that step, so this composition's many test callers do not change).
      */
     schemaFile?: AttachedSchemaFile
+    /** [[CHN1070]] 1070.2: the installed connectors, ONE dependency handed to every registry and app this composition builds, and to the ingress route. Absent: none installed. */
+    connectors?: readonly InstalledConnector[]
     transports?: TransportRegistry /** Node tests only: workerd's stream primitives are absent there. */
     streams?: StreamPrimitives
     /** [[CHN737]] P5: Node tests only: the Gmail loader every path asks. Absent: `createGmailLoader` over `vars` and the control database's settings. */
@@ -428,6 +509,7 @@ export function composeD1Worker(
   const vars: Record<string, string | undefined> = {}
   for (const name of STRING_VARS) vars[name] = typeof env[name] === 'string' ? env[name] : undefined
 
+  const installed: readonly InstalledConnector[] = deps.connectors ?? []
   let authAdapter: AuthAdapter | undefined
   let corsOrigins: readonly string[] = []
   let cliClientId: string | undefined
@@ -603,6 +685,7 @@ export function composeD1Worker(
     declaredScopes: createVibaseRegistry({
       ...(deps.definitions ? { definitions: deps.definitions } : {}),
       ...(deps.extend ? { extend: deps.extend } : {}),
+      connectors: installed,
     }).declaredScopes(),
   }
 
@@ -931,6 +1014,7 @@ export function composeD1Worker(
       ...(deps.operations ? { extraOperations: deps.operations } : {}),
       ...(deps.definitions ? { definitions: deps.definitions } : {}),
       ...(deps.extend ? { extend: deps.extend } : {}),
+      connectors: installed,
     })
   }
 
@@ -1122,6 +1206,7 @@ export function composeD1Worker(
       ...(deps.operations ? { operations: deps.operations } : {}),
       ...(deps.definitions ? { definitions: deps.definitions } : {}),
       ...(deps.extend ? { extend: deps.extend } : {}),
+      connectors: installed,
     })
     let failure: unknown
     // [[CORE803]] 803.3: the control pairing is judged before the tick's first control read (the Gmail loader's settings, a credential). Unpaired, the tick's Gmail sends wait (retried by a later tick) and the webhooks are skipped.
@@ -1528,6 +1613,26 @@ export function composeD1Worker(
             { publicId: form[1]!, ip: ip === null || ip === '' ? undefined : ip },
           )
         }
+        // [[CHN1070]] D18: a provider's webhook. After the migration, configuration, control and marker gates, before the app and its authentication (the provider's own signature check is its credential).
+        // `/connectors` with no provider is no route.
+        if (isConnectorPath(url.pathname)) {
+          if (!ready || !appBinding) return json(NOT_INITIALISED, 503)
+          return await handleConnectorIngress(
+            connectorIngressDeps({
+              binding: appBinding,
+              connectors: installed,
+              ports: connectorHostPortsFor(env, clock),
+              objects: env.BODIES ? r2ObjectStore(env.BODIES) : NO_OBJECTS,
+              streams: deps.streams ?? workerdStreams(),
+              clock,
+              newId,
+              randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
+              ...(builtIns ? { builtIns } : {}),
+            }),
+            req,
+            ingressProviderOf(url.pathname),
+          )
+        }
         // D78: the connect callback records under its own request id, so it gets an app whose Gmail `fetch` is a recorder of this one request (only while recording is on).
         // D92: so does a connection's delete (its `users.stop` is a Google call), under its own request id.
         // A purge request that disconnects stops the watch as a delete does ([[CHN870]]).
@@ -1547,6 +1652,7 @@ export function composeD1Worker(
             storage: () => NO_UNITS,
             ...(deps.definitions ? { definitions: deps.definitions } : {}),
             ...(deps.extend ? { extend: deps.extend } : {}),
+            connectors: installed,
           })
           return await cold.fetch(req)
         }

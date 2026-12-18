@@ -94,6 +94,8 @@ export * from './connections/google.js'
 export * from './connections/google-keys.js'
 export * from './connections/operations.js'
 export * from './connections/installed.js'
+export * from './connectors/host.js'
+export * from './connectors/ingress.js'
 export * from './connections/callback.js'
 export { objectsCallCost, leaseCheck } from './jobs/job-runner.js'
 export {

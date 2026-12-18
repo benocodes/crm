@@ -39,3 +39,14 @@ export function claimsIntersect(a: Claim | undefined, b: Claim | undefined): boo
   }
   return true
 }
+
+/**
+ * D18: the one connector whose claim matches the event, or undefined when nobody claims it. The deploy refuses intersecting claims of one provider (D8), so at most one of a provider's connectors matches; given
+ * an intersecting list anyway, the first in list order answers. The caller passes the connectors of ONE provider.
+ */
+export function routeEvent<C extends { readonly id: string; readonly receives?: Claim }>(
+  connectors: readonly C[],
+  event: ProviderEvent,
+): C | undefined {
+  return connectors.find((c) => matchesClaim(c.receives, event))
+}

@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { defineConnector, defineProvider } from './index.js'
+import type { ConnectAnswer, ConnectInput } from './index.js'
 
 // CHN1066 D4 group 1: the declarations are frozen markers and a connector carries its provider by reference.
 const provider = defineProvider({ id: 'acme' })
-const connect = async () => undefined
+const connect = async (input: ConnectInput): Promise<ConnectAnswer> => ({
+  account_id: input.address,
+  capabilities: input.capabilities,
+})
 
 describe('CHN1066 D4 declarations', () => {
   it('defineProvider returns a frozen vibase.provider of contract version 1', () => {

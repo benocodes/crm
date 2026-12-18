@@ -1,0 +1,48 @@
+import { routeEvent } from '@vibase/connector'
+import {
+  createConnectorHost,
+  type ConnectorHostPorts,
+  type ConnectorIngressDeps,
+  type InstalledConnector,
+  type BuiltIns,
+  type ObjectStore,
+  type StreamPrimitives,
+} from '@vibase/api'
+import type { D1Binding } from '@vibase/storage'
+
+// [[CHN1070]] D15, D18: what the composition hands the ingress route: the installed list, the kit's routing function and a host factory bound to one connector. The settings and credential ports come from the
+// composition (it holds the control store and the sealing key); nothing here names either.
+export interface ConnectorRuntimeDeps {
+  binding: D1Binding
+  connectors: readonly InstalledConnector[]
+  ports: ConnectorHostPorts
+  objects: ObjectStore
+  streams: StreamPrimitives
+  clock: () => Date
+  newId: () => string
+  randomBytes: (n: number) => Uint8Array
+  builtIns?: BuiltIns
+}
+
+export function connectorIngressDeps(d: ConnectorRuntimeDeps): ConnectorIngressDeps {
+  return {
+    connectors: d.connectors,
+    route: (list, event) => routeEvent(list as never, event as never) as InstalledConnector | undefined,
+    settings: d.ports.settings,
+    hostFor: (connector) =>
+      createConnectorHost(
+        {
+          binding: d.binding,
+          organizationId: d.binding.organizationId,
+          objects: d.objects,
+          streams: d.streams,
+          clock: d.clock,
+          newId: d.newId,
+          randomBytes: d.randomBytes,
+          ...(d.builtIns ? { builtIns: d.builtIns } : {}),
+          ports: d.ports,
+        },
+        connector,
+      ),
+  }
+}

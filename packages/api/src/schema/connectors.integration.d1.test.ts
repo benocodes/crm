@@ -14,15 +14,15 @@ const connectors = [
     provider: sandbox,
     channels: ['email'],
     capabilities: ['capture', 'send'],
-    connect: async () => ({}),
-    inject: async () => ({}),
+    connect: (async () => ({})) as never,
+    inject: (async () => ({})) as never,
   }),
   defineConnector({
     id: 'zernio-mail',
     provider: dms,
     channels: ['email'],
     capabilities: ['send', 'delivery_events'],
-    connect: async () => ({}),
+    connect: (async () => ({})) as never,
   }),
 ]
 

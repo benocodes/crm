@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 // CHN1066 D4 group 1: the kit's shipped source imports nothing but its own files (no `@vibase/api`, no other package, no `node:*`).
 const SRC = dirname(fileURLToPath(import.meta.url))
 const specifiers = (source: string): string[] =>
-  [...source.matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map((m) => m[1] as string)
+  [...source.matchAll(/(?<!['"])\b(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map((m) => m[1] as string)
 export const forbidden = (specifier: string) => !specifier.startsWith('.')
 
 const shipped = (dir = SRC): string[] =>

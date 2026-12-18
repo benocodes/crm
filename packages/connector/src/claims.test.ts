@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { claimsIntersect, matchesClaim } from './index.js'
+import { claimsIntersect, matchesClaim, routeEvent } from './index.js'
 
 // CHN1066 D8 groups 2 and 3: the matcher and the intersection check.
 describe('CHN1066 D8 the claim matcher', () => {
@@ -59,5 +59,21 @@ describe('CHN1066 D8 claims intersect', () => {
     expect(claimsIntersect(undefined, {})).toBe(false)
     expect(claimsIntersect({}, undefined)).toBe(false)
     expect(claimsIntersect(undefined, undefined)).toBe(false)
+  })
+})
+
+// CHN1070 D18 group 7: the routing function the host's ingress calls: the one connector whose claim matches, none when nobody claims.
+describe('CHN1070 D18 routeEvent', () => {
+  const dms = { id: 'dms', receives: { where: { platform: ['whatsapp', 'instagram'] } } }
+  const tiktok = { id: 'tiktok', receives: { where: { platform: ['tiktok'] } } }
+  const silent = { id: 'silent' }
+  it('answers the one connector whose claim matches the event', () => {
+    expect(routeEvent([dms, tiktok, silent], { platform: 'tiktok' })).toBe(tiktok)
+    expect(routeEvent([dms, tiktok, silent], { platform: 'whatsapp' })).toBe(dms)
+  })
+  it('answers undefined when no claim matches, and for a connector with no claim', () => {
+    expect(routeEvent([dms, tiktok, silent], { platform: 'x' })).toBeUndefined()
+    expect(routeEvent([silent], { platform: 'tiktok' })).toBeUndefined()
+    expect(routeEvent([], { platform: 'tiktok' })).toBeUndefined()
   })
 })
