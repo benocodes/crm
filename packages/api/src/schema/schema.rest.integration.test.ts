@@ -31,7 +31,7 @@ describe('GET /meta/v1/schema', () => {
     expect(doc.tables.map((x) => x.name)).toEqual(
       expect.arrayContaining(['notes', 'associations', 'events', 'principals']),
     )
-    expect(Object.keys(r.body)).toEqual(['engine', 'kinds', 'tables', 'associations'])
+    expect(Object.keys(r.body)).toEqual(['engine', 'kinds', 'tables', 'associations', 'connectors'])
   })
   it('associations.associable equals the definitions flagged associable, sorted, and includes notes', async () => {
     const r = await call(['schema:read'], '/meta/v1/schema')

@@ -37,7 +37,7 @@ describe('D8 forbidden content', () => {
   })
   it('a worker bundle holding the bare PEM header literal passes (the Worker checks for it)', () => {
     const d = clean()
-    put(d, 'worker/worker.js', 'if (!k.includes("-----BEGIN PUBLIC KEY-----")) throw 1')
+    put(d, 'worker/core.js', 'if (!k.includes("-----BEGIN PUBLIC KEY-----")) throw 1')
     expect(scanForbidden(d, { databaseIds: realIds })).toEqual([])
   })
   const cases: [string, string, string, string][] = [
@@ -45,7 +45,7 @@ describe('D8 forbidden content', () => {
     ['.env.local file', 'worker/.env.local', 'A=1', 'env-file'],
     ['.dev.vars', '.dev.vars', 'A=1', 'dev-vars'],
     ['wrangler.jsonc', 'wrangler.jsonc', '{}', 'wrangler-config'],
-    ['sk_live_', 'worker/worker.js', 'const k = "sk_live_abcdef"', 'sk_live_'],
+    ['sk_live_', 'worker/core.js', 'const k = "sk_live_abcdef"', 'sk_live_'],
     ['sk_test_', 'assets/assets/app/app.js', 'const k = "sk_test_abcdef"', 'sk_test_'],
     ['a PEM block', 'cli/server.js', 'k = "-----BEGIN PRIVATE KEY-----\\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC"', 'pem'],
     ['an env database_id (first)', 'migrations/0001_a.sql', `-- ${realIds[0]}`, 'database-id'],
@@ -68,9 +68,9 @@ describe('D8 forbidden content', () => {
   it('every real env id is found, one by one', () => {
     for (const id of realIds) {
       const d = clean()
-      put(d, 'worker/worker.js', `x("${id}")`)
+      put(d, 'worker/core.js', `x("${id}")`)
       expect(scanForbidden(d, { databaseIds: realIds })).toContainEqual({
-        file: 'worker/worker.js',
+        file: 'worker/core.js',
         kind: 'database-id',
       })
     }

@@ -30,9 +30,10 @@ const isSourceFile = (f: string) => f.endsWith('.ts') && !f.endsWith('.d.ts') &&
 /**
  * [[DX1059]] D1, D2: the automations of the folder. `automations/<name>.ts` and `automations/<name>/index.ts` are automations; a `_` folder is shared code whatever it holds; hidden entries,
  * `*.d.ts` and `*.test.ts` are skipped. A folder with neither `index.ts` nor a leading `_`, `<name>.ts` beside `<name>/`, and a `_x.ts` directly in `automations/` are refusals, found here, before any file is bundled.
+ * [[CHN1066]] D5: the same rule reads `connectors/` (`noun` is how its refusals call one entry).
  */
-export function automationEntries(folderDir: string): AutomationEntry[] {
-  const dir = join(folderDir, 'automations')
+export function folderEntries(folderDir: string, dirName: string, noun: string): AutomationEntry[] {
+  const dir = join(folderDir, dirName)
   if (!existsSync(dir)) return []
   const found = new Map<string, AutomationEntry>()
   const folders = new Set<string>()
@@ -44,27 +45,28 @@ export function automationEntries(folderDir: string): AutomationEntry[] {
       if (f.startsWith('_')) continue
       if (!existsSync(join(full, 'index.ts')))
         throw new InstanceRefusal(
-          `automations/${f}/ is a folder with no index.ts and no leading _: add automations/${f}/index.ts to make it an automation, or rename it _${f} to make it shared code`,
+          `${dirName}/${f}/ is a folder with no index.ts and no leading _: add ${dirName}/${f}/index.ts to make it ${/^[aeiou]/.test(noun) ? 'an' : 'a'} ${noun}, or rename it _${f} to make it shared code`,
         )
       folders.add(f)
-      found.set(f, { name: f, entry: `automations/${f}/index.ts` })
+      found.set(f, { name: f, entry: `${dirName}/${f}/index.ts` })
     } else if (isSourceFile(f)) {
       const name = f.slice(0, -3)
       if (name.startsWith('_'))
         throw new InstanceRefusal(
-          `automations/${f}: shared code lives in a _ folder, not in a file directly in automations/: move it to automations/_shared/${f.slice(1)} (a file here is an automation, and a name does not start with _)`,
+          `${dirName}/${f}: shared code lives in a _ folder, not in a file directly in ${dirName}/: move it to ${dirName}/_shared/${f.slice(1)} (a file here is ${/^[aeiou]/.test(noun) ? 'an' : 'a'} ${noun}, and a name does not start with _)`,
         )
-      found.set(name, { name, entry: `automations/${f}` })
+      found.set(name, { name, entry: `${dirName}/${f}` })
     }
   }
   // `<name>.ts` and `<name>/` can be met in either order, so the collision is checked once both are known.
   for (const f of folders)
     if (existsSync(join(dir, `${f}.ts`)))
-      throw new InstanceRefusal(
-        `automations/${f}.ts and automations/${f}/index.ts are both the automation ${f}: keep one`,
-      )
+      throw new InstanceRefusal(`${dirName}/${f}.ts and ${dirName}/${f}/index.ts are both the ${noun} ${f}: keep one`)
   return [...found.values()].sort((a, b) => (a.name < b.name ? -1 : 1))
 }
+
+export const automationEntries = (folderDir: string): AutomationEntry[] =>
+  folderEntries(folderDir, 'automations', 'automation')
 
 /** D4 of [[DX992]], as amended: the names of the folder's automations. */
 export const automationNames = (folderDir: string): string[] => automationEntries(folderDir).map((e) => e.name)
@@ -114,9 +116,21 @@ function assertNoCrossImports(folderDir: string, root: string, name: string, ent
   }
 }
 
-function bundle(deps: InstanceDeps, folderDir: string, name: string, entry: string): string {
+/** What differs between reading an automation and reading a connector ([[CHN1066]] D5): the build folder, and whether imports across entries are refused. */
+export interface BundleKind {
+  root: string
+  crossImports: boolean
+}
+
+export function bundle(
+  deps: InstanceDeps,
+  folderDir: string,
+  name: string,
+  entry: string,
+  kind: BundleKind = { root: join(cacheDir(folderDir, name), 'read'), crossImports: true },
+): string {
   const file = join(folderDir, entry)
-  const root = join(cacheDir(folderDir, name), 'read')
+  const root = kind.root
   rmSync(root, { recursive: true, force: true })
   mkdirSync(root, { recursive: true })
   writeFileSync(
@@ -136,7 +150,7 @@ function bundle(deps: InstanceDeps, folderDir: string, name: string, entry: stri
     throw new InstanceRefusal(
       `${entry}: the bundler wrote no metafile, so imports across automations cannot be checked`,
     )
-  assertNoCrossImports(folderDir, root, name, entry, metafile)
+  if (kind.crossImports) assertNoCrossImports(folderDir, root, name, entry, metafile)
   const js = readdirSync(out).filter((f) => f.endsWith('.js'))
   const built = js.find((f) => f === `${name}.js`) ?? js[0]
   if (!built) throw new InstanceRefusal(`${entry}: the bundler produced no output`)
@@ -156,11 +170,18 @@ interface ChildResult {
   classes?: string[]
 }
 
-function runChild(deps: InstanceDeps, folderDir: string, name: string, entry: string, bundlePath: string): ChildResult {
-  const root = join(cacheDir(folderDir, name), 'read')
+/** Imports the bundle in a child Node process where `cloudflare:*` are stubs and answers what `script` wrote to the result file ([[CHN1066]] D5: the connectors' reader runs its own `script`). */
+export function runChild<R = ChildResult>(
+  deps: InstanceDeps,
+  folderDir: string,
+  entry: string,
+  bundlePath: string,
+  root: string,
+  script: string = RUN,
+): R {
   writeFileSync(join(root, 'hooks.mjs'), HOOKS)
   writeFileSync(join(root, 'register.mjs'), REGISTER)
-  writeFileSync(join(root, 'run.mjs'), RUN)
+  writeFileSync(join(root, 'run.mjs'), script)
   const resultPath = join(root, 'result.json')
   const r = spawnSync(
     process.execPath,
@@ -171,11 +192,11 @@ function runChild(deps: InstanceDeps, folderDir: string, name: string, entry: st
     const why = r.error ? r.error.message : (r.stderr || '').trim().split('\n').slice(-3).join(' ')
     throw new InstanceRefusal(`${entry}: loading it in Node failed${why ? `: ${why}` : ''}`)
   }
-  return JSON.parse(readFileSync(resultPath, 'utf8')) as ChildResult
+  return JSON.parse(readFileSync(resultPath, 'utf8')) as R
 }
 
 /** The refusal for a failed import: an unknown Cloudflare name or module is named; any other throw is the author's top-level code. */
-function loadFailure(where: string, message: string): InstanceRefusal {
+export function loadFailure(where: string, message: string): InstanceRefusal {
   const missing = /does not provide an export named '([^']+)'/.exec(message)
   if (missing)
     return new InstanceRefusal(
@@ -195,7 +216,7 @@ function loadFailure(where: string, message: string): InstanceRefusal {
 export function readFile(deps: InstanceDeps, folderDir: string, name: string): ReadFile {
   const where = entryPath(folderDir, name)
   const bundlePath = bundle(deps, folderDir, name, where)
-  const r = runChild(deps, folderDir, name, where, bundlePath)
+  const r = runChild(deps, folderDir, where, bundlePath, join(cacheDir(folderDir, name), 'read'))
   if (!r.ok) throw loadFailure(where, r.message ?? 'failed')
   if (!r.hasDefault)
     throw new InstanceRefusal(

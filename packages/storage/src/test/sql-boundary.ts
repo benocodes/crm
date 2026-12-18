@@ -285,10 +285,29 @@ export const ALLOW: AllowList = {
       reason:
         'the stored-messages lookup by external id (already uses memberOf) written as a sql template; not yet on the builder',
     },
-    'api/src/messaging/send.ts': {
+    'api/src/connections/disconnected.ts': {
+      count: 1,
+      reason: 'the connector connection read before a disconnect, one typed sql template (CHN1071 D22)',
+    },
+    'api/src/connectors/host.ts': {
       count: 2,
       reason:
-        'the send connection lookup (also uses json_each, see sqlite-only) and the thread messages-with-sources read, both typed sql templates',
+        'the host connection lookups (one connection with its address, the connector connections), typed sql templates (CHN1070 D15)',
+    },
+    'api/src/connectors/transport.ts': {
+      count: 2,
+      reason:
+        'the connector send connection check (also uses json_each, see sqlite-only) and the thread subject read, typed sql templates (CHN1071 D21)',
+    },
+    'api/src/messaging/inject.ts': {
+      count: 3,
+      reason:
+        'the connection and replied-to message reads of messages.inject and the captured message lookup, typed sql templates (CHN1071 D19)',
+    },
+    'api/src/messaging/send.ts': {
+      count: 3,
+      reason:
+        'the send connection lookups (Gmail and connector, which also use json_each, see sqlite-only) and the thread messages-with-sources read, all typed sql templates',
     },
     'api/src/outbox.ts': {
       count: 1,
@@ -326,6 +345,11 @@ export const ALLOW: AllowList = {
       count: 1,
       reason:
         'json_extract over the request arguments in a d1Only operation (D26: 501 on other engines); no dialect branch',
+    },
+    'api/src/connections/capture-owner.ts': {
+      count: 2,
+      reason:
+        "json_each over a connection's capabilities JSON text in the capture-owner predicate, in a d1Only operation and the d1Only Google callback ([[CHN1069]] D13); no dialect branch",
     },
     'api/src/connections/capture-settings.ts': {
       count: 2,
@@ -365,15 +389,20 @@ export const ALLOW: AllowList = {
       count: 1,
       reason: 'a json_group_array subquery; the read only throws on a non-D1 dialect (D1 only), which is not a branch',
     },
-    'api/src/messaging/send.ts': {
-      count: 2,
+    'api/src/connectors/transport.ts': {
+      count: 1,
       reason:
-        'json_each over the connection granted_scopes JSON text in the send connection lookup; no Postgres branch yet',
+        'json_each over the connection capabilities JSON text in the send connection check; no Postgres branch yet (CHN1071)',
+    },
+    'api/src/messaging/send.ts': {
+      count: 3,
+      reason:
+        'json_each over the connection granted_scopes and capabilities JSON text in the send connection lookups; no Postgres branch yet',
     },
     'api/src/resources/connections.ts': {
-      count: 2,
+      count: 3,
       reason:
-        "strftime for the database's clock and window start in the `syncing` derived field of a d1Only resource ([[UI827]] D3, D6); no dialect branch",
+        "strftime for the database's clock and window start in the `syncing` derived field of a d1Only resource ([[UI827]] D3, D6), and json_each over granted_scopes in the `capabilities` read of a built-in connection ([[CHN1069]] D20); no dialect branch",
     },
     'api/src/resources/forms.ts': {
       count: 1,

@@ -51,6 +51,7 @@
   "dependencies": {
     "@vibase/api": "workspace:*",
     "@vibase/auth": "workspace:*",
+    "@vibase/connector": "workspace:*",
     "@vibase/storage": "workspace:*",
     "@vibase/storage-d1": "workspace:*",
     "cross-spawn": "7.0.6",

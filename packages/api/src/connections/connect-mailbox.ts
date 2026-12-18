@@ -18,6 +18,7 @@ import {
   type ConnectInput,
   type ConnectResult,
 } from './connect.js'
+import { CaptureOwned, connectorCaptureOwnerOperation } from './capture-owner.js'
 import type { CredentialStore } from './credential-store.js'
 
 export interface ConnectMailboxDeps {
@@ -88,10 +89,12 @@ export async function connectMailbox(
     } catch {
       console.error('[gmail] credential not removed after a failed connect')
     }
-    // The unit's assertions answer one drift: ask whether the purge is the reason.
+    // The unit's assertions answer one drift: ask whether the purge, or a connector's capture of the mailbox, is the reason.
     if (err instanceof UnitDriftError) {
       if ((await execute(deps.binding, identity, purgeUnfinishedOperation(connect.google_sub))).value)
         throw new PurgeInProgress()
+      if ((await execute(deps.binding, identity, connectorCaptureOwnerOperation(connect.mailbox))).value)
+        throw new CaptureOwned()
     }
     throw err
   }

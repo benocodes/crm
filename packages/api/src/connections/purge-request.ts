@@ -116,7 +116,7 @@ function liveAsRead(qc: QueryContext, of: AccountRow, live: AccountRow | null, s
   const liveRows = qc.db
     .selectFrom('connections')
     .select('connections.id')
-    .where('connections.provider', '=', of.provider as 'google')
+    .where('connections.provider', '=', of.provider as never)
     .where('connections.account_id', '=', of.account_id)
     .where('connections.deleted_at', 'is', null)
   if (!live) return assertStep(qc, sql<SqlBool>`not exists ${liveRows}`)
@@ -204,7 +204,7 @@ export function purgeRequestOperation(disconnect: () => TenantOperation): Tenant
           const disconnected = disconnecting?.build(found, qc)
           const record: ConnectionPurgeRecord = {
             id: purgeId,
-            provider: newest.provider as ConnectionPurgeRecord['provider'],
+            provider: newest.provider,
             account_id: newest.account_id,
             connection_id: id,
             mailbox: newest.mailbox,

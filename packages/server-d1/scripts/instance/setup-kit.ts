@@ -120,6 +120,8 @@ export interface Sim {
   /** [[OPS496]] The Cloudflare API reads of verify and the deploy skip (decision 496.8's shapes). Default: everything present, at what `deployed` shows, with the recorded vars and the standard secret names. */
   /** The Worker's plain-text vars as deployed; default: the settings file's vars (what a deploy of the record would carry). */
   deployedVars?: Record<string, string>
+  /** [[CHN1068]] D10: the digest the last deploy stamped as the `BUNDLE` var, shown by the Worker's settings as the account shows it. */
+  deployedBundle?: string
   /** [[OPS960]]: the Worker's configuration fields as deployed, over the no-drift defaults (a dashboard edit): `observability`, `limits`, `compatibility_date`, ... */
   deployedConfig?: Record<string, unknown>
   /** The Worker's `secret_text` names; default: `secrets` plus every name a configuration may manage. */
@@ -329,6 +331,7 @@ export function setupWorld(o: SetupWorldOptions): SetupWorld {
       const bindings = [
         { type: 'plain_text', name: 'VERSION', text: sim.deployed.version },
         ...(sim.deployed.commit ? [{ type: 'plain_text', name: 'COMMIT', text: sim.deployed.commit }] : []),
+        ...(sim.deployedBundle ? [{ type: 'plain_text', name: 'BUNDLE', text: sim.deployedBundle }] : []),
         ...Object.entries(vars).map(([name, text]) => ({ type: 'plain_text', name, text })),
         { type: 'd1', name: 'DB', id: 'x' },
         ...(sim.apiSecrets ?? [...new Set([...sim.secrets, ...STANDARD_SECRETS])]).map((name) => ({
@@ -490,6 +493,7 @@ export function setupWorld(o: SetupWorldOptions): SetupWorld {
         const v = a.find((x) => x.startsWith('VERSION:'))
         const c = a.find((x) => x.startsWith('COMMIT:'))
         if (!sim.deployNoop) sim.deployedVars = undefined
+        if (!sim.deployNoop) sim.deployedBundle = a.find((x) => x.startsWith('BUNDLE:'))?.slice('BUNDLE:'.length)
         if (!sim.deployNoop) sim.deployed = { version: v!.slice('VERSION:'.length), commit: c!.slice('COMMIT:'.length) }
         return ok('deployed\n')
       }

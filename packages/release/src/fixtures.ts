@@ -35,8 +35,17 @@ export function sources(): Omit<StageInput, 'outDir'> & { root: string } {
   writeFileSync(join(root, 'server.js'), '#!/usr/bin/env node\nconsole.log(2)\n')
   // [[CORE543]] P7: the built Worker imports the schema module by this exact name (a deploy attaches it as a Text module).
   writeFileSync(
-    join(root, 'worker.js'),
-    'import schemaFile from "./vibase.schema.json";\nexport default { schemaFile }\n',
+    join(root, 'core.js'),
+    [
+      'import schemaFile from "./vibase.schema.json";',
+      'const createInstanceWorker = (connectors) => ({ connectors, schemaFile });',
+      'class GmailSyncWorkflow {}',
+      'class JobWorkflow {}',
+      'const connectorWorkflow = (connector, key) => class {};',
+      'var core_default = createInstanceWorker([]);',
+      'export { GmailSyncWorkflow, JobWorkflow, connectorWorkflow, createInstanceWorker, core_default as default };',
+      '',
+    ].join('\n'),
   )
   // [[CORE542]] D26: the schema file's JSON Schema, shipped beside the Worker.
   writeFileSync(join(root, 'vibase.schema.schema.json'), '{"type":"object"}\n')
@@ -78,7 +87,7 @@ export function sources(): Omit<StageInput, 'outDir'> & { root: string } {
     node: '>=22',
     cliJs: join(root, 'vibase.js'),
     serverJs: join(root, 'server.js'),
-    workerEntry: join(root, 'worker.js'),
+    workerEntry: join(root, 'core.js'),
     schemaFileJson: join(root, 'vibase.schema.schema.json'),
     assetsUiDir: join(root, 'ui-assets'),
     assetsAppDir: join(root, 'app-assets'),
@@ -143,6 +152,56 @@ export function automationSources(): {
     license: 'LICENSE text\n',
     automationReadme: '# @vibase/automation\n\nnpm install @vibase/automation @vibase/sdk\n',
     automationDistDir: dist,
+  }
+}
+/** [[CHN1066]] D4: a small valid built connector kit (`dist/` with an `index` and a `define` module, each with its declaration file, importing only its own files) plus the README and licence text `stageConnector` takes. */
+export function connectorSources(): {
+  root: string
+  version: string
+  license: string
+  connectorReadme: string
+  connectorDistDir: string
+} {
+  const root = mkdtempSync(join(tmpdir(), 'chn1066-src-'))
+  const dist = join(root, 'dist')
+  mkdirSync(dist, { recursive: true })
+  writeFileSync(join(dist, 'index.js'), "export { defineConnector } from './define.js'\n")
+  writeFileSync(join(dist, 'index.d.ts'), "export { defineConnector } from './define.js'\n")
+  writeFileSync(
+    join(dist, 'define.js'),
+    "export const defineConnector = (c) => Object.freeze({ ...c, kind: 'vibase.connector', version: 1 })\n",
+  )
+  writeFileSync(join(dist, 'define.d.ts'), 'export declare const defineConnector: (c: object) => object\n')
+  return {
+    root,
+    version: '0.1.0',
+    license: 'LICENSE text\n',
+    connectorReadme: '# @vibase/connector\n\nnpm install @vibase/connector\n',
+    connectorDistDir: dist,
+  }
+}
+/** [[CHN1071]] D4, D6: a small valid built sandbox (`dist/index.js` and its declaration, importing the kit), plus the README and licence text `stageSandbox` takes. */
+export function sandboxSources(): {
+  root: string
+  version: string
+  license: string
+  sandboxReadme: string
+  sandboxDistDir: string
+} {
+  const root = mkdtempSync(join(tmpdir(), 'chn1071-src-'))
+  const dist = join(root, 'dist')
+  mkdirSync(dist, { recursive: true })
+  writeFileSync(
+    join(dist, 'index.js'),
+    "import { defineConnector, defineProvider } from '@vibase/connector'\nexport default defineConnector({ id: 'sandbox', provider: defineProvider({ id: 'sandbox' }), channels: ['email'], capabilities: ['capture', 'send'], connect: () => undefined })\n",
+  )
+  writeFileSync(join(dist, 'index.d.ts'), 'declare const sandbox: object\nexport default sandbox\n')
+  return {
+    root,
+    version: '0.1.0',
+    license: 'LICENSE text\n',
+    sandboxReadme: '# @vibase/connector-sandbox\n\nnpm install @vibase/connector-sandbox\n',
+    sandboxDistDir: dist,
   }
 }
 export type { ManifestInput }

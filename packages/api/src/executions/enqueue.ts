@@ -34,6 +34,8 @@ export interface EnqueuedSpec {
   scope: Scope
   retry?: RetryPolicy
   transport: string
+  /** [[CHN1071]] D21: see `ExecutionDecl.transportFor`. */
+  transportFor?: (resolution: Record<string, unknown>) => string
   readScope: Scope
   /** The operation's own arguments, without `idempotency_key` (the builder adds it to the direct call's body). */
   input: z.ZodObject
@@ -60,6 +62,7 @@ export function enqueuedOperation(spec: EnqueuedSpec): TenantOperation {
   const execution: ExecutionDecl = {
     ...(spec.retry ? { retry: spec.retry } : {}),
     transport: spec.transport,
+    ...(spec.transportFor ? { transportFor: spec.transportFor } : {}),
     readScope: spec.readScope,
     input: spec.input,
     ...(spec.authorise ? { authorise: spec.authorise } : {}),

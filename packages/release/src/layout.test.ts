@@ -1,6 +1,6 @@
 // [[OPS210]] D8 items (2), (4), (5), (9) as functions over a package directory: the exact file lists of D3, the package.json fields, the versions, the client's purity
 // and the `exports` of D23 (a). `release:check` calls them on the extracted and the installed packages; here each guard is shown refusing its fault.
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -139,7 +139,7 @@ describe('D8 (2), (3), (4), (9): the server package', () => {
       'assets/connect/connect.js',
       'migrations/0003_c.sql',
       'control-migrations/0003_e.sql',
-      'worker/worker.js.map',
+      'worker/core.js.map',
     ]) {
       const { dir, s } = server()
       put(dir, f, 'x')
@@ -216,22 +216,47 @@ describe('D8 (2), (3), (4), (9): the server package', () => {
       expect(() => assertServerLayout(dir, s.version), JSON.stringify(flags)).toThrow(/nodejs_compat/)
     }
   })
-  it('CORE543 P7: a worker.js that does not import vibase.schema.json by that exact name is refused (a hashed name would break the deploy that stages the module)', () => {
+  it('CORE543 P7: a core.js that does not import vibase.schema.json by that exact name is refused (a hashed name would break the deploy that stages the module)', () => {
     for (const text of [
       'export default {}\n',
       'import e from "./33783e073d7cdea258fd1d873ca8c61ac8604cc1-vibase.schema.json";\nexport default { e }\n',
       'import e from "./other.json";\nexport default { e }\n',
     ]) {
       const { dir, s } = server()
-      put(dir, 'worker/worker.js', text)
+      put(dir, 'worker/core.js', text)
       expect(() => assertServerLayout(dir, s.version), text).toThrow(/vibase\.schema\.json/)
     }
     const { dir, s } = server()
     expect(serverProblems(dir, s.version)).toEqual([])
   })
+  it('CHN1068 D6: the bundleable core exports createInstanceWorker, both Workflow classes, connectorWorkflow and a default, and imports only the schema module, cloudflare:* and node:*', () => {
+    const { dir, s } = server()
+    expect(serverProblems(dir, s.version)).toEqual([])
+    const good = readFileSync(join(dir, 'worker', 'core.js'), 'utf8')
+    for (const [text, re] of [
+      [good.replace('createInstanceWorker, ', ''), /does not export createInstanceWorker/],
+      [good.replace('GmailSyncWorkflow, ', ''), /does not export GmailSyncWorkflow/],
+      [good.replace('JobWorkflow, ', ''), /does not export JobWorkflow/],
+      [good.replace('connectorWorkflow, ', ''), /does not export connectorWorkflow/],
+      [good.replace(', core_default as default', ''), /does not export default/],
+      [`import { x } from "kysely";\n${good}`, /imports kysely/],
+      [`import "left-pad";\n${good}`, /imports left-pad/],
+    ] as const) {
+      put(dir, 'worker/core.js', text)
+      expect(() => assertServerLayout(dir, s.version), re.source).toThrow(re)
+    }
+    put(dir, 'worker/core.js', `import { w } from "cloudflare:workers";\nimport { c } from "node:crypto";\n${good}`)
+    expect(serverProblems(dir, s.version)).toEqual([])
+  })
+  it('CHN1068 D6 absence mutation: the package carries no worker/worker.js, and one staged again is refused as extra', () => {
+    const { dir, s } = server()
+    expect(existsSync(join(dir, 'worker', 'worker.js'))).toBe(false)
+    put(dir, 'worker/worker.js', 'export default {}\n')
+    expect(() => assertServerLayout(dir, s.version)).toThrow(/worker\/worker\.js is not in the package's list/)
+  })
   it('a missing worker, base config or release.json is refused by name', () => {
     for (const f of [
-      'worker/worker.js',
+      'worker/core.js',
       'worker/vibase.schema.schema.json',
       'wrangler.base.jsonc',
       'release.json',
@@ -298,9 +323,9 @@ describe('D8 (2), (3), (4), (9): the server package', () => {
   it('an exports entry that names a file the package does not ship is refused by entry', () => {
     const { dir, s } = server()
     editJson(join(dir, 'package.json'), (o) => {
-      o.exports['./worker'] = './worker/missing.js'
+      o.exports['./core'] = './worker/missing.js'
     })
-    expect(() => assertServerLayout(dir, s.version)).toThrow(/\.\/worker/)
+    expect(() => assertServerLayout(dir, s.version)).toThrow(/\.\/core/)
   })
   it('a missing exports key (a changed set) is refused', () => {
     const { dir, s } = server()
@@ -323,7 +348,7 @@ describe('D8 (9): every exports entry resolves from a consumer directory', () =>
     const { root } = consumer()
     const got = assertExportsResolve(root)
     expect(got.map((g) => g.entry)).toEqual([
-      './worker',
+      './core',
       './wrangler.base.jsonc',
       './release.json',
       './migrations/*',
@@ -335,9 +360,9 @@ describe('D8 (9): every exports entry resolves from a consumer directory', () =>
   })
   it('refuses an entry whose target is not shipped (Node says so)', () => {
     const { root } = consumer((o) => {
-      o.exports['./worker'] = './worker/missing.js'
+      o.exports['./core'] = './worker/missing.js'
     })
-    expect(() => assertExportsResolve(root)).toThrow(/\.\/worker/)
+    expect(() => assertExportsResolve(root)).toThrow(/\.\/core/)
   })
   it('refuses a pattern that matches no shipped file', () => {
     const { root } = consumer((o) => {

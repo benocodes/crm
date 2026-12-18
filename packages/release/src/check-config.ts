@@ -29,7 +29,7 @@ export function checkConfig(base: Record<string, any>, installedDir: string): Re
     )
   return {
     ...base,
-    main: join(installedDir, 'worker', 'worker.js'),
+    main: join(installedDir, 'worker', 'core.js'),
     assets: { ...base.assets, directory: join(installedDir, 'assets') },
     d1_databases: entries.map((d) => ({ ...d, migrations_dir: join(installedDir, DIRECTORY[String(d.binding)]!) })),
   }

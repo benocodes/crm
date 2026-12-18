@@ -64,7 +64,7 @@ export async function requestSync(
   return { requested_at, instance_id: id }
 }
 
-/** Active, live connections the cron should request: never synced, stale (15 minutes), expired lease or a recorded request not yet served; never a held lease. */
+/** Active, live Google connections ([[CHN1069]]: a connector's is never synced here) the cron should request: never synced, stale (15 minutes), expired lease or a recorded request not yet served; never a held lease. */
 export async function dueConnections(d: Pick<RequestDeps, 'binding' | 'organizationId'>, now: Date): Promise<string[]> {
   const at = now.toISOString()
   const stale = new Date(now.getTime() - STALE_MS).toISOString()
@@ -75,7 +75,7 @@ export async function dueConnections(d: Pick<RequestDeps, 'binding' | 'organizat
       due: readSet(
         sql`select c.id as id from connections c
           join connection_sync_streams s on s.connection_id = c.id and s.stream = ${MAIL_STREAM}
-          where c.deleted_at is null and c.status = 'active'
+          where c.provider = 'google' and c.deleted_at is null and c.status = 'active'
             and not (s.lease_until is not null and s.lease_until >= ${at})
             and (s.last_success_at is null or s.last_success_at <= ${stale} or (s.lease_until is not null and s.lease_until < ${at})
               or (s.sync_requested_at is not null and (s.last_success_at is null or s.sync_requested_at > s.last_success_at)))

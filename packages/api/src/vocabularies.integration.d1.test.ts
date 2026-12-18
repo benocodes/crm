@@ -3,7 +3,6 @@ import { createVibaseRegistry } from './operations.js'
 import type { TenantOperation } from './registry.js'
 import { associations } from './associations/definition.js'
 import { listItem } from './associations/operations.js'
-import { connections } from './resources/connections.js'
 import { interactions } from './resources/interactions.js'
 import { messages } from './resources/messages.js'
 import { threads } from './resources/threads.js'
@@ -95,7 +94,6 @@ const VOCABULARIES = [
     column: 'provider',
     written: ['google'],
     schemas: {
-      'connections record': () => options(shape(connections.record).provider),
       'connections.authorize body': authorizeProvider,
     },
   },

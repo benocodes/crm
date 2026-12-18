@@ -157,7 +157,10 @@ describe('fresh install, release mode', () => {
       'secret bulk',
     ])
     const deploy = s.w.wrangler.find((c) => c.args[0] === 'deploy')!
-    expect(deploy.args).toEqual(deployArgs('0.1.0', 'abc1234', deploy.configPath!))
+    expect(deploy.args).toEqual(
+      deployArgs('0.1.0', 'abc1234', deploy.configPath!, deploy.args.find((a) => a.startsWith('BUNDLE:'))?.slice(7)),
+    )
+    expect(deploy.args.some((a) => /^BUNDLE:[0-9a-f]{16}$/.test(a))).toBe(true)
     expect(s.sim.d1s).toHaveLength(2)
     expect(s.sim.opened).toHaveLength(1)
     const settings = loadSettings(s.w.settingsPath)

@@ -56,6 +56,7 @@ describe('migrations manifest (D5)', () => {
       '0009_connection_sync_streams.sql',
       '0010_agent_automation_name.sql',
       '0011_agent_reserved.sql',
+      '0012_connection_connectors.sql',
     ])
   })
   it('catches one edited byte', () => {

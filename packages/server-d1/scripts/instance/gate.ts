@@ -11,6 +11,7 @@ import { findInstanceFolder, secretsPathFor, type InstanceFolder } from './folde
 import type { Overrides } from './overrides.js'
 import { loadSecrets, type Secrets } from './secrets.js'
 import { loadSettings } from './settings.js'
+import { prepareWorker, type PreparedWorker } from './worker-build.js'
 import { liveSchemaFileOf, type LiveSchemaFile } from './schema-file.js'
 import { InstanceRefusal, type InstanceDeps, type InstanceSettings } from './types.js'
 
@@ -29,6 +30,8 @@ export interface GateOptions {
   instance?: { folder: InstanceFolder; settings: InstanceSettings; secrets: Secrets; overrides: Overrides }
   /** [[OPS1044]] D4: a build reads the Cloudflare credentials from the environment alone, whatever the folder. */
   envCredentials?: boolean
+  /** [[CHN1068]] D6: the command uploads the instance Worker: the folder's connectors are read and the composed bundle built here, before the first remote read; a bad folder refuses (exit 2). */
+  prepareWorker?: boolean
 }
 export interface GateOutcome {
   manifest: ReleaseManifest
@@ -56,6 +59,8 @@ export interface GateOutcome {
   secrets: Secrets
   /** The secrets file's path (it may not exist when the process environment supplies the Cloudflare values). */
   secretsPath: string
+  /** [[CHN1068]] D6: the composed bundle the command's upload attaches; set exactly when `prepareWorker` was asked. */
+  worker?: PreparedWorker
 }
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/
@@ -188,6 +193,9 @@ export async function runGate(o: GateOptions, deps: InstanceDeps): Promise<GateO
     ? { overrides: o.instance!.overrides, fresh: null, state: { state: 'missing' } }
     : loadFolderConfig(folder.dir, deps.packageDir, settings, o.committed !== 'report')
 
+  // [[CHN1068]] D6, D7: the folder's connectors are read and the Worker built before any network call: a refusal changes nothing.
+  const worker = o.prepareWorker === true ? prepareWorker(deps, folder.dir, settings.env) : undefined
+
   // (c) the live instance answers.
   const live = await readHealth(`https://${settings.api_host}/health`, deps)
 
@@ -244,6 +252,7 @@ export async function runGate(o: GateOptions, deps: InstanceDeps): Promise<GateO
     unknown,
     secrets,
     secretsPath,
+    ...(worker === undefined ? {} : { worker }),
   }
 }
 

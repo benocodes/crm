@@ -54,6 +54,7 @@ import type { ReleaseManifest } from '../../../release/src/manifest.js'
 import { syncCommitted } from './committed-config.js'
 import { ensureSharedWorker } from './automations/install-worker.js'
 import { withGeneratedConfig, withGeneratedConfigAsync } from './config.js'
+import { deployFailure, type PreparedWorker } from './worker-build.js'
 import { checkedRead, findInstalled, remoteRowsOf, type Installed } from './install-guard.js'
 import { childEnv, sameCommit } from './gate.js'
 import type { Secrets } from './secrets.js'
@@ -90,6 +91,8 @@ export interface SetupCtx extends ClerkCtx {
   folderSchemaPath?: string
   /** [[OPS927]] D5, D6: the instance folder and its checked overrides file; every generated config of the run carries the overrides, and `setup` writes the committed file at its end. */
   folderDir?: string
+  /** [[CHN1068]] D6: the composed bundle the deploy step attaches. */
+  worker?: PreparedWorker
   overrides?: Overrides
   /** [[OPS960]] D9, D10: the keys the run adopted or seeded, set in the overrides file after the deploy (`overrides` already carries them). */
   driftWrite?: Overrides
@@ -213,6 +216,9 @@ function wr(ctx: SetupCtx, args: string[] | ((configPath: string) => string[]), 
       settings,
       tmpRoot: ctx.deps.tmpRoot,
       overrides: ctx.overrides,
+      ...(ctx.worker === undefined
+        ? {}
+        : { workerBundle: ctx.worker.bundle, connectorWorkflows: ctx.worker.workflows }),
       resourcesOnly: settings.d1.id === PLACEHOLDER_DATABASE_ID || settings.control_d1?.id === PLACEHOLDER_DATABASE_ID,
     },
     (configPath) => {
@@ -900,9 +906,13 @@ const deploy: Step = async (ctx) => {
     ctx.pending = true
     return result('deploy', 'update', `${said}would deploy ${version} @ ${commit} (Worker: ${seen})`)
   }
-  const r = wr(ctx, (cfg) => deployArgs(version, commit, cfg))
+  const r = wr(ctx, (cfg) => deployArgs(version, commit, cfg, ctx.worker?.digest))
   if (r.status !== 0)
-    return result('deploy', 'fail', `${said}wrangler deploy failed (exit ${r.status ?? 'none'}): ${tail(ctx, r)}`)
+    return result(
+      'deploy',
+      'fail',
+      `${said}wrangler deploy failed (exit ${r.status ?? 'none'}): ${ctx.secrets.redact(deployFailure(r))}`,
+    )
   return result('deploy', 'update', `${said}deployed ${version} @ ${commit} (was ${seen})`)
 }
 

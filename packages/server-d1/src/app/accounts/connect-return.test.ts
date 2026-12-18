@@ -69,10 +69,22 @@ describe('the purge_in_progress code', () => {
   })
 })
 
+// [[CHN1069]] D13: the refusal of Google's connect for a mailbox a connector's connection already captures.
+describe('the capture_owned code', () => {
+  const TEXT =
+    'Another connection in this workspace already captures this mailbox. Disconnect it first, or connect it without capture.'
+  it('is in both tables with the one sentence', () => {
+    expect((API_TEXT as Record<string, string>).capture_owned).toBe(TEXT)
+    expect(CONNECT_ERROR_TEXT.capture_owned).toBe(TEXT)
+    expect(describeReturn({ kind: 'error', code: 'capture_owned' }, null).text).toBe(`${TEXT} (capture_owned)`)
+  })
+})
+
 describe("the app's text table equals @vibase/api's (P2)", () => {
   it('has exactly the same codes and the same sentences', () => {
     expect(CONNECT_ERROR_TEXT).toEqual(API_TEXT)
     expect(Object.keys(API_TEXT).sort()).toEqual([
+      'capture_owned',
       'consent_denied',
       'exchange_failed',
       'not_a_member',

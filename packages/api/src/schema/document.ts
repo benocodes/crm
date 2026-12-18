@@ -155,6 +155,21 @@ export const schemaTable = z.object({
   foreign_keys: z.array(schemaForeignKey),
 })
 
+// [[CHN1069]] D20 (1066.30): one installed connector, as `connections.create` takes its id; what each connection of it can do is the record's `capabilities`.
+export const schemaConnector = z.object({
+  id: z.string().describe("The connector's id: what `connections.create` takes as `connector`."),
+  provider: z.string().describe("The connector's provider id: the `provider` of its connections."),
+  channels: z.array(z.string()).describe('The channels the connector carries (email).'),
+  capabilities: z
+    .array(z.string())
+    .describe('What the connector offers; a connection holds the subset chosen at connect.'),
+  injectable: z
+    .boolean()
+    .describe(
+      'True when the connector declares inject: `messages.inject` may inject inbound mail on its capture connections.',
+    ),
+})
+
 export const schemaDocument = z.object({
   engine: z.literal('d1'),
   kinds: z.record(z.string(), z.string()).describe('How each logical kind is stored.'),
@@ -165,6 +180,9 @@ export const schemaDocument = z.object({
     associable: z.array(z.string()),
     description: z.string(),
   }),
+  connectors: z
+    .array(schemaConnector)
+    .describe('The connectors installed on this instance, in the order they are installed; empty when none is.'),
 })
 export type SchemaDocument = z.infer<typeof schemaDocument>
 export type SchemaTable = z.infer<typeof schemaTable>

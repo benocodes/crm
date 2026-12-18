@@ -286,6 +286,8 @@ export const ADMITTED_VIEWS: readonly string[] = ['record_links']
 export const ADDED_COLUMN_CHECKS: readonly string[] = [
   'crm.interactions_logged_points_nowhere',
   'crm.interactions_captured_not_deleted',
+  // [[CHN1069]] D11: both-or-neither of `connector` and `capabilities`, attached to the second column by `0012`.
+  'crm.connections_connector_capabilities',
 ]
 
 /**

@@ -1,5 +1,6 @@
 import { waitUntil } from 'cloudflare:workers'
 import { composeD1Worker, type D1WorkerEnv } from './compose.js'
+import { installedConnectors } from './installed-connectors.js'
 import { readSchemaFile } from './schema-file-module.js'
 // [[CORE315]] D27, [[CORE543]] P7: the attached file, a Text module a deploy stages beside the Worker (the repo's builds resolve the checked-in empty default).
 import { schemaFileText } from './schema-file-text.js'
@@ -20,8 +21,13 @@ export const workerFor = (env: D1WorkerEnv): ReturnType<typeof composeD1Worker> 
   return (worker = composeD1Worker(env, {
     waitUntil,
     schemaFile,
+    // [[CHN1070]] 1070.2: the isolate's installed list, whichever handler builds the composition first.
+    connectors: installedConnectors(),
     ...(schemaFile.definitions.length > 0 ? { definitions: schemaFile.definitions } : {}),
     // [[CORE561]] D12: the file's `extend`, the one switch for every registry, the rail, mail sync and form ingress.
     ...(schemaFile.extend ? { extend: schemaFile.extend } : {}),
   }))
 }
+
+/** [[CHN1072]] 1072.2: the host bound to one installed connector, for the Workflow classes core wraps (`connectorWorkflow` in `core.ts`). */
+export const connectorHost = (env: D1WorkerEnv, connectorId: string) => workerFor(env).connectorHost(connectorId)

@@ -2956,7 +2956,7 @@
                 "origin": "built_in",
                 "archived": false,
                 "label": "Connection providers",
-                "description": "The providers an account can be connected through: one row per provider the deployment accepts, referenced by connections.provider. Reference data added only by migrations; no operation reads or writes it.",
+                "description": "The providers an account can be connected through: one row per provider the deployment accepts, referenced by connections.provider. Reference data: the migrations add google, and connections.create adds an installed connector's provider id the first time it connects one; no operation reads it.",
                 "associable": false,
                 "taggable": false,
                 "resource": null,
@@ -2969,7 +2969,7 @@
                     "primary_key": true,
                     "default": null,
                     "label": "Provider",
-                    "description": "The provider name, for example google.",
+                    "description": "The provider name: google, or the id of an installed connector's provider.",
                     "values": null,
                     "exposed": false,
                     "references": null
@@ -3117,7 +3117,7 @@
                     "default": null,
                     "label": "Provider",
                     "description": "The provider of the purged account.",
-                    "values": ["google"],
+                    "values": null,
                     "exposed": true,
                     "references": {
                       "table": "connection_providers",
@@ -3384,7 +3384,7 @@
                 "origin": "built_in",
                 "archived": false,
                 "label": "Connections",
-                "description": "A mailbox connected to Vibase through its owner's Google account, under /meta/v1. Read it and disconnect it; connecting happens in the browser (connections.authorize). Sync state is read from syncing, last_synced_at and last_error_code.",
+                "description": "An account connected to Vibase, under /meta/v1: a mailbox through its owner's Google account, or an address connected to an installed connector (schema.get lists the connectors). Read it and disconnect it; a Google mailbox is connected in the browser (connections.authorize), a connector's address with connections.create. Sync state is read from syncing, last_synced_at and last_error_code.",
                 "associable": false,
                 "taggable": false,
                 "resource": {
@@ -3432,6 +3432,14 @@
                       "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "like", "ilike"],
                       "indexed": true,
                       "description": "Filter by provider (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: provider=ilike.*acme*. A range is two conditions: provider=gte.a&provider=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send provider=eq.<value> for a literal."
+                    },
+                    {
+                      "name": "connector",
+                      "custom": false,
+                      "kind": "text",
+                      "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "is", "like", "ilike"],
+                      "indexed": false,
+                      "description": "Filter by connector (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: connector=ilike.*acme*. A range is two conditions: connector=gte.a&connector=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send connector=eq.<value> for a literal."
                     },
                     {
                       "name": "account_id",
@@ -3570,8 +3578,8 @@
                     "primary_key": false,
                     "default": null,
                     "label": "Provider",
-                    "description": "The provider of the account; google only for now.",
-                    "values": ["google"],
+                    "description": "The provider of the account: google, or the provider id of the connector that connected it.",
+                    "values": null,
                     "exposed": true,
                     "references": {
                       "table": "connection_providers",
@@ -3791,6 +3799,32 @@
                     "default": "0",
                     "label": "Capture events without contact",
                     "description": "Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only.",
+                    "values": null,
+                    "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "connector",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": true,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Connector",
+                    "description": "The installed connector that owns the connection (its id, as `schema.get` lists under connectors); null for a built-in Google connection.",
+                    "values": null,
+                    "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "capabilities",
+                    "type": "TEXT",
+                    "kind": "string_array",
+                    "nullable": true,
+                    "primary_key": false,
+                    "default": null,
+                    "label": "Capabilities",
+                    "description": "What the connection can do: capture (its mail is read into Vibase), send (mail goes out through it), bulk_send, delivery_events. For a connector connection, the capabilities chosen at connect; for a Google connection, derived from its grants: capture, and send when both send grants are held.",
                     "values": null,
                     "exposed": true,
                     "references": null
@@ -9309,7 +9343,8 @@
                 "threads"
               ],
               "description": "Any two records of associable tables can be linked once, undirected; list with GET /api/v1/associations?type=&id=."
-            }
+            },
+            "connectors": []
           },
           "events": []
         }

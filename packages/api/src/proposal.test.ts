@@ -94,6 +94,7 @@ describe('the manifest (D32)', () => {
     const reason = (name: string) => proposalMeta(registry.get(name)!).reason
     expect(reason('tasks.list')).toMatch(/read-only/)
     expect(reason('connections.authorize')).toMatch(/consent screen/)
+    expect(reason('connections.create')).toMatch(/person/)
     expect(reason('connections.delete')).toMatch(/not proposable/)
     expect(reason('agents.create')).toMatch(/administration/)
     expect(reason('api_keys.revoke')).toBe('not a record operation') // a control operation (CORE351): never proposable

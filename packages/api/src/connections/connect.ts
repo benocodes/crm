@@ -27,6 +27,7 @@ import { normalizeIdentityValue } from '../identity/normalize.js'
 import { connections } from '../resources/connections.js'
 import { DEFAULT_CAPTURE_LABELS } from './capture-settings.js'
 import { MAIL_STREAM } from '../sync/streams.js'
+import { noCaptureOwner } from './capture-owner.js'
 import { afterOf, selectRecord, toRecord } from '../storage/crud.js'
 import type { PreparedEnv } from '../storage/definition.js'
 
@@ -59,12 +60,12 @@ export class PurgeInProgress extends Error {
   }
 }
 
-/** The records of a purge of this Google account that is not `done`. */
-const unfinished = (qc: QueryContext, accountId: string) =>
+/** The records of a purge of this account (Google's by default, [[CHN1069]]: a connector's provider) that is not `done`. */
+export const unfinishedPurge = (qc: QueryContext, accountId: string, provider = 'google') =>
   qc.db
     .selectFrom('connection_purges')
     .select('connection_purges.id')
-    .where('connection_purges.provider', '=', 'google')
+    .where('connection_purges.provider', '=', provider)
     .where('connection_purges.account_id', '=', accountId)
     .where('connection_purges.status', '<>', 'done')
 
@@ -73,7 +74,7 @@ export function purgeUnfinishedOperation(accountId: string): PreparedOperation<b
   return defineOperation<boolean>({
     name: 'connections.connect_purge',
     mutates: false,
-    reads: (qc) => ({ purge: readMaybe(unfinished(qc, accountId).limit(1)) }),
+    reads: (qc) => ({ purge: readMaybe(unfinishedPurge(qc, accountId).limit(1)) }),
     build: (found) => unit({ steps: [], events: [], decode: () => Boolean(found.maybe('purge')) }),
   })
 }
@@ -115,7 +116,7 @@ export function connectOperation(env: PreparedEnv, input: ConnectInput): Prepare
       // [[CORE758]] D9: the live row is not the one the credential was stored under (another connect of this account committed in between).
       if (row && String(row.id) !== newConnectionId) throw new UnitDriftError('connections.connect')
       // [[CHN868]] P5: asserted at commit, so a purge queued since the callback asked aborts the whole unit.
-      const steps: Step[] = [assertStep(qc, sql<SqlBool>`not exists ${unfinished(qc, input.google_sub)}`)]
+      const steps: Step[] = [assertStep(qc, sql<SqlBool>`not exists ${unfinishedPurge(qc, input.google_sub)}`)]
       const events: EventReceipt[] = []
       // 1. The own identities: each program's statements and events, in address order; its result select is not ours.
       programs.forEach((p, i) => {
@@ -128,6 +129,8 @@ export function connectOperation(env: PreparedEnv, input: ConnectInput): Prepare
           steps.push(assertStep(qc, eventExists(e.id)))
         }
       })
+      // [[CHN1069]] D13: a connector's connection that captures this mailbox keeps it; asserted at commit, after the own identities, so a connector connected since the callback's read aborts the unit.
+      steps.push(assertStep(qc, noCaptureOwner(qc, mailbox, 'connector')))
       // 2. The connection: a new row, or the live row of the same Google account updated (D31, D56).
       let existingId: string | null = null
       if (!row) {

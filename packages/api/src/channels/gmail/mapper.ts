@@ -213,7 +213,7 @@ function boundDepth(document: P5Parent): void {
   }
 }
 
-function htmlToMdast(html: string): PhrasingContent[] | Root['children'] {
+export function htmlToMdast(html: string): PhrasingContent[] | Root['children'] {
   const document = parse(html, { sourceCodeLocationInfo: true, scriptingEnabled: false })
   boundDepth(document)
   const tree = fromParse5(document) as HastRoot
@@ -223,7 +223,7 @@ function htmlToMdast(html: string): PhrasingContent[] | Root['children'] {
   return out.children
 }
 
-function textToMdast(text: string): Root['children'] {
+export function textToMdast(text: string): Root['children'] {
   return text
     .replace(/\r\n?/g, '\n')
     .split(/\n[ \t]*\n/)

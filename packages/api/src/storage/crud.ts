@@ -87,9 +87,17 @@ export const visibleDerived = (
 /** The derived fields of a record select, aliased to their names; only the ones the caller may see. */
 export const derivedProjection = (def: PreparedResource, qc: QueryContext, env: PreparedEnv) =>
   visibleDerived(def, env).map(([field, d]) => sql`${d.expression(qc, parentOf(def))}`.as(field))
+/** The record's columns; with `env` (a read that carries the derived fields), a column the definition says `readAs` is its expression ([[CHN1069]] D20). */
+const readColumns = (def: PreparedResource, qc: QueryContext, env?: PreparedEnv) => {
+  const columns = columnsOf(def)
+  return recordColumns(qc, physicalTable(def), columns, '', columnKindsOf(def)).map((plain, i) => {
+    const expression = env ? def.readAs?.[columns[i]!] : undefined
+    return expression ? sql`${expression(qc, parentOf(def))}`.as(columns[i]!) : plain
+  })
+}
 /** A record select's projection: the columns (timestamps as ISO text), each embed aliased to its field, and the derived fields the caller may see. */
 const projection = (def: PreparedResource, qc: QueryContext, env?: PreparedEnv) => [
-  ...recordColumns(qc, physicalTable(def), columnsOf(def), '', columnKindsOf(def)),
+  ...readColumns(def, qc, env),
   ...Object.entries(embedsOf(def)).map(([field, spec]) => embedJson(qc, physicalTable(def), spec, 'select').as(field)),
   ...(env ? derivedProjection(def, qc, env) : []),
 ]

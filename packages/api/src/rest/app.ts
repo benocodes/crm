@@ -28,6 +28,8 @@ import { GOOGLE_ENDPOINTS, type GoogleEndpoints } from '../connections/google.js
 import { ApiError, mapStorageError } from '../errors.js'
 import { acceptsList } from '../storage/column-filters.js'
 import { createVibaseRegistry } from '../operations.js'
+import type { InstalledConnector } from '../connections/installed.js'
+import type { ConnectorHostApi } from '../connectors/host.js'
 import type { ExtendDeclarations } from '../custom/extend.js'
 import type { AuditRuntime } from '../audit/port.js'
 import type { InvitationsRuntime } from '../invitations/port.js'
@@ -142,6 +144,10 @@ export interface AppOptions {
   audit?: AuditRuntime | null
   /** [[CORE350]] P5: the control plane's API-key port; keys are looked up there only ([[CORE329]]: the CRM `api_keys` is gone). Absent or null (the parked Postgres composition): every key is unknown. */
   apiKeys?: ApiKeyControlRuntime | null
+  /** [[CHN1069]] (1069.2): the installed connectors, handed to the registry this app builds (see `createVibaseRegistry`). Ignored when `registry` is given. */
+  connectors?: readonly InstalledConnector[]
+  /** [[CHN1071]] D19, D22: builds the host bound to one installed connector, for `messages.inject` and the `disconnected` call. Ignored when `registry` is given. */
+  connectorHost?: (connector: InstalledConnector) => ConnectorHostApi
   /** Extra operations registered before the queue's (Node tests; see `createVibaseRegistry`). Ignored when `registry` is given. */
   extraOperations?: (registry: Registry) => void
   /** [[CORE315]] D23: the custom objects' definitions (`defineCustomObject`), registered in the registry this app builds. Ignored when `registry` is given. */
@@ -394,6 +400,8 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
       operations: options.extraOperations,
       ...(options.definitions ? { definitions: options.definitions } : {}),
       ...(options.extend ? { extend: options.extend } : {}),
+      ...(options.connectors ? { connectors: options.connectors } : {}),
+      ...(options.connectorHost ? { connectorHost: options.connectorHost } : {}),
       ...(options.credentials ? { credentials: options.credentials } : {}),
       ...(options.invitations ? { invitations: options.invitations } : {}),
       ...(options.oauthClients ? { oauthClients: options.oauthClients } : {}),

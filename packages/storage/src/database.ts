@@ -317,13 +317,18 @@ export interface ConnectionsTable {
   updated_at: Timestamp
   created_by: string
   deleted_at: NullableTimestamp
-  provider: 'google'
+  /** `google`, or the provider id of the connector that owns the row ([[CHN1069]] D11): a key onto `connection_providers`. */
+  provider: string
   account_id: string
   identity_id: string
   owner_id: string
   status: 'active' | 'reauth_required' | 'suspended'
   granted_scopes: StringArrayColumn
   connected_at: Timestamp
+  /** [[CHN1069]] D11 (migration 0012): the installed connector that owns the row; NULL for a built-in (`google`). Both or neither with `capabilities`. */
+  connector: string | null
+  /** [[CHN1069]] D11: what the connection can do (a JSON array of capability names, `capture` and `send`); NULL for a built-in, whose capabilities are derived on read. */
+  capabilities: NullableStringArrayColumn
   /** [[CHN406]] D1: the capture settings that are scalars (defaults change nothing, D12). D1 only; the lists are the two child tables below. */
   exclude_group_addresses: BooleanColumn
   exclude_personal_domains: BooleanColumn
@@ -974,6 +979,8 @@ export const COLUMN_KINDS = {
     status: 'text',
     granted_scopes: 'string_array',
     connected_at: 'timestamp',
+    connector: 'text',
+    capabilities: 'string_array',
     exclude_group_addresses: 'boolean',
     exclude_personal_domains: 'boolean',
     contact_creation: 'text',

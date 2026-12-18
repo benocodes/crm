@@ -38,6 +38,12 @@ npx vibase-server upgrade
 
 Upgrade migrates the database, deploys the package's own Worker, verifies `/health` (version and commit), runs a read-only smoke and then deploys the folder's [automations](#automations). An instance behind the migrations required by its code refuses API work with `503 migrations_pending`. If an upgrade fails after it began, run `status`, then upgrade again.
 
+### The Worker is always bundled
+
+Every command that uploads the instance Worker (`setup`, `upgrade`, `redeploy`, `deploy`, `change-host` and the Deploy button's install) builds it from the folder: the package's `worker/core.js` and the files of `connectors/`, bundled together with the package's wrangler, then uploaded as that one bundle. With no connector the bundle is the core alone. The plan prints one line for it, `worker: bundle <digest> (<size> KiB), connectors: <ids>` (`no connector` when there is none), ending `, unchanged` or `, changed` against the bundle the live Worker was deployed with. `deploy` on a current build deploys again when the bundle changed.
+
+Before anything is read from your account or changed, the connectors folder is checked, also under `--dry-run`, and every problem is printed together with the exit code 2: `connectors/<file>: ...` for a file that does not build or declares something wrong, and `@vibase/connector is not installed in this folder: run npm install @vibase/connector@<version> ...` (or `... is installed in this folder but this vibase-server is <version> ...`) when a connector is there and the kit is missing or of another version. A connector that builds here but throws when Cloudflare loads it fails the upload: the command exits 3 and prints wrangler's error lines (`[ERROR]`, the `Uncaught Error: ...` that your connector threw with its stack line, and `[code: 10021]`), prints no `uploaded` line, and the running version, the committed `wrangler.jsonc` and `vibase.json` stay as they were.
+
 Upgrade moves an instance forward by version. When the instance already runs this version but from a different build (a different commit), it does not say "nothing to do": it prints `same version, different build: live <sha>, package <sha>`, changes nothing and exits 2, and `status` reports the same line and exits 1. To put this build on the instance, use redeploy.
 
 ### Instance keys

@@ -926,9 +926,29 @@ export interface paths {
         put?: never;
         /**
          * Send plain-text email
-         * @description A send is category outreach unless you pass category: service, and outreach to a recipient whose contact has do_not_contact is 409 recipient_do_not_contact. Enqueued: answers 202 with the execution receipt; poll action_executions.get for the outcome. idempotency_key is required: repeating the call with the same key and arguments answers the same execution.
+         * @description Sends from a connected Gmail mailbox or from a connector's connection that can send (an installed connector's, as schema.get lists it). A send is category outreach unless you pass category: service, and outreach to a recipient whose contact has do_not_contact is 409 recipient_do_not_contact. Enqueued: answers 202 with the execution receipt; poll action_executions.get for the outcome. idempotency_key is required: repeating the call with the same key and arguments answers the same execution.
          */
         post: operations["messages.send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/messages/inject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Inject an inbound message into a connector's connection (the sandbox)
+         * @description Hands the connection's connector a message as if its provider had delivered it; the connector builds it and Vibase captures it as it captures any mail, attributed to the connection's owner. Only a connector that fabricates mail declares inject (the sandbox; schema.get lists connectors with injectable: true). Answers 201 with message_id and thread_id. 404 not_found for an unknown connection; 409 inject_unsupported for a deleted connection, one that needs a reconnect, a Google connection, a connector that is not installed or cannot inject, or a connection without capture; 409 no_sendable_connection for an in_reply_to_message_id that is not a message of this connection; 409 inject_not_captured when a capture setting of the connection excluded the message; 502 connector_failed when the connector threw.
+         */
+        post: operations["messages.inject"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4641,11 +4661,12 @@ export interface components {
         "event_image.connection": {
             /** Format: uuid */
             id: string;
-            /**
-             * @description The provider of the account; google only for now.
-             * @enum {string}
-             */
-            provider: "google";
+            /** @description The provider of the account: google, or the provider id of the connector that connected it. */
+            provider: string;
+            /** @description The installed connector that owns the connection (its id, as `schema.get` lists under connectors); null for a built-in Google connection. */
+            connector: string | null;
+            /** @description What the connection can do: capture (its mail is read into Vibase), send (mail goes out through it), bulk_send, delivery_events. For a connector connection, the capabilities chosen at connect; for a Google connection, derived from its grants: capture, and send when both send grants are held. */
+            capabilities: string[] | null;
             /** @description The provider's stable id for the account (Google's `sub`). Not the address: an address can change. */
             account_id: string;
             /**
@@ -4698,11 +4719,8 @@ export interface components {
         "event_image.connection_purge": {
             /** Format: uuid */
             id: string;
-            /**
-             * @description The provider of the purged account.
-             * @enum {string}
-             */
-            provider: "google";
+            /** @description The provider of the purged account: 'google', or the provider id of the connector whose connection it was. */
+            provider: string;
             /** @description The provider's stable id for the account whose mail is removed. */
             account_id: string;
             /**
@@ -9274,7 +9292,7 @@ export interface operations {
                 "application/json": {
                     /**
                      * Format: uuid
-                     * @description Active connected Gmail mailbox with read and send grants.
+                     * @description A connection that can send: a connected Gmail mailbox with read and send grants, or the connection of an installed connector that holds the send capability.
                      */
                     connection_id: string;
                     /**
@@ -9352,6 +9370,68 @@ export interface operations {
                         /** @description When it was queued: the moment it was authorised. For an approved action request that is the approval, equal to the request's decided_at; for a direct call, the call. */
                         created_at: string;
                         updated_at: string;
+                    };
+                };
+            };
+        };
+    };
+    "messages.inject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description A live, active connection of an installed connector that can capture and declares inject (schema.get lists such a connector as injectable).
+                     */
+                    connection_id: string;
+                    from: {
+                        /** Format: email */
+                        address: string;
+                        /** @description The sender's display name. */
+                        name?: string;
+                    };
+                    to: string[];
+                    cc?: string[];
+                    subject: string;
+                    /** @description Plain text, at most 65536 characters. */
+                    text: string;
+                    /**
+                     * Format: uuid
+                     * @description A message of this connection this one answers (a Vibase message id): the new message is threaded with it, as a reply in the provider would be.
+                     */
+                    in_reply_to_message_id?: string;
+                    /**
+                     * Format: date-time
+                     * @description When the message arrived. Default: now.
+                     */
+                    occurred_at?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description The captured message.
+                         */
+                        message_id: string;
+                        /**
+                         * Format: uuid
+                         * @description Its thread: the replied-to message's when in_reply_to_message_id was given.
+                         */
+                        thread_id: string;
                     };
                 };
             };
@@ -10358,7 +10438,11 @@ export interface paths {
         /** List connections */
         get: operations["connections.list"];
         put?: never;
-        post?: never;
+        /**
+         * Connect an address to an installed connector
+         * @description Human only. Names an installed connector and an address; Vibase asks the connector to connect it and records the connection, its own address (an own email identity), what the connection can do (capabilities: capture, send, and so on; default everything the connector offers) and the connector. Answers 201 with the connection. 404 connector_not_installed; 422 capability_not_offered for a capability the connector does not offer, or with the connector's own code when it refuses the address; 409 already_connected for an account that is connected; 409 capture_owned when another live connection on the address already captures (connect again without capture, or disconnect it first); 409 purge_in_progress while a purge of the account has not finished; 502 connector_failed when the connector gave no valid answer. 403 user_required for an agent.
+         */
+        post: operations["connections.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10605,7 +10689,7 @@ export interface paths {
         put?: never;
         /**
          * Ask Vibase to read a connected mailbox now, instead of waiting for the next scheduled read
-         * @description Human only. Records a sync request and starts a background run; answers 202 at once, before anything is read. The run captures new mail, and a mailbox that has never synced starts with a backfill. Read connections.get for last_synced_at (when it finished) and last_error_code (why it did not). 404 for an unknown or disconnected connection; 409 connection_inactive when the connection needs a reconnect (reauth_required or suspended); 501 provider_not_configured when this deployment cannot sync.
+         * @description Human only, and only a Google connection (409 connection_not_syncable for a connector's). Records a sync request and starts a background run; answers 202 at once, before anything is read. The run captures new mail, and a mailbox that has never synced starts with a backfill. Read connections.get for last_synced_at (when it finished) and last_error_code (why it did not). 404 for an unknown or disconnected connection; 409 connection_inactive when the connection needs a reconnect (reauth_required or suspended); 501 provider_not_configured when this deployment cannot sync.
          */
         post: operations["connections.sync"];
         delete?: never;
@@ -11477,6 +11561,8 @@ export interface operations {
                 id?: string | string[];
                 /** @description Filter by provider (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: provider=ilike.*acme*. A range is two conditions: provider=gte.a&provider=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send provider=eq.<value> for a literal. */
                 provider?: string | string[];
+                /** @description Filter by connector (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: connector=ilike.*acme*. A range is two conditions: connector=gte.a&connector=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send connector=eq.<value> for a literal. */
+                connector?: string | string[];
                 /** @description Filter by account_id (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: account_id=ilike.*acme*. A range is two conditions: account_id=gte.a&account_id=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send account_id=eq.<value> for a literal. */
                 account_id?: string | string[];
                 /** @description Filter by identity_id (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: identity_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send identity_id=eq.<value> for a literal. */
@@ -11528,11 +11614,12 @@ export interface operations {
                         data: {
                             /** Format: uuid */
                             id: string;
-                            /**
-                             * @description The provider of the account; google only for now.
-                             * @enum {string}
-                             */
-                            provider: "google";
+                            /** @description The provider of the account: google, or the provider id of the connector that connected it. */
+                            provider: string;
+                            /** @description The installed connector that owns the connection (its id, as `schema.get` lists under connectors); null for a built-in Google connection. */
+                            connector: string | null;
+                            /** @description What the connection can do: capture (its mail is read into Vibase), send (mail goes out through it), bulk_send, delivery_events. For a connector connection, the capabilities chosen at connect; for a Google connection, derived from its grants: capture, and send when both send grants are held. */
+                            capabilities: string[] | null;
                             /** @description The provider's stable id for the account (Google's `sub`). Not the address: an address can change. */
                             account_id: string;
                             /**
@@ -11601,6 +11688,106 @@ export interface operations {
             };
         };
     };
+    "connections.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The installed connector's id, as `schema.get` lists it under connectors. */
+                    connector: string;
+                    /** @description The address to connect: the connection's own identity. */
+                    address: string;
+                    /** @description What the connection should do: a non-empty subset of what the connector offers. Default: everything it offers. */
+                    capabilities?: ("capture" | "send" | "bulk_send" | "delivery_events")[];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @description The provider of the account: google, or the provider id of the connector that connected it. */
+                        provider: string;
+                        /** @description The installed connector that owns the connection (its id, as `schema.get` lists under connectors); null for a built-in Google connection. */
+                        connector: string | null;
+                        /** @description What the connection can do: capture (its mail is read into Vibase), send (mail goes out through it), bulk_send, delivery_events. For a connector connection, the capabilities chosen at connect; for a Google connection, derived from its grants: capture, and send when both send grants are held. */
+                        capabilities: string[] | null;
+                        /** @description The provider's stable id for the account (Google's `sub`). Not the address: an address can change. */
+                        account_id: string;
+                        /**
+                         * Format: uuid
+                         * @description The own identity that is the connected mailbox's address.
+                         */
+                        identity_id: string;
+                        /**
+                         * Format: uuid
+                         * @description The user who owns the connection now; the person whose approval sends from it. A reconnect by another person moves it.
+                         */
+                        owner_id: string;
+                        /**
+                         * @description active works; reauth_required when the provider refused the stored grant; suspended when the owner is no longer admitted. A reconnect makes it active again.
+                         * @enum {string}
+                         */
+                        status: "active" | "reauth_required" | "suspended";
+                        /** @description The OAuth scopes the person granted at the provider. */
+                        granted_scopes: string[];
+                        /** @description When the connection was made or last reconnected. */
+                        connected_at: string;
+                        /** @description The Gmail label ids whose messages are captured, sorted; INBOX and SENT by default and never empty ([[CHN406]] D4). Change them with connections.update. */
+                        capture_labels: string[];
+                        /** @description This connection's own blocked addresses and domains, sorted by kind then value (lowercase); none by default. They are the live blocked_senders rows with this connection_id, shown to anyone who can read the connection; instance-wide entries (no connection_id) are not listed here. */
+                        blocked_senders: {
+                            /** @enum {string} */
+                            kind: "address" | "domain";
+                            value: string;
+                        }[];
+                        /** @description Whether mail from group addresses is left out of capture; true by default for a new connection. */
+                        exclude_group_addresses: boolean;
+                        /** @description Whether mail from personal-mail domains is left out of capture; true by default for a new connection. */
+                        exclude_personal_domains: boolean;
+                        /**
+                         * @description Which captured mail gives an address a contact: sent (the default for a new connection) only the recipients of mail this mailbox sent, sent_and_received every counterparty, none nobody. An address that gets no contact is recorded unattached. Applies to mail captured from now on.
+                         * @enum {string}
+                         */
+                        contact_creation: "sent_and_received" | "sent" | "none";
+                        /** @description Whether Google Calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to Google Calendar capture only. */
+                        capture_private_events: boolean;
+                        /** @description Whether Google Calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to Google Calendar capture only. */
+                        capture_internal_events: boolean;
+                        /** @description Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only. */
+                        capture_events_without_contact: boolean;
+                        /** Format: uuid */
+                        created_by: string;
+                        created_at: string;
+                        updated_at: string;
+                        /** @description When the mailbox was last brought up to date; null until a sync has finished. Derived, read-only. */
+                        last_synced_at?: string | null;
+                        /** @description A short code for the last sync failure; null when the last run was fine or none ran. Derived, read-only. */
+                        last_error_code?: string | null;
+                        /** @description Whether a sync of this mailbox is running or about to start: a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
+                        syncing?: boolean;
+                        /** @description When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only. */
+                        disconnected_at?: string | null;
+                        /** @description When Google Calendar was last brought up to date; null until a calendar sync has finished. Derived, read-only. */
+                        calendar_last_synced_at?: string | null;
+                        /** @description A short code for the last Google Calendar sync failure; null when the last run was fine or none ran. Derived, read-only. */
+                        calendar_last_error_code?: string | null;
+                    };
+                };
+            };
+        };
+    };
     "connections.get": {
         parameters: {
             query?: never;
@@ -11621,11 +11808,12 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /**
-                         * @description The provider of the account; google only for now.
-                         * @enum {string}
-                         */
-                        provider: "google";
+                        /** @description The provider of the account: google, or the provider id of the connector that connected it. */
+                        provider: string;
+                        /** @description The installed connector that owns the connection (its id, as `schema.get` lists under connectors); null for a built-in Google connection. */
+                        connector: string | null;
+                        /** @description What the connection can do: capture (its mail is read into Vibase), send (mail goes out through it), bulk_send, delivery_events. For a connector connection, the capabilities chosen at connect; for a Google connection, derived from its grants: capture, and send when both send grants are held. */
+                        capabilities: string[] | null;
                         /** @description The provider's stable id for the account (Google's `sub`). Not the address: an address can change. */
                         account_id: string;
                         /**
@@ -11760,11 +11948,12 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /**
-                         * @description The provider of the account; google only for now.
-                         * @enum {string}
-                         */
-                        provider: "google";
+                        /** @description The provider of the account: google, or the provider id of the connector that connected it. */
+                        provider: string;
+                        /** @description The installed connector that owns the connection (its id, as `schema.get` lists under connectors); null for a built-in Google connection. */
+                        connector: string | null;
+                        /** @description What the connection can do: capture (its mail is read into Vibase), send (mail goes out through it), bulk_send, delivery_events. For a connector connection, the capabilities chosen at connect; for a Google connection, derived from its grants: capture, and send when both send grants are held. */
+                        capabilities: string[] | null;
                         /** @description The provider's stable id for the account (Google's `sub`). Not the address: an address can change. */
                         account_id: string;
                         /**
@@ -11877,11 +12066,8 @@ export interface operations {
                         data: {
                             /** Format: uuid */
                             id: string;
-                            /**
-                             * @description The provider of the purged account.
-                             * @enum {string}
-                             */
-                            provider: "google";
+                            /** @description The provider of the purged account: 'google', or the provider id of the connector whose connection it was. */
+                            provider: string;
                             /** @description The provider's stable id for the account whose mail is removed. */
                             account_id: string;
                             /**
@@ -11973,11 +12159,8 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /**
-                         * @description The provider of the purged account.
-                         * @enum {string}
-                         */
-                        provider: "google";
+                        /** @description The provider of the purged account: 'google', or the provider id of the connector whose connection it was. */
+                        provider: string;
                         /** @description The provider's stable id for the account whose mail is removed. */
                         account_id: string;
                         /**
@@ -12875,11 +13058,8 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /**
-                         * @description The provider of the purged account.
-                         * @enum {string}
-                         */
-                        provider: "google";
+                        /** @description The provider of the purged account: 'google', or the provider id of the connector whose connection it was. */
+                        provider: string;
                         /** @description The provider's stable id for the account whose mail is removed. */
                         account_id: string;
                         /**
@@ -14288,6 +14468,19 @@ export interface operations {
                             associable: string[];
                             description: string;
                         };
+                        /** @description The connectors installed on this instance, in the order they are installed; empty when none is. */
+                        connectors: {
+                            /** @description The connector's id: what `connections.create` takes as `connector`. */
+                            id: string;
+                            /** @description The connector's provider id: the `provider` of its connections. */
+                            provider: string;
+                            /** @description The channels the connector carries (email). */
+                            channels: string[];
+                            /** @description What the connector offers; a connection holds the subset chosen at connect. */
+                            capabilities: string[];
+                            /** @description True when the connector declares inject: `messages.inject` may inject inbound mail on its capture connections. */
+                            injectable: boolean;
+                        }[];
                     };
                 };
             };
@@ -15012,6 +15205,15 @@ export type WorkspaceOperations = {
     scope: 'connections:write'
     paginated: false
   }
+  'connections.create': {
+    namespace: 'connections'
+    method: 'create'
+    args: ArgsOf<MetaDocument.operations['connections.create']>
+    result: ResultOf<MetaDocument.operations['connections.create'], 201>
+    proposable: false
+    scope: 'connections:write'
+    paginated: false
+  }
   'connections.delete': {
     namespace: 'connections'
     method: 'delete'
@@ -15033,8 +15235,8 @@ export type WorkspaceOperations = {
   'connections.list': {
     namespace: 'connections'
     method: 'list'
-    args: WithFilters<ArgsOf<MetaDocument.operations['connections.list']>, { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'provider': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'account_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'identity_id': ['uuid', 'eq' | 'neq' | 'in']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in']; 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'connected_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'exclude_group_addresses': ['boolean', 'eq' | 'neq']; 'exclude_personal_domains': ['boolean', 'eq' | 'neq']; 'contact_creation': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'capture_private_events': ['boolean', 'eq' | 'neq']; 'capture_internal_events': ['boolean', 'eq' | 'neq']; 'capture_events_without_contact': ['boolean', 'eq' | 'neq']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
-    filters: { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'provider': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'account_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'identity_id': ['uuid', 'eq' | 'neq' | 'in']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in']; 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'connected_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'exclude_group_addresses': ['boolean', 'eq' | 'neq']; 'exclude_personal_domains': ['boolean', 'eq' | 'neq']; 'contact_creation': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'capture_private_events': ['boolean', 'eq' | 'neq']; 'capture_internal_events': ['boolean', 'eq' | 'neq']; 'capture_events_without_contact': ['boolean', 'eq' | 'neq']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
+    args: WithFilters<ArgsOf<MetaDocument.operations['connections.list']>, { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'provider': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'connector': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'account_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'identity_id': ['uuid', 'eq' | 'neq' | 'in']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in']; 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'connected_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'exclude_group_addresses': ['boolean', 'eq' | 'neq']; 'exclude_personal_domains': ['boolean', 'eq' | 'neq']; 'contact_creation': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'capture_private_events': ['boolean', 'eq' | 'neq']; 'capture_internal_events': ['boolean', 'eq' | 'neq']; 'capture_events_without_contact': ['boolean', 'eq' | 'neq']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'provider': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'connector': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'account_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'identity_id': ['uuid', 'eq' | 'neq' | 'in']; 'owner_id': ['uuid', 'eq' | 'neq' | 'in']; 'status': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'connected_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'exclude_group_addresses': ['boolean', 'eq' | 'neq']; 'exclude_personal_domains': ['boolean', 'eq' | 'neq']; 'contact_creation': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'capture_private_events': ['boolean', 'eq' | 'neq']; 'capture_internal_events': ['boolean', 'eq' | 'neq']; 'capture_events_without_contact': ['boolean', 'eq' | 'neq']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<MetaDocument.operations['connections.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['connections.list'], 200>>
     proposable: false
@@ -15547,6 +15749,15 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['messages.get'], 200>
     proposable: false
     scope: 'messages:read_metadata'
+    paginated: false
+  }
+  'messages.inject': {
+    namespace: 'messages'
+    method: 'inject'
+    args: ArgsOf<ApiDocument.operations['messages.inject']>
+    result: ResultOf<ApiDocument.operations['messages.inject'], 201>
+    proposable: false
+    scope: 'messages:write'
     paginated: false
   }
   'messages.list': {

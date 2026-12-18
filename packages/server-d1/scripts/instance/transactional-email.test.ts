@@ -105,7 +105,7 @@ describe('1. the settings parser (D1, D2)', () => {
 })
 
 const paths = {
-  worker: '/pkg/worker/worker.js',
+  worker: '/pkg/worker/core.js',
   assets: '/pkg/assets',
   migrations: '/pkg/migrations',
   controlMigrations: '/pkg/control-migrations',

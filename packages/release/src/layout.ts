@@ -6,7 +6,13 @@ import { join, sep } from 'node:path'
 import { parse as parseJsonc } from 'jsonc-parser'
 import { ReleaseRefusal } from './errors.js'
 import { listFiles, type ReleaseManifest } from './manifest.js'
-import { SERVER_EXPORTS, automationPackageJson, sdkPackageJson } from './stage.js'
+import {
+  SERVER_EXPORTS,
+  automationPackageJson,
+  connectorPackageJson,
+  sandboxPackageJson,
+  sdkPackageJson,
+} from './stage.js'
 
 /** Strings only the instance program carries: the bootstrap program's own marker, wrangler's platform proxy, the base config the program reads. The client must hold none ([[OPS210]] D8 (5)). */
 export const CLIENT_MARKERS: readonly string[] = ['ops.init_deployment', 'getPlatformProxy', 'wrangler.base.jsonc']
@@ -17,7 +23,7 @@ const SERVER_FIXED = [
   'cli/server.js',
   'package.json',
   'release.json',
-  'worker/worker.js',
+  'worker/core.js',
   'worker/vibase.schema.schema.json',
   'wrangler.base.jsonc',
 ]
@@ -30,6 +36,38 @@ export const SERVER_APP_ASSETS = [
   'assets/assets/app/app.js',
   'assets/assets/app/app.css',
 ]
+
+/** The specifiers `worker/core.js` may import: the schema file's Text module, Cloudflare's runtime modules and Node's builtins (nodejs_compat). The deploy bundles it with the instance's connectors, so a package it imports would be missing there ([[CHN1068]] D6). */
+const CORE_IMPORT = /^import\s[^;\n]*?from\s*(["'])([^"']+)\1;?\s*$|^import\s*(["'])([^"']+)\3;?\s*$/gm
+const CORE_ALLOWED = (spec: string): boolean =>
+  spec === './vibase.schema.json' || spec.startsWith('cloudflare:') || spec.startsWith('node:')
+/** [[CHN1072]]: `connectorWorkflow` is what the generated entry wraps a connector's Workflow classes with. */
+export const CORE_EXPORTS = ['createInstanceWorker', 'GmailSyncWorkflow', 'JobWorkflow', 'connectorWorkflow'] as const
+
+/** What is wrong with the bundleable core's text ([[CHN1068]] D6): an import the deploy cannot resolve, a missing export. */
+export function coreProblems(text: string): string[] {
+  const out: string[] = []
+  for (const m of text.matchAll(CORE_IMPORT)) {
+    const spec = m[2] ?? m[4]!
+    if (!CORE_ALLOWED(spec))
+      out.push(
+        `worker/core.js imports ${spec}: the core may import only ./vibase.schema.json, cloudflare:* and node:* (it is bundled with the connectors at deploy)`,
+      )
+  }
+  const exported = new Set<string>()
+  for (const m of text.matchAll(/^export\s*\{([^}]*)\}/gm))
+    for (const part of m[1]!.split(',')) {
+      const name = part
+        .trim()
+        .split(/\s+as\s+/)
+        .pop()
+        ?.trim()
+      if (name) exported.add(name)
+    }
+  for (const name of [...CORE_EXPORTS, 'default'])
+    if (!exported.has(name)) out.push(`worker/core.js does not export ${name}`)
+  return out
+}
 
 const readJson = (file: string): Record<string, any> | null => {
   try {
@@ -96,13 +134,14 @@ export function serverProblems(dir: string, version: string, skills: readonly st
   for (const n of new Set(have.filter((f) => f.startsWith('skills/')).map((f) => f.split('/')[1]!)))
     if (!have.includes(`skills/${n}/SKILL.md`)) out.push(`skills/${n}/SKILL.md is missing (the folder has other files)`)
   // [[CORE543]] P7: a deploy stages the schema file as a Text module `vibase.schema.json` beside the Worker, so the built Worker must import exactly that name (a hashed name is wrangler's default for a bundled build).
-  const worker = existsSync(join(dir, 'worker', 'worker.js'))
-    ? readFileSync(join(dir, 'worker', 'worker.js'), 'utf8')
+  const worker = existsSync(join(dir, 'worker', 'core.js'))
+    ? readFileSync(join(dir, 'worker', 'core.js'), 'utf8')
     : null
   if (worker !== null && !/(?:from|import)\s*["']\.\/vibase\.schema\.json["']/.test(worker))
     out.push(
-      'worker/worker.js does not import "./vibase.schema.json" by that exact name (the deploy stages the schema file under it)',
+      'worker/core.js does not import "./vibase.schema.json" by that exact name (the deploy stages the schema file under it)',
     )
+  if (worker !== null) out.push(...coreProblems(worker))
   const pkg = readJson(join(dir, 'package.json'))
   if (!manifest) out.push('release.json is missing or unreadable')
   else {
@@ -315,3 +354,80 @@ export function automationProblems(dir: string, version: string): string[] {
 }
 export const assertAutomationLayout = (dir: string, version: string): void =>
   refuse('the automation package (@vibase/automation) is not as D13 lists it', automationProblems(dir, version))
+
+/** A specifier an imported or re-exported module names ([[CHN1066]] D4): the keyword is followed by space (or `(`), so a string literal that is the word `'from'` (a union of strings in a declaration file) is not one. */
+const CONNECTOR_SPECIFIER = /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)(['"])([^'"\n]*)\1/g
+
+/** What is wrong with a `@vibase/connector` directory ([[CHN1066]] D4); empty means it is exactly the connector kit at `version`. */
+export function connectorProblems(dir: string, version: string): string[] {
+  const found = listFiles(dir)
+  const isDist = (f: string) => f.startsWith('dist/') && (f.endsWith('.js') || f.endsWith('.d.ts'))
+  const out = fileDiff(found, (f) => SDK_ROOT_FILES.includes(f) || isDist(f), [
+    ...SDK_ROOT_FILES,
+    'dist/index.js',
+    'dist/index.d.ts',
+  ])
+  const stem = (f: string) => f.replace(/\.d\.ts$|\.js$/, '')
+  for (const f of found.filter(isDist)) {
+    const partner = f.endsWith('.d.ts') ? `${stem(f)}.js` : `${stem(f)}.d.ts`
+    if (!found.includes(partner)) out.push(`${f} is an orphan: ${partner} is missing`)
+    if (/(^|\/)[^/]*\.(test|typecheck)\./.test(f)) out.push(`${f} is a test file, which is not shipped`)
+    const text = readFileSync(join(dir, f), 'utf8')
+    for (const m of text.matchAll(CONNECTOR_SPECIFIER)) {
+      const spec = m[2]!
+      if (spec.startsWith('.')) continue
+      out.push(`${f} imports ${spec}: the connector kit imports nothing but its own files`)
+    }
+  }
+  if (found.includes('README.md') && readFileSync(join(dir, 'README.md'), 'utf8').includes('pnpm -C packages/'))
+    out.push('README.md tells the reader to run pnpm -C packages/: a customer has no repository')
+  const pkg = readJson(join(dir, 'package.json'))
+  if (pkg) {
+    const want = connectorPackageJson(version)
+    for (const k of new Set([...Object.keys(want), ...Object.keys(pkg)]))
+      if (JSON.stringify(pkg[k]) !== JSON.stringify(want[k]))
+        out.push(
+          `package.json ${k} is ${JSON.stringify(pkg[k])}, expected ${want[k] === undefined ? 'it absent' : JSON.stringify(want[k])}`,
+        )
+  }
+  return out
+}
+export const assertConnectorLayout = (dir: string, version: string): void =>
+  refuse('the connector package (@vibase/connector) is not as D4 lists it', connectorProblems(dir, version))
+
+/** What is wrong with a `@vibase/connector-sandbox` directory ([[CHN1071]] D4, D6); empty means it is exactly the sandbox at `version`: the kit's layout, which may import only its own files and `@vibase/connector`. */
+export function sandboxProblems(dir: string, version: string): string[] {
+  const found = listFiles(dir)
+  const isDist = (f: string) => f.startsWith('dist/') && (f.endsWith('.js') || f.endsWith('.d.ts'))
+  const out = fileDiff(found, (f) => SDK_ROOT_FILES.includes(f) || isDist(f), [
+    ...SDK_ROOT_FILES,
+    'dist/index.js',
+    'dist/index.d.ts',
+  ])
+  const stem = (f: string) => f.replace(/\.d\.ts$|\.js$/, '')
+  for (const f of found.filter(isDist)) {
+    const partner = f.endsWith('.d.ts') ? `${stem(f)}.js` : `${stem(f)}.d.ts`
+    if (!found.includes(partner)) out.push(`${f} is an orphan: ${partner} is missing`)
+    if (/(^|\/)[^/]*\.(test|typecheck)\./.test(f)) out.push(`${f} is a test file, which is not shipped`)
+    const text = readFileSync(join(dir, f), 'utf8')
+    for (const m of text.matchAll(CONNECTOR_SPECIFIER)) {
+      const spec = m[2]!
+      if (spec.startsWith('.') || spec === '@vibase/connector') continue
+      out.push(`${f} imports ${spec}: the sandbox imports nothing but its own files and @vibase/connector`)
+    }
+  }
+  if (found.includes('README.md') && readFileSync(join(dir, 'README.md'), 'utf8').includes('pnpm -C packages/'))
+    out.push('README.md tells the reader to run pnpm -C packages/: a customer has no repository')
+  const pkg = readJson(join(dir, 'package.json'))
+  if (pkg) {
+    const want = sandboxPackageJson(version)
+    for (const k of new Set([...Object.keys(want), ...Object.keys(pkg)]))
+      if (JSON.stringify(pkg[k]) !== JSON.stringify(want[k]))
+        out.push(
+          `package.json ${k} is ${JSON.stringify(pkg[k])}, expected ${want[k] === undefined ? 'it absent' : JSON.stringify(want[k])}`,
+        )
+  }
+  return out
+}
+export const assertSandboxLayout = (dir: string, version: string): void =>
+  refuse('the sandbox package (@vibase/connector-sandbox) is not as D4 lists it', sandboxProblems(dir, version))

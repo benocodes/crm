@@ -11,7 +11,11 @@ const address = z
   .refine((s) => /^[\x21-\x7e]+$/.test(s), 'ASCII mailbox required')
 export const sendInput = z
   .strictObject({
-    connection_id: z.uuid().describe('Active connected Gmail mailbox with read and send grants.'),
+    connection_id: z
+      .uuid()
+      .describe(
+        'A connection that can send: a connected Gmail mailbox with read and send grants, or the connection of an installed connector that holds the send capability.',
+      ),
     mode: z
       .enum(['new', 'reply'])
       .describe(

@@ -2,7 +2,7 @@
 // and deploys the instance from the installed package's own config, so nothing here is a setting. No vars, secrets, workflows, routes or previews: nothing for the person to fill in.
 {
   "name": "vibase",
-  "main": "node_modules/@vibase/server-d1/worker/worker.js",
+  "main": "node_modules/@vibase/server-d1/worker/core.js",
   "compatibility_date": "2026-07-30",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": true,

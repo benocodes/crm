@@ -68,6 +68,8 @@ export interface WorldOpts {
   terminal?: boolean
   intercept?: (args: string[]) => { status: number; stdout: string; stderr: string } | undefined
   interceptFetch?: (url: string) => Response | undefined
+  /** [[CHN1068]]: the Worker bundle is built by the package's own wrangler (a clone with connectors needs it). */
+  bundler?: 'fake' | 'real'
 }
 /** The account of the button: the two databases and the bucket exist, never migrated, no Worker yet, subdomain `team`. */
 export function world(pair: WorkerPair, o: WorldOpts = {}): SetupWorld {
@@ -77,6 +79,7 @@ export function world(pair: WorkerPair, o: WorldOpts = {}): SetupWorld {
     settings: null,
     secretsMode: o.secrets ? 0o600 : null,
     terminal: o.terminal,
+    ...(o.bundler === undefined ? {} : { bundler: o.bundler }),
     processEnv: { CLOUDFLARE_ACCOUNT_ID: ACCOUNT, CLOUDFLARE_API_TOKEN: TOKEN, ...o.env },
     intercept: o.intercept ? (args) => o.intercept!(args) : undefined,
     interceptFetch: o.interceptFetch ? (url) => o.interceptFetch!(url) : undefined,
@@ -98,12 +101,13 @@ export const ownBuild = (s: SetupWorld, vars: Record<string, string>): Partial<S
   deployedVars: vars,
 })
 
-/** Every file under the directories: path, mode and hash. */
+/** Every file under the directories: path, mode and hash. `node_modules` is left out: it is the gitignored build cache (the instance Worker's bundle, [[CHN1068]] D6), which no run is held to leave alone. */
 export function snapshot(...dirs: string[]): string[] {
   const out: string[] = []
   const walk = (d: string) => {
     if (!existsSync(d)) return
     for (const n of readdirSync(d).sort()) {
+      if (n === 'node_modules') continue
       const p = join(d, n)
       const st = statSync(p)
       if (st.isDirectory()) {

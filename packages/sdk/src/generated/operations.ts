@@ -1896,6 +1896,22 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
     "proposable": false,
     "filters": {}
   },
+  'connections.create': {
+    "namespace": "connections",
+    "method": "create",
+    "http": "POST",
+    "path": "/meta/v1/connections",
+    "fields": {
+      "connector": "body",
+      "address": "body",
+      "capabilities": "body"
+    },
+    "body": true,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
   'connections.delete': {
     "namespace": "connections",
     "method": "delete",
@@ -1934,6 +1950,7 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "limit": "query",
       "id": "query",
       "provider": "query",
+      "connector": "query",
       "account_id": "query",
       "identity_id": "query",
       "owner_id": "query",
@@ -1976,6 +1993,22 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
           "lt",
           "lte",
           "in",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "connector": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "is",
           "like",
           "ilike"
         ],
@@ -4302,6 +4335,27 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "id": "path"
     },
     "body": false,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
+  'messages.inject': {
+    "namespace": "messages",
+    "method": "inject",
+    "http": "POST",
+    "path": "/api/v1/messages/inject",
+    "fields": {
+      "connection_id": "body",
+      "from": "body",
+      "to": "body",
+      "cc": "body",
+      "subject": "body",
+      "text": "body",
+      "in_reply_to_message_id": "body",
+      "occurred_at": "body"
+    },
+    "body": true,
     "output": "json",
     "paginated": false,
     "proposable": false,

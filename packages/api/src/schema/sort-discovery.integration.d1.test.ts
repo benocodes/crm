@@ -167,7 +167,7 @@ describe('empty and absent (CORE187 D15, D16)', () => {
     expect(tableOf(doc, 'associations').resource).toBeNull()
     expect(tableOf(doc, 'users').resource).toBeNull()
     expect(Object.keys(doc.associations)).toEqual(['table', 'relations', 'associable', 'description'])
-    expect(Object.keys(doc)).toEqual(['engine', 'kinds', 'tables', 'associations'])
+    expect(Object.keys(doc)).toEqual(['engine', 'kinds', 'tables', 'associations', 'connectors'])
   })
   it('no resource object lacks sorts', async () => {
     for (const t of resourceTables((await rest()).body)) expect(t.resource, t.name).toHaveProperty('sorts')

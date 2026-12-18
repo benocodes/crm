@@ -9,8 +9,8 @@ import { canonical, generateCommitted, readBaseline } from './committed-config.j
 import { OVERRIDABLE_KEYS, OVERRIDES_FILE, type Overrides } from './overrides.js'
 import { InstanceRefusal, type InstanceSettings } from './types.js'
 
-/** The two plain-text vars every deploy stamps on the Worker; they are not configuration. */
-const STAMPED = ['VERSION', 'COMMIT']
+/** The plain-text vars every deploy stamps on the Worker (the bundle's digest, [[CHN1068]] D10, too); they are not configuration. */
+const STAMPED = ['VERSION', 'COMMIT', 'BUNDLE']
 
 /** Configuration compared in one form: each key's normalised value, and each plain-text var as `vars.<NAME>`. */
 export type View = Record<string, unknown>
@@ -82,6 +82,8 @@ export interface DriftPlan {
   lines: string[]
   /** No Worker over this name: nothing was compared. */
   noWorker: boolean
+  /** [[CHN1068]] D10: the digest of the bundle the live Worker was deployed with (its `BUNDLE` var); `null`: none (no Worker, or one deployed before the stamp). */
+  liveBundle: string | null
 }
 
 export interface DriftInput {
@@ -147,6 +149,10 @@ const ownedLine = (e: DriftEntry): string =>
 /** D9, D10: for a run that will deploy. Throws the refusal (exit 2) when an overridable key drifted and neither flag was given. */
 export async function planDrift(o: DriftInput): Promise<DriftPlan> {
   const live = o.live !== undefined ? o.live : await readLive(o.creds, o.settings.worker, o.fetch)
+  return { ...(await planDriftOf(o, live)), liveBundle: live?.plain.BUNDLE ?? null }
+}
+
+async function planDriftOf(o: DriftInput, live: WorkerSettings | null): Promise<Omit<DriftPlan, 'liveBundle'>> {
   if (live === null) return { overrides: o.overrides, write: {}, lines: [], noWorker: true }
   const d = readDrift(o, live)
   const lines = d.owned.map(ownedLine)

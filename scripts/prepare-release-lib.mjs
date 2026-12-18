@@ -1,4 +1,4 @@
-// The two pure parts of `prepare-release.mjs` ([[OPS693]] D8, [[DX991]] D13): the release version the four fixed-group packages share, and the publish lines (the SDK first, then the automation helper that depends on it, then the CLI, then the server, which depends on the CLI).
+// The two pure parts of `prepare-release.mjs` ([[OPS693]] D8, [[DX991]] D13): the release version the six fixed-group packages share, and the publish lines (the SDK first, then the automation helper that depends on it, then the connector kit, then the sandbox, which depends on the kit, then the CLI, then the server, which depends on the CLI).
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -9,9 +9,11 @@ const PACKAGES = [
   ['@vibase/server-d1', 'packages/server-d1'],
   ['@vibase/sdk', 'packages/sdk'],
   ['@vibase/automation', 'packages/automation'],
+  ['@vibase/connector', 'packages/connector'],
+  ['@vibase/connector-sandbox', 'packages/connector-sandbox'],
 ]
 
-/** The version of `@vibase/cli`, `@vibase/server-d1`, `@vibase/sdk` and `@vibase/automation` under `root`; throws an Error naming all four and their versions when they differ. */
+/** The version of `@vibase/cli`, `@vibase/server-d1`, `@vibase/sdk`, `@vibase/automation`, `@vibase/connector` and `@vibase/connector-sandbox` under `root`; throws an Error naming all six and their versions when they differ. */
 export function releaseVersion(root = '.') {
   const found = PACKAGES.map(([name, dir]) => ({
     name,
@@ -23,11 +25,13 @@ export function releaseVersion(root = '.') {
 }
 const name = (f) => f.name
 
-/** The `npm publish` lines in the order a person runs them: the SDK has no dependency on the others, the automation helper depends on the SDK, then the CLI, then the server, which depends on the CLI ([[AGT1045]] D8). */
+/** The `npm publish` lines in the order a person runs them: the SDK has no dependency on the others, the automation helper depends on the SDK, the connector kit depends on nothing, the sandbox depends on the kit, then the CLI, then the server, which depends on the CLI ([[AGT1045]] D8). */
 export function publishLines(version) {
   return [
     `npm publish vibase-sdk-${version}.tgz --access public`,
     `npm publish vibase-automation-${version}.tgz --access public`,
+    `npm publish vibase-connector-${version}.tgz --access public`,
+    `npm publish vibase-connector-sandbox-${version}.tgz --access public`,
     `npm publish vibase-cli-${version}.tgz --access public`,
     `npm publish vibase-server-d1-${version}.tgz --access public`,
   ]
@@ -36,7 +40,7 @@ export function publishLines(version) {
 /** The last instruction `prepare-release` prints, after the npm publish lines: the template repository is updated only once the version is on npm ([[OPS784]], #935). */
 export function templateLines(version) {
   return [
-    `Last, only after all four npm publishes above have succeeded, update the Deploy to Cloudflare template (benocodes/deploy-vibase-to-cloudflare):`,
+    `Last, only after all six npm publishes above have succeeded, update the Deploy to Cloudflare template (benocodes/deploy-vibase-to-cloudflare):`,
     `  pnpm publish-template ${version}   (add --dry-run to see the diff first)`,
     `Do it after the publish, never before: the template pins @vibase/server-d1@${version}, and until npm has it every button install fails.`,
   ]

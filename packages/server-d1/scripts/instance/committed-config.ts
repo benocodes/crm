@@ -20,7 +20,7 @@ const CHECKSUM_PREFIX = '// vibase-checksum: sha256:'
 /** Where the folder's pinned dependency installs ([[DX956]]); the committed file's paths point into it. */
 const PACKAGE_AT = 'node_modules/@vibase/server-d1'
 export const FOLDER_PATHS: InstalledPaths = {
-  worker: `${PACKAGE_AT}/worker/worker.js`,
+  worker: `${PACKAGE_AT}/worker/core.js`,
   assets: `${PACKAGE_AT}/assets`,
   migrations: `${PACKAGE_AT}/migrations`,
   controlMigrations: `${PACKAGE_AT}/control-migrations`,

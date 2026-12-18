@@ -74,6 +74,17 @@ import {
   type RateLimiter,
   type AnyResource,
   type ExtendDeclarations,
+  type InstalledConnector,
+  type ConnectorHostPorts,
+  type ConnectorHostApi,
+  connectorWorkflowBinding,
+  ConnectorHostError,
+  handleConnectorIngress,
+  ingressProviderOf,
+  isConnectorPath,
+  credentialsKeyOf,
+  openToken,
+  sealToken,
   createBuiltIns,
   defaultBuiltIns,
   type Registry,
@@ -123,11 +134,12 @@ import {
   type D1Like,
   type MigrationStatus,
 } from '@vibase/storage-d1'
+import { connectorHostFactory, connectorIngressDeps } from './connector-runtime.js'
 import { readDeployment } from './init-deployment.js'
 import { countCalls, countD1 } from './count-d1.js'
 import { serveStatic, type AssetsLike } from './static-serving.js'
 import { SCHEMA_INVALID, schemaFileHealth, type AttachedSchemaFile } from './schema-file-module.js'
-import { gmailTransport } from '@vibase/api'
+import { connectorTransport, gmailTransport } from '@vibase/api'
 import {
   AUTH_SERVER_METADATA_PATH,
   CLI_CLIENT_ID,
@@ -252,6 +264,15 @@ export interface ExecutionContextLike {
   waitUntil(promise: Promise<unknown>): void
 }
 
+/** [[CHN1072]] 1072.5: how long one connector's tick `run` may take before the tick moves on to the next connector. */
+const CONNECTOR_TICK_DEADLINE_MS = 10_000
+class ConnectorTickDeadline extends Error {
+  override name = 'ConnectorTickDeadline'
+  constructor() {
+    super('the connector tick passed its deadline')
+  }
+}
+
 /** What the runtime hands `scheduled` (Cloudflare's `ScheduledController`, reduced to what is read). */
 export interface ScheduledControllerLike {
   cron: string
@@ -369,6 +390,75 @@ export function credentialStoreFor(env: Pick<D1WorkerEnv, 'CONTROL_DB'>): Creden
 }
 
 /**
+ * [[CHN1070]] D17 (1070.6): the connector host's settings and credentials, over the control store and `CREDENTIALS_KEY` ([[CHN5]] D4's sealed format). The host and the operations never name the control binding or
+ * the key: this is where the composition builds the port from them. The settings are keyed by the PROVIDER id (what the owner's settings route files them under, [[CHN737]]); a credential is the connection's
+ * newest row, JSON, sealed. A secret that cannot be opened is a named failure, never a silent omission. Writes add no event (`connection_credentials` is on the control plane's exception list).
+ */
+export function connectorHostPortsFor(
+  env: Pick<D1WorkerEnv, 'CONTROL_DB' | 'CREDENTIALS_KEY' | 'CREDENTIALS_KEY_VERSION'>,
+  now: () => Date = () => new Date(),
+): ConnectorHostPorts {
+  const control = () => {
+    if (!env.CONTROL_DB) throw new ConnectorHostError('settings_unreadable', 'the control plane is not bound')
+    return openControlDb(env.CONTROL_DB)
+  }
+  const keyOf = () => {
+    const { key, keyVersion } = credentialsKeyOf({
+      CREDENTIALS_KEY: env.CREDENTIALS_KEY,
+      CREDENTIALS_KEY_VERSION: env.CREDENTIALS_KEY_VERSION,
+    })
+    if (!key || keyVersion === null)
+      throw new ConnectorHostError('credentials_key_missing', 'CREDENTIALS_KEY is not set to a usable key')
+    return { key, keyVersion }
+  }
+  return {
+    async settings(providerId) {
+      const rows = await readConnectorSettings(control(), providerId)
+      const out: Record<string, string> = {}
+      for (const row of rows) {
+        if (!row.secret) {
+          out[row.name] = row.value
+          continue
+        }
+        const { key } = keyOf()
+        try {
+          out[row.name] = await openToken(key, row.value)
+        } catch {
+          throw new ConnectorHostError(
+            'settings_unreadable',
+            `the secret setting ${row.name} cannot be opened with this key`,
+          )
+        }
+      }
+      return out
+    },
+    async credential(connectionId) {
+      const row = await credentialStore(control()).newest(connectionId)
+      if (!row) return null
+      const { key } = keyOf()
+      try {
+        return JSON.parse(await openToken(key, row.sealed)) as unknown
+      } catch {
+        throw new ConnectorHostError('invalid_credential', 'the stored credential cannot be opened with this key')
+      }
+    },
+    async storeCredential(connectionId, createdBy, credential) {
+      const { key, keyVersion } = keyOf()
+      const at = now()
+      const sealed = await sealToken(key, JSON.stringify(credential), crypto.getRandomValues(new Uint8Array(12)))
+      await credentialStore(control()).rotate({
+        id: uuidv7(at),
+        sealed,
+        keyVersion,
+        connectionId,
+        createdBy,
+        createdAt: at.toISOString(),
+      })
+    },
+  }
+}
+
+/**
  * The composition of the open D1 Worker ([[CORE38]] P5), built once per isolate. The deployment marker drives the storage
  * binding (a missing `deployment` table counts as absent): while it is absent every route but `/health` and the two OpenAPI documents is `503 not_initialised`, and an absent marker is
  * never cached, so a bootstrap run after an earlier 503 is picked up by the next request. A bad auth or CORS configuration
@@ -396,6 +486,10 @@ export function composeD1Worker(
      * `definitions` above (the entry owns that step, so this composition's many test callers do not change).
      */
     schemaFile?: AttachedSchemaFile
+    /** [[CHN1070]] 1070.2: the installed connectors, ONE dependency handed to every registry and app this composition builds, and to the ingress route. Absent: none installed. */
+    connectors?: readonly InstalledConnector[]
+    /** [[CHN1072]] 1072.5: the deadline of one connector's tick `run`, in milliseconds. Absent: the default. */
+    connectorTickDeadlineMs?: number
     transports?: TransportRegistry /** Node tests only: workerd's stream primitives are absent there. */
     streams?: StreamPrimitives
     /** [[CHN737]] P5: Node tests only: the Gmail loader every path asks. Absent: `createGmailLoader` over `vars` and the control database's settings. */
@@ -418,6 +512,8 @@ export function composeD1Worker(
     event: WorkflowEventLike<CalendarSyncParams>,
     step: WorkflowStepLike,
   ): Promise<CalendarSyncSummary>
+  /** [[CHN1072]] 1072.2: the host bound to one installed connector, for a connector Workflow class (core's wrapper passes it as `run`'s third argument). Throws when the database cannot run connector work. */
+  connectorHost(connectorId: string): Promise<ConnectorHostApi>
   /** [[CORE931]] D1: one job's Workflow instance. `options.stepsPerInstance` is for tests that chain. */
   runJobWorkflow(
     event: WorkflowEventLike<JobParams>,
@@ -428,6 +524,10 @@ export function composeD1Worker(
   const vars: Record<string, string | undefined> = {}
   for (const name of STRING_VARS) vars[name] = typeof env[name] === 'string' ? env[name] : undefined
 
+  const installed: readonly InstalledConnector[] = deps.connectors ?? []
+  /** [[CHN1072]] 1072.6: the env's Workflow binding of a connector's declared key; `host.workflow` answers it. */
+  const envWorkflowBinding = (connectorId: string, key: string): unknown =>
+    (env as unknown as Record<string, unknown>)[connectorWorkflowBinding(connectorId, key)]
   let authAdapter: AuthAdapter | undefined
   let corsOrigins: readonly string[] = []
   let cliClientId: string | undefined
@@ -493,7 +593,10 @@ export function composeD1Worker(
         : {}),
     })
   /** [[CORE803]] 803.3: what the rail tick sends through while the control database is not paired with this one: nothing is read from control, and each attempt is retried by a later tick. */
-  const UNPAIRED_TRANSPORTS: TransportRegistry = { gmail: { resolve: async () => TRANSPORT_UNAVAILABLE } }
+  const UNPAIRED_TRANSPORTS: TransportRegistry = {
+    gmail: { resolve: async () => TRANSPORT_UNAVAILABLE },
+    connector: { resolve: async () => TRANSPORT_UNAVAILABLE },
+  }
   // [[AGT8]] D52/D70: the real Gmail transport is shared by waitUntil and cron; test transports only arrive through `deps`.
   const transportsFor = (
     binding: D1Binding,
@@ -509,7 +612,27 @@ export function composeD1Worker(
     if (deps.transports) return deps.transports
     if (!env.BODIES) return {}
     const instances = counted ? counted.instances : env.GMAIL_SYNC
+    const bodies = r2ObjectStore(counted ? counted.bodies : env.BODIES)
     return {
+      // [[CHN1071]] D21: a send on a connector's connection. It reads no Gmail configuration and needs no control database of its own (a connector that wants credentials reads them through its host).
+      connector: connectorTransport({
+        binding,
+        organizationId: binding.organizationId,
+        connectors: installed,
+        hostFor: connectorHostFactory({
+          binding,
+          connectors: installed,
+          ports: connectorHostPortsFor(env, clock),
+          workflowBinding: envWorkflowBinding,
+          objects: bodies,
+          streams: () => deps.streams ?? workerdStreams(),
+          clock,
+          newId: deps.newId ?? (() => uuidv7(clock())),
+          randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
+          ...(builtIns ? { builtIns } : {}),
+        }),
+        objects: bodies,
+      }),
       // [[CHN737]] P2: registered whenever BODIES is bound; the configuration is loaded when an attempt is made, and without one the attempt ends as with no transport.
       gmail: {
         resolve: async () => {
@@ -603,6 +726,7 @@ export function composeD1Worker(
     declaredScopes: createVibaseRegistry({
       ...(deps.definitions ? { definitions: deps.definitions } : {}),
       ...(deps.extend ? { extend: deps.extend } : {}),
+      connectors: installed,
     }).declaredScopes(),
   }
 
@@ -926,11 +1050,25 @@ export function composeD1Worker(
       newId: deps.newId,
       objects: env.BODIES ? r2ObjectStore(env.BODIES) : undefined,
       executions: { transports: transportsFor(binding) },
+      // [[CHN1071]] D19, D22: `messages.inject` and the `disconnected` call reach the connector through its host.
+      connectorHost: connectorHostFactory({
+        binding,
+        connectors: installed,
+        ports: connectorHostPortsFor(env, clock),
+        workflowBinding: envWorkflowBinding,
+        objects: env.BODIES ? r2ObjectStore(env.BODIES) : NO_OBJECTS,
+        streams: () => deps.streams ?? workerdStreams(),
+        clock,
+        newId,
+        randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
+        ...(builtIns ? { builtIns } : {}),
+      }),
       // A dispatch is registered only with both `BODIES` and `JOBS`; otherwise the tick's skip line says why (941.5, [[CHN868]] 868.4).
       ...(env.BODIES && env.JOBS ? { jobDispatch: () => requestDispatch(binding) } : {}),
       ...(deps.operations ? { extraOperations: deps.operations } : {}),
       ...(deps.definitions ? { definitions: deps.definitions } : {}),
       ...(deps.extend ? { extend: deps.extend } : {}),
+      connectors: installed,
     })
   }
 
@@ -1066,6 +1204,71 @@ export function composeD1Worker(
     }
   }
 
+  /** [[CHN1072]] 1072.2: a connector's host for one Workflow run or one tick: bound to the connector, over the database once it is initialised and not behind its migrations. */
+  const connectorHostFactoryOver = (binding: D1Binding) =>
+    connectorHostFactory({
+      binding,
+      connectors: installed,
+      ports: connectorHostPortsFor(env, clock),
+      workflowBinding: envWorkflowBinding,
+      objects: env.BODIES ? r2ObjectStore(env.BODIES) : NO_OBJECTS,
+      streams: () => deps.streams ?? workerdStreams(),
+      clock,
+      newId,
+      randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
+      ...(builtIns ? { builtIns } : {}),
+    })
+
+  async function connectorHostOf(connectorId: string): Promise<ConnectorHostApi> {
+    const connector = installed.find((c) => c.id === connectorId)
+    if (!connector) throw new Error(`no installed connector "${connectorId}"`)
+    const found = await syncBinding()
+    if ('why' in found)
+      throw new Error(`a connector Workflow cannot run: ${found.why} (migrations_pending or not initialised)`)
+    return connectorHostFactoryOver(found.binding)(connector)
+  }
+
+  /**
+   * [[CHN1072]] D9, D10's tick half (1072.4, 1072.5): the connector stage of the per-minute tick. It runs after core's stages. A connector with a `tick` is due when the scheduled UTC minute since the epoch is
+   * divisible by its `every_minutes` (no stored state; a tick Cloudflare misses is not caught up). The runs go one after another, each with its host and under a deadline; one that throws, rejects or overruns is logged by
+   * connector name and error class (never a stack, a message or a payload), and the next connector's run goes ahead. A `run` only dispatches (invariant 11). With no ticking connector the stage writes nothing.
+   */
+  async function connectorTicks(controller: ScheduledControllerLike, binding: D1Binding): Promise<void> {
+    const minute = Math.floor((controller.scheduledTime ?? clock().getTime()) / 60_000)
+    const due = installed.filter(
+      (c) =>
+        c.tick !== undefined &&
+        Number.isInteger(c.tick.every_minutes) &&
+        c.tick.every_minutes >= 1 &&
+        minute % c.tick.every_minutes === 0,
+    )
+    if (due.length === 0) return
+    const hostFor = connectorHostFactoryOver(binding)
+    const deadline = deps.connectorTickDeadlineMs ?? CONNECTOR_TICK_DEADLINE_MS
+    for (const connector of due) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        const run = Promise.resolve().then(() =>
+          (connector.tick!.run as (host: ConnectorHostApi) => unknown)(hostFor(connector)),
+        )
+        // A run that outlives its deadline may still settle later: its rejection is then nobody's to handle.
+        run.catch(() => undefined)
+        await Promise.race([
+          run,
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new ConnectorTickDeadline()), deadline)
+          }),
+        ])
+      } catch (err) {
+        console.error(
+          `[cron] ${controller.cron}: connector tick ${connector.id} failed: ${err instanceof Error ? err.name : 'error'}`,
+        )
+      } finally {
+        clearTimeout(timer)
+      }
+    }
+  }
+
   /**
    * [[CORE931]] D1, P1: the runtime of one `JobWorkflow` step, re-resolved by every step (a fresh call budget with it, `CRON_TICK_BUDGET` as for the tick). Nothing here is ever returned from a step, and the
    * orchestrator calls it only inside `step.do`: it reads the bindings, so a call outside a step would read them on a replay. Throws (retryably) when the database cannot run jobs.
@@ -1122,6 +1325,7 @@ export function composeD1Worker(
       ...(deps.operations ? { operations: deps.operations } : {}),
       ...(deps.definitions ? { definitions: deps.definitions } : {}),
       ...(deps.extend ? { extend: deps.extend } : {}),
+      connectors: installed,
     })
     let failure: unknown
     // [[CORE803]] 803.3: the control pairing is judged before the tick's first control read (the Gmail loader's settings, a credential). Unpaired, the tick's Gmail sends wait (retried by a later tick) and the webhooks are skipped.
@@ -1295,6 +1499,8 @@ export function composeD1Worker(
         failure ??= err
       }
     }
+    // [[CHN1072]] D9: the connector stage, last: it spends nothing core's stages need, and nothing it does stops them (a failing connector is logged, not thrown).
+    await connectorTicks(controller, found.binding)
     if (failure) throw failure
   }
 
@@ -1408,6 +1614,7 @@ export function composeD1Worker(
       return runGmailSyncWorkflow(event, step, () => gmailSyncRuntime(googleFetch))
     },
     runCalendarSyncWorkflow: (event, step) => runCalendarSyncWorkflow(event, step, () => calendarSyncRuntime()),
+    connectorHost: connectorHostOf,
     runJobWorkflow: (event, step, options) => runJobWorkflow(event, step, () => jobWorkflowRuntime(), options),
     async fetch(req, ctx) {
       try {
@@ -1528,6 +1735,27 @@ export function composeD1Worker(
             { publicId: form[1]!, ip: ip === null || ip === '' ? undefined : ip },
           )
         }
+        // [[CHN1070]] D18: a provider's webhook. After the migration, configuration, control and marker gates, before the app and its authentication (the provider's own signature check is its credential).
+        // `/connectors` with no provider is no route.
+        if (isConnectorPath(url.pathname)) {
+          if (!ready || !appBinding) return json(NOT_INITIALISED, 503)
+          return await handleConnectorIngress(
+            connectorIngressDeps({
+              binding: appBinding,
+              connectors: installed,
+              ports: connectorHostPortsFor(env, clock),
+              workflowBinding: envWorkflowBinding,
+              objects: env.BODIES ? r2ObjectStore(env.BODIES) : NO_OBJECTS,
+              streams: deps.streams ?? workerdStreams(),
+              clock,
+              newId,
+              randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
+              ...(builtIns ? { builtIns } : {}),
+            }),
+            req,
+            ingressProviderOf(url.pathname),
+          )
+        }
         // D78: the connect callback records under its own request id, so it gets an app whose Gmail `fetch` is a recorder of this one request (only while recording is on).
         // D92: so does a connection's delete (its `users.stop` is a Google call), under its own request id.
         // A purge request that disconnects stops the watch as a delete does ([[CHN870]]).
@@ -1547,6 +1775,7 @@ export function composeD1Worker(
             storage: () => NO_UNITS,
             ...(deps.definitions ? { definitions: deps.definitions } : {}),
             ...(deps.extend ? { extend: deps.extend } : {}),
+            connectors: installed,
           })
           return await cold.fetch(req)
         }

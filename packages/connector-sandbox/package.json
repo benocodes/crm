@@ -1,0 +1,23 @@
+{
+  "name": "@vibase/connector-sandbox",
+  "version": "0.9.0",
+  "private": true,
+  "description": "The Vibase sandbox: an email connector with no provider behind it, for trying capture, sending and the agent loop (CHN1071).",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run --config vitest.config.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@vibase/connector": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "typescript": "5.9.3",
+    "vitest": "5.0.3"
+  }
+}

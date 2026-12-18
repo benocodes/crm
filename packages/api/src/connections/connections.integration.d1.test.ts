@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { uuidv7 } from '@vibase/storage'
 import { IDENTITY_REFERENCES } from '../identity/merge.js'
 import { SCOPE_DESCRIPTIONS, SCOPE_POLICY, isAgentGrantable } from '../auth/roles.js'
@@ -117,11 +117,13 @@ describe('connections.list and connections.get (D42)', () => {
       'blocked_senders',
       'calendar_last_error_code',
       'calendar_last_synced_at',
+      'capabilities',
       'capture_events_without_contact',
       'capture_internal_events',
       'capture_labels',
       'capture_private_events',
       'connected_at',
+      'connector',
       'contact_creation',
       'created_at',
       'created_by',
@@ -166,11 +168,12 @@ describe('connections.list and connections.get (D42)', () => {
     expect((await call('GET', '/meta/v1/connections', ['connections:read'])).body.data).toEqual([])
   })
 
-  it('has no create route, and update takes settings only: a connection exists only through the callback', async () => {
+  it("has no Google create route, and update takes settings only: a Google connection exists only through the callback (a connector's is connections.create)", async () => {
     const c = await seedConnection()
+    // `connections.create` takes `{ connector, address }`; a Google body is not one of its fields.
     expect(
       (await call('POST', '/meta/v1/connections', ['connections:write'], 'user', { provider: 'google' })).status,
-    ).toBe(404)
+    ).toBe(400)
     expect(
       (await call('PATCH', `/meta/v1/connections/${c.id}`, ['connections:write'], 'user', { status: 'active' })).status,
     ).toBe(400)
@@ -377,5 +380,63 @@ describe('Postgres compiles only (D29): the connection operations and the callba
     }
     const cb = await pg.request('https://vibase.test/oauth/callback/google?code=x&state=y')
     expect(cb.status).toBe(501)
+  })
+})
+
+// [[CHN1069]] D20 (1066.30): the record says which connector owns a connection and what it can do; a built-in connection's capabilities are derived from its grants.
+describe('connector and capabilities on the record (D20)', () => {
+  const READONLY = 'https://www.googleapis.com/auth/gmail.readonly'
+  const SEND = 'https://www.googleapis.com/auth/gmail.send'
+  afterEach(async () => {
+    // The rows that reference a provider go first (its row is reference data that no reset empties).
+    await e.reset()
+    await e.d1!.prepare("delete from connection_providers where provider <> 'google'").run()
+  })
+  const connectorConnection = async (over: Record<string, unknown> = {}) => {
+    await e.d1!.prepare("insert or ignore into connection_providers (provider) values ('sandbox')").run()
+    return seedConnection({
+      provider: 'sandbox',
+      connector: 'sandbox',
+      capabilities: ['capture', 'send'],
+      granted_scopes: [],
+      ...over,
+    })
+  }
+
+  it.each([
+    ['both send grants', [READONLY, SEND], ['capture', 'send']],
+    ['readonly only', [READONLY], ['capture']],
+    ['send without readonly is not a send grant pair', [SEND], ['capture']],
+    ['no Google grants recorded', [], ['capture']],
+  ])('a google connection with %s derives capabilities %j', async (_name, scopes, expected) => {
+    const c = await seedConnection({ granted_scopes: scopes })
+    for (const path of [`/meta/v1/connections/${c.id}`]) {
+      const got = await call('GET', path, ['connections:read'])
+      expect(got.body).toMatchObject({ provider: 'google', connector: null, capabilities: expected })
+    }
+    const list = await call('GET', '/meta/v1/connections', ['connections:read'])
+    expect(list.body.data.find((r: any) => r.id === c.id)).toMatchObject({ connector: null, capabilities: expected })
+  })
+
+  it('a connector connection answers its connector, its stored capabilities and its provider id, on get and on list', async () => {
+    const c = await connectorConnection({ capabilities: ['send'] })
+    const got = await call('GET', `/meta/v1/connections/${c.id}`, ['connections:read'])
+    expect(got.status).toBe(200)
+    expect(got.body).toMatchObject({ provider: 'sandbox', connector: 'sandbox', capabilities: ['send'] })
+    const list = await call('GET', '/meta/v1/connections', ['connections:read'])
+    expect(list.body.data.find((r: any) => r.id === c.id)).toMatchObject({
+      provider: 'sandbox',
+      connector: 'sandbox',
+      capabilities: ['send'],
+    })
+  })
+
+  it("the derived capabilities are never written back: a google connection's stored column stays NULL", async () => {
+    const c = await seedConnection({ granted_scopes: [READONLY, SEND] })
+    await call('GET', `/meta/v1/connections/${c.id}`, ['connections:read'])
+    expect((await e.rows('connections')).find((r) => r.id === c.id)).toMatchObject({
+      connector: null,
+      capabilities: null,
+    })
   })
 })

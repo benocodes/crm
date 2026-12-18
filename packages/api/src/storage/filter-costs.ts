@@ -100,6 +100,7 @@ export const STATED_FILTER_COSTS: readonly StatedFilterCost[] = [
       'an (account_id, id) index',
     ),
   },
+  { list: 'connections', filter: 'connector', reason: SMALL },
   { list: 'connections', filter: 'identity_id', reason: SMALL },
   { list: 'connections', filter: 'status', reason: SMALL },
   { list: 'connections', filter: 'connected_at', reason: SMALL },

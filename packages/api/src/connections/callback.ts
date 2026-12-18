@@ -10,6 +10,7 @@ import { watchAtConnect } from '../channels/gmail/watch.js'
 import { normalizeIdentityValue } from '../identity/normalize.js'
 import { ScopeSet } from '../scopes.js'
 import type { PreparedEnv } from '../storage/definition.js'
+import { CaptureOwned, connectorCaptureOwnerOperation } from './capture-owner.js'
 import { connectMailbox } from './connect-mailbox.js'
 import { PurgeInProgress, purgeUnfinishedOperation } from './connect.js'
 import type { CredentialStore } from './credential-store.js'
@@ -30,6 +31,7 @@ export type ConnectError =
   | 'exchange_failed'
   | 'temporarily_unavailable'
   | 'purge_in_progress'
+  | 'capture_owned'
 
 /** The fixed text of each code, shown on the built-in page. Never provider text. Exported as a value so the workspace app's copy of the table ([[UI467]] P2) is checked against it, codes and sentences. */
 export const CONNECT_ERROR_TEXT: Record<ConnectError, string> = {
@@ -42,6 +44,8 @@ export const CONNECT_ERROR_TEXT: Record<ConnectError, string> = {
   exchange_failed: 'Google did not complete the connection. Start again.',
   temporarily_unavailable: 'The connection could not be completed right now. Try again in a minute.',
   purge_in_progress: 'This mailbox is being removed from the workspace. Connect it again once that has finished.',
+  capture_owned:
+    'Another connection in this workspace already captures this mailbox. Disconnect it first, or connect it without capture.',
 }
 const STATUS: Record<ConnectError, number> = {
   state_invalid: 400,
@@ -52,6 +56,7 @@ const STATUS: Record<ConnectError, number> = {
   exchange_failed: 400,
   temporarily_unavailable: 503,
   purge_in_progress: 409,
+  capture_owned: 409,
 }
 /** Own addresses of one connection: the profile address plus verified aliases, bounded so the connect unit stays one small batch. */
 export const MAX_OWN_ADDRESSES = 25
@@ -288,6 +293,13 @@ export function googleCallbackHandler(deps: CallbackDeps): (c: Context) => Promi
         purgeUnfinishedOperation(identity.sub),
       )
       if (purging.value) return refuse('purge_in_progress')
+      // [[CHN1069]] D13: a connector's connection that captures this mailbox keeps it; asked at the same point, so no credential is sealed for a connect that cannot capture.
+      const owner = await execute(
+        binding,
+        { kind: 'tenant', actorId: claims.user_id, organizationId },
+        connectorCaptureOwnerOperation(mailbox),
+      )
+      if (owner.value) return refuse('capture_owned')
     } catch {
       return refuse('temporarily_unavailable')
     }
@@ -340,6 +352,7 @@ export function googleCallbackHandler(deps: CallbackDeps): (c: Context) => Promi
       return page('Connected', `<p>Connected <code>${escapeHtml(mailbox)}</code>. You can close this tab.</p>`, 200)
     } catch (err) {
       if (err instanceof PurgeInProgress) return refuse('purge_in_progress')
+      if (err instanceof CaptureOwned) return refuse('capture_owned')
       console.error(`[gmail] connect unit failed: ${err instanceof Error ? err.name : 'error'}`)
       return refuse('temporarily_unavailable')
     }

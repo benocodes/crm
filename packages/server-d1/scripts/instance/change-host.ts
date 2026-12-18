@@ -15,6 +15,7 @@ import { readWorkerSettings } from './cf-api.js'
 import { loadFolderConfig, syncCommitted } from './committed-config.js'
 import { checkDriftFlags, planDrift } from './worker-drift.js'
 import { withGeneratedConfig } from './config.js'
+import { deployFailure, prepareWorker } from './worker-build.js'
 import { childEnv, databasesCurrent, runGate, sameCommit, type GateOutcome } from './gate.js'
 import { ABORT_LINE, confirmProceed } from './prompt.js'
 import { runDigest, schemaFileLine, schemaFileMatch, type SchemaFileRun } from './schema-file.js'
@@ -177,6 +178,8 @@ export async function runChangeHost(argv: string[], deps: InstanceDeps): Promise
     const record = loadSettings(folder.settingsPath)
     // [[OPS927]] D5, D7: the overrides and the edit check come before any network call (the gate below checks again).
     const folderConfig = loadFolderConfig(folder.dir, deps.packageDir, record, true)
+    // [[CHN1068]] D6, D7: the folder's connectors are read and the Worker built before any network call: a bad folder refuses with nothing changed.
+    const worker = prepareWorker(deps, folder.dir, record.env)
     const args: Args = {
       env: record.env,
       host: flags.host,
@@ -310,17 +313,17 @@ export async function runChangeHost(argv: string[], deps: InstanceDeps): Promise
         tmpRoot: deps.tmpRoot,
         schemaFile: schema?.bytes,
         overrides: drift.overrides,
+        workerBundle: worker.bundle,
+        connectorWorkflows: worker.workflows,
       },
       (configPath) =>
-        deps.runWrangler(deployArgs(manifest.version, manifest.commit, configPath), {
+        deps.runWrangler(deployArgs(manifest.version, manifest.commit, configPath, worker.digest), {
           cwd: dirname(configPath),
           env: childEnv(deps, secrets),
         }),
     )
     if (d.status !== 0)
-      throw new Error(
-        `wrangler deploy failed (exit ${d.status ?? 'none'}): ${(d.stderr.trim() || d.stdout.trim()).slice(-400)}`,
-      )
+      throw new Error(`wrangler deploy failed (exit ${d.status ?? 'none'}): ${redact(deployFailure(d))}`)
     say(`deploy: ${manifest.version} uploaded`)
     // [[OPS927]] D6: after the deploy succeeded, with the moved host's routes.
     committedLines = syncCommitted(folder.dir, deps.packageDir, moved, drift.overrides, drift.write)

@@ -9,7 +9,7 @@ import { checkConfig } from './check-config.js'
 const SOURCE = readFileSync(new URL('../../server-d1/wrangler.jsonc', import.meta.url), 'utf8')
 const base = (): Record<string, any> =>
   deriveBaseConfig(SOURCE, {
-    main: 'worker/worker.js',
+    main: 'worker/core.js',
     assetsDirectory: 'assets',
     migrationsDir: 'migrations',
     controlMigrationsDir: 'control-migrations',
@@ -27,7 +27,7 @@ describe('checkConfig', () => {
     expect(byBinding.DB.database_id).not.toBe(byBinding.CONTROL_DB.database_id)
     expect(byBinding.DB.database_name).toBe('vb-crm')
     expect(byBinding.CONTROL_DB.database_name).toBe('vb-control')
-    expect(c.main).toBe(`${INSTALLED}/worker/worker.js`)
+    expect(c.main).toBe(`${INSTALLED}/worker/core.js`)
     expect(c.assets.directory).toBe(`${INSTALLED}/assets`)
   })
   it('works from the real source config of the repo (the base the package ships)', () => {

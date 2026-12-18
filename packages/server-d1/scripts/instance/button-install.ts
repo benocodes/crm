@@ -3,7 +3,7 @@
 // Credentials come only from the environment, nothing is asked and no file is written (the generated config of a read is deleted after it). Output holds names and outcomes only, never a secret value.
 import { buttonTurnOnEmailLine } from '../setup/verify-better-auth.js'
 import { existsSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { parse, type ParseError } from 'jsonc-parser'
 import { readRelease } from '../../../release/src/manifest.js'
@@ -19,6 +19,7 @@ import { readWorkerSettings, type WorkerSettings } from './cf-api.js'
 import { runSteps } from './button-install-steps.js'
 import { generatedFileProblem } from './committed-config.js'
 import { withGeneratedConfig } from './config.js'
+import { prepareWorker, type PreparedWorker } from './worker-build.js'
 import { OVERRIDES_FILE, type Overrides, parseOverrides } from './overrides.js'
 import { childEnv, noReleaseJson } from './gate.js'
 import { checkedRead, findInstalled, foundLines, remoteRowsOf, type CheckWording } from './install-guard.js'
@@ -71,6 +72,8 @@ export interface Preflight {
   overrides: Overrides
   /** The credentials this run reads with: the environment's alone (the button), or the folder's rule ([[OPS1044]] D4). */
   secrets: Secrets
+  /** [[CHN1068]] D6: the composed bundle the deploy step attaches, built from the clone's folder before any network read. */
+  worker: PreparedWorker
   /**
    * [[OPS1044]] D5: only when the caller allowed it (`deploy`): what makes this instance installed (the guard's findings, another build live, or an install of this build that finished), as the lines a plan can name;
    * `null`: an install to run or resume. `button-install` never allows it: it refuses these.
@@ -226,6 +229,8 @@ export async function preflight(args: ButtonArgs, deps: InstanceDeps, opts: Pref
   checkGeneratedConfig(args.config)
   const clone = readClone(args.config, deps.env)
   const overrides = readOverrides(args.config)
+  // [[CHN1068]] D6, D7: the clone's connectors are read and the Worker built before any network read: a bad folder refuses with nothing changed.
+  const worker = prepareWorker(deps, dirname(resolve(args.config)))
   const held: Secrets = secrets ?? opts.secrets!(clone.worker)
   const creds: Credentials = { accountId: held.CLOUDFLARE_ACCOUNT_ID, apiToken: held.CLOUDFLARE_API_TOKEN }
 
@@ -273,7 +278,8 @@ export async function preflight(args: ButtonArgs, deps: InstanceDeps, opts: Pref
       ),
     )
   const installed = await findInstalled(readSql, null, D1_WORDING)
-  if (installed !== null) return { record, mode: 'resume', overrides, secrets: held, installed: foundLines(installed) }
+  if (installed !== null)
+    return { record, mode: 'resume', overrides, secrets: held, installed: foundLines(installed), worker }
 
   // D4 rule 2: the live Worker, from the Cloudflare API (never the instance's host).
   const manifest = readRelease(deps.packageDir)
@@ -284,9 +290,9 @@ export async function preflight(args: ButtonArgs, deps: InstanceDeps, opts: Pref
     SCRIPTS_WORDING,
   )
   const { mode, found } = liveFindings(live, manifest, record.vars)
-  if (found.length > 0) return { record, mode, overrides, secrets: held, installed: found }
+  if (found.length > 0) return { record, mode, overrides, secrets: held, installed: found, worker }
   // [[OPS1047]] 1047.10 (supersedes 1044.22): a clone with no owner, no custom schema and no other build is never a finished install: deploy resumes the install steps (done ones report ok and do no work), verify runs and the claim line prints.
-  return { record, mode, overrides, secrets: held, installed: null }
+  return { record, mode, overrides, secrets: held, installed: null, worker }
 }
 
 /** The plan a dry run prints (D9): names and outcomes, never a value. */

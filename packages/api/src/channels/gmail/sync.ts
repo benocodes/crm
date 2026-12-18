@@ -109,7 +109,10 @@ class Expired extends Error {}
 
 /** What a status change needs of the deps: the unit's storage, clock and id sources (the watch renewal passes this much, [[CHN5]] D90). */
 export type StatusDeps = Pick<GmailSyncDeps, 'binding' | 'organizationId' | 'clock' | 'newId' | 'randomBytes'>
-const internal = (deps: GmailSyncDeps): StorageIdentity => ({ kind: 'internal', organizationId: deps.organizationId })
+const internal = (deps: Pick<GmailSyncDeps, 'organizationId'>): StorageIdentity => ({
+  kind: 'internal',
+  organizationId: deps.organizationId,
+})
 const asOwner = (deps: StatusDeps, ownerId: string): StorageIdentity => ({
   kind: 'tenant',
   actorId: ownerId,
@@ -382,7 +385,11 @@ async function withPage<T extends PageResult | ScanStart>(
 }
 
 /** The provider ids this connection already holds a source for (one read; nothing is fetched for them). */
-async function sourced(deps: GmailSyncDeps, connectionId: string, ids: readonly string[]): Promise<Set<string>> {
+export async function sourced(
+  deps: Pick<GmailSyncDeps, 'binding' | 'organizationId'>,
+  connectionId: string,
+  ids: readonly string[],
+): Promise<Set<string>> {
   const held = new Set<string>()
   const cap = deps.binding.runtime.maxSetSize
   for (let at = 0; at < ids.length; at += cap) {

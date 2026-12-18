@@ -20,6 +20,7 @@ import { atomicityProblem, markerProblem } from '../setup/marker-checks.js'
 import type { StepName, StepResult } from '../setup/types.js'
 import type { Preflight } from './button-install.js'
 import { withGeneratedConfig, withGeneratedConfigAsync } from './config.js'
+import { deployFailure } from './worker-build.js'
 import { childEnv, readTrackerAt } from './gate.js'
 import { readOnce } from './reach.js'
 import {
@@ -90,7 +91,14 @@ export async function runSteps(
   /** One wrangler call on the generated config (the record's bindings and workflow name), which is deleted after it. */
   const wr = (args: (config: string) => string[], input?: string): RunResult =>
     withGeneratedConfig(
-      { packageDir: deps.packageDir, settings: record, tmpRoot: deps.tmpRoot, overrides: p.overrides },
+      {
+        packageDir: deps.packageDir,
+        settings: record,
+        tmpRoot: deps.tmpRoot,
+        overrides: p.overrides,
+        workerBundle: p.worker.bundle,
+        connectorWorkflows: p.worker.workflows,
+      },
       (config) => deps.runWrangler(args(config), { cwd: dirname(config), env, input }),
     )
   const sql = (binding: 'DB' | 'CONTROL_DB', text: string): RunResult =>
@@ -208,9 +216,13 @@ export async function runSteps(
     })
     if (automations.kind === 'failed') return step('deploy', 'fail', automations.detail)
     const said = automations.kind === 'created' ? `created the empty automations Worker ${automations.worker}; ` : ''
-    const r = wr((c) => deployArgs(manifest.version, manifest.commit, c))
+    const r = wr((c) => deployArgs(manifest.version, manifest.commit, c, p.worker.digest))
     if (r.status !== 0)
-      return step('deploy', 'fail', `${said}wrangler deploy failed (exit ${r.status ?? 'none'}): ${tail(r)}`)
+      return step(
+        'deploy',
+        'fail',
+        `${said}wrangler deploy failed (exit ${r.status ?? 'none'}): ${redact(deployFailure(r))}`,
+      )
     return step('deploy', 'update', `${said}deployed ${manifest.version} @ ${manifest.commit}`)
   }
 
