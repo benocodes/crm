@@ -18,6 +18,7 @@ import { releaseCommit } from '../src/git.js'
 import {
   assertAutomationLayout,
   assertConnectorLayout,
+  assertSandboxLayout,
   assertClientLayout,
   assertCommit,
   assertSdkLayout,
@@ -28,6 +29,7 @@ import { readReleaseVersion } from '../src/version.js'
 import { packRelease } from '../src/pack.js'
 import { buildAutomation } from '../src/automation-build.js'
 import { buildConnector } from '../src/connector-build.js'
+import { buildSandbox } from '../src/sandbox-build.js'
 import { buildSdk } from '../src/sdk-build.js'
 import { stageTemplate } from '../src/template.js'
 import {
@@ -37,6 +39,7 @@ import {
   stageClient,
   stageAutomation,
   stageConnector,
+  stageSandbox,
   stageSdk,
   listSkillNames,
   stageServer,
@@ -61,6 +64,7 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
   sdk: string
   automation: string
   connector: string
+  sandbox: string
   template?: string
   sums: string
   version: string
@@ -130,6 +134,8 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
     await buildAutomation({ outDir: automationBuild, sdkDistDir: join(sdkBuild, 'dist') })
     const connectorBuild = join(work, 'connector-build')
     await buildConnector({ outDir: connectorBuild })
+    const sandboxBuild = join(work, 'sandbox-build')
+    await buildSandbox({ outDir: sandboxBuild, kitDistDir: join(connectorBuild, 'dist') })
     const clientDir = join(work, 'package-cli')
     const serverDir = join(work, 'package-server-d1')
     mkdirSync(clientDir)
@@ -140,6 +146,8 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
     mkdirSync(automationDir)
     const connectorDir = join(work, 'package-connector')
     mkdirSync(connectorDir)
+    const sandboxDir = join(work, 'package-sandbox')
+    mkdirSync(sandboxDir)
     stageClient({ ...common, outDir: clientDir })
     const manifest = stageServer({ ...common, outDir: serverDir })
     stageSdk({
@@ -163,14 +171,22 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
       connectorReadme: readFileSync(join(REPO, 'packages', 'connector', 'README.md'), 'utf8'),
       connectorDistDir: join(connectorBuild, 'dist'),
     })
+    stageSandbox({
+      outDir: sandboxDir,
+      version,
+      license: common.license,
+      sandboxReadme: readFileSync(join(REPO, 'packages', 'connector-sandbox', 'README.md'), 'utf8'),
+      sandboxDistDir: join(sandboxBuild, 'dist'),
+    })
     const databaseIds = envDatabaseIds(sourceConfig)
-    for (const dir of [clientDir, serverDir, sdkDir, automationDir, connectorDir])
+    for (const dir of [clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir])
       assertNoForbidden(dir, { databaseIds })
     assertClientLayout(clientDir, version)
     assertServerLayout(serverDir, version, listSkillNames(common.skillsDir))
     assertSdkLayout(sdkDir, version)
     assertAutomationLayout(automationDir, version)
     assertConnectorLayout(connectorDir, version)
+    assertSandboxLayout(sandboxDir, version)
     console.log(`sdk: ${listFiles(sdkDir).length} files staged, scanned for forbidden content, layout asserted`)
     console.log(
       `automation: ${listFiles(automationDir).length} files staged, scanned for forbidden content, layout asserted`,
@@ -178,6 +194,7 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
     console.log(
       `connector: ${listFiles(connectorDir).length} files staged, scanned for forbidden content, layout asserted`,
     )
+    console.log(`sandbox: ${listFiles(sandboxDir).length} files staged, scanned for forbidden content, layout asserted`)
     assertCommit(manifest.commit)
     // [[OPS784]] D10, P2: the Deploy button's template, staged beside the tarballs with the exact pin, then packed into a release asset (P5).
     stageTemplate({ srcDir: join(PKG, 'template'), outDir: join(DIST, 'template'), version, databaseIds })
@@ -189,6 +206,7 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
         sdkDir,
         automationDir,
         connectorDir,
+        sandboxDir,
         dist: DIST,
         version,
         templateDir: join(DIST, 'template'),
@@ -202,10 +220,10 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const { client, server, sdk, automation, connector, template, sums, version, commit } = await buildRelease({
+  const { client, server, sdk, automation, connector, sandbox, template, sums, version, commit } = await buildRelease({
     allowDirty: process.argv.includes('--allow-dirty'),
   })
   console.log(
-    `built ${client}\nbuilt ${server}\nbuilt ${sdk}\nbuilt ${automation}\nbuilt ${connector}\nbuilt ${template}\nwrote ${sums}\nversion ${version}, commit ${commit}`,
+    `built ${client}\nbuilt ${server}\nbuilt ${sdk}\nbuilt ${automation}\nbuilt ${connector}\nbuilt ${sandbox}\nbuilt ${template}\nwrote ${sums}\nversion ${version}, commit ${commit}`,
   )
 }

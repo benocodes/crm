@@ -4413,6 +4413,27 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
     "proposable": false,
     "filters": {}
   },
+  'messages.inject': {
+    "namespace": "messages",
+    "method": "inject",
+    "http": "POST",
+    "path": "/api/v1/messages/inject",
+    "fields": {
+      "connection_id": "body",
+      "from": "body",
+      "to": "body",
+      "cc": "body",
+      "subject": "body",
+      "text": "body",
+      "in_reply_to_message_id": "body",
+      "occurred_at": "body"
+    },
+    "body": true,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
   'messages.list': {
     "namespace": "messages",
     "method": "list",

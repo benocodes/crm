@@ -46,7 +46,10 @@ import { tags } from './resources/tags.js'
 import { actionRequests } from './action-requests/definition.js'
 import { actionRequestOperations } from './action-requests/operations.js'
 import { actionExecutions, executionReadOperations } from './executions/definition.js'
+import { withDisconnected } from './connections/disconnected.js'
+import { messageInjectOperation } from './messaging/inject.js'
 import { messageSendOperation } from './messaging/send.js'
+import type { ConnectorHostApi } from './connectors/host.js'
 import { webhookOperations } from './webhooks/operations.js'
 import type { WebhooksRuntime } from './webhooks/config.js'
 
@@ -57,7 +60,10 @@ import type { WebhooksRuntime } from './webhooks/config.js'
 export function createVibaseRegistry(
   options: {
     connections?: ConnectionsRuntime /** [[CHN1069]] D12, D20 (1069.2): the installed connectors, read by `connections.create` and `schema.get`. Absent: none, as on every deployed instance until the composition passes the list ([[CHN1070]]). The registry has the same operations whatever it is. */
-    connectors?: readonly InstalledConnector[] /** Operations registered before the queue's, so `action_requests.create` lists the proposable ones (Node tests and compositions that add an enqueued operation; the Worker passes none). */
+    connectors?: readonly InstalledConnector[] /** [[CHN1071]] D19: builds the host bound to one installed connector, which `messages.inject` hands the connector's `inject`. Absent: this composition runs no connector and an inject answers `409 inject_unsupported`. */
+    connectorHost?: (
+      connector: InstalledConnector,
+    ) => ConnectorHostApi /** Operations registered before the queue's, so `action_requests.create` lists the proposable ones (Node tests and compositions that add an enqueued operation; the Worker passes none). */
     /** [[CORE762]] P1: the credential store `connections.delete` empties once its unit has committed, whether Gmail is configured or not. Absent or null: this composition has no control store and the delete does nothing about credentials. */
     credentials?: CredentialStore | null
     operations?: (
@@ -90,6 +96,8 @@ export function createVibaseRegistry(
   registry.decorate('connections.delete', (op) =>
     withDeleteCleanup(op, options.connections ?? null, options.credentials ?? null),
   )
+  // [[CHN1071]] D22: outside the credential cleanup, so the connector is told after the cleanup's own `after` has run.
+  registry.decorate('connections.delete', (op) => withDisconnected(op, options.connectors ?? [], options.connectorHost))
   for (const op of connectionOperations(options.connections ?? null, options.connectors ?? [])) registry.register(op)
   // [[CHN857]] D20: the purge request disconnects by the registry's own `connections.delete`, its cleanup stage included.
   registry.register(purgeRequestOperation(() => registry.get('connections.delete') as TenantOperation))
@@ -135,7 +143,9 @@ export function createVibaseRegistry(
   options.operations?.(registry)
   // [[CORE315]] D23: before the queue's operations, like every proposable one (the `operation` enum of `action_requests.create` lists what is registered by then).
   for (const def of options.definitions ?? []) registry.registerResource(def)
-  registry.register(messageSendOperation())
+  registry.register(messageSendOperation(options.connectors ?? []))
+  // [[CHN1071]] D19: in every registry, whether or not a connector is installed (the tool lists must not change per deployment); a connection with nothing that can inject answers 409.
+  registry.register(messageInjectOperation(options.connectors ?? [], options.connectorHost))
   // [[AGT8]] D33: last, because the `operation` enum of `action_requests.create` lists the proposal-eligible operations registered before it.
   registry.registerResource(actionRequests)
   registry.registerEventType('action_request', {

@@ -179,4 +179,28 @@ export function connectorSources(): {
     connectorDistDir: dist,
   }
 }
+/** [[CHN1071]] D4, D6: a small valid built sandbox (`dist/index.js` and its declaration, importing the kit), plus the README and licence text `stageSandbox` takes. */
+export function sandboxSources(): {
+  root: string
+  version: string
+  license: string
+  sandboxReadme: string
+  sandboxDistDir: string
+} {
+  const root = mkdtempSync(join(tmpdir(), 'chn1071-src-'))
+  const dist = join(root, 'dist')
+  mkdirSync(dist, { recursive: true })
+  writeFileSync(
+    join(dist, 'index.js'),
+    "import { defineConnector, defineProvider } from '@vibase/connector'\nexport default defineConnector({ id: 'sandbox', provider: defineProvider({ id: 'sandbox' }), channels: ['email'], capabilities: ['capture', 'send'], connect: () => undefined })\n",
+  )
+  writeFileSync(join(dist, 'index.d.ts'), 'declare const sandbox: object\nexport default sandbox\n')
+  return {
+    root,
+    version: '0.1.0',
+    license: 'LICENSE text\n',
+    sandboxReadme: '# @vibase/connector-sandbox\n\nnpm install @vibase/connector-sandbox\n',
+    sandboxDistDir: dist,
+  }
+}
 export type { ManifestInput }

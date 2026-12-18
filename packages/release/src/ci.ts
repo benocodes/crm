@@ -20,12 +20,12 @@ export function decideTag(run: { refType?: string; refName?: string }, version: 
     )
   if (tag !== `v${version}`)
     throw new ReleaseRefusal(
-      `the tag ${tag} does not match the release version ${version} (packages/cli, packages/server-d1, packages/sdk, packages/automation and packages/connector package.json): the tag must be v${version}`,
+      `the tag ${tag} does not match the release version ${version} (packages/cli, packages/server-d1, packages/sdk, packages/automation, packages/connector and packages/connector-sandbox package.json): the tag must be v${version}`,
     )
   return { mode: 'release', tag }
 }
 
-/** The seven files a release carries, as paths in `dist`: the five package tarballs, the template tarball ([[OPS784]] P5) and `SHA256SUMS` for this version. Anything missing or extra in `dist` refuses, naming it. */
+/** The eight files a release carries, as paths in `dist`: the six package tarballs, the template tarball ([[OPS784]] P5) and `SHA256SUMS` for this version. Anything missing or extra in `dist` refuses, naming it. */
 export function releaseAssets(dist: string, version: string): string[] {
   const want = [
     `vibase-cli-${version}.tgz`,
@@ -33,6 +33,7 @@ export function releaseAssets(dist: string, version: string): string[] {
     `vibase-sdk-${version}.tgz`,
     `vibase-automation-${version}.tgz`,
     `vibase-connector-${version}.tgz`,
+    `vibase-connector-sandbox-${version}.tgz`,
     `vibase-template-${version}.tgz`,
     'SHA256SUMS',
   ]

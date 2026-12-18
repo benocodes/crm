@@ -69,6 +69,8 @@ export interface Authorisation {
 export interface ExecutionDecl {
   retry?: RetryPolicy
   transport: string
+  /** [[CHN1071]] D21: the transport of an execution whose resolution says otherwise (a send on a connector's connection goes to `connector`, every other to `transport`). Absent: `transport`. */
+  transportFor?: (resolution: Record<string, unknown>) => string
   /** The scope that lets a caller read this operation's executions ([[AGT8]] D57). */
   readScope: Scope
   input: z.ZodObject

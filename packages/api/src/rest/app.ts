@@ -29,6 +29,7 @@ import { ApiError, mapStorageError } from '../errors.js'
 import { acceptsList } from '../storage/column-filters.js'
 import { createVibaseRegistry } from '../operations.js'
 import type { InstalledConnector } from '../connections/installed.js'
+import type { ConnectorHostApi } from '../connectors/host.js'
 import type { ExtendDeclarations } from '../custom/extend.js'
 import type { AuditRuntime } from '../audit/port.js'
 import type { InvitationsRuntime } from '../invitations/port.js'
@@ -145,6 +146,8 @@ export interface AppOptions {
   apiKeys?: ApiKeyControlRuntime | null
   /** [[CHN1069]] (1069.2): the installed connectors, handed to the registry this app builds (see `createVibaseRegistry`). Ignored when `registry` is given. */
   connectors?: readonly InstalledConnector[]
+  /** [[CHN1071]] D19, D22: builds the host bound to one installed connector, for `messages.inject` and the `disconnected` call. Ignored when `registry` is given. */
+  connectorHost?: (connector: InstalledConnector) => ConnectorHostApi
   /** Extra operations registered before the queue's (Node tests; see `createVibaseRegistry`). Ignored when `registry` is given. */
   extraOperations?: (registry: Registry) => void
   /** [[CORE315]] D23: the custom objects' definitions (`defineCustomObject`), registered in the registry this app builds. Ignored when `registry` is given. */
@@ -398,6 +401,7 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
       ...(options.definitions ? { definitions: options.definitions } : {}),
       ...(options.extend ? { extend: options.extend } : {}),
       ...(options.connectors ? { connectors: options.connectors } : {}),
+      ...(options.connectorHost ? { connectorHost: options.connectorHost } : {}),
       ...(options.credentials ? { credentials: options.credentials } : {}),
       ...(options.invitations ? { invitations: options.invitations } : {}),
       ...(options.oauthClients ? { oauthClients: options.oauthClients } : {}),

@@ -772,9 +772,29 @@ export interface paths {
         put?: never;
         /**
          * Send plain-text email
-         * @description A send is category outreach unless you pass category: service, and outreach to a recipient whose contact has do_not_contact is 409 recipient_do_not_contact. Enqueued: answers 202 with the execution receipt; poll action_executions.get for the outcome. idempotency_key is required: repeating the call with the same key and arguments answers the same execution.
+         * @description Sends from a connected Gmail mailbox or from a connector's connection that can send (an installed connector's, as schema.get lists it). A send is category outreach unless you pass category: service, and outreach to a recipient whose contact has do_not_contact is 409 recipient_do_not_contact. Enqueued: answers 202 with the execution receipt; poll action_executions.get for the outcome. idempotency_key is required: repeating the call with the same key and arguments answers the same execution.
          */
         post: operations["messages.send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/messages/inject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Inject an inbound message into a connector's connection (the sandbox)
+         * @description Hands the connection's connector a message as if its provider had delivered it; the connector builds it and Vibase captures it as it captures any mail, attributed to the connection's owner. Only a connector that fabricates mail declares inject (the sandbox; schema.get lists connectors with injectable: true). Answers 201 with message_id and thread_id. 404 not_found for an unknown connection; 409 inject_unsupported for a deleted connection, one that needs a reconnect, a Google connection, a connector that is not installed or cannot inject, or a connection without capture; 409 no_sendable_connection for an in_reply_to_message_id that is not a message of this connection; 409 inject_not_captured when a capture setting of the connection excluded the message; 502 connector_failed when the connector threw.
+         */
+        post: operations["messages.inject"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4233,11 +4253,8 @@ export interface components {
         "event_image.connection_purge": {
             /** Format: uuid */
             id: string;
-            /**
-             * @description The provider of the purged account.
-             * @enum {string}
-             */
-            provider: "google";
+            /** @description The provider of the purged account: 'google', or the provider id of the connector whose connection it was. */
+            provider: string;
             /** @description The provider's stable id for the account whose mail is removed. */
             account_id: string;
             /**
@@ -8085,7 +8102,7 @@ export interface operations {
                 "application/json": {
                     /**
                      * Format: uuid
-                     * @description Active connected Gmail mailbox with read and send grants.
+                     * @description A connection that can send: a connected Gmail mailbox with read and send grants, or the connection of an installed connector that holds the send capability.
                      */
                     connection_id: string;
                     /**
@@ -8163,6 +8180,68 @@ export interface operations {
                         /** @description When it was queued: the moment it was authorised. For an approved action request that is the approval, equal to the request's decided_at; for a direct call, the call. */
                         created_at: string;
                         updated_at: string;
+                    };
+                };
+            };
+        };
+    };
+    "messages.inject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description A live, active connection of an installed connector that can capture and declares inject (schema.get lists such a connector as injectable).
+                     */
+                    connection_id: string;
+                    from: {
+                        /** Format: email */
+                        address: string;
+                        /** @description The sender's display name. */
+                        name?: string;
+                    };
+                    to: string[];
+                    cc?: string[];
+                    subject: string;
+                    /** @description Plain text, at most 65536 characters. */
+                    text: string;
+                    /**
+                     * Format: uuid
+                     * @description A message of this connection this one answers (a Vibase message id): the new message is threaded with it, as a reply in the provider would be.
+                     */
+                    in_reply_to_message_id?: string;
+                    /**
+                     * Format: date-time
+                     * @description When the message arrived. Default: now.
+                     */
+                    occurred_at?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description The captured message.
+                         */
+                        message_id: string;
+                        /**
+                         * Format: uuid
+                         * @description Its thread: the replied-to message's when in_reply_to_message_id was given.
+                         */
+                        thread_id: string;
                     };
                 };
             };
@@ -10797,11 +10876,8 @@ export interface operations {
                         data: {
                             /** Format: uuid */
                             id: string;
-                            /**
-                             * @description The provider of the purged account.
-                             * @enum {string}
-                             */
-                            provider: "google";
+                            /** @description The provider of the purged account: 'google', or the provider id of the connector whose connection it was. */
+                            provider: string;
                             /** @description The provider's stable id for the account whose mail is removed. */
                             account_id: string;
                             /**
@@ -10893,11 +10969,8 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /**
-                         * @description The provider of the purged account.
-                         * @enum {string}
-                         */
-                        provider: "google";
+                        /** @description The provider of the purged account: 'google', or the provider id of the connector whose connection it was. */
+                        provider: string;
                         /** @description The provider's stable id for the account whose mail is removed. */
                         account_id: string;
                         /**
@@ -11795,11 +11868,8 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        /**
-                         * @description The provider of the purged account.
-                         * @enum {string}
-                         */
-                        provider: "google";
+                        /** @description The provider of the purged account: 'google', or the provider id of the connector whose connection it was. */
+                        provider: string;
                         /** @description The provider's stable id for the account whose mail is removed. */
                         account_id: string;
                         /**
@@ -14489,6 +14559,15 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['messages.get'], 200>
     proposable: false
     scope: 'messages:read_metadata'
+    paginated: false
+  }
+  'messages.inject': {
+    namespace: 'messages'
+    method: 'inject'
+    args: ArgsOf<ApiDocument.operations['messages.inject']>
+    result: ResultOf<ApiDocument.operations['messages.inject'], 201>
+    proposable: false
+    scope: 'messages:write'
     paginated: false
   }
   'messages.list': {

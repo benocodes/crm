@@ -61,6 +61,7 @@
     "@types/mdast": "4.0.4",
     "@types/node": "^22",
     "@vibase/connector": "workspace:*",
+    "@vibase/connector-sandbox": "workspace:*",
     "@vibase/db": "workspace:*",
     "@vibase/storage-d1": "workspace:*",
     "@vibase/storage-postgres": "workspace:*",

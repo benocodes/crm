@@ -1,6 +1,7 @@
 import { routeEvent } from '@vibase/connector'
 import {
   createConnectorHost,
+  type ConnectorHostApi,
   type ConnectorHostPorts,
   type ConnectorIngressDeps,
   type InstalledConnector,
@@ -17,11 +18,31 @@ export interface ConnectorRuntimeDeps {
   connectors: readonly InstalledConnector[]
   ports: ConnectorHostPorts
   objects: ObjectStore
-  streams: StreamPrimitives
+  /** The stream primitives, or a function that makes them when a host is built: workerd's exist only in workerd, so a composition built under Node passes the function and never calls it ([[CHN1071]]). */
+  streams: StreamPrimitives | (() => StreamPrimitives)
   clock: () => Date
   newId: () => string
   randomBytes: (n: number) => Uint8Array
   builtIns?: BuiltIns
+}
+
+/** [[CHN1071]]: the host bound to one connector, for the ingress, `messages.inject`, the `disconnected` call and the connector transport: one factory, so every path a connector is called by hands it the same host. */
+export function connectorHostFactory(d: ConnectorRuntimeDeps): (connector: InstalledConnector) => ConnectorHostApi {
+  return (connector) =>
+    createConnectorHost(
+      {
+        binding: d.binding,
+        organizationId: d.binding.organizationId,
+        objects: d.objects,
+        streams: typeof d.streams === 'function' ? d.streams() : d.streams,
+        clock: d.clock,
+        newId: d.newId,
+        randomBytes: d.randomBytes,
+        ...(d.builtIns ? { builtIns: d.builtIns } : {}),
+        ports: d.ports,
+      },
+      connector,
+    )
 }
 
 export function connectorIngressDeps(d: ConnectorRuntimeDeps): ConnectorIngressDeps {
@@ -29,20 +50,6 @@ export function connectorIngressDeps(d: ConnectorRuntimeDeps): ConnectorIngressD
     connectors: d.connectors,
     route: (list, event) => routeEvent(list as never, event as never) as InstalledConnector | undefined,
     settings: d.ports.settings,
-    hostFor: (connector) =>
-      createConnectorHost(
-        {
-          binding: d.binding,
-          organizationId: d.binding.organizationId,
-          objects: d.objects,
-          streams: d.streams,
-          clock: d.clock,
-          newId: d.newId,
-          randomBytes: d.randomBytes,
-          ...(d.builtIns ? { builtIns: d.builtIns } : {}),
-          ports: d.ports,
-        },
-        connector,
-      ),
+    hostFor: connectorHostFactory(d),
   }
 }

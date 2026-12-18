@@ -186,7 +186,9 @@ async function runClaimedExecution(
   const identity = { kind: 'internal', organizationId } as const
   const op = d.registry.get(row.operation)
   const decl = op?.kind === 'tenant' ? op.execution : undefined
-  const registered = decl ? d.transports[decl.transport] : undefined
+  const registered = decl
+    ? d.transports[decl.transportFor ? decl.transportFor(row.resolution) : decl.transport]
+    : undefined
   let resolved: Transport | null | undefined | typeof TRANSPORT_UNAVAILABLE
   try {
     resolved = registered && 'resolve' in registered ? await registered.resolve() : registered

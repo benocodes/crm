@@ -132,12 +132,12 @@ import {
   type D1Like,
   type MigrationStatus,
 } from '@vibase/storage-d1'
-import { connectorIngressDeps } from './connector-runtime.js'
+import { connectorHostFactory, connectorIngressDeps } from './connector-runtime.js'
 import { readDeployment } from './init-deployment.js'
 import { countCalls, countD1 } from './count-d1.js'
 import { serveStatic, type AssetsLike } from './static-serving.js'
 import { SCHEMA_INVALID, schemaFileHealth, type AttachedSchemaFile } from './schema-file-module.js'
-import { gmailTransport } from '@vibase/api'
+import { connectorTransport, gmailTransport } from '@vibase/api'
 import {
   AUTH_SERVER_METADATA_PATH,
   CLI_CLIENT_ID,
@@ -575,7 +575,10 @@ export function composeD1Worker(
         : {}),
     })
   /** [[CORE803]] 803.3: what the rail tick sends through while the control database is not paired with this one: nothing is read from control, and each attempt is retried by a later tick. */
-  const UNPAIRED_TRANSPORTS: TransportRegistry = { gmail: { resolve: async () => TRANSPORT_UNAVAILABLE } }
+  const UNPAIRED_TRANSPORTS: TransportRegistry = {
+    gmail: { resolve: async () => TRANSPORT_UNAVAILABLE },
+    connector: { resolve: async () => TRANSPORT_UNAVAILABLE },
+  }
   // [[AGT8]] D52/D70: the real Gmail transport is shared by waitUntil and cron; test transports only arrive through `deps`.
   const transportsFor = (
     binding: D1Binding,
@@ -591,7 +594,26 @@ export function composeD1Worker(
     if (deps.transports) return deps.transports
     if (!env.BODIES) return {}
     const instances = counted ? counted.instances : env.GMAIL_SYNC
+    const bodies = r2ObjectStore(counted ? counted.bodies : env.BODIES)
     return {
+      // [[CHN1071]] D21: a send on a connector's connection. It reads no Gmail configuration and needs no control database of its own (a connector that wants credentials reads them through its host).
+      connector: connectorTransport({
+        binding,
+        organizationId: binding.organizationId,
+        connectors: installed,
+        hostFor: connectorHostFactory({
+          binding,
+          connectors: installed,
+          ports: connectorHostPortsFor(env, clock),
+          objects: bodies,
+          streams: () => deps.streams ?? workerdStreams(),
+          clock,
+          newId: deps.newId ?? (() => uuidv7(clock())),
+          randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
+          ...(builtIns ? { builtIns } : {}),
+        }),
+        objects: bodies,
+      }),
       // [[CHN737]] P2: registered whenever BODIES is bound; the configuration is loaded when an attempt is made, and without one the attempt ends as with no transport.
       gmail: {
         resolve: async () => {
@@ -1009,6 +1031,18 @@ export function composeD1Worker(
       newId: deps.newId,
       objects: env.BODIES ? r2ObjectStore(env.BODIES) : undefined,
       executions: { transports: transportsFor(binding) },
+      // [[CHN1071]] D19, D22: `messages.inject` and the `disconnected` call reach the connector through its host.
+      connectorHost: connectorHostFactory({
+        binding,
+        connectors: installed,
+        ports: connectorHostPortsFor(env, clock),
+        objects: env.BODIES ? r2ObjectStore(env.BODIES) : NO_OBJECTS,
+        streams: () => deps.streams ?? workerdStreams(),
+        clock,
+        newId,
+        randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
+        ...(builtIns ? { builtIns } : {}),
+      }),
       // A dispatch is registered only with both `BODIES` and `JOBS`; otherwise the tick's skip line says why (941.5, [[CHN868]] 868.4).
       ...(env.BODIES && env.JOBS ? { jobDispatch: () => requestDispatch(binding) } : {}),
       ...(deps.operations ? { extraOperations: deps.operations } : {}),

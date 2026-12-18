@@ -83,6 +83,7 @@ describe('messaging definitions (CORE25 C1)', () => {
         'messages.get',
         'messages.content',
         'messages.send',
+        'messages.inject',
         'interactions.list',
         'interactions.get',
         'interactions.create',

@@ -3117,7 +3117,7 @@
                     "default": null,
                     "label": "Provider",
                     "description": "The provider of the purged account.",
-                    "values": ["google"],
+                    "values": null,
                     "exposed": true,
                     "references": {
                       "table": "connection_providers",

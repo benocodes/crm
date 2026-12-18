@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Maintainer helper: after `pnpm prepare-release` has downloaded and verified a release, publish it. Checks the
-// checksums, logs in to npm if needed, publishes the five packages in order (skipping any already on npm), waits for
+// checksums, logs in to npm if needed, publishes the six packages in order (skipping any already on npm), waits for
 // the registry to show them (it scans a new version for a few minutes), publishes the draft GitHub Release, then runs
 // `pnpm publish-template`.
 // `pnpm publish-release <version> [--dry-run] [--no-wait] [--skip-template] [--from <release dir>]`. A person runs it; agents never do.
@@ -34,7 +34,7 @@ if (!version) fail('usage: pnpm publish-release <version> [--dry-run] [--no-wait
 const dir = fromFlag ? resolve(fromFlag) : releaseDir(version)
 const tag = `v${version}`
 // The order of `publishLines`: the server depends on the CLI, so the CLI is on npm first.
-const NAMES = ['sdk', 'automation', 'connector', 'cli', 'server-d1']
+const NAMES = ['sdk', 'automation', 'connector', 'connector-sandbox', 'cli', 'server-d1']
 const npmName = (n) => `@vibase/${n}`
 const onNpm = (n) => {
   const r = sh('npm', ['view', `${npmName(n)}@${version}`, 'version'])
@@ -59,7 +59,7 @@ console.log(isDraft ? `${tag} is a draft release` : `${tag} is already published
 if (dryRun) {
   step('Dry run: would do')
   for (const l of publishLines(version)) console.log(`  (in ${dir}) ${l}   [skipped if already on npm]`)
-  console.log(`  wait up to ${WAIT_MS / 60_000} min for the registry to show all five`)
+  console.log(`  wait up to ${WAIT_MS / 60_000} min for the registry to show all six`)
   if (isDraft) console.log(`  gh release edit ${tag} --draft=false`)
   if (!skipTemplate) console.log(`  pnpm publish-template ${version}`)
   process.exit(0)
@@ -89,7 +89,7 @@ if (noWait) {
   console.log('\nPublished. --no-wait: rerun this command later to finish (draft release, template).')
   process.exit(0)
 }
-step('Waiting for the registry to show all five (it scans new versions; usually about 5 minutes)')
+step('Waiting for the registry to show all six (it scans new versions; usually about 5 minutes)')
 const started = Date.now()
 let missing = NAMES
 while (true) {
@@ -102,7 +102,7 @@ while (true) {
   console.log(`  ${Math.round((Date.now() - started) / 1000)}s: waiting for ${missing.map(npmName).join(', ')}`)
   await sleep(POLL_MS)
 }
-console.log('all five are on npm')
+console.log('all six are on npm')
 
 // 6. The GitHub Release.
 if (isDraft) {

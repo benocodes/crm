@@ -51,9 +51,24 @@ export default defineConnector({
   provider,
   channels: ['email'],
   capabilities: ['capture'],
-  connect: async () => undefined,
+  connect: ({ address, capabilities }) => ({ account_id: address, capabilities }),
   handle: async (event, host: ConnectorHost) => {
-    await host.capture('c', [{ provider_message_id: String(event.type), text: 'hi' }])
+    await host.capture('c', [
+      {
+        provider_message_id: String(event.type),
+        provider_thread_id: 't',
+        external_id: 'e',
+        in_reply_to: null,
+        thread_hints: [],
+        occurred_at: '2026-12-01T10:00:00.000Z',
+        subject: null,
+        participants: [{ kind: 'email', value: 'a@b.test', role: 'from' }],
+        sent_by_connection: false,
+        text: 'hi',
+        attachments: [],
+        original: { bytes: new Uint8Array(), ext: 'eml', content_type: 'message/rfc822' },
+      },
+    ])
   },
 })
 defineConnector({
@@ -62,7 +77,7 @@ defineConnector({
   // @ts-expect-error not a channel
   channels: ['form'],
   capabilities: ['capture'],
-  connect: async () => undefined,
+  connect: ({ address, capabilities }) => ({ account_id: address, capabilities }),
 })
 defineConnector({
   id: 'x',
@@ -70,7 +85,7 @@ defineConnector({
   channels: ['email'],
   // @ts-expect-error at least one capability
   capabilities: [],
-  connect: async () => undefined,
+  connect: ({ address, capabilities }) => ({ account_id: address, capabilities }),
 })
 `
 

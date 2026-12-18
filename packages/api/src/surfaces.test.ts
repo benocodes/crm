@@ -28,7 +28,7 @@ for (const r of ['pipelines', 'pipeline_stages']) place('meta', r, CRUD)
 place('api', 'identities', [...CRUD, 'resolve'])
 place('api', 'contacts', ['merge'])
 for (const r of ['threads', 'messages', 'interactions', 'files']) place('api', r, CRUD)
-place('api', 'messages', ['content', 'send'])
+place('api', 'messages', ['content', 'send', 'inject'])
 // [[CORE847]], [[CORE848]]: logging a touch, and correcting or deleting a logged one.
 place('api', 'interactions', ['create', 'update', 'delete'])
 place('api', 'files', ['content'])
@@ -138,7 +138,7 @@ describe('placement (D6)', () => {
         'webhooks.update',
       ].sort(),
     )
-    expect(ops.length).toBe(142)
+    expect(ops.length).toBe(143)
   })
   it('names stay unique across both surfaces', () => {
     expect(new Set(ops.map((o) => o.name)).size).toBe(ops.length)

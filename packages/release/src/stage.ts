@@ -330,6 +330,48 @@ export function stageConnector(i: ConnectorStageInput): void {
   writeFileSync(join(out, 'package.json'), `${JSON.stringify(connectorPackageJson(i.version), null, 2)}\n`)
 }
 
+/** The published paths of `@vibase/connector-sandbox` ([[CHN1071]] D4, D6): the one entry and the manifest, as the kit's. */
+export const SANDBOX_EXPORTS: Record<string, unknown> = {
+  '.': { types: './dist/index.d.ts', default: './dist/index.js' },
+  './package.json': './package.json',
+}
+
+/** The published `package.json` of `@vibase/connector-sandbox` ([[CHN1071]] D4, D6): ESM only, no side effects, no bin, and one dependency: the kit at the release's own version (the deploy refuses a kit at another). */
+export function sandboxPackageJson(version: string): Record<string, unknown> {
+  return {
+    name: '@vibase/connector-sandbox',
+    version,
+    description:
+      'The Vibase sandbox: an email connector with no provider behind it, to try capture, sending and the agent loop on your own instance.',
+    license: 'MIT',
+    ...packageLinks('connector-sandbox'),
+    type: 'module',
+    sideEffects: false,
+    engines: ENGINES,
+    publishConfig: PUBLISH_CONFIG,
+    dependencies: { '@vibase/connector': version },
+    exports: SANDBOX_EXPORTS,
+  }
+}
+
+export interface SandboxStageInput {
+  outDir: string
+  version: string
+  license: string
+  sandboxReadme: string
+  /** The built `dist/` directory (`buildSandbox`'s `<outDir>/dist`), copied to `dist/`. */
+  sandboxDistDir: string
+}
+
+/** `@vibase/connector-sandbox`: `LICENSE`, `README.md`, the generated `package.json` and the built `dist/` ([[CHN1071]] D4, D6). */
+export function stageSandbox(i: SandboxStageInput): void {
+  const out = i.outDir
+  for (const f of listFiles(i.sandboxDistDir)) copyInto(join(out, 'dist', f), join(i.sandboxDistDir, f))
+  writeFileSync(join(out, 'LICENSE'), i.license)
+  writeFileSync(join(out, 'README.md'), i.sandboxReadme)
+  writeFileSync(join(out, 'package.json'), `${JSON.stringify(sandboxPackageJson(i.version), null, 2)}\n`)
+}
+
 export interface SdkStageInput {
   outDir: string
   version: string

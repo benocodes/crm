@@ -85,6 +85,9 @@ importers:
       '@vibase/connector':
         specifier: workspace:*
         version: link:../connector
+      '@vibase/connector-sandbox':
+        specifier: workspace:*
+        version: link:../connector-sandbox
       '@vibase/db':
         specifier: workspace:*
         version: link:../db
@@ -287,6 +290,22 @@ importers:
         version: 5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/connector:
+    devDependencies:
+      '@types/node':
+        specifier: ^22
+        version: 22.20.5
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: 5.0.3
+        version: 5.0.3(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/connector-sandbox:
+    dependencies:
+      '@vibase/connector':
+        specifier: workspace:*
+        version: link:../connector
     devDependencies:
       '@types/node':
         specifier: ^22
@@ -8863,7 +8882,7 @@ snapshots:
       enhanced-resolve: 5.27.0
       jiti: 2.7.0
       lightningcss: 1.33.0
-      magic-string: 1.4.3
+      magic-string: 1.4.5
       source-map-js: 1.2.2
       tailwindcss: 4.3.5
 

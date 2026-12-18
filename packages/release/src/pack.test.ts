@@ -5,10 +5,10 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { automationSources, connectorSources, sdkSources, sources } from './fixtures.js'
+import { automationSources, connectorSources, sandboxSources, sdkSources, sources } from './fixtures.js'
 import { listFiles } from './manifest.js'
 import { packRelease, packTemplate, verifySums } from './pack.js'
-import { stageAutomation, stageClient, stageConnector, stageSdk, stageServer } from './stage.js'
+import { stageAutomation, stageClient, stageConnector, stageSandbox, stageSdk, stageServer } from './stage.js'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -45,15 +45,28 @@ function built() {
   dirs.push(connectorSrc.root)
   const connectorDir = tmp('chn1066-connector-')
   stageConnector({ ...connectorSrc, version: s.version, outDir: connectorDir })
+  const sandboxSrc = sandboxSources()
+  dirs.push(sandboxSrc.root)
+  const sandboxDir = tmp('chn1071-sandbox-')
+  stageSandbox({ ...sandboxSrc, version: s.version, outDir: sandboxDir })
   const dist = tmp('ops240-dist-')
-  return { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, dist }
+  return { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, dist }
 }
 
 describe('the build output, per package (the matrix: client x server)', () => {
   it('dist holds exactly vibase-cli-<v>.tgz, vibase-server-d1-<v>.tgz, vibase-sdk-<v>.tgz, vibase-automation-<v>.tgz, vibase-connector-<v>.tgz and SHA256SUMS: no vibase-<v>.tgz, and a stale one is removed', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, dist } = built()
+    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, dist } = built()
     writeFileSync(join(dist, `vibase-${s.version}.tgz`), 'stale single tarball')
-    const out = packRelease({ clientDir, serverDir, sdkDir, automationDir, connectorDir, dist, version: s.version })
+    const out = packRelease({
+      clientDir,
+      serverDir,
+      sdkDir,
+      automationDir,
+      connectorDir,
+      sandboxDir,
+      dist,
+      version: s.version,
+    })
     expect(readdirSync(dist).sort()).toEqual(
       [
         `vibase-cli-${s.version}.tgz`,
@@ -61,6 +74,7 @@ describe('the build output, per package (the matrix: client x server)', () => {
         `vibase-sdk-${s.version}.tgz`,
         `vibase-automation-${s.version}.tgz`,
         `vibase-connector-${s.version}.tgz`,
+        `vibase-connector-sandbox-${s.version}.tgz`,
         'SHA256SUMS',
       ].sort(),
     )
@@ -70,12 +84,22 @@ describe('the build output, per package (the matrix: client x server)', () => {
       sdk: join(dist, `vibase-sdk-${s.version}.tgz`),
       automation: join(dist, `vibase-automation-${s.version}.tgz`),
       connector: join(dist, `vibase-connector-${s.version}.tgz`),
+      sandbox: join(dist, `vibase-connector-sandbox-${s.version}.tgz`),
       sums: join(dist, 'SHA256SUMS'),
     })
   })
   it("each tarball holds D3's list and nothing else", () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, dist } = built()
-    const out = packRelease({ clientDir, serverDir, sdkDir, automationDir, connectorDir, dist, version: s.version })
+    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, dist } = built()
+    const out = packRelease({
+      clientDir,
+      serverDir,
+      sdkDir,
+      automationDir,
+      connectorDir,
+      sandboxDir,
+      dist,
+      version: s.version,
+    })
     expect(tarList(out.client)).toEqual(
       ['LICENSE', 'README.md', 'cli/vibase.js', 'package.json'].map((f) => `package/${f}`).sort(),
     )
@@ -105,9 +129,18 @@ describe('the build output, per package (the matrix: client x server)', () => {
     )
     expect(tarList(out.connector)).toContain('package/dist/index.js')
   })
-  it('SHA256SUMS lists all five tarballs, by file name, with the right sums, in the `sha256sum` format', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, dist } = built()
-    const out = packRelease({ clientDir, serverDir, sdkDir, automationDir, connectorDir, dist, version: s.version })
+  it('SHA256SUMS lists all six tarballs, by file name, with the right sums, in the `sha256sum` format', () => {
+    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, dist } = built()
+    const out = packRelease({
+      clientDir,
+      serverDir,
+      sdkDir,
+      automationDir,
+      connectorDir,
+      sandboxDir,
+      dist,
+      version: s.version,
+    })
     const lines = readFileSync(out.sums, 'utf8').trimEnd().split('\n')
     expect(lines).toEqual([
       `${sha(out.client)}  vibase-cli-${s.version}.tgz`,
@@ -115,12 +148,22 @@ describe('the build output, per package (the matrix: client x server)', () => {
       `${sha(out.sdk)}  vibase-sdk-${s.version}.tgz`,
       `${sha(out.automation)}  vibase-automation-${s.version}.tgz`,
       `${sha(out.connector)}  vibase-connector-${s.version}.tgz`,
+      `${sha(out.sandbox)}  vibase-connector-sandbox-${s.version}.tgz`,
     ])
     expect(verifySums(dist)).toEqual([])
   })
   it('verifySums names a tarball whose bytes changed, one that is missing, and one the file does not list', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, dist } = built()
-    const out = packRelease({ clientDir, serverDir, sdkDir, automationDir, connectorDir, dist, version: s.version })
+    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, dist } = built()
+    const out = packRelease({
+      clientDir,
+      serverDir,
+      sdkDir,
+      automationDir,
+      connectorDir,
+      sandboxDir,
+      dist,
+      version: s.version,
+    })
     writeFileSync(out.client, 'tampered')
     expect(verifySums(dist)).toEqual([`vibase-cli-${s.version}.tgz (mismatch)`])
     rmSync(out.server)
@@ -129,20 +172,64 @@ describe('the build output, per package (the matrix: client x server)', () => {
     expect(verifySums(dist)).toContain('vibase-other-0.1.0.tgz (extra)')
   })
   it('verifySums flags a tampered automation tarball', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, dist } = built()
-    const out = packRelease({ clientDir, serverDir, sdkDir, automationDir, connectorDir, dist, version: s.version })
+    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, dist } = built()
+    const out = packRelease({
+      clientDir,
+      serverDir,
+      sdkDir,
+      automationDir,
+      connectorDir,
+      sandboxDir,
+      dist,
+      version: s.version,
+    })
     writeFileSync(out.automation, 'tampered')
     expect(verifySums(dist)).toEqual([`vibase-automation-${s.version}.tgz (mismatch)`])
   })
   it('verifySums flags a tampered connector tarball', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, dist } = built()
-    const out = packRelease({ clientDir, serverDir, sdkDir, automationDir, connectorDir, dist, version: s.version })
+    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, dist } = built()
+    const out = packRelease({
+      clientDir,
+      serverDir,
+      sdkDir,
+      automationDir,
+      connectorDir,
+      sandboxDir,
+      dist,
+      version: s.version,
+    })
     writeFileSync(out.connector, 'tampered')
     expect(verifySums(dist)).toEqual([`vibase-connector-${s.version}.tgz (mismatch)`])
   })
+  it('verifySums flags a tampered sandbox tarball, and SHA256SUMS lists it', () => {
+    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, dist } = built()
+    const out = packRelease({
+      clientDir,
+      serverDir,
+      sdkDir,
+      automationDir,
+      connectorDir,
+      sandboxDir,
+      dist,
+      version: s.version,
+    })
+    expect(readFileSync(out.sums, 'utf8')).toContain(`${sha(out.sandbox)}  vibase-connector-sandbox-${s.version}.tgz`)
+    expect(tarList(out.sandbox)).toContain('package/dist/index.js')
+    writeFileSync(out.sandbox, 'tampered')
+    expect(verifySums(dist)).toEqual([`vibase-connector-sandbox-${s.version}.tgz (mismatch)`])
+  })
   it('verifySums flags a tampered SDK tarball', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, dist } = built()
-    const out = packRelease({ clientDir, serverDir, sdkDir, automationDir, connectorDir, dist, version: s.version })
+    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, dist } = built()
+    const out = packRelease({
+      clientDir,
+      serverDir,
+      sdkDir,
+      automationDir,
+      connectorDir,
+      sandboxDir,
+      dist,
+      version: s.version,
+    })
     writeFileSync(out.sdk, 'tampered')
     expect(verifySums(dist)).toEqual([`vibase-sdk-${s.version}.tgz (mismatch)`])
   })
@@ -170,13 +257,14 @@ describe('the template tarball (OPS784 P5)', () => {
     expect(() => packTemplate(tmp('ops784-empty-'), tmp('ops784-dist-'), '1.2.3')).toThrow(/not a staged template/)
   })
   it('packRelease lists the template tarball in SHA256SUMS and verifySums accepts it', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, dist } = built()
+    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, dist } = built()
     const out = packRelease({
       clientDir,
       serverDir,
       sdkDir,
       automationDir,
       connectorDir,
+      sandboxDir,
       dist,
       version: s.version,
       templateDir: stagedTemplate(),

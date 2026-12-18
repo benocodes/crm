@@ -118,12 +118,13 @@ export function workflowProblems(src: string): string[] {
       'vibase-server-d1-',
       'vibase-sdk-*.tgz',
       'vibase-automation-*.tgz',
-      'vibase-connector-*.tgz',
+      'vibase-connector-[0-9]*.tgz',
+      'vibase-connector-sandbox-*.tgz',
       'vibase-template-',
       'SHA256SUMS',
     ])
       if (!paths.some((p) => p.includes(want))) out.push(`the artifact does not carry ${want}`)
-    if (paths.length !== 7) out.push(`the artifact carries ${paths.length} paths, expected exactly 7`)
+    if (paths.length !== 8) out.push(`the artifact carries ${paths.length} paths, expected exactly 8`)
     if (upload.with?.['retention-days'] !== 7) out.push('retention-days must be 7')
   }
   // The draft release.
@@ -143,6 +144,9 @@ export function workflowProblems(src: string): string[] {
       out.push('the draft body must point to packages/connector/CHANGELOG.md')
     if (!/@vibase\/automation/.test(rel[0]!)) out.push('the draft body must name @vibase/automation')
     if (!/@vibase\/connector/.test(rel[0]!)) out.push('the draft body must name @vibase/connector')
+    if (!/packages\/connector-sandbox\/CHANGELOG\.md/.test(rel[0]!))
+      out.push('the draft body must point to packages/connector-sandbox/CHANGELOG.md')
+    if (!/@vibase\/connector-sandbox/.test(rel[0]!)) out.push('the draft body must name @vibase/connector-sandbox')
   }
   return out
 }
@@ -339,8 +343,18 @@ describe('release.yml (D19, D24, P3)', () => {
   )
   mutate(
     'the connector tarball dropped from the artifact',
-    (t) => t.replace(/^ +packages\/release\/dist\/vibase-connector-\*\.tgz\n/m, ''),
+    (t) => t.replace(/^ +packages\/release\/dist\/vibase-connector-\[0-9\]\*\.tgz\n/m, ''),
     /vibase-connector-/,
+  )
+  mutate(
+    'the sandbox tarball dropped from the artifact',
+    (t) => t.replace(/^ +packages\/release\/dist\/vibase-connector-sandbox-\*\.tgz\n/m, ''),
+    /vibase-connector-sandbox-/,
+  )
+  mutate(
+    'the draft notes without the sandbox changelog',
+    (t) => t.replace(/packages\/connector-sandbox\/CHANGELOG\.md/g, 'x'),
+    /packages\/connector-sandbox\/CHANGELOG/,
   )
   mutate(
     'the draft notes without the connector changelog',

@@ -34,7 +34,7 @@ describe('buildConnector', () => {
     const imports = new Set<string>()
     for (const f of built.files)
       for (const m of readFileSync(join(built.root, f), 'utf8').matchAll(
-        /(?:\bfrom\s*|\bimport\s*\(?\s*)(['"])([^'"]*)\1/g,
+        /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)(['"])([^'"\n]*)\1/g,
       ))
         imports.add(m[2]!)
     expect([...imports].every((i) => i.startsWith('.'))).toBe(true)

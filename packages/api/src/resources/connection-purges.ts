@@ -2,7 +2,6 @@ import { z } from 'zod'
 import { definePreparedResource } from '../storage/definition.js'
 import { withColumnSorts } from '../storage/sorts.js'
 import { withColumnFilters } from '../storage/column-filters.js'
-import { CONNECTION_PROVIDERS } from '../vocabularies.js'
 import { jobFailureDerived, jobFailureSchema } from './job-failure.js'
 
 /** The names of a finished purge's counts ([[CHN857]] D18). The engine tallies them in `progress`; a name absent there is 0. */
@@ -39,7 +38,12 @@ const counts = z.object({
 
 const record = z.object({
   id: z.uuid(),
-  provider: z.enum(CONNECTION_PROVIDERS).describe('The provider of the purged account.'),
+  provider: z
+    .string()
+    .min(1)
+    .describe(
+      "The provider of the purged account: 'google', or the provider id of the connector whose connection it was.",
+    ),
   account_id: z.string().describe("The provider's stable id for the account whose mail is removed."),
   connection_id: z.uuid().describe('The connection the purge was asked on.'),
   mailbox: z.string().describe("The mailbox's address."),
