@@ -60,6 +60,10 @@ describe('CHN1068 group 7: the folder paths and the instance test world', () => 
         return /\.ts$/.test(n) && /bundler: 'real'/.test(readFileSync(p, 'utf8')) ? [n] : []
       })
     const here = fileURLToPath(new URL('.', import.meta.url))
-    expect(asking(here).filter((n) => n !== 'bundled-config.test.ts')).toEqual(['bundled-paths.test.ts'])
+    expect(
+      asking(here)
+        .filter((n) => n !== 'bundled-config.test.ts')
+        .sort(),
+    ).toEqual(['bundled-paths.test.ts', 'connector-workflow-plan.test.ts'])
   })
 })
