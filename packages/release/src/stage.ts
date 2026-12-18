@@ -72,7 +72,7 @@ export function readRuntimeDependencies(serverD1PackageJson: string): Record<str
 
 const ENGINES = { node: '>=22' }
 const PUBLISH_CONFIG = { access: 'public' }
-const REPO_URL = 'https://github.com/benocodes/crm'
+const REPO_URL = 'https://github.com/vibase-ai/crm'
 
 /** The links npm shows on a package page; `dir` is the package's folder under `packages/`. */
 function packageLinks(dir: string) {
