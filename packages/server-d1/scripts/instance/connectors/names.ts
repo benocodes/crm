@@ -41,3 +41,24 @@ export function refuseLongWorkflowNames(workflows: readonly ConnectorWorkflowEnt
   const problems = workflowNameProblems(workflows, env)
   if (problems.length > 0) throw new InstanceRefusal(problems.join('\n'))
 }
+
+/** [[CHN1081]] D9 (1081.2, 1081.3): the plan's lines for the connector Workflows. `live`: the live Worker's workflow bindings by binding name (to the Workflow's name), `null` with no Worker. */
+export function connectorWorkflowLines(
+  workflows: readonly ConnectorWorkflowEntry[],
+  env: string,
+  live: Readonly<Record<string, string>> | null,
+): string[] {
+  const planned = new Set(workflows.map((w) => connectorWorkflowBinding(w.id, w.key)))
+  const bound = workflows.map((w) => {
+    const state = live?.[connectorWorkflowBinding(w.id, w.key)] !== undefined ? 'bound' : 'new: this deploy binds it'
+    return `connector workflow: ${connectorWorkflowName(w.id, w.key, env)} (connector ${w.id}), ${state}`
+  })
+  // A live binding with a connector's prefix that this upload no longer carries: its Workflow is never deleted by a deploy.
+  const left = Object.entries(live ?? {})
+    .filter(([binding]) => binding.startsWith('CONNECTOR_') && !planned.has(binding))
+    .map(
+      ([, name]) =>
+        `connector workflow: ${name} stays in the Cloudflare account, idle, until you delete it (its connector is no longer installed)`,
+    )
+  return [...bound, ...left]
+}

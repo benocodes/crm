@@ -49,9 +49,17 @@ export function connectorWorkflow(connector: ConnectorDeclaration, key: string) 
     | undefined
   return class ConnectorWorkflow extends WorkflowEntrypoint<D1WorkerEnv> {
     async run(event: unknown, step: unknown): Promise<unknown> {
-      if (!Flow) throw new Error(`the connector ${connector.id} declares no Workflow "${key}"`)
-      const host = await (await instance()).connectorHost(this.env, connector.id)
-      return new Flow(this.ctx, this.env).run(event, step, host)
+      try {
+        if (!Flow) throw new Error(`the connector ${connector.id} declares no Workflow "${key}"`)
+        const host = await (await instance()).connectorHost(this.env, connector.id)
+        return await new Flow(this.ctx, this.env).run(event, step, host)
+      } catch (err) {
+        // [[CHN1081]] D10 (1082.1): one line per run that throws, by connector and key and the error's name, never its message, the event or the payload (the convention of `api/src/connectors/transport.ts`); the error goes on unchanged, so Cloudflare marks the instance Errored and its retry rules stand.
+        console.error(
+          `[connector] ${connector.id}: workflow ${key} failed (${err instanceof Error ? err.name : 'error'})`,
+        )
+        throw err
+      }
     }
   }
 }

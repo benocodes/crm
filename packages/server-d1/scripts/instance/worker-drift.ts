@@ -84,6 +84,8 @@ export interface DriftPlan {
   noWorker: boolean
   /** [[CHN1068]] D10: the digest of the bundle the live Worker was deployed with (its `BUNDLE` var); `null`: none (no Worker, or one deployed before the stamp). */
   liveBundle: string | null
+  /** [[CHN1081]] D9: the live Worker's workflow bindings (binding name to Workflow name); `null`: no Worker. */
+  liveWorkflows: Record<string, string> | null
 }
 
 export interface DriftInput {
@@ -149,10 +151,17 @@ const ownedLine = (e: DriftEntry): string =>
 /** D9, D10: for a run that will deploy. Throws the refusal (exit 2) when an overridable key drifted and neither flag was given. */
 export async function planDrift(o: DriftInput): Promise<DriftPlan> {
   const live = o.live !== undefined ? o.live : await readLive(o.creds, o.settings.worker, o.fetch)
-  return { ...(await planDriftOf(o, live)), liveBundle: live?.plain.BUNDLE ?? null }
+  return {
+    ...(await planDriftOf(o, live)),
+    liveBundle: live?.plain.BUNDLE ?? null,
+    liveWorkflows: live?.workflows ?? null,
+  }
 }
 
-async function planDriftOf(o: DriftInput, live: WorkerSettings | null): Promise<Omit<DriftPlan, 'liveBundle'>> {
+async function planDriftOf(
+  o: DriftInput,
+  live: WorkerSettings | null,
+): Promise<Omit<DriftPlan, 'liveBundle' | 'liveWorkflows'>> {
   if (live === null) return { overrides: o.overrides, write: {}, lines: [], noWorker: true }
   const d = readDrift(o, live)
   const lines = d.owned.map(ownedLine)
