@@ -6,8 +6,8 @@ format. Install them with the [`skills` CLI](https://github.com/vercel-labs/skil
 ```bash
 npx skills add docs.vibase.ai                # from the docs site: pick from the list
 npx skills add 'https://docs.vibase.ai#@vibase-crm'   # one skill
-npx skills add benocodes/crm                 # from the repository
-npx skills add benocodes/crm --skill vibase-crm
+npx skills add vibase-ai/crm                 # from the repository
+npx skills add vibase-ai/crm --skill vibase-crm
 ```
 
 The docs build publishes this folder at `https://docs.vibase.ai/.well-known/agent-skills/index.json` (the Agent Skills

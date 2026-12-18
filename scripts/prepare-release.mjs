@@ -16,7 +16,7 @@ import {
 
 const dryRun = process.argv.includes('--dry-run')
 const outRoot = process.env.VIBASE_RELEASES_DIR ?? join(homedir(), 'code', 'vibase-releases')
-const REPO = 'benocodes/crm'
+const REPO = 'vibase-ai/crm'
 
 const out = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8' }).trim()
 const run = (cmd, args, opts = {}) => {

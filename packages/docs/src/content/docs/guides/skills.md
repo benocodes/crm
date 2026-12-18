@@ -31,7 +31,7 @@ npx skills add 'https://docs.vibase.ai#@vibase-crm'
 Or from the GitHub repository:
 
 ```bash
-npx skills add benocodes/crm
+npx skills add vibase-ai/crm
 ```
 
 ## For tools that read the index

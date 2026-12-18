@@ -71,7 +71,7 @@ Vibase is still in alpha. We will make every effort to avoid breaking changes. I
 
 ## Contributing
 
-Contributor and agent guidance is in [AGENTS.md](https://github.com/benocodes/crm/blob/main/AGENTS.md). The source is at https://github.com/benocodes/crm.
+Contributor and agent guidance is in [AGENTS.md](https://github.com/vibase-ai/crm/blob/main/AGENTS.md). The source is at https://github.com/vibase-ai/crm.
 
 ## License
 
