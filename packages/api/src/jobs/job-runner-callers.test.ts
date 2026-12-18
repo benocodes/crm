@@ -172,7 +172,9 @@ describe('the dispatcher and the orchestrator (CORE941 P4)', () => {
     expect(named('finishJob')).toEqual([STEP, WORKFLOW, ENTRY].sort())
   })
   it('the Worker entry exports the class that the composition serves, and nothing else creates an instance of JOBS', () => {
-    expect(code('server-d1/src/worker.ts')).toContain("export { JobWorkflow } from './job-workflow.js'")
+    // The class is exported by the core entry and re-exported by the dev and test entry ([[CHN1068]] D6).
+    expect(code('server-d1/src/core.ts')).toContain("export { JobWorkflow } from './job-workflow.js'")
+    expect(code('server-d1/src/worker.ts')).toMatch(/export\s*{[^}]*\bJobWorkflow\b[^}]*}\s*from\s*'\.\/core\.js'/)
     // `create` on the binding is reached only through `createInstance` (the dispatcher's and the chain step's), which no production code outside the jobs folder calls.
     expect(production().filter((f) => !f.startsWith('api/src/jobs/') && /\bcreateInstance\b/.test(code(f)))).toEqual([])
   })

@@ -43,7 +43,8 @@ async function setting(provider: string, name: string, value: string, secret: bo
     clear: [],
   })
 }
-const rows = async (sql: string) => ((await w.control.prepare(sql).all()).results ?? []) as Array<Record<string, unknown>>
+const rows = async (sql: string) =>
+  ((await w.control.prepare(sql).all()).results ?? []) as Array<Record<string, unknown>>
 
 describe('CHN1070 group 6: the credentials port (D17, 1070.6)', () => {
   it('settings() answers the values stored under the provider id, a secret unsealed, {} with none, and not another provider’s', async () => {
@@ -103,7 +104,9 @@ describe('CHN1070 group 6: the credentials port (D17, 1070.6)', () => {
   it('writes nothing to the CRM database and emits no event (the control plane’s own exception)', async () => {
     const ports = connectorHostPortsFor(env())
     await ports.storeCredential(uuidv7(), USER, { a: 1 })
-    expect(((await w.d1.prepare("select name from sqlite_master where name = 'connection_credentials'").all()).results ?? [])).toEqual([])
+    expect(
+      (await w.d1.prepare("select name from sqlite_master where name = 'connection_credentials'").all()).results ?? [],
+    ).toEqual([])
   })
 
   it('without the key a credential cannot be stored or read: a named failure', async () => {
