@@ -24,6 +24,6 @@
     "@vibase/storage-d1": "workspace:*",
     "miniflare": "4.20260730.0",
     "typescript": "7.0.2",
-    "vitest": "5.0.3"
+    "vitest": "5.1.2"
   }
 }
