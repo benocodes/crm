@@ -118,7 +118,7 @@ Your context is the scarcest thing in the sprint. You coordinate; you do not do 
    8c. **Ship.** You open one PR from the batch branch (`gh pr create`, human `gh` login, body from
    `.github/pull_request_template.md` with the gate counts from `GATE.md`, one section per cycle, and the testers'
    evidence, if any).
-   **The PR body's first lines close what the PR delivers:** one `Closes benocodes/crm#<n>` per issue this
+   **The PR body's first lines close what the PR delivers:** one `Closes vibase-ai/crm#<n>` per issue this
    PR finishes: every cycle's own issue always, and a spec's issue too when the batch holds that spec's last cycle
    (every Decision delivered, spec `shipped`). A cycle that is not the last never closes the spec issue. The
    brief to the planner and the coder names these numbers; a PR with no close line is not ready to open.

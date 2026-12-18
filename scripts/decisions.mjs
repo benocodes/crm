@@ -126,7 +126,7 @@ function add(argv) {
     },
   })
   const issue = Number(values.issue)
-  if (!Number.isInteger(issue) || issue <= 0) fail('--issue must be the issue number in benocodes/crm')
+  if (!Number.isInteger(issue) || issue <= 0) fail('--issue must be the issue number in vibase-ai/crm')
   if (!BY.includes(values.by)) fail(`--by must be one of ${BY.join(', ')}`)
   if (!STAGES.includes(values.stage)) fail(`--stage must be one of ${STAGES.join(', ')}`)
   if (positionals.length !== 1) fail('give the decision as one quoted argument')

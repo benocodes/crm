@@ -19,8 +19,8 @@ export default defineConfig({
         'Vibase is a headless, agentic CRM. Deploy your own instance and connect through MCP, CLI, and REST.',
       logo: { src: './src/assets/logo.svg', alt: 'Vibase', replacesTitle: true },
       favicon: '/favicon.ico',
-      social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/benocodes/crm' }],
-      editLink: { baseUrl: 'https://github.com/benocodes/crm/edit/main/packages/docs/' },
+      social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/vibase-ai/crm' }],
+      editLink: { baseUrl: 'https://github.com/vibase-ai/crm/edit/main/packages/docs/' },
       routeMiddleware: './src/route-data.ts',
       components: { PageTitle: './src/components/PageTitle.astro' },
       head: [

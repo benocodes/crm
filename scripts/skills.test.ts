@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 
 // The public skills (#938): every `skills/<name>/SKILL.md` meets the Agent Skills spec (https://agentskills.io/specification),
-// so `npx skills add benocodes/crm` and every client that reads the format load it, and our own rules in skills/README.md.
+// so `npx skills add vibase-ai/crm` and every client that reads the format load it, and our own rules in skills/README.md.
 const ROOT = new URL('../skills/', import.meta.url).pathname
 const SPEC_FIELDS = new Set(['name', 'description', 'license', 'compatibility', 'metadata', 'allowed-tools'])
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/
